@@ -23,11 +23,11 @@ import { FindCollectionsInLibraryUseCase } from '@/api/v1/collections/applicatio
 import { GetAllCollectionsUseCase } from '@/api/v1/collections/application/usecases/GetAllCollectionsUseCase';
 import { GetCollectionContentUseCase } from '@/api/v1/collections/application/usecases/GetCollectionContentUseCase';
 import { GetMusicExtrasUseCase } from '@/api/v1/collections/application/usecases/GetMusicExtrasUseCase';
+import { LinkCollectionLibrariesUseCase } from '@/api/v1/collections/application/usecases/LinkCollectionLibrariesUseCase';
 import { RemoveAlbumFromCollectionUseCase } from '@/api/v1/collections/application/usecases/RemoveAlbumFromCollectionUseCase';
 import { RemoveMovieFromCollectionUseCase } from '@/api/v1/collections/application/usecases/RemoveMovieFromCollectionUseCase';
 import { RemoveSeriesFromCollectionUseCase } from '@/api/v1/collections/application/usecases/RemoveSeriesFromCollectionUseCase';
 import { ReorderCollectionItemsUseCase } from '@/api/v1/collections/application/usecases/ReorderCollectionItemsUseCase';
-import { LinkCollectionLibrariesUseCase } from '@/api/v1/collections/application/usecases/LinkCollectionLibrariesUseCase';
 import { UpdateCollectionUseCase } from '@/api/v1/collections/application/usecases/UpdateCollectionUseCase';
 import { CollectionsRepositoryImpl } from '@/api/v1/collections/infrastructure/persistence/repositories/CollectionsRepositoryImpl';
 import { CreateEpisodeUseCase } from '@/api/v1/episodes/application/usecases/CreateEpisodeUseCase';
@@ -35,7 +35,6 @@ import { DeleteEpisodeUseCase } from '@/api/v1/episodes/application/usecases/Del
 import { FindEpisodeByIdUseCase } from '@/api/v1/episodes/application/usecases/FindEpisodeByIdUseCase';
 import { FindEpisodeByPathUseCase } from '@/api/v1/episodes/application/usecases/FindEpisodeByPathUseCase';
 import { FindEpisodesBySeasonIdUseCase } from '@/api/v1/episodes/application/usecases/FindEpisodesBySeasonIdUseCase';
-import { SetSeasonWatchStateUseCase } from '@/api/v1/seasons/application/usecases/SetSeasonWatchStateUseCase';
 import { SetEpisodeWatchStateUseCase } from '@/api/v1/episodes/application/usecases/SetEpisodeWatchStateUseCase';
 import { UpdateEpisodeUseCase } from '@/api/v1/episodes/application/usecases/UpdateEpisodeUseCase';
 import { EpisodeRepositoryImpl } from '@/api/v1/episodes/infrastructure/persistence/repositories/EpisodeRepositoryImpl';
@@ -54,6 +53,7 @@ import { ScanLibraryUseCase } from '@/api/v1/libraries/application/usecases/Scan
 import { UpdateLibraryUseCase } from '@/api/v1/libraries/application/usecases/UpdateLibraryUseCase';
 import { LibrariesRepositoryImpl } from '@/api/v1/libraries/infrastructure/persistence/repositories/LibrariesRepositoryImpl';
 import { DeleteMovieUseCase } from '@/api/v1/movies/application/usecases/DeleteMovieUseCase';
+import { FindAllMoviesUseCase } from '@/api/v1/movies/application/usecases/FindAllMoviesUseCase';
 import { FindMovieByIdUseCase } from '@/api/v1/movies/application/usecases/FindMovieByIdUseCase';
 import { FindMovieByPathUseCase } from '@/api/v1/movies/application/usecases/FindMovieByPathUseCase';
 import { RefreshMovieMetadataUseCase } from '@/api/v1/movies/application/usecases/RefreshMovieMetadataUseCase';
@@ -69,9 +69,9 @@ import { DeletePlayListUseCase } from '@/api/v1/playlists/application/usecases/D
 import { FindAllPlayListsUseCase } from '@/api/v1/playlists/application/usecases/FindAllPlayListsUseCase';
 import { FindPlayListByIdUseCase } from '@/api/v1/playlists/application/usecases/FindPlayListByIdUseCase';
 import { FindPlayListsByLibraryUseCase } from '@/api/v1/playlists/application/usecases/FindPlayListsByLibraryUseCase';
-import { ReorderPlayListSongsUseCase } from '@/api/v1/playlists/application/usecases/ReorderPlayListSongsUseCase';
 import { RemoveFolderPlayListUseCase } from '@/api/v1/playlists/application/usecases/RemoveFolderPlayListUseCase';
 import { RemoveSongFromPlayListUseCase } from '@/api/v1/playlists/application/usecases/RemoveSongFromPlayListUseCase';
+import { ReorderPlayListSongsUseCase } from '@/api/v1/playlists/application/usecases/ReorderPlayListSongsUseCase';
 import { ScanPlayListFoldersUseCase } from '@/api/v1/playlists/application/usecases/ScanPlayListFoldersUseCase';
 import { UpdatePlayListUseCase } from '@/api/v1/playlists/application/usecases/UpdatePlayListUseCase';
 import { PlayListRepositoryImpl } from '@/api/v1/playlists/infrastructure/persistence/repositories/PlayListRepositoryImpl';
@@ -80,10 +80,12 @@ import { DeleteSeasonUseCase } from '@/api/v1/seasons/application/usecases/Delet
 import { FindAllSeasonsUseCase } from '@/api/v1/seasons/application/usecases/FindAllSeasonsUseCase';
 import { FindSeasonByIdUseCase } from '@/api/v1/seasons/application/usecases/FindSeasonByIdUseCase';
 import { FindSeasonsBySeriesIdUseCase } from '@/api/v1/seasons/application/usecases/FindSeasonsBySeriesIdUseCase';
+import { SetSeasonWatchStateUseCase } from '@/api/v1/seasons/application/usecases/SetSeasonWatchStateUseCase';
 import { UpdateSeasonUseCase } from '@/api/v1/seasons/application/usecases/UpdateSeasonsUseCase';
 import { SeasonsRepositoryImpl } from '@/api/v1/seasons/infrastructure/persistence/repositories/SeasonsRepositoryImpl';
 import { CreateSeriesUseCase } from '@/api/v1/series/application/usecases/CreateSeriesUseCase';
 import { DeleteSeriesUseCase } from '@/api/v1/series/application/usecases/DeleteSeriesUseCase';
+import { FindAllSeriesUseCase } from '@/api/v1/series/application/usecases/FindAllSeriesUseCase';
 import { FindSeriesByIdUseCase } from '@/api/v1/series/application/usecases/FindSeriesByIdUseCase';
 import { ProcessEpisodeUseCase } from '@/api/v1/series/application/usecases/ProcessEpisodeUseCase';
 import { RefreshMetadataUseCase } from '@/api/v1/series/application/usecases/RefreshMetadataUseCase';
@@ -100,8 +102,8 @@ import { ServersRepositoryImpl } from '@/api/v1/servers/infrastructure/persisten
 import { ContentCleanupService } from '@/api/v1/shared/application/services/ContentCleanupService';
 import { CreateSongUseCase } from '@/api/v1/songs/application/usecases/CreateSongUseCase';
 import { DeleteSongUseCase } from '@/api/v1/songs/application/usecases/DeleteSongUseCase';
-import { FindSongByIdUseCase } from '@/api/v1/songs/application/usecases/FindSongByIdUseCase';
 import { FindSongByAnyFilePathUseCase } from '@/api/v1/songs/application/usecases/FindSongByAnyFilePathUseCase';
+import { FindSongByIdUseCase } from '@/api/v1/songs/application/usecases/FindSongByIdUseCase';
 import { FindSongByPathUseCase } from '@/api/v1/songs/application/usecases/FindSongByPathUseCase';
 import { FindSongsByAlbumIdUseCase } from '@/api/v1/songs/application/usecases/FindSongsByAlbumIdUseCase';
 import { ScanMusicUseCase } from '@/api/v1/songs/application/usecases/ScanSongsUseCase';
@@ -146,6 +148,7 @@ import { AudioProcessingServiceImpl } from '../../../../songs/infrastructure/ser
 import { VideoProcessingServiceImpl } from '../../../../videos/infrastructure/services/VideoProcessingServiceImpl';
 import { ExternalSearchService } from '../../services/ExternalSearchService';
 import { LocalLibrarySearchService } from '../../services/LocalLibrarySearchService';
+import { SearchNavigationDetailsService } from '../../services/SearchNavigationDetailsService';
 import { DownloaderServiceImpl } from '../downloader/DownloaderServiceImpl';
 import { FileSystemServiceImpl } from '../filesystem/FileSystemServiceImpl';
 import { ImageProcessingServiceImpl } from '../image-processing/ImageProcessingServiceImpl';
@@ -154,8 +157,6 @@ import { MediaInfoServiceImpl } from '../media-info/MediaInfoServiceImpl';
 import { MetadataProviderImpl } from '../metadata/MetadataProviderImpl';
 import { TMDbApiClient } from '../metadata/TMDbApiClient';
 import { NotificationServiceImpl } from '../notification/NotificationServiceImpl';
-import { FindAllMoviesUseCase } from '@/api/v1/movies/application/usecases/FindAllMoviesUseCase';
-import { FindAllSeriesUseCase } from '@/api/v1/series/application/usecases/FindAllSeriesUseCase';
 
 //#endregion
 
@@ -179,6 +180,7 @@ export const metadataProvider = new MetadataProviderImpl(tmdbApiClient);
 
 // Repositories
 export const librariesRepo = new LibrariesRepositoryImpl();
+export const searchNavigationDetailsService = new SearchNavigationDetailsService(librariesRepo);
 export const moviesRepo = new MoviesRepositoryImpl();
 export const seriesRepo = new SeriesRepositoryImpl();
 export const albumsRepo = new AlbumsRepositoryImpl();
@@ -289,8 +291,7 @@ export const useCases = {
   deleteMovie: () => new DeleteMovieUseCase(librariesRepo, moviesRepo),
   deleteMovieData: () => new DeleteMovieUseCase(librariesRepo, moviesRepo),
 
-  updateMovieMetadata: () =>
-    new UpdateMovieMetadataUseCase(metadataProvider, moviesRepo),
+  updateMovieMetadata: () => new UpdateMovieMetadataUseCase(metadataProvider, moviesRepo),
   searchMovieMetadata: () => new SearchMovieMetadataUseCase(),
   refreshMovieMetadata: () => new RefreshMovieMetadataUseCase(),
   scanMovie: () =>

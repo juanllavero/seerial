@@ -2,8 +2,12 @@ import type { LibrarySearchItem, MediaSearchResult } from '@seerial/domain';
 import type { Request as ExpressRequest } from 'express';
 import { Get, Query, Request, Route, Security, Tags } from 'tsoa';
 import { messages } from '@/config/messages';
+import {
+  externalSearchService,
+  localLibrarySearchService,
+  searchNavigationDetailsService,
+} from '../../adapters/di/container';
 import { AccessControlService } from '../../services/AccessControlService';
-import { externalSearchService, localLibrarySearchService } from '../../adapters/di/container';
 import { ApiResponse } from '../http/APIResponse';
 
 @Route('search')
@@ -37,16 +41,25 @@ export class SearchController {
     const results = await localLibrarySearchService.search(query, limit);
 
     if (AccessControlService.isAdmin(user)) {
-      return ApiResponse.success(results, messages.success.fetch);
+      return ApiResponse.success(
+        await searchNavigationDetailsService.attach(results, user.id),
+        messages.success.fetch,
+      );
     }
 
     // Normal users only see results from libraries (or playlists) they can read
     const visible: LibrarySearchItem[] = [];
     for (const item of results) {
-      if (item.type === 'artist' || (await AccessControlService.canAccess(user, item.type, item.id))) {
+      if (
+        item.type === 'artist' ||
+        (await AccessControlService.canAccess(user, item.type, item.id))
+      ) {
         visible.push(item);
       }
     }
-    return ApiResponse.success(visible, messages.success.fetch);
+    return ApiResponse.success(
+      await searchNavigationDetailsService.attach(visible, user.id),
+      messages.success.fetch,
+    );
   }
 }

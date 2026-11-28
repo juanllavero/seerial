@@ -44,21 +44,21 @@ function SearchInputPanel({
   };
 
   return (
-    <div className="flex h-full w-[34dvw] shrink-0 flex-col gap-[1.6dvh]">
+    <div className="flex h-full w-[24dvw] shrink-0 flex-col gap-[1.4dvh] pb-[2dvh]">
       <div className="flex h-[7dvh] items-center gap-[1.4dvh] rounded-2xl border border-white/25 bg-black/50 px-[2dvh]">
         <Search size={'2.8dvh'} className="shrink-0 text-white/60" />
-        <div className="min-w-0 flex-1 truncate text-[2.8dvh] text-white">
+        <div className="flex min-w-0 flex-1 items-center overflow-hidden text-[2.8dvh]">
           {query ? (
-            <span className="whitespace-pre">{query}</span>
+            <div className="truncate whitespace-pre text-white">{query}</div>
           ) : (
-            <span className="text-white/45">{t('searchPlaceholder')}</span>
+            <div className="truncate text-[2.2dvh] text-white/45">{t('searchPlaceholder')}</div>
           )}
-          <span className="ml-[0.2dvh] inline-block h-[3dvh] w-[0.3dvh] translate-y-[0.5dvh] animate-pulse bg-white/80" />
+          <div className="ml-[0.2dvh] h-[3dvh] w-[0.3dvh] shrink-0 animate-pulse bg-white/80" />
         </div>
       </div>
 
       <div
-        className="grid gap-[0.9dvh]"
+        className="grid shrink-0 gap-[0.8dvh]"
         style={{ gridTemplateColumns: `repeat(${KEYBOARD_COLUMNS}, minmax(0, 1fr))` }}
       >
         <SearchKey
@@ -67,7 +67,7 @@ function SearchInputPanel({
           label={
             <>
               <Space size={ICON_SIZE} className="shrink-0" />
-              <span className="truncate text-[1.9dvh]">{t('searchSpace')}</span>
+              <div className="truncate text-[1.9dvh]">{t('searchSpace')}</div>
             </>
           }
           onFocus={onLeftPanelFocus}
@@ -79,7 +79,7 @@ function SearchInputPanel({
           label={
             <>
               <Delete size={ICON_SIZE} className="shrink-0" />
-              <span className="truncate text-[1.9dvh]">{t('searchDelete')}</span>
+              <div className="truncate text-[1.9dvh]">{t('searchDelete')}</div>
             </>
           }
           onFocus={onLeftPanelFocus}
@@ -91,7 +91,7 @@ function SearchInputPanel({
           label={
             <>
               <X size={ICON_SIZE} className="shrink-0" />
-              <span className="truncate text-[1.9dvh]">{t('searchClear')}</span>
+              <div className="truncate text-[1.9dvh]">{t('searchClear')}</div>
             </>
           }
           onFocus={onLeftPanelFocus}
@@ -114,31 +114,32 @@ function SearchInputPanel({
       </div>
 
       {sideItems.length > 0 && (
-        <div className="flex min-h-0 flex-col gap-[0.8dvh]">
-          <span className="pt-[0.6dvh] font-semibold text-[2dvh] text-white/70">
+        <div className="flex min-h-0 flex-1 flex-col gap-[0.8dvh]">
+          <div className="shrink-0 pt-[0.4dvh] font-semibold text-[2dvh] text-white/70">
             {sideItemsAreRecent ? t('searchRecent') : t('searchSuggestions')}
-          </span>
-          {sideItems.map((item, index) => (
-            <SearchKey
-              key={item}
-              focusKey={`${SEARCH_SIDE_FOCUS_PREFIX}${index}`}
-              alignStart
-              className="h-[4.8dvh]! text-[2dvh]!"
-              label={
-                <>
-                  {sideItemsAreRecent ? (
-                    <Clock size={'2.2dvh'} className="shrink-0 opacity-60" />
-                  ) : (
-                    <Search size={'2.2dvh'} className="shrink-0 opacity-60" />
-                  )}
-                  <span className="truncate">{item}</span>
-                </>
-              }
-              onFocus={onLeftPanelFocus}
-              onArrowPress={handleRightEdgeArrow}
-              onPress={() => onSideItemPress(item)}
-            />
-          ))}
+          </div>
+          <div className="hide-scrollbar flex min-h-0 flex-col gap-[0.8dvh] overflow-y-auto px-[0.6dvh] py-[0.4dvh]">
+            {sideItems.map((item, index) => (
+              <SearchKey
+                key={item}
+                focusKey={`${SEARCH_SIDE_FOCUS_PREFIX}${index}`}
+                variant="list"
+                label={
+                  <>
+                    {sideItemsAreRecent ? (
+                      <Clock size={'2.2dvh'} className="shrink-0 opacity-60" />
+                    ) : (
+                      <Search size={'2.2dvh'} className="shrink-0 opacity-60" />
+                    )}
+                    <div className="truncate">{item}</div>
+                  </>
+                }
+                onFocus={onLeftPanelFocus}
+                onArrowPress={handleRightEdgeArrow}
+                onPress={() => onSideItemPress(item)}
+              />
+            ))}
+          </div>
         </div>
       )}
     </div>

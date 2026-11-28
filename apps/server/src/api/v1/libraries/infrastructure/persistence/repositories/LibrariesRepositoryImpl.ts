@@ -1155,7 +1155,7 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
     };
   }
 
-  private calculateYearsForCollection(collection: CollectionModel): string {
+  public calculateYearsForCollection(collection: CollectionModel): string {
     const movieYears = (collection.movies || [])
       .map((movie) => movie.year)
       .filter((year): year is string => Boolean(year))

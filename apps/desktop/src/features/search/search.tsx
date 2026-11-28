@@ -222,18 +222,27 @@ function Search() {
       lastSearch.query = query;
       lastSearch.resultFocusKey = getResultFocusKey(item);
 
+      const { navigation } = item;
+      // Same state the library grid gives to the details pages
+      const state = {
+        cachedDetails: navigation.details,
+        collectionId: navigation.collectionId,
+        libraryType: item.libraryType,
+        numberOfItems: navigation.numberOfItems,
+        currentSeasonNumber: navigation.currentSeasonNumber,
+        collageImages: navigation.collageImages,
+        focusEpisodeId: item.type === 'episode' ? navigation.focusItemId : undefined,
+        focusSongId: item.type === 'song' ? navigation.focusItemId : undefined,
+      };
+
       if (detailsType === 'collection') {
-        navigate(`/details/collection/${detailsId}/${item.libraryType ?? LibraryTypes.MOVIES}`);
+        navigate(`/details/collection/${detailsId}/${item.libraryType ?? LibraryTypes.MOVIES}`, {
+          state,
+        });
         return;
       }
 
-      navigate(`/details/${detailsType}/${detailsId}`, {
-        state: {
-          currentSeasonNumber: item.navigation.currentSeasonNumber,
-          focusEpisodeId: item.type === 'episode' ? item.navigation.focusItemId : undefined,
-          focusSongId: item.type === 'song' ? item.navigation.focusItemId : undefined,
-        },
-      });
+      navigate(`/details/${detailsType}/${detailsId}`, { state });
     },
     [addRecentSearch, navigate, query],
   );
@@ -306,8 +315,11 @@ function Search() {
     },
   });
 
+  // `relative z-[1]`: the layout's GradientBackground is `absolute z-0`. Without a stacking
+  // context of its own, the in-flow content of the page is painted under it as soon as a details
+  // page leaves a background image behind (the keyboard "disappeared" when coming back)
   return (
-    <div className="flex h-full w-full gap-[3dvh]">
+    <div className="relative z-[1] flex h-full w-full gap-[3dvh]">
       <SearchInputPanel
         query={query}
         sideItems={sideItems}

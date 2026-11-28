@@ -49,9 +49,9 @@ function SearchResults({
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col gap-[1.2dvh]">
       <div className="flex h-[7dvh] shrink-0 items-center gap-[2dvh]">
-        <span className="font-semibold text-[3vh] text-white">{t('searchResults')}</span>
+        <div className="font-semibold text-[3vh] text-white">{t('searchResults')}</div>
         {isSearching && (
-          <span className="animate-pulse text-[2dvh] text-white/60">{t('searchSearching')}</span>
+          <div className="animate-pulse text-[2dvh] text-white/60">{t('searchSearching')}</div>
         )}
       </div>
 
@@ -67,9 +67,9 @@ function SearchResults({
       >
         {groups.map(({ type, items }) => (
           <div key={type} className="flex flex-col gap-[0.8dvh]">
-            <span className="font-semibold text-[2.2dvh] text-white/85">
+            <div className="font-semibold text-[2.2dvh] text-white/85">
               {t(RESULT_GROUP_LABEL_KEYS[type])}
-            </span>
+            </div>
             <NavigationScrollView
               direction="horizontal"
               className="gap-[1.6dvh] px-[1dvh]! py-[1dvh]"
