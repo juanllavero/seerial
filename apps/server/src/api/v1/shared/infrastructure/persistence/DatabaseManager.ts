@@ -16,17 +16,18 @@ import { ServerModel } from '@/api/v1/servers/infrastructure/persistence/models/
 import { fileSystemService } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { SongModel } from '@/api/v1/songs/infrastructure/persistence/models/SongModel';
 import { UserLibraryModel } from '@/api/v1/users/infrastructure/persistence/models/UserLibraryModel';
+import { UserModel } from '@/api/v1/users/infrastructure/persistence/models/UserModel';
 import { UserPlayListModel } from '@/api/v1/users/infrastructure/persistence/models/UserPlayListModel';
 import { UserVideoPreferenceModel } from '@/api/v1/users/infrastructure/persistence/models/UserVideoPreferenceModel';
-import { UserModel } from '@/api/v1/users/infrastructure/persistence/models/UserModel';
 import { VideoModel } from '@/api/v1/videos/infrastructure/persistence/models/VideoModel';
 import { WatchListModel } from '@/api/v1/watch-lists/infrastructure/persistence/models/WatchListModel';
 import logger from '@/utils/logger';
+import { foldSearchText, SEARCH_FOLD_SQL_FUNCTION } from '@/utils/searchText';
 
 const dbLogger = logger.child({ category: 'Database' });
 
 export class DatabaseManager {
-  private constructor() { }
+  private constructor() {}
 
   public static get DB_PATH(): string {
     return fileSystemService.getExternalPath('resources/db/data.db');
@@ -45,7 +46,9 @@ export class DatabaseManager {
         `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('WatchList', 'User')`,
       )) as { name: string }[] | undefined;
       if (Array.isArray(tables) && tables.length === 2) {
-        await runner.query('DELETE FROM "WatchList" WHERE "user_id" NOT IN (SELECT "id" FROM "User")');
+        await runner.query(
+          'DELETE FROM "WatchList" WHERE "user_id" NOT IN (SELECT "id" FROM "User")',
+        );
       }
     } finally {
       await runner.release();
@@ -66,6 +69,14 @@ export class DatabaseManager {
         type: 'better-sqlite3',
         database: DatabaseManager.DB_PATH,
         namingStrategy: new SnakeNamingStrategy(),
+        // Accent and case insensitive text matching for the library search
+        prepareDatabase: (db: {
+          function: (name: string, options: object, fn: (value: unknown) => string) => void;
+        }) => {
+          db.function(SEARCH_FOLD_SQL_FUNCTION, { deterministic: true }, (value) =>
+            foldSearchText(typeof value === 'string' ? value : value == null ? '' : String(value)),
+          );
+        },
         entities: [
           CollectionModel,
           LibraryCollectionModel,

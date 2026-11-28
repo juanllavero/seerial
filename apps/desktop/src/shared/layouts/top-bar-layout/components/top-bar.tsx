@@ -3,7 +3,7 @@ import { useGetLibraries } from '@seerial/api';
 import { type Library, LibraryTypes } from '@seerial/domain';
 import { useServerStore } from '@seerial/stores';
 import { AnimatePresence, domAnimation, LazyMotion, m } from 'framer-motion';
-import { Bookmark, ChevronUp, Search, Settings } from 'lucide-react';
+import { ChevronUp, Search, Settings } from 'lucide-react';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
@@ -36,7 +36,6 @@ function getActiveButtonKeyForPath(pathname: string): string {
   if (segment === LibraryTypes.SHOWS) return NavigationFocusKeys.topBar.shows;
   if (isMusicPath(pathname)) return NavigationFocusKeys.topBar.music;
   if (pathname === '/search') return NavigationFocusKeys.topBar.search;
-  if (pathname === '/see') return NavigationFocusKeys.topBar.toSee;
 
   return NavigationFocusKeys.topBar.home;
 }
@@ -296,15 +295,6 @@ function TopBar() {
                   variant="ghost"
                 >
                   <Search size={'3dvh'} />
-                </NavigationButton>
-                <NavigationButton
-                  customKey={NavigationFocusKeys.topBar.toSee}
-                  selected={pathname === '/see'}
-                  onFocus={handleNonLibraryFocus}
-                  onClick={() => navigate('/see')}
-                  variant="ghost"
-                >
-                  <Bookmark size={'3dvh'} />
                 </NavigationButton>
               </m.div>
             )}

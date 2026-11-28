@@ -17,7 +17,7 @@ export {
   MusicPlayerControls,
   QueueMenu,
 } from './music-player';
+export { Search } from './search';
 export { SettingsPanel } from './settings';
-export { ToSee } from './to-see';
 export { UpdateGate } from './updater';
 export { VideoPlayer } from './video-player';

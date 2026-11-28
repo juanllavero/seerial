@@ -7,7 +7,6 @@ export const NavigationFocusKeys = {
     shows: 'shows',
     music: 'music',
     playlists: 'playlists',
-    toSee: 'toSee',
     musicPlayer: 'music-player',
     settings: 'settings',
   },

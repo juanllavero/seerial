@@ -11,7 +11,6 @@ import {
   PlaylistsPage,
   SearchPage,
   SeriesDetails,
-  ToSeePage,
   VideoPlayer,
   VideoPlayerFile,
 } from '@/pages';
@@ -37,7 +36,6 @@ export default function AppRoutes() {
           <Route path="/albums" element={<AlbumsPage />} />
           <Route path="/playlists" element={<PlaylistsPage />} />
           <Route path="/search" element={<SearchPage />} />
-          <Route path="/see" element={<ToSeePage />} />
         </Route>
 
         {/* Layout with no top bar and with a fade animation page transition */}

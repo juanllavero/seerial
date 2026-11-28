@@ -9,5 +9,4 @@ export { default as Library } from './library';
 export { default as LoginPage } from './login';
 export { default as PlaylistsPage } from './playlists';
 export { default as SearchPage } from './search';
-export { default as ToSeePage } from './to-see';
 export { VideoPlayer, VideoPlayerFile } from './video-player';
