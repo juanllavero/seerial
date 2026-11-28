@@ -9,6 +9,8 @@ export interface Artist {
 export interface Album {
   id: string;
   libraryId: string;
+  /** Collection the item belongs to, if any */
+  collectionId?: string | null;
   title: string;
   year?: string;
   genres: string[];
@@ -105,6 +107,8 @@ export type LibrarySummary = Omit<Library, 'analyzedFiles' | 'analyzedFolders'>;
 export interface Movie {
   id: string;
   libraryId: string;
+  /** Collection the item belongs to, if any */
+  collectionId?: string | null;
   imdbId: string;
   themdbId: number;
   imdbScore: number;
@@ -186,6 +190,8 @@ export interface Season {
 export interface Series {
   id: string;
   libraryId: string;
+  /** Collection the item belongs to, if any */
+  collectionId?: string | null;
   themdbId: number;
   order: number;
   name: string;

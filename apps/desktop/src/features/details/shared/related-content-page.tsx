@@ -7,6 +7,7 @@ import {
   type LibraryType,
   LibraryTypes,
 } from '@seerial/domain';
+import { useMusicStore } from '@seerial/stores';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -31,6 +32,7 @@ interface ContentSection {
   items: LibraryItem[];
   itemType: ItemType;
   aspectRatio: string;
+  libraryType: LibraryType;
 }
 
 function getSectionTitle(
@@ -82,12 +84,42 @@ function getFirstRelatedSongFocusId(
   return firstSongWithAlbum ? `related-song-${firstSongWithAlbum.id}` : undefined;
 }
 
+function getItemFocusKey(sectionKey: ContentSectionKey, itemId: string): string {
+  return `related-${sectionKey}-${itemId}`;
+}
+
+/** The element to restore when it still exists, else the first song, else the first item. */
+function resolveInitialFocusKey(
+  sections: ContentSection[],
+  songs: NonNullable<Collection['songs']>,
+  firstSongFocusId: string | undefined,
+  initialFocusKey: string | undefined,
+): string | undefined {
+  if (initialFocusKey) {
+    const isItem = sections.some((section) =>
+      section.items.some((item) => getItemFocusKey(section.key, item.id) === initialFocusKey),
+    );
+    const isSong = songs.some((song) => `related-song-${song.id}` === initialFocusKey);
+    if (isItem || isSong) return initialFocusKey;
+  }
+
+  const firstSection = sections[0];
+  const firstItem = firstSection?.items[0];
+  return (
+    firstSongFocusId ?? (firstItem ? getItemFocusKey(firstSection.key, firstItem.id) : undefined)
+  );
+}
+
 interface RelatedContentPageProps {
   collectionId: string;
   currentItemId?: string;
   currentItemType?: ItemType;
   libraryType?: LibraryType;
   isVisible: boolean;
+  /** Focus this element instead of the first one when the page opens (coming back to it). */
+  initialFocusKey?: string;
+  /** Called with the focus key of the item about to be opened. */
+  onOpenItem?: (focusKey: string) => void;
   onNavigateBack: () => void;
 }
 
@@ -97,6 +129,8 @@ function RelatedContentPage({
   currentItemType,
   libraryType,
   isVisible,
+  initialFocusKey,
+  onOpenItem,
   onNavigateBack,
 }: RelatedContentPageProps) {
   const { t } = useTranslation();
@@ -105,8 +139,11 @@ function RelatedContentPage({
   const hasFocusedRef = useRef(false);
   const lastFocusedSongIdRef = useRef<string | undefined>(undefined);
 
+  // The full screen music player handles "back" itself (closing it) while it is open
+  const isMusicPlayerOpen = useMusicStore((state) => state.isShown && state.isExpanded);
+
   useKeyboardBack({
-    enabled: isVisible,
+    enabled: isVisible && !isMusicPlayerOpen,
     navigateOnBack: false,
     preAction: onNavigateBack,
     capture: true,
@@ -148,6 +185,7 @@ function RelatedContentPage({
         items: collectionContent.movies,
         itemType: 'movie',
         aspectRatio: '2/3',
+        libraryType: LibraryTypes.MOVIES,
       },
       {
         key: 'shows',
@@ -159,6 +197,7 @@ function RelatedContentPage({
         items: collectionContent.series,
         itemType: 'series',
         aspectRatio: '2/3',
+        libraryType: LibraryTypes.SHOWS,
       },
       {
         key: 'albums',
@@ -170,6 +209,7 @@ function RelatedContentPage({
         items: collectionContent.albums,
         itemType: 'album',
         aspectRatio: '1',
+        libraryType: LibraryTypes.MUSIC,
       },
     ];
 
@@ -188,8 +228,8 @@ function RelatedContentPage({
     }, []);
   }, [collectionContent, currentItemId, currentItemType, currentItemTypeFromLibrary, t]);
 
-  const albums = collection?.albums ?? [];
-  const collectionSongs = collection?.songs ?? [];
+  const albums = useMemo(() => collection?.albums ?? [], [collection?.albums]);
+  const collectionSongs = useMemo(() => collection?.songs ?? [], [collection?.songs]);
   const firstSongFocusId = useMemo(
     () => getFirstRelatedSongFocusId(collection?.albums, collection?.songs),
     [collection?.albums, collection?.songs],
@@ -224,11 +264,15 @@ function RelatedContentPage({
   // Focus the first element when the page becomes visible
   useEffect(() => {
     if (!isVisible || hasFocusedRef.current) return;
+    // Restoring a focus: wait for all the content, not just the part that loaded first
+    if (initialFocusKey && (!collectionContent || !collection)) return;
 
-    const firstSection = sections[0];
-    const firstItem = firstSection?.items[0];
-    const focusId =
-      firstSongFocusId ?? (firstItem ? `related-${firstSection.key}-${firstItem.id}` : undefined);
+    const focusId = resolveInitialFocusKey(
+      sections,
+      collectionSongs,
+      firstSongFocusId,
+      initialFocusKey,
+    );
     if (!focusId) return;
 
     hasFocusedRef.current = true;
@@ -239,7 +283,15 @@ function RelatedContentPage({
     });
 
     return () => window.cancelAnimationFrame(frame);
-  }, [firstSongFocusId, isVisible, sections]);
+  }, [
+    collection,
+    collectionContent,
+    collectionSongs,
+    firstSongFocusId,
+    initialFocusKey,
+    isVisible,
+    sections,
+  ]);
 
   return (
     <FlexBox
@@ -290,22 +342,27 @@ function RelatedContentPage({
               {section.items.map((item, itemIndex) => (
                 <ContentCard
                   key={item.id}
-                  customKey={`related-${section.key}-${item.id}`}
+                  customKey={getItemFocusKey(section.key, item.id)}
                   title={item.title}
                   subtitle={item.years}
                   imgSrc={item.coverSrc ?? ''}
                   width="25vh"
                   aspectRatio={section.aspectRatio}
                   onFocus={() => {
-                    setFocusedElementId(`related-${section.key}-${item.id}`);
+                    setFocusedElementId(getItemFocusKey(section.key, item.id));
                   }}
                   onArrowPress={itemIndex === 0 ? handleLeftFromRelatedContent : undefined}
                   action={() => {
+                    onOpenItem?.(getItemFocusKey(section.key, item.id));
+                    // Same state the library grid gives to the details pages
                     navigate(`/details/${section.itemType}/${item.id}`, {
                       state: {
                         cachedDetails: item.details,
                         collectionId,
-                        libraryType,
+                        libraryType: section.libraryType,
+                        numberOfItems: item.numberOfItems,
+                        currentSeasonNumber: item.currentSeasonNumber,
+                        collageImages: item.images,
                       },
                     });
                   }}

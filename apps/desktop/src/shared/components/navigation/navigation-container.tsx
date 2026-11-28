@@ -6,6 +6,7 @@ function NavigationContainer({
   customFocusKey,
   isFocusBoundary = false,
   focusBoundaryDirections,
+  focusable = true,
   onFocus,
   onBlur,
 }: {
@@ -14,6 +15,8 @@ function NavigationContainer({
   customFocusKey?: string;
   isFocusBoundary?: boolean;
   focusBoundaryDirections?: ('left' | 'right' | 'up' | 'down')[];
+  /** `false` keeps the arrow navigation from entering the container (e.g. off-screen content). */
+  focusable?: boolean;
   onFocus?: () => void;
   onBlur?: () => void;
 }) {
@@ -23,6 +26,7 @@ function NavigationContainer({
     saveLastFocusedChild: true,
     isFocusBoundary,
     focusBoundaryDirections,
+    focusable,
     onFocus,
     onBlur,
   });

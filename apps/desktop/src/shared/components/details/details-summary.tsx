@@ -1,5 +1,6 @@
 import type { DetailsData, MediaFormatBadge } from '@seerial/domain';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useRelatedContent } from '@/features/details';
 import { NavigationButton } from '@/shared/components/navigation';
 import FlexBox from '@/shared/components/ui/flex-box';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
@@ -30,6 +31,21 @@ function DetailsSummary({
   onDescriptionClick,
 }: DetailsSummaryProps) {
   const [descriptionFocused, setDescriptionFocused] = useState(false);
+  const { navigateToRelated, hasRelatedContent } = useRelatedContent();
+
+  // Nothing is above the description: "up" stays; "right" opens the related content like the
+  // last action button does (without these the focus jumped to hidden elements)
+  const handleDescriptionArrow = useCallback(
+    (direction: string) => {
+      if (direction === 'up') return false;
+      if (direction === 'right') {
+        if (hasRelatedContent) navigateToRelated();
+        return false;
+      }
+      return true;
+    },
+    [hasRelatedContent, navigateToRelated],
+  );
   const hasWatchProgress =
     durationInfo !== undefined && timeWatchedInfo !== undefined && durationInfo > 0;
 
@@ -79,6 +95,7 @@ function DetailsSummary({
               onClick={onDescriptionClick}
               onFocus={() => setDescriptionFocused(true)}
               onBlur={() => setDescriptionFocused(false)}
+              onArrowPress={handleDescriptionArrow}
               variant="ghost"
               className="h-[10dvh] w-full max-h-none! justify-start! items-start! rounded-lg! p-0! whitespace-normal!"
             >

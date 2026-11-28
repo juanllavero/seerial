@@ -227,11 +227,11 @@ function TimelineSlider({
           className={`
           w-full h-3 rounded-lg appearance-none cursor-pointer outline-none ring-0
           bg-stone-600/40
-          ${focused ? 'bg-[linear-gradient(to_right,var(--app-color)_0%,var(--app-color)_var(--value-percent),var(--color-stone-600)_var(--value-percent),var(--color-stone-600)_100%)]' : ''}
+          ${focused ? 'bg-[linear-gradient(to_right,var(--app-color)_0%,var(--app-color)_var(--value-percent),transparent_var(--value-percent),transparent_100%)]' : ''}
           transition-all duration-200
 
           [&::-webkit-slider-thumb]:appearance-none
-          [&::-webkit-slider-thumb]:w-1 
+          [&::-webkit-slider-thumb]:w-0.75 
           [&::-webkit-slider-thumb]:h-3  
           [&::-webkit-slider-thumb]:bg-white
           [&::-webkit-slider-thumb]:shadow-md
