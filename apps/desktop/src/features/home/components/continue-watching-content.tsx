@@ -11,6 +11,9 @@ import { ListTitle } from '@/shared/components/text';
 import CardContextMenu from '@/shared/components/ui/card-context-menu';
 import ContentCard from '@/shared/components/ui/content-card';
 
+/** Cards at each side of the selected one whose posters are loaded ahead of the scroll. */
+const PRELOAD_RADIUS = 12;
+
 interface ContinueWatchingContentProps {
   continueWatching: ContinueWatchingVideoDTO[];
   selectedElement: ContinueWatchingVideoDTO | null;
@@ -32,6 +35,11 @@ function ContinueWatchingContent({
     null,
   );
   const [previousFocusKey, setPreviousFocusKey] = useState<string | undefined>(undefined);
+
+  const selectedIndex = Math.max(
+    0,
+    continueWatching.findIndex((element) => element.id === selectedElement?.id),
+  );
 
   const handleOpenDetails = useCallback(
     (element: ContinueWatchingVideoDTO) => {
@@ -88,10 +96,11 @@ function ContinueWatchingContent({
         isRestoringFocus={false}
         focusedElementId={selectedElement?.id}
       >
-        {continueWatching.map((element: ContinueWatchingVideoDTO) => (
+        {continueWatching.map((element: ContinueWatchingVideoDTO, index) => (
           <ContentCard
             key={element.id}
             imgSrc={element.posterImage ?? ''}
+            eagerImage={Math.abs(index - selectedIndex) <= PRELOAD_RADIUS}
             customKey={element.id}
             width={'28dvh'}
             noInfo

@@ -72,6 +72,8 @@ interface CardProps {
   reorderingArrows?: ReorderingArrows;
   /** Called when an arrow is pressed while in reorder mode. */
   onReorderMove?: (direction: 'up' | 'down' | 'left' | 'right') => void;
+  /** Loads the image before the card is on screen (cards about to be scrolled into view). */
+  eagerImage?: boolean;
 }
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: UI card handles multiple interaction modes in one place by design.
@@ -97,6 +99,7 @@ function ContentCard({
   isReordering = false,
   reorderingArrows,
   onReorderMove,
+  eagerImage = false,
 }: CardProps) {
   const isCollage = collageImages && collageImages.length > 1;
   const mediaAspectRatio = parseAspectRatio(aspectRatio);
@@ -247,6 +250,7 @@ function ContentCard({
           ) : (
             <Image
               url={imgSrc}
+              eager={eagerImage}
               fallbackSrc={defaultImageSrc}
               height="100%"
               width="100%"
@@ -325,6 +329,7 @@ export default memo(
   ContentCard,
   (prev, next) =>
     prev.imgSrc === next.imgSrc &&
+    prev.eagerImage === next.eagerImage &&
     prev.title === next.title &&
     prev.subtitle === next.subtitle &&
     prev.collageImages?.join(',') === next.collageImages?.join(',') &&

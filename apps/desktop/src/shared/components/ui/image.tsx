@@ -35,6 +35,8 @@ interface ImageProps {
   tmdbSize?: TmdbImageSize;
   /** Placeholder while loading. Disable it for images with transparency, where it shows through. */
   showSkeleton?: boolean;
+  /** Requests the image right away, without waiting for it to be on screen. */
+  eager?: boolean;
   style?: React.CSSProperties;
   className?: string;
 }
@@ -137,6 +139,7 @@ const Image: React.FC<ImageProps> = ({
   objectFit = 'cover',
   tmdbSize = 'original',
   showSkeleton = true,
+  eager = false,
   className = '',
 }) => {
   const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
@@ -158,6 +161,7 @@ const Image: React.FC<ImageProps> = ({
   const [imageState, dispatchImageState] = useReducer(imageReducer, {
     ...INITIAL_IMAGE_STATE,
     imageSrc: directImageSrc,
+    isInView: eager,
   });
   const { imageSrc, isLoading, hasError, isInView } = imageState;
 
@@ -204,6 +208,11 @@ const Image: React.FC<ImageProps> = ({
 
   // Intersection Observer for lazy loading
   useEffect(() => {
+    if (eager) {
+      dispatchImageState({ type: 'enter-view' });
+      return;
+    }
+
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
@@ -221,7 +230,7 @@ const Image: React.FC<ImageProps> = ({
     }
 
     return () => observer.disconnect();
-  }, []);
+  }, [eager]);
 
   const handleImageLoad = () => {
     dispatchImageState({ type: 'mark-loaded' });

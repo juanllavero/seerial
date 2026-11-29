@@ -9,7 +9,6 @@
  */
 
 .seerial-intro {
-  --intro-cyan: 30 226 238;
   --intro-ease: cubic-bezier(0.16, 1, 0.3, 1);
   --mark-height: 17dvh;
   /* How far the S sits below the baseline of "eerial" (share of its height) */
@@ -50,7 +49,7 @@
   width: 100%;
   height: 100%;
   opacity: 0;
-  filter: blur(18px) drop-shadow(0 0 0 rgb(var(--intro-cyan) / 0));
+  filter: blur(18px);
   transform: scale(0.8) translateY(2dvh);
   animation: intro-mark-focus 1.2s var(--intro-ease) 0.15s forwards;
 }
@@ -124,11 +123,11 @@
 
 @keyframes intro-mark-focus {
   60% {
-    filter: blur(0) drop-shadow(0 0 3.5dvh rgb(var(--intro-cyan) / 0.55));
+    filter: blur(0);
   }
   to {
     opacity: 1;
-    filter: blur(0) drop-shadow(0 0 1.6dvh rgb(var(--intro-cyan) / 0.28));
+    filter: blur(0);
     transform: scale(1) translateY(0);
   }
 }
