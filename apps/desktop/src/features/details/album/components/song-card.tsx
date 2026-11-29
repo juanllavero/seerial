@@ -3,8 +3,8 @@ import { memo } from 'react';
 import { AnimatedSoundBars } from '@/features/music-player';
 import { NavigationButton } from '@/shared/components/navigation';
 import { Tertiary } from '@/shared/components/text';
-import FlexBox from '@/shared/components/ui/flex-box';
 import DolbyAtmosBadge from '@/shared/components/ui/dolby-atmos-badge';
+import FlexBox from '@/shared/components/ui/flex-box';
 
 interface SongCardProps {
   song: Song;
@@ -49,7 +49,7 @@ function SongCard({
       }
     >
       <FlexBox justify="space-between" padding="0 1.5rem" width={'100%'}>
-        <FlexBox gap={1.5} items="center" justify="center" className="relative">
+        <FlexBox gap={1.5} align="center" items="center" justify="center" className="relative">
           <FlexBox justify="center" items="center" width={'1dvh'}>
             {isCurrentSong ? (
               <AnimatedSoundBars
@@ -62,13 +62,15 @@ function SongCard({
             )}
           </FlexBox>
           <Tertiary className="text-current! truncate max-w-[70dvh]">{song.title}</Tertiary>
+          {/* Lowered so the baseline of the logo matches the title's: its box includes the
+              descender of the "y", which leaves the wordmark high when the boxes are centered */}
+          <FlexBox align="center" style={{ position: 'relative', top: '0.3dvh' }}>
+            {!!song.hasDolbyAtmos && <DolbyAtmosBadge height="1.5dvh" />}
+          </FlexBox>
         </FlexBox>
-        <FlexBox gap={1} items="center" className="shrink-0">
-          {!!song.hasDolbyAtmos && <DolbyAtmosBadge />}
-          <Tertiary className="text-current!">
-            {song.duration ? formatTime(song.duration) : ''}
-          </Tertiary>
-        </FlexBox>
+        <Tertiary className="text-current!">
+          {song.duration ? formatTime(song.duration) : ''}
+        </Tertiary>
       </FlexBox>
     </NavigationButton>
   );

@@ -4,6 +4,7 @@ import { useMusicStore, useServerStore } from '@seerial/stores';
 import { invoke } from '@tauri-apps/api/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { shallow } from 'zustand/shallow';
+import { useSettingsStore } from '@/shared/stores';
 import { isGenuineEnd } from '@/shared/utils/playback-end';
 
 const READY_POLL_INTERVAL_MS = 250;
@@ -516,6 +517,11 @@ export function useMusicPlayerMpv({
       if (resume && !resume.shouldPlay) {
         await invoke('pause');
       }
+
+      // Only the video pages apply the audio settings: without this, music started before any
+      // video is decoded to PCM and the receiver never gets the Atmos stream
+      const { exclusiveAudio } = useSettingsStore.getState().settings;
+      await invoke('set_audio_exclusive', { enabled: exclusiveAudio }).catch(console.error);
 
       await invoke('load_url', { url: `${serverUrl}${signedUrl}` });
 
