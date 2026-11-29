@@ -207,16 +207,11 @@ export async function getChapters(videoPath: string): Promise<ChapterData[]> {
   const chaptersArray: ChapterData[] = [];
 
   try {
-    const stdout = await executeFfprobeRaw([
-      '-v',
-      'error',
-      '-show_entries',
-      'chapter',
-      '-of',
-      'json',
-      '-i',
-      videoPath,
-    ]);
+    // A sleeping or network drive can take longer than the default timeout to answer
+    const stdout = await executeFfprobeRaw(
+      ['-v', 'error', '-show_entries', 'chapter', '-of', 'json', '-i', videoPath],
+      30000,
+    );
 
     const metadata = JSON.parse(stdout);
     const chapters = metadata.chapters || [];

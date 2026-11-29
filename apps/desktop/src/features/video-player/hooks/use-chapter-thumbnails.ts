@@ -6,11 +6,11 @@ import { useEffect, useRef, useState } from 'react';
 
 const POSITION_POLL_INTERVAL_MS = 1000;
 
-export function useChapterThumbnails(videoId: string, hasChapters: boolean) {
+export function useChapterThumbnails(videoId: string) {
   const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
 
   const { data: chapters } = useGetVideoChapterThumbnails<Chapter[]>(videoId, {
-    enabled: hasChapters && !!videoId && serverUrl !== '',
+    enabled: !!videoId && serverUrl !== '',
     staleTime: Number.POSITIVE_INFINITY,
   });
 

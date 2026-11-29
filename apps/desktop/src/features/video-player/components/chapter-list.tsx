@@ -90,7 +90,8 @@ function ChapterList({
         >
           {chapters.map((chapter, i) => (
             <ChapterCard
-              key={`chapter-time-${chapter.time}`}
+              // Some files have several chapters at the same time
+              key={`chapter-${i}-${chapter.time}`}
               chapter={chapter}
               isActive={i === activeIndex}
               focusKey={`chapter-${i}`}

@@ -800,7 +800,7 @@ export class ScanSeriesUseCase {
     logger.info({ videoId: video.id, filePath }, 'Extracting media info for video');
 
     try {
-      const mediaInfo = await getMediaInfo(filePath, false);
+      const mediaInfo = await getMediaInfo(filePath);
       if (!mediaInfo) {
         logger.warn({ filePath }, 'getMediaInfo returned no data for episode video');
         return;
@@ -809,6 +809,7 @@ export class ScanSeriesUseCase {
       video.videoTracks = mediaInfo.videoTracks;
       video.subtitleTracks = mediaInfo.subtitleTracks;
       video.audioTracks = mediaInfo.audioTracks;
+      video.chapters = mediaInfo.chapters;
       video.runtime = mediaInfo.duration;
       await this.videoRepo.update(video.id, video);
     } catch (_e) {

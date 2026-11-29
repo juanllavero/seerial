@@ -256,7 +256,13 @@ export class VideosController extends Controller {
       throw new NotFoundException(messages.errors.notFound.video);
     }
 
+    // Read from the file every time: the stored list may be missing or belong to an older file
     const chapters = await getChapters(video.fileSrc);
+
+    // Stored before the thumbnails, so the next playback lists the chapters straight away
+    if (chapters.length && JSON.stringify(video.chapters) !== JSON.stringify(chapters)) {
+      await useCases.updateVideo().execute(video.id, { chapters });
+    }
 
     if (!chapters.length) {
       return ApiResponse.success([], messages.success.fetch);

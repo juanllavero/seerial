@@ -82,12 +82,12 @@ export default function VideoPlayer({
     enabled: playerInputEnabled,
   });
 
-  const hasChapters = !!video.chapters?.length;
-  const chapterThumbnails = useChapterThumbnails(video.id, hasChapters);
+  // Always asked to the server, which reads them from the file: the stored list may be empty
+  const chapterThumbnails = useChapterThumbnails(video.id);
   const chapters = normalizeChapters(chapterThumbnails ?? video.chapters ?? [], (number) =>
     t('chapterNumber', { number }),
   );
-  const position = usePlaybackPosition(hasChapters && chapters.length > 0);
+  const position = usePlaybackPosition(chapters.length > 0);
 
   // Handle back navigation with a pre-action to stop the video before navigating back
   useKeyboardBack({
