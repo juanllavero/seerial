@@ -3,6 +3,10 @@ import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
 import { AlbumArtistModel } from '@/api/v1/albums/infrastructure/persistence/models/AlbumArtistModel';
 import { AlbumModel } from '@/api/v1/albums/infrastructure/persistence/models/AlbumModel';
 import { ArtistModel } from '@/api/v1/artists/infrastructure/persistence/models/ArtistModel';
+import { CatalogLinkModel } from '@/api/v1/catalog/infrastructure/persistence/models/CatalogLinkModel';
+import { ExternalSourceModel } from '@/api/v1/catalog/infrastructure/persistence/models/ExternalSourceModel';
+import { MusicDownloadJobModel } from '@/api/v1/catalog/infrastructure/persistence/models/MusicDownloadJobModel';
+import { PlayEventModel } from '@/api/v1/music/infrastructure/persistence/models/PlayEventModel';
 import { CollectionModel } from '@/api/v1/collections/infrastructure/persistence/models/CollectionModel';
 import { EpisodeModel } from '@/api/v1/episodes/infrastructure/persistence/models/EpisodeModel';
 import { LibraryCollectionModel } from '@/api/v1/libraries/infrastructure/persistence/models/LibraryCollectionModel';
@@ -97,6 +101,10 @@ export class DatabaseManager {
           UserModel,
           UserLibraryModel,
           UserPlayListModel,
+          PlayEventModel,
+          ExternalSourceModel,
+          CatalogLinkModel,
+          MusicDownloadJobModel,
           UserVideoPreferenceModel,
         ],
         logging: false,

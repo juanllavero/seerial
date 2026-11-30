@@ -1,5 +1,7 @@
 export * from "./enums/index";
 export * from "./interfaces/domain-media";
+export * from "./interfaces/domain-music";
+export * from "./interfaces/domain-catalog";
 export * from "./interfaces/domain-server";
 export * from "./interfaces/domain-user";
 export * from "./interfaces/media-core";
@@ -13,5 +15,6 @@ export * from "./mappers/user";
 export * from "./utils/constants";
 export * from "./utils/utils";
 export * from "./utils/media-badges";
+export * from "./utils/lyrics";
 export * from "./utils/track-selection";
 export * from "./utils/season-names";

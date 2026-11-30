@@ -120,9 +120,12 @@ export class AccessControlService {
 
     const playList = await PlayListModel.findOne({
       where: { id: playListId },
-      select: { id: true, libraryId: true },
+      select: { id: true, libraryId: true, userId: true },
     });
     if (!playList) return true; // Unknown id: let the use case answer 404
+
+    // Users always read the playlists they created
+    if (playList.userId && playList.userId === user.id) return true;
 
     if (playList.libraryId) {
       return AccessControlService.canAccessLibrary(user, playList.libraryId);
@@ -241,6 +244,41 @@ export class AccessControlService {
           : await AlbumModel.find({ where, select: { id: true } });
     const visible = new Set(rows.map((row) => row.id));
     return items.filter((item) => visible.has(item.id));
+  }
+
+  /**
+   * Keeps the playlists the user can read: folder playlists of readable libraries, plus the
+   * playlists an admin granted. Admins read all of them.
+   */
+  static async filterReadablePlayLists<
+    T extends { id: string; libraryId?: string | null; userId?: string | null },
+  >(user: UserDTO, playLists: T[]): Promise<T[]> {
+    if (AccessControlService.isAdmin(user)) return playLists;
+
+    const [libraryIds, granted] = await Promise.all([
+      AccessControlService.getAllowedLibraryIds(user),
+      AccessControlService.getGrantedPlayListIds(user),
+    ]);
+    return playLists.filter((playList) => {
+      if (playList.userId && playList.userId === user.id) return true;
+      return playList.libraryId
+        ? (libraryIds ?? []).includes(playList.libraryId)
+        : (granted ?? []).includes(playList.id);
+    });
+  }
+
+  /**
+   * Who can change a playlist: its owner, or an admin. Folder playlists (created from the library
+   * "Playlists" folder) belong to the library, so only admins can change them.
+   */
+  static async canEditPlayList(user: UserDTO, playListId: string): Promise<boolean> {
+    if (AccessControlService.isAdmin(user)) return true;
+    const playList = await PlayListModel.findOne({
+      where: { id: playListId },
+      select: { id: true, userId: true, libraryId: true, folder: true },
+    });
+    if (!playList || playList.libraryId || playList.folder) return false;
+    return !!playList.userId && playList.userId === user.id;
   }
 
   /** Throws 403 for anything that is not an admin. Used for write-only concerns on shared routes. */

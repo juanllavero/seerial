@@ -128,7 +128,30 @@ function safeGetCookieValue(name: string): string | null {
     }
 }
 
+type AuthTokenResolver = () => string | null
+let authTokenResolver: AuthTokenResolver | null = null
+
+type TokenRefreshHandler = (token: string) => void
+let tokenRefreshHandler: TokenRefreshHandler | null = null
+
+/**
+ * Overrides where the Bearer token comes from. Platforms without `localStorage` or cookies
+ * (React Native) keep it in their own secure storage and register it here.
+ */
+export function setAuthTokenResolver(resolver: AuthTokenResolver | null): void {
+    authTokenResolver = resolver
+}
+
+/** Called with the renewed token the server sends in `X-New-Token`. */
+export function setTokenRefreshHandler(handler: TokenRefreshHandler | null): void {
+    tokenRefreshHandler = handler
+}
+
 function getAuthToken(): string | null {
+    if (authTokenResolver) {
+        return authTokenResolver()
+    }
+
     const fromStorage = safeGetLocalStorageValue('auth:token')
     if (fromStorage) {
         return fromStorage
@@ -213,7 +236,9 @@ apiClient.interceptors.request.use((config) => {
 apiClient.interceptors.response.use(
     (response) => {
         const newToken = response.headers['x-new-token'] as string | undefined
-        if (newToken) {
+        if (newToken && tokenRefreshHandler) {
+            tokenRefreshHandler(newToken)
+        } else if (newToken) {
             // Update localStorage token (for Bearer-auth environments)
             try {
                 localStorage.setItem('auth:token', newToken)

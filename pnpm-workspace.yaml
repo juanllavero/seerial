@@ -25,6 +25,16 @@ ignoredBuiltDependencies:
 
 minimumReleaseAge: 1440
 
+# The registry metadata of some React Native / Expo packages has no "time" field, which the
+# release age check needs (apps/mobile)
+minimumReleaseAgeExclude:
+  - "@react-native/*"
+  - "@expo/*"
+  - "expo"
+  - "expo-*"
+  - "react-native"
+  - "react-native-*"
+
 onlyBuiltDependencies:
   - bcrypt
   - better-sqlite3

@@ -10,6 +10,26 @@ import { AddArtistUseCase } from '@/api/v1/artists/application/usecases/AddArtis
 import { DeleteArtistUseCase } from '@/api/v1/artists/application/usecases/DeleteArtistUseCase';
 import { GetArtistByIdUseCase } from '@/api/v1/artists/application/usecases/GetArtistByIdUseCase';
 import { UpdateArtistUseCase } from '@/api/v1/artists/application/usecases/UpdateArtistUseCase';
+import { GetMusicAlbumsUseCase } from '@/api/v1/music/application/usecases/GetMusicAlbumsUseCase';
+import { GetMusicAlbumUseCase } from '@/api/v1/music/application/usecases/GetMusicAlbumUseCase';
+import { GetMusicArtistsUseCase } from '@/api/v1/music/application/usecases/GetMusicArtistsUseCase';
+import { GetMusicArtistUseCase } from '@/api/v1/music/application/usecases/GetMusicArtistUseCase';
+import { GetMusicSongsUseCase } from '@/api/v1/music/application/usecases/GetMusicSongsUseCase';
+import { PrepareMobileStreamUseCase } from '@/api/v1/music/application/usecases/PrepareMobileStreamUseCase';
+import { MusicQueriesRepositoryImpl } from '@/api/v1/music/infrastructure/persistence/repositories/MusicQueriesRepositoryImpl';
+import { PlayHistoryRepositoryImpl } from '@/api/v1/music/infrastructure/persistence/repositories/PlayHistoryRepositoryImpl';
+import { GetRecentlyPlayedUseCase } from '@/api/v1/music/application/usecases/GetRecentlyPlayedUseCase';
+import { RecordPlaysUseCase } from '@/api/v1/music/application/usecases/RecordPlaysUseCase';
+import { PriorityTaskQueue } from '@/api/v1/catalog/application/services/PriorityTaskQueue';
+import { DeezerCatalogAdapter } from '@/api/v1/catalog/infrastructure/adapters/deezer/DeezerCatalogAdapter';
+import { LrclibLyricsAdapter } from '@/api/v1/catalog/infrastructure/adapters/lrclib/LrclibLyricsAdapter';
+import { YtDlpAudioSourceAdapter } from '@/api/v1/catalog/infrastructure/adapters/ytdlp/YtDlpAudioSourceAdapter';
+import { LibraryMatcherImpl } from '@/api/v1/catalog/infrastructure/persistence/repositories/LibraryMatcherImpl';
+import { CatalogBrowser } from '@/api/v1/catalog/infrastructure/services/CatalogBrowser';
+import { CatalogStreamService } from '@/api/v1/catalog/infrastructure/services/CatalogStreamService';
+import { ExternalAudioService } from '@/api/v1/catalog/infrastructure/services/ExternalAudioService';
+import { LibraryImportService } from '@/api/v1/catalog/infrastructure/services/LibraryImportService';
+import { MobileAudioServiceImpl } from '@/api/v1/music/infrastructure/services/MobileAudioServiceImpl';
 import { ArtistsRepositoryImpl } from '@/api/v1/artists/infrastructure/persistence/repositories/ArtistsRepositoryImpl';
 import { AddAlbumToCollectionUseCase } from '@/api/v1/collections/application/usecases/AddAlbumToCollectionUseCase';
 import { AddLibraryToCollectionUseCase } from '@/api/v1/collections/application/usecases/AddLibraryUseCase';
@@ -166,6 +186,7 @@ export const videoExtractionService = new VideoExtractionServiceImpl();
 export const fileSystemService = new FileSystemServiceImpl();
 export const mediaInfoService = new MediaInfoServiceImpl();
 export const audioProcessingService = new AudioProcessingServiceImpl();
+export const mobileAudioService = new MobileAudioServiceImpl();
 export const notificationService = new NotificationServiceImpl();
 export const downloaderService = new DownloaderServiceImpl();
 export const externalSearchService = new ExternalSearchService();
@@ -194,6 +215,40 @@ export const watchListRepo = new WatchListRepositoryImpl();
 export const playlistRepo = new PlayListRepositoryImpl();
 export const serversRepo = new ServersRepositoryImpl();
 export const usersRepo = new UsersRepositoryImpl();
+export const musicQueries = new MusicQueriesRepositoryImpl();
+export const playHistory = new PlayHistoryRepositoryImpl();
+
+// Public music catalog (mobile client)
+export const catalogProvider = new DeezerCatalogAdapter();
+export const catalogLyricsProvider = new LrclibLyricsAdapter();
+export const libraryMatcher = new LibraryMatcherImpl();
+/** yt-dlp processes for catalog audio: playback first, then prefetch, then library downloads */
+export const catalogAudioQueue = new PriorityTaskQueue(2);
+export const externalAudioService = new ExternalAudioService(
+  new YtDlpAudioSourceAdapter(),
+  catalogAudioQueue,
+);
+export const libraryImportService = new LibraryImportService(
+  catalogProvider,
+  externalAudioService,
+  catalogLyricsProvider,
+  libraryMatcher,
+);
+export const catalogBrowser = new CatalogBrowser(
+  catalogProvider,
+  libraryMatcher,
+  catalogLyricsProvider,
+  playHistory,
+  (ids) => libraryImportService.getStates(ids),
+);
+export const catalogStreamService = new CatalogStreamService(
+  catalogProvider,
+  libraryMatcher,
+  externalAudioService,
+  mobileAudioService,
+  // Resolved when called: `useCases` is defined below
+  () => useCases.prepareMobileStream(),
+);
 
 // Use cases factories
 export const useCases = {
@@ -338,6 +393,17 @@ export const useCases = {
       collectionsRepo,
       notificationService,
     ),
+
+  // Music (mobile client)
+  getMusicAlbums: () => new GetMusicAlbumsUseCase(musicQueries),
+  getMusicAlbum: () => new GetMusicAlbumUseCase(musicQueries),
+  getMusicArtists: () => new GetMusicArtistsUseCase(musicQueries),
+  getMusicArtist: () => new GetMusicArtistUseCase(musicQueries),
+  getMusicSongs: () => new GetMusicSongsUseCase(musicQueries),
+  prepareMobileStream: () =>
+    new PrepareMobileStreamUseCase((id) => songsRepo.findById(id), mobileAudioService),
+  recordPlays: () => new RecordPlaysUseCase(playHistory),
+  getRecentlyPlayed: () => new GetRecentlyPlayedUseCase(playHistory),
 
   // Episodes
   getEpisodesBySeasonId: () => new FindEpisodesBySeasonIdUseCase(episodesRepo),
