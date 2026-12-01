@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useSessionStore } from '@/shared/session/session-store';
-import { colors } from '@/shared/theme/colors';
+import { ACCENT, colors, ON_ACCENT } from '@/shared/theme/colors';
 import {
   fetchServerInfo,
   fetchServerUsers,
@@ -20,6 +20,7 @@ import {
   normalizeServerUrl,
   type ServerInfo,
 } from './connect-api';
+import { useServerDiscovery } from './use-server-discovery';
 
 type Step = 'server' | 'user';
 
@@ -36,6 +37,19 @@ export default function ConnectScreen() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // The first time, a network with a single server goes straight to the sign-in
+  const discovery = useServerDiscovery(step === 'server', (only) => {
+    if (!savedServer && !address.trim()) selectServer(only);
+  });
+
+  const selectServer = (info: ServerInfo) => {
+    setServer(info);
+    setAddress(info.url);
+    setUsersLoaded(false);
+    setError(null);
+    setStep('user');
+  };
 
   useEffect(() => {
     if (step !== 'user' || !server || usersLoaded) return;
@@ -55,10 +69,7 @@ export default function ConnectScreen() {
     setError(null);
     try {
       const info = await fetchServerInfo(normalizeServerUrl(address));
-      setServer(info);
-      setAddress(info.url);
-      setUsersLoaded(false);
-      setStep('user');
+      selectServer(info);
     } catch (connectError) {
       setError((connectError as Error).message);
     } finally {
@@ -98,8 +109,27 @@ export default function ConnectScreen() {
 
         {step === 'server' ? (
           <>
+            {discovery.servers.map((found) => (
+              <Pressable key={found.url} onPress={() => selectServer(found)} style={styles.found}>
+                <SymbolView name="server.rack" size={18} tintColor={colors.accent} />
+                <View>
+                  <Text style={styles.serverName}>{found.name}</Text>
+                  <Text style={styles.foundUrl}>{found.url}</Text>
+                </View>
+              </Pressable>
+            ))}
+            {discovery.searching ? (
+              <View style={styles.searching}>
+                <ActivityIndicator />
+                <Text style={styles.foundUrl}>Buscando servidores en tu red…</Text>
+              </View>
+            ) : (
+              <Pressable onPress={discovery.search}>
+                <Text style={styles.searchAgain}>Buscar de nuevo</Text>
+              </Pressable>
+            )}
             <Text style={styles.subtitle}>
-              Escribe la dirección de tu servidor Seerial (por ejemplo 192.168.1.10 o
+              O escribe la dirección de tu servidor Seerial (por ejemplo 192.168.1.10 o
               https://musica.midominio.com).
             </Text>
             <TextInput
@@ -203,7 +233,11 @@ function PrimaryButton({
       disabled={busy || disabled}
       style={({ pressed }) => [styles.button, (pressed || disabled) && styles.buttonDimmed]}
     >
-      {busy ? <ActivityIndicator color="white" /> : <Text style={styles.buttonText}>{label}</Text>}
+      {busy ? (
+        <ActivityIndicator color={ON_ACCENT} />
+      ) : (
+        <Text style={styles.buttonText}>{label}</Text>
+      )}
     </Pressable>
   );
 }
@@ -247,14 +281,14 @@ const styles = StyleSheet.create({
     borderRadius: 25,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.accent,
+    backgroundColor: ACCENT,
     marginTop: 6,
   },
   buttonDimmed: {
     opacity: 0.6,
   },
   buttonText: {
-    color: 'white',
+    color: ON_ACCENT,
     fontSize: 17,
     fontWeight: '600',
   },
@@ -267,6 +301,30 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 18,
     backgroundColor: colors.fill,
+  },
+  found: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    borderRadius: 12,
+    borderCurve: 'continuous',
+    backgroundColor: colors.secondaryBackground,
+  },
+  foundUrl: {
+    fontSize: 13,
+    color: colors.secondaryLabel,
+  },
+  searching: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+  },
+  searchAgain: {
+    fontSize: 15,
+    color: colors.accent,
+    textAlign: 'center',
   },
   serverName: {
     fontSize: 15,
@@ -290,14 +348,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.fill,
   },
   userChipSelected: {
-    backgroundColor: colors.accent,
+    backgroundColor: ACCENT,
   },
   userText: {
     fontSize: 15,
     color: colors.label,
   },
   userTextSelected: {
-    color: 'white',
+    color: ON_ACCENT,
     fontWeight: '600',
   },
   error: {

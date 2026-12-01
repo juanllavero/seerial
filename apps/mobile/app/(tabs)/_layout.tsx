@@ -2,13 +2,13 @@
 import { NativeTabs } from 'expo-router/native-tabs';
 import { MiniPlayer } from '@/features/player/mini-player';
 import { usePlayerStore } from '@/shared/player/player-store';
-import { ACCENT } from '@/shared/theme/colors';
+import { colors } from '@/shared/theme/colors';
 
 export default function TabsLayout() {
   const hasTrack = usePlayerStore((state) => state.index >= 0 && state.queue.length > 0);
 
   return (
-    <NativeTabs tintColor={ACCENT} minimizeBehavior="onScrollDown">
+    <NativeTabs tintColor={colors.accent} minimizeBehavior="onScrollDown">
       <NativeTabs.Trigger name="home">
         <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} />
         <NativeTabs.Trigger.Label>Inicio</NativeTabs.Trigger.Label>

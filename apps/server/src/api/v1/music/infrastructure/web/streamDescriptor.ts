@@ -1,5 +1,6 @@
 import type { MusicStreamDescriptor } from '@seerial/domain';
 import jwt from 'jsonwebtoken';
+import { HLS_MIME_TYPE } from '@/api/v1/catalog/infrastructure/services/GrowingAudio';
 import { getJwtSecret } from '@/utils/jwt-secret';
 import type { PreparedMobileStream } from '../../application/usecases/PrepareMobileStreamUseCase';
 
@@ -18,8 +19,12 @@ export function signStreamDescriptor(
     expiresIn: MOBILE_STREAM_TTL_SECONDS,
   });
 
+  const params = new URLSearchParams({ token });
+  // The same route serves the file and, for songs still downloading, its HLS playlist
+  if (prepared.mimeType === HLS_MIME_TYPE) params.set('format', 'hls');
+
   return {
-    url: `/songs/stream?${new URLSearchParams({ token }).toString()}`,
+    url: `/songs/stream?${params.toString()}`,
     mode: prepared.mode,
     variant: prepared.variant,
     codec: prepared.codec,

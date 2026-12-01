@@ -5,9 +5,11 @@ import { usePlayerStore } from '@/shared/player/player-store';
 import { useTrackActions } from '@/shared/player/track-actions';
 import { catalogToMusicTrack } from './catalog-tracks';
 import { useAddToLibrary } from './use-add-to-library';
+import { usePrefetchCatalog } from './use-prefetch-catalog';
 
 /** What every list of catalog tracks needs: play from a row, its menu, "Add to library" */
 export function useCatalogTracks(tracks: CatalogTrack[], context?: PlayContext) {
+  usePrefetchCatalog(tracks);
   const showActions = useTrackActions();
   const { canAdd, states, add } = useAddToLibrary();
   const playable = useMemo(() => tracks.map(catalogToMusicTrack), [tracks]);

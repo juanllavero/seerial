@@ -16,7 +16,6 @@ import { LoadingState, MessageState } from '@/shared/components/screen-state';
 import { useMediaLinks } from '@/shared/navigation/use-media-links';
 import { useDownloadsStore } from '@/shared/offline/downloads-store';
 import { useRecentlyPlayed } from '@/shared/player/recently-played';
-import { useSessionStore } from '@/shared/session/session-store';
 import { colors } from '@/shared/theme/colors';
 import { joinArtists } from '@/shared/utils/format';
 
@@ -119,7 +118,6 @@ function pickRandom(albums: MusicAlbumSummary[], count: number): MusicAlbumSumma
 
 export default function HomeScreen() {
   const router = useRouter();
-  const user = useSessionStore((state) => state.user);
   const localRecent = useRecentlyPlayed((state) => state.items);
   const downloadedCount = useDownloadsStore(
     (state) => Object.values(state.tracks).filter((entry) => entry.state === 'done').length,
@@ -169,10 +167,16 @@ export default function HomeScreen() {
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={false} onRefresh={refresh} />}
     >
-      <Pressable onPress={() => router.push('/settings')} style={styles.account}>
-        <Text style={styles.greeting}>Hola, {user?.username}</Text>
-        <SymbolView name="person.crop.circle" size={26} tintColor={colors.accent} />
-      </Pressable>
+      <View style={styles.titleRow}>
+        <Text style={styles.title}>Inicio</Text>
+        <Pressable
+          onPress={() => router.push('/settings')}
+          hitSlop={10}
+          accessibilityLabel="Ajustes"
+        >
+          <SymbolView name="person.crop.circle" size={32} tintColor={colors.accent} />
+        </Pressable>
+      </View>
 
       {isOffline && (
         <Pressable
@@ -289,16 +293,17 @@ const styles = StyleSheet.create({
   content: {
     paddingBottom: 140,
   },
-  account: {
+  titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingTop: 4,
+    paddingTop: 8,
   },
-  greeting: {
-    fontSize: 15,
-    color: colors.secondaryLabel,
+  title: {
+    fontSize: 34,
+    fontWeight: '700',
+    color: colors.label,
   },
   offline: {
     flexDirection: 'row',

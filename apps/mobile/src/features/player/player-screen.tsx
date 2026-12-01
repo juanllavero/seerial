@@ -1,6 +1,5 @@
 import { useMusicAlbum } from '@seerial/api';
 import * as Haptics from 'expo-haptics';
-import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
@@ -17,9 +16,9 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-na
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isCatalogTrack } from '@/shared/catalog/catalog-tracks';
 import { AnimatedArtwork } from '@/shared/components/animated-artwork';
+import { ArtworkGradient } from '@/shared/components/artwork-gradient';
 import { ArtworkImage } from '@/shared/components/artwork-image';
 import { AtmosBadge, Badge, LosslessBadge } from '@/shared/components/quality-badges';
-import { artworkSource } from '@/shared/images/artwork';
 import { player } from '@/shared/player/player-controller';
 import { selectCurrentTrack, selectIsPlaying, usePlayerStore } from '@/shared/player/player-store';
 import { useTrackActions } from '@/shared/player/track-actions';
@@ -87,7 +86,6 @@ export default function PlayerScreen() {
 
   if (!track) return null;
 
-  const background = artworkSource(track.coverSrc, 300);
   const artworkSize = width - 64;
   const isAtmos = stream?.isAtmos ?? false;
   const isLossless = stream?.isLossless ?? track.isLossless;
@@ -97,15 +95,7 @@ export default function PlayerScreen() {
   return (
     <View style={styles.container}>
       <StatusBar style="light" />
-      {background && (
-        <Image
-          source={background}
-          style={StyleSheet.absoluteFill}
-          blurRadius={70}
-          contentFit="cover"
-        />
-      )}
-      <View style={[StyleSheet.absoluteFill, styles.dim]} />
+      <ArtworkGradient src={track.coverSrc} tone="dark" />
 
       <View
         style={[
@@ -223,9 +213,9 @@ export default function PlayerScreen() {
         </View>
 
         <View style={styles.volumeRow}>
-          <SymbolView name="speaker.fill" size={13} tintColor="rgba(255,255,255,0.6)" />
+          <SymbolView name="speaker.fill" size={18} tintColor="rgba(255,255,255,0.7)" />
           <VolumeSlider style={styles.volume} />
-          <SymbolView name="speaker.wave.3.fill" size={13} tintColor="rgba(255,255,255,0.6)" />
+          <SymbolView name="speaker.wave.3.fill" size={22} tintColor="rgba(255,255,255,0.7)" />
         </View>
 
         <View style={styles.bottomRow}>
@@ -263,10 +253,7 @@ export default function PlayerScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#1c1c1e',
-  },
-  dim: {
-    backgroundColor: 'rgba(0,0,0,0.38)',
+    backgroundColor: 'black',
   },
   content: {
     flex: 1,

@@ -6,6 +6,7 @@ import { useCallback, useMemo } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { CatalogTrackRow } from '@/shared/catalog/catalog-track-row';
 import { useCatalogTracks } from '@/shared/catalog/use-catalog-tracks';
+import { ArtworkBackground } from '@/shared/components/artwork-background';
 import { ArtworkImage } from '@/shared/components/artwork-image';
 import { PlayButtons } from '@/shared/components/play-buttons';
 import { ErrorState, LoadingState } from '@/shared/components/screen-state';
@@ -84,37 +85,39 @@ export default function CatalogAlbumScreen() {
             ) : null,
         }}
       />
-      <FlatList
-        data={album.tracks}
-        keyExtractor={(track) => track.id}
-        renderItem={renderItem}
-        contentInsetAdjustmentBehavior="automatic"
-        ListHeaderComponent={
-          <View style={styles.header}>
-            <ArtworkImage src={album.coverUrl} size={260} radius={12} resolution={1000} />
-            <View style={styles.titles}>
-              <Text style={styles.title}>{album.title}</Text>
-              <Pressable onPress={() => openCatalogArtist(album.artist.id)}>
-                <Text style={styles.artist}>{album.artist.name}</Text>
-              </Pressable>
-              {!!details && <Text style={styles.details}>{details}</Text>}
-              {!!libraryAlbumId && (
-                <Pressable onPress={() => openAlbum(libraryAlbumId)} style={styles.inLibrary}>
-                  <SymbolView name="checkmark.circle.fill" size={13} tintColor={colors.accent} />
-                  <Text style={styles.inLibraryText}>En tu biblioteca</Text>
+      <ArtworkBackground src={album.coverUrl}>
+        <FlatList
+          data={album.tracks}
+          keyExtractor={(track) => track.id}
+          renderItem={renderItem}
+          contentInsetAdjustmentBehavior="automatic"
+          ListHeaderComponent={
+            <View style={styles.header}>
+              <ArtworkImage src={album.coverUrl} size={260} radius={12} resolution={1000} />
+              <View style={styles.titles}>
+                <Text style={styles.title}>{album.title}</Text>
+                <Pressable onPress={() => openCatalogArtist(album.artist.id)}>
+                  <Text style={styles.artist}>{album.artist.name}</Text>
                 </Pressable>
-              )}
+                {!!details && <Text style={styles.details}>{details}</Text>}
+                {!!libraryAlbumId && (
+                  <Pressable onPress={() => openAlbum(libraryAlbumId)} style={styles.inLibrary}>
+                    <SymbolView name="checkmark.circle.fill" size={13} tintColor={colors.accent} />
+                    <Text style={styles.inLibraryText}>En tu biblioteca</Text>
+                  </Pressable>
+                )}
+              </View>
+              <PlayButtons onPlay={() => tracks.play(0)} onShuffle={() => tracks.play(0, true)} />
             </View>
-            <PlayButtons onPlay={() => tracks.play(0)} onShuffle={() => tracks.play(0, true)} />
-          </View>
-        }
-        ListFooterComponent={
-          <Text style={styles.footer}>
-            {album.tracks.length} canciones · {formatTotalDuration(album.duration)}
-            {album.label ? `\n© ${album.label}` : ''}
-          </Text>
-        }
-      />
+          }
+          ListFooterComponent={
+            <Text style={styles.footer}>
+              {album.tracks.length} canciones · {formatTotalDuration(album.duration)}
+              {album.label ? `\n© ${album.label}` : ''}
+            </Text>
+          }
+        />
+      </ArtworkBackground>
     </>
   );
 }

@@ -127,7 +127,11 @@ export default function SettingsScreen() {
     ]);
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={styles.content}
+      contentInsetAdjustmentBehavior="automatic"
+    >
       <Section title="Servidor">
         <View style={styles.row}>
           <SymbolView name="server.rack" size={18} tintColor={colors.accent} />

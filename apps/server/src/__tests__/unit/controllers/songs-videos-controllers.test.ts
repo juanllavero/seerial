@@ -33,6 +33,9 @@ jest.mock('@/api/v1/shared/infrastructure/adapters/di/container', () => ({
     getStreamableAudioPath: jest.fn(),
     streamFile: jest.fn(),
   },
+  externalAudioService: {
+    getGrowingFile: jest.fn(),
+  },
   videoExtractionService: {
     streamVideoThumbnail: jest.fn().mockResolvedValue(undefined),
     streamVideoSubtitles: jest.fn().mockResolvedValue(undefined),

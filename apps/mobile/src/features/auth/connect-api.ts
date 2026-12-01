@@ -1,7 +1,7 @@
 import { createServerClient, getApiErrorMessage, unwrapApiPayload } from '@seerial/api';
 import type { UserDTO } from '@seerial/domain';
 
-const DEFAULT_PORT = 34200;
+export const DEFAULT_PORT = 34200;
 
 export interface ServerInfo {
   url: string;

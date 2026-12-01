@@ -236,7 +236,12 @@ export class ImageProcessingServiceImpl implements ImageProcessingServicePort {
       finalRgbColors.push(finalRgbColors[0]);
     }
 
-    if (finalRgbColors.length === 0) return Array(4).fill('rgb(25, 25, 25)');
+    if (finalRgbColors.length === 0) {
+      // Covers without color: neutral, and as light as asked (light mode)
+      const { min } = options.targetLightness;
+      const grey = min > 0.5 ? Math.round(min * 255) : 25;
+      return Array(4).fill(`rgb(${grey}, ${grey}, ${grey})`);
+    }
     return finalRgbColors.map((c) => `rgb(${c.r}, ${c.g}, ${c.b})`);
   }
 

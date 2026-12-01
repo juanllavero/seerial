@@ -4,6 +4,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AnimatedArtwork } from '@/shared/components/animated-artwork';
+import { ArtworkBackground } from '@/shared/components/artwork-background';
 import { CollectionDownloadButton } from '@/shared/components/collection-download-button';
 import { PlayButtons } from '@/shared/components/play-buttons';
 import { AtmosBadge, LosslessBadge } from '@/shared/components/quality-badges';
@@ -80,44 +81,46 @@ export default function AlbumScreen() {
           ),
         }}
       />
-      <FlatList
-        data={album.tracks}
-        keyExtractor={(track) => track.id}
-        renderItem={renderItem}
-        contentInsetAdjustmentBehavior="automatic"
-        ListHeaderComponent={
-          <View style={styles.header}>
-            <AnimatedArtwork
-              folder={album.hasAnimatedArtwork ? album.folder : null}
-              coverSrc={album.coverSrc}
-              size={260}
-            />
-            <View style={styles.titles}>
-              <Text style={styles.title}>{album.title}</Text>
-              <Pressable
-                disabled={!mainArtist}
-                onPress={() => mainArtist && openArtist(mainArtist.id)}
-              >
-                <Text style={styles.artist}>{joinArtists(album.artists)}</Text>
-              </Pressable>
-              {!!details && <Text style={styles.details}>{details}</Text>}
-              {(album.hasDolbyAtmos || album.isLossless) && (
-                <View style={styles.badges}>
-                  {album.hasDolbyAtmos && <AtmosBadge />}
-                  {album.isLossless && <LosslessBadge />}
-                </View>
-              )}
+      <ArtworkBackground src={album.coverSrc}>
+        <FlatList
+          data={album.tracks}
+          keyExtractor={(track) => track.id}
+          renderItem={renderItem}
+          contentInsetAdjustmentBehavior="automatic"
+          ListHeaderComponent={
+            <View style={styles.header}>
+              <AnimatedArtwork
+                folder={album.hasAnimatedArtwork ? album.folder : null}
+                coverSrc={album.coverSrc}
+                size={260}
+              />
+              <View style={styles.titles}>
+                <Text style={styles.title}>{album.title}</Text>
+                <Pressable
+                  disabled={!mainArtist}
+                  onPress={() => mainArtist && openArtist(mainArtist.id)}
+                >
+                  <Text style={styles.artist}>{joinArtists(album.artists)}</Text>
+                </Pressable>
+                {!!details && <Text style={styles.details}>{details}</Text>}
+                {(album.hasDolbyAtmos || album.isLossless) && (
+                  <View style={styles.badges}>
+                    {album.hasDolbyAtmos && <AtmosBadge />}
+                    {album.isLossless && <LosslessBadge />}
+                  </View>
+                )}
+              </View>
+              <PlayButtons onPlay={() => play(0)} onShuffle={() => play(0, true)} />
             </View>
-            <PlayButtons onPlay={() => play(0)} onShuffle={() => play(0, true)} />
-          </View>
-        }
-        ListFooterComponent={
-          <Text style={styles.footer}>
-            {album.tracks.length} canciones · {formatTotalDuration(album.totalDuration)}
-            {discs > 1 ? ` · ${discs} discos` : ''}
-          </Text>
-        }
-      />
+          }
+          ListFooterComponent={
+            <Text style={styles.footer}>
+              {album.tracks.length} canciones · {formatTotalDuration(album.totalDuration)}
+              {discs > 1 ? ` · ${discs} discos` : ''}
+            </Text>
+          }
+        />
+      </ArtworkBackground>
     </>
   );
 }

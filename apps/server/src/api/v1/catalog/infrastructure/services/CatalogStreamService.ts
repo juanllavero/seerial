@@ -10,10 +10,14 @@ import type { CatalogProviderPort } from '../../application/ports/CatalogProvide
 import type { LibraryMatcherPort } from '../../application/ports/LibraryMatcherPort';
 import { TaskPriority } from '../../application/services/PriorityTaskQueue';
 import type { ExternalAudioService } from './ExternalAudioService';
+import { HLS_MIME_TYPE } from './GrowingAudio';
 
 const streamLogger = logger.child({ category: 'CatalogStream' });
 
+/** Songs downloaded in advance */
 const MAX_PREFETCH = 3;
+/** Songs whose source is searched in advance (the slowest step after the download) */
+const MAX_RESOLVE = 10;
 
 /**
  * Streams of catalog tracks: the library version when the user already has the song (with its
@@ -42,8 +46,24 @@ export class CatalogStreamService {
       if (local) return local;
     }
 
-    const file = await this.audio.getAudioFile(track, TaskPriority.play);
-    const prepared = await this.mobileAudio.prepare(file, request.profile ?? 'ios');
+    const audio = await this.audio.getPlayableAudio(track, TaskPriority.play);
+    if ('growing' in audio) {
+      // Still downloading: always AAC in M4A, which every client plays untouched. iOS gets it as
+      // HLS, the only way it starts before having the whole file
+      const hls = audio.growing.segmented && (request.profile ?? 'ios') === 'ios';
+      return {
+        path: audio.growing.path,
+        mode: 'passthrough',
+        codec: 'aac',
+        container: 'm4a',
+        channels: 2,
+        mimeType: hls ? HLS_MIME_TYPE : 'audio/mp4',
+        variant: 'original',
+        isAtmos: false,
+        isLossless: false,
+      };
+    }
+    const prepared = await this.mobileAudio.prepare(audio.file, request.profile ?? 'ios');
     return {
       ...prepared,
       variant: 'original',
@@ -52,15 +72,19 @@ export class CatalogStreamService {
     };
   }
 
-  /** Gets the next songs of the queue ready while the current one plays */
+  /**
+   * Gets songs likely to be played soon ready: the first ones are downloaded, the next ones only
+   * get their source searched.
+   */
   prefetch(catalogTrackIds: string[]): void {
-    for (const id of catalogTrackIds.slice(0, MAX_PREFETCH)) {
+    for (const [index, id] of catalogTrackIds.slice(0, MAX_RESOLVE).entries()) {
       void (async () => {
         const track = await this.catalog.getTrack(id);
         if (!track) return;
         const [matched] = await this.matcher.matchTracks([track], null);
         if (matched?.libraryMatch) return;
-        await this.audio.getAudioFile(track, TaskPriority.prefetch);
+        if (index < MAX_PREFETCH) await this.audio.getAudioFile(track, TaskPriority.prefetch);
+        else await this.audio.resolveSource(track, TaskPriority.library);
       })().catch((error: unknown) =>
         streamLogger.warn(
           { err: error instanceof Error ? error.message : error, id },

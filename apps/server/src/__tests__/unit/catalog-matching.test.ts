@@ -118,27 +118,55 @@ describe('safeFileName', () => {
 });
 
 describe('PriorityTaskQueue', () => {
-  it('runs the most urgent tasks first, within the concurrency limit', async () => {
-    const queue = new PriorityTaskQueue(1);
-    const order: string[] = [];
+  const deferred = () => {
     let release: () => void = () => {};
-    const blocker = new Promise<void>((resolve) => {
+    const promise = new Promise<void>((resolve) => {
       release = resolve;
     });
+    return { promise, release: () => release() };
+  };
 
+  const setup = () => {
+    const queue = new PriorityTaskQueue(1);
+    const order: string[] = [];
+    const blocker = deferred();
+    const task = (name: string) => async () => {
+      order.push(name);
+    };
     const first = queue.run(2, async () => {
-      await blocker;
+      await blocker.promise;
       order.push('first');
     });
-    const library = queue.run(2, async () => {
-      order.push('library');
-    });
-    const play = queue.run(0, async () => {
-      order.push('play');
-    });
+    return { queue, order, blocker, task, first };
+  };
 
-    release();
-    await Promise.all([first, library, play]);
-    expect(order).toEqual(['first', 'play', 'library']);
+  it('keeps background tasks within the concurrency limit, the most urgent first', async () => {
+    const { queue, order, blocker, task, first } = setup();
+    const library = queue.run(2, task('library'));
+    const prefetch = queue.run(1, task('prefetch'));
+
+    blocker.release();
+    await Promise.all([first, library, prefetch]);
+    expect(order).toEqual(['first', 'prefetch', 'library']);
+  });
+
+  it('does not make playback wait for a running background task', async () => {
+    const { queue, order, blocker, task, first } = setup();
+    await queue.run(0, task('play'));
+    expect(order).toEqual(['play']);
+
+    blocker.release();
+    await first;
+  });
+
+  it('starts a waiting task at once when it is promoted to playback', async () => {
+    const { queue, order, blocker, task, first } = setup();
+    const prefetch = queue.run(1, task('prefetch'), 'song');
+    queue.promote('song', 0);
+    await prefetch;
+    expect(order).toEqual(['prefetch']);
+
+    blocker.release();
+    await first;
   });
 });

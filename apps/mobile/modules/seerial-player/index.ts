@@ -98,5 +98,10 @@ export interface RoutePickerProps extends ViewProps {
 /** System AirPlay / audio output button */
 export const RoutePickerView = requireNativeView<RoutePickerProps>('SeerialPlayer');
 
+/** Looping muted video that leaves the audio session and the lock screen player alone */
+export const LoopingVideoView = requireNativeView<
+  ViewProps & { source: { uri: string; headers?: Record<string, string> } }
+>('SeerialArtwork');
+
 /** System volume slider (follows the volume buttons) */
 export const VolumeSlider = requireNativeView<ViewProps>('SeerialVolume');

@@ -1,11 +1,15 @@
-import { PlatformColor } from 'react-native';
+// biome-ignore lint/correctness/useReactNativePlatformComponents: the app targets iOS first
+import { DynamicColorIOS, PlatformColor } from 'react-native';
 
-/** Accent of the app (the red-pink of Apple Music) */
-export const ACCENT = '#FA2D48';
+/** Seerial blue (`--app-color` of the web). For fills and for screens that are always dark */
+export const ACCENT = '#8edce6';
+/** Text and icons drawn on top of an ACCENT fill */
+export const ON_ACCENT = '#06282d';
 
 /** iOS semantic colors: they follow light/dark mode automatically */
 export const colors = {
-  accent: ACCENT,
+  /** Accent for text and icons: darker in light mode, where the Seerial blue is unreadable */
+  accent: DynamicColorIOS({ light: '#0e7c8a', dark: ACCENT }),
   label: PlatformColor('label'),
   secondaryLabel: PlatformColor('secondaryLabel'),
   tertiaryLabel: PlatformColor('tertiaryLabel'),

@@ -6,6 +6,7 @@ import { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { CatalogTrackRow } from '@/shared/catalog/catalog-track-row';
 import { useCatalogTracks } from '@/shared/catalog/use-catalog-tracks';
+import { ArtworkBackground } from '@/shared/components/artwork-background';
 import { ArtworkImage } from '@/shared/components/artwork-image';
 import { MediaCard } from '@/shared/components/media-card';
 import { PlayButtons } from '@/shared/components/play-buttons';
@@ -67,71 +68,76 @@ export default function CatalogArtistScreen() {
   return (
     <>
       <Stack.Screen options={{ title: '', headerTransparent: true }} />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
-        <View style={styles.header}>
-          <ArtworkImage
-            src={artist.pictureUrl}
-            size={180}
-            round
-            resolution={600}
-            placeholderSymbol="music.mic"
-          />
-          <Text style={styles.name}>{artist.name}</Text>
-          {!!libraryArtistId && (
-            <Pressable onPress={() => openArtist(libraryArtistId)} style={styles.inLibrary}>
-              <SymbolView name="checkmark.circle.fill" size={13} tintColor={colors.accent} />
-              <Text style={styles.inLibraryText}>Ver en tu biblioteca</Text>
-            </Pressable>
-          )}
-          {artist.topTracks.length > 0 && (
-            <PlayButtons onPlay={() => tracks.play(0)} onShuffle={() => tracks.play(0, true)} />
-          )}
-        </View>
-
-        {artist.topTracks.length > 0 && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Canciones top</Text>
-            {artist.topTracks.map((track, index) => (
-              <CatalogTrackRow
-                key={track.id}
-                track={track}
-                isCurrent={tracks.isCurrent(track)}
-                jobState={tracks.jobState(track)}
-                canAdd={tracks.canAdd}
-                onPress={() => tracks.play(index)}
-                onLongPress={() => tracks.showMenu(track)}
-                onAdd={() => void tracks.addTrack(track)}
-              />
-            ))}
+      <ArtworkBackground src={artist.pictureUrl}>
+        <ScrollView
+          contentInsetAdjustmentBehavior="automatic"
+          contentContainerStyle={styles.content}
+        >
+          <View style={styles.header}>
+            <ArtworkImage
+              src={artist.pictureUrl}
+              size={180}
+              round
+              resolution={600}
+              placeholderSymbol="music.mic"
+            />
+            <Text style={styles.name}>{artist.name}</Text>
+            {!!libraryArtistId && (
+              <Pressable onPress={() => openArtist(libraryArtistId)} style={styles.inLibrary}>
+                <SymbolView name="checkmark.circle.fill" size={13} tintColor={colors.accent} />
+                <Text style={styles.inLibraryText}>Ver en tu biblioteca</Text>
+              </Pressable>
+            )}
+            {artist.topTracks.length > 0 && (
+              <PlayButtons onPlay={() => tracks.play(0)} onShuffle={() => tracks.play(0, true)} />
+            )}
           </View>
-        )}
 
-        <AlbumShelf title="Álbumes" albums={artist.albums} />
-        <AlbumShelf title="Sencillos y EP" albums={artist.singles} />
-
-        {artist.related.length > 0 && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Artistas similares</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.shelf}
-            >
-              {artist.related.map((related) => (
-                <MediaCard
-                  key={related.id}
-                  title={related.name}
-                  imageSrc={related.pictureUrl}
-                  width={120}
-                  round
-                  placeholderSymbol="music.mic"
-                  onPress={() => openCatalogArtist(related.id)}
+          {artist.topTracks.length > 0 && (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Canciones top</Text>
+              {artist.topTracks.map((track, index) => (
+                <CatalogTrackRow
+                  key={track.id}
+                  track={track}
+                  isCurrent={tracks.isCurrent(track)}
+                  jobState={tracks.jobState(track)}
+                  canAdd={tracks.canAdd}
+                  onPress={() => tracks.play(index)}
+                  onLongPress={() => tracks.showMenu(track)}
+                  onAdd={() => void tracks.addTrack(track)}
                 />
               ))}
-            </ScrollView>
-          </View>
-        )}
-      </ScrollView>
+            </View>
+          )}
+
+          <AlbumShelf title="Álbumes" albums={artist.albums} />
+          <AlbumShelf title="Sencillos y EP" albums={artist.singles} />
+
+          {artist.related.length > 0 && (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Artistas similares</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.shelf}
+              >
+                {artist.related.map((related) => (
+                  <MediaCard
+                    key={related.id}
+                    title={related.name}
+                    imageSrc={related.pictureUrl}
+                    width={120}
+                    round
+                    placeholderSymbol="music.mic"
+                    onPress={() => openCatalogArtist(related.id)}
+                  />
+                ))}
+              </ScrollView>
+            </View>
+          )}
+        </ScrollView>
+      </ArtworkBackground>
     </>
   );
 }

@@ -1,8 +1,7 @@
-import { findThemeMedia } from '@/api/v1/shared/infrastructure/services/artwork/themeMedia';
+import path from 'node:path';
 import type { LyricsLine } from '@seerial/domain';
 import type { Request as ExpressRequest, Response as ExpressResponse } from 'express';
 import jwt from 'jsonwebtoken';
-import path from 'node:path';
 import {
   Body,
   Controller,
@@ -18,22 +17,26 @@ import {
   Tags,
 } from 'tsoa';
 import {
+  serveGrowingFile,
+  serveHlsPlaylist,
+} from '@/api/v1/catalog/infrastructure/services/GrowingAudio';
+import {
   audioProcessingService,
+  externalAudioService,
   fileSystemService,
   moviesRepo,
   seasonsRepo,
   seriesRepo,
   useCases,
 } from '@/api/v1/shared/infrastructure/adapters/di/container';
-import { findLyricsForSong } from '@/api/v1/shared/infrastructure/services/MediaDetailsService';
 import { AccessControlService } from '@/api/v1/shared/infrastructure/services/AccessControlService';
+import { findThemeMedia } from '@/api/v1/shared/infrastructure/services/artwork/themeMedia';
+import { findLyricsForSong } from '@/api/v1/shared/infrastructure/services/MediaDetailsService';
+import { NotFoundException } from '@/api/v1/shared/infrastructure/web/exceptions/HTTPExceptions';
 import { ApiResponse } from '@/api/v1/shared/infrastructure/web/http/APIResponse';
 import { messages } from '@/config/messages';
 import { verifyAudioStreamToken } from '@/middleware/audio.middleware';
-import type {
-  SongUrlDTO,
-  UpdateSongDTO
-} from '../../../application/dtos/SongDTOs';
+import type { SongUrlDTO, UpdateSongDTO } from '../../../application/dtos/SongDTOs';
 import type { Song } from '../../../domain/Song';
 
 type AuthenticatedRequest = ExpressRequest & { user?: { id?: string } };
@@ -65,7 +68,13 @@ export class SongsController extends Controller {
       }
 
       // Prefer known library media paths for any client.
-      const getSongByPathFactory = (useCases as { getSongByPath?: () => { execute: (filePath: string) => Promise<{ id?: string; fileSrc?: string } | null> } }).getSongByPath;
+      const getSongByPathFactory = (
+        useCases as {
+          getSongByPath?: () => {
+            execute: (filePath: string) => Promise<{ id?: string; fileSrc?: string } | null>;
+          };
+        }
+      ).getSongByPath;
       if (typeof getSongByPathFactory === 'function') {
         const knownSong = await getSongByPathFactory().execute(normalizedPath);
         if (knownSong?.fileSrc) {
@@ -76,7 +85,13 @@ export class SongsController extends Controller {
         }
 
         // Dolby Atmos versions and karaoke stems are not songs, but belong to one
-        const getSongByAnyFilePath = (useCases as { getSongByAnyFilePath?: () => { execute: (filePath: string) => Promise<{ id?: string } | null> } }).getSongByAnyFilePath;
+        const getSongByAnyFilePath = (
+          useCases as {
+            getSongByAnyFilePath?: () => {
+              execute: (filePath: string) => Promise<{ id?: string } | null>;
+            };
+          }
+        ).getSongByAnyFilePath;
         const companionOwner =
           typeof getSongByAnyFilePath === 'function'
             ? await getSongByAnyFilePath().execute(normalizedPath)
@@ -228,6 +243,20 @@ export class SongsController extends Controller {
 
     const audioPath = req.audioParams?.path ?? '';
     const isWebBool = isWeb === 'true';
+
+    // Catalog songs are played while the server is still downloading them
+    if (req.query?.format === 'hls') {
+      const token = new URLSearchParams({ token: String(req.query.token) });
+      // The segments are byte ranges of this same route, relative to the playlist
+      const served = await serveHlsPlaylist(decodeURIComponent(audioPath), `stream?${token}`, res);
+      if (!served) throw new NotFoundException(messages.errors.notFound.file);
+      return;
+    }
+    const growing = externalAudioService.getGrowingFile(decodeURIComponent(audioPath));
+    if (growing) {
+      await serveGrowingFile(growing, req, res);
+      return;
+    }
 
     // Get file path
     const streamablePath = await audioProcessingService.getStreamableAudioPath(

@@ -4,7 +4,10 @@ import path from 'node:path';
 import { downloaderService } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { resolveFfmpegPath } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/nativeFfmpeg';
 import logger from '@/utils/logger';
-import type { ExternalAudioSourcePort } from '../../../application/ports/ExternalAudioSourcePort';
+import type {
+  DownloadStart,
+  ExternalAudioSourcePort,
+} from '../../../application/ports/ExternalAudioSourcePort';
 import type { SourceCandidate } from '../../../application/services/SourceMatching';
 
 const ytLogger = logger.child({ category: 'CatalogAudio' });
@@ -24,8 +27,9 @@ const { resolvedPath: ffmpegLocation } = resolveFfmpegPath();
 
 /** AAC in M4A first (iOS plays it untouched); any audio otherwise */
 const AUDIO_FORMAT = '140/bestaudio[ext=m4a]/bestaudio';
+const START_MARK = 'SEERIAL_START';
 
-function run(args: string[], timeoutMs: number): Promise<string> {
+function run(args: string[], timeoutMs: number, onLine?: (line: string) => void): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = spawn(downloaderService.getYtDlpPath(), args, {
       shell: false,
@@ -42,6 +46,11 @@ function run(args: string[], timeoutMs: number): Promise<string> {
 
     child.stdout.on('data', (data: Buffer) => {
       stdout += data.toString();
+      if (onLine) {
+        const lines = stdout.split('\n');
+        stdout = lines.pop() ?? '';
+        lines.forEach(onLine);
+      }
     });
     child.stderr.on('data', (data: Buffer) => {
       stderr += data.toString();
@@ -116,7 +125,11 @@ export class YtDlpAudioSourceAdapter implements ExternalAudioSourcePort {
     return candidates;
   }
 
-  async download(videoId: string, folder: string): Promise<string> {
+  async download(
+    videoId: string,
+    folder: string,
+    onStart?: (info: DownloadStart) => void,
+  ): Promise<string> {
     if (!VIDEO_ID.test(videoId)) throw new Error('Invalid video id');
     await fsPromises.mkdir(folder, { recursive: true });
 
@@ -128,6 +141,12 @@ export class YtDlpAudioSourceAdapter implements ExternalAudioSourcePort {
         path.join(folder, `${videoId}.%(ext)s`),
         '--no-playlist',
         '--no-part',
+        // The file must keep the bytes that were already streamed (the server fixes the header)
+        '--fixup',
+        'never',
+        '--no-simulate',
+        '--print',
+        `before_dl:${START_MARK} %(format_id)s %(ext)s %(filesize)s`,
         '--no-progress',
         '--quiet',
         '--no-warnings',
@@ -135,6 +154,15 @@ export class YtDlpAudioSourceAdapter implements ExternalAudioSourcePort {
         `https://www.youtube.com/watch?v=${videoId}`,
       ],
       DOWNLOAD_TIMEOUT_MS,
+      (line) => {
+        const [mark, formatId, ext, size] = line.trim().split(' ');
+        if (mark !== START_MARK) return;
+        onStart?.({
+          path: path.join(folder, `${videoId}.${ext}`),
+          totalBytes: Number(size) > 0 ? Number(size) : null,
+          streamable: formatId === '140',
+        });
+      },
     );
 
     const files = await fsPromises.readdir(folder);

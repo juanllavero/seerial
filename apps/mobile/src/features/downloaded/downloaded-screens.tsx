@@ -4,6 +4,7 @@ import { type Href, Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useCallback } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ArtworkBackground } from '@/shared/components/artwork-background';
 import { ArtworkImage } from '@/shared/components/artwork-image';
 import { MediaCard } from '@/shared/components/media-card';
 import { PlayButtons } from '@/shared/components/play-buttons';
@@ -269,16 +270,18 @@ export function DownloadedAlbumScreen() {
   return (
     <>
       <Stack.Screen options={{ title: '', headerTransparent: true }} />
-      <SongList
-        tracks={album.tracks}
-        header={
-          <View style={styles.detailHeader}>
-            <ArtworkImage src={album.coverSrc} size={220} radius={12} resolution={1000} />
-            <Text style={styles.detailTitle}>{album.title}</Text>
-            <Text style={styles.detailSubtitle}>{joinArtists(album.artists)}</Text>
-          </View>
-        }
-      />
+      <ArtworkBackground src={album.coverSrc}>
+        <SongList
+          tracks={album.tracks}
+          header={
+            <View style={styles.detailHeader}>
+              <ArtworkImage src={album.coverSrc} size={220} radius={12} resolution={1000} />
+              <Text style={styles.detailTitle}>{album.title}</Text>
+              <Text style={styles.detailSubtitle}>{joinArtists(album.artists)}</Text>
+            </View>
+          }
+        />
+      </ArtworkBackground>
     </>
   );
 }
