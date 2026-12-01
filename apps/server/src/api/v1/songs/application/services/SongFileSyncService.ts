@@ -124,6 +124,8 @@ export class SongFileSyncService {
       }
 
       if (modifiedAt !== null) patch.fileModifiedAt = modifiedAt;
+      // A changed file may have a picture now: look for it again
+      if (fileChanged && song.coverSrc === '') patch.coverSrc = null;
     }
 
     const atmosFileSrc = originalIsAtmos

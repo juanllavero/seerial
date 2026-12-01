@@ -42,6 +42,10 @@ export class SongModel extends BaseEntity {
   @Column({ type: 'boolean', nullable: true })
   hasDolbyAtmos!: boolean;
 
+  // Picture embedded in the file, only for songs without album ('' when it has none)
+  @Column({ type: 'varchar', nullable: true })
+  coverSrc!: string | null;
+
   // Dolby Atmos version of the song (name.atmos.ext), only when the original is not Atmos
   @Column({ type: 'varchar', nullable: true })
   atmosFileSrc!: string | null;

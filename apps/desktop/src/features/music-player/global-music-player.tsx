@@ -370,6 +370,8 @@ function GlobalMusicPlayer() {
   }
 
   const playerDuration = duration > 0 ? duration : currentSong.duration;
+  // Songs of a playlist have their own cover; the ones of an album page use the album's
+  const coverSrc = currentSong.coverSrc || album?.coverSrc || '';
 
   return (
     <LazyMotion features={domAnimation}>
@@ -383,7 +385,7 @@ function GlobalMusicPlayer() {
             transition={{ duration: 0.18, ease: 'easeInOut' }}
             className="fixed inset-0 z-120 bg-stone-950"
           >
-            <GradientBackground imageUrl={album?.coverSrc ?? ''} />
+            <GradientBackground imageUrl={coverSrc} />
 
             <NavigationContainer
               customFocusKey="music-player-overlay"
@@ -400,8 +402,9 @@ function GlobalMusicPlayer() {
                     className="relative overflow-hidden"
                   >
                     <Artwork
-                      imageSrc={album?.coverSrc}
-                      albumFolderPath={album?.folder}
+                      imageSrc={coverSrc}
+                      // The animated artwork of the folder would hide the cover of the song
+                      albumFolderPath={currentSong.coverSrc ? undefined : album?.folder}
                       shouldShowLyricsPanel={shouldShowLyricsPanel}
                     />
 

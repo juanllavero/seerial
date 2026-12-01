@@ -20,6 +20,10 @@ jest.mock('@/api/v1/shared/infrastructure/adapters/ffmpeg/audioInfo', () => ({
   getAudioInfo: jest.fn(),
 }));
 
+jest.mock('@/api/v1/shared/infrastructure/adapters/ffmpeg/embeddedCover', () => ({
+  extractEmbeddedCover: jest.fn(async (file: string) => file.endsWith('a.mp3')),
+}));
+
 const root = path.join('music', 'Playlists');
 const folder2000s = path.join(root, '2000s');
 
@@ -42,6 +46,11 @@ function build() {
     getFilesInFolder: jest.fn().mockResolvedValue([dir('2000s'), dir('Empty')]),
     getFileStats: jest.fn().mockResolvedValue({ mtimeMs: 1000 }),
     isAudioFile: jest.fn().mockReturnValue(true),
+    getExternalPath: jest.fn((relative: string) => relative),
+    join: jest.fn((...parts: string[]) => path.join(...parts)),
+    existsSync: jest.fn().mockReturnValue(true),
+    createFolder: jest.fn(),
+    deleteFile: jest.fn(),
     getValidMusicFiles: jest
       .fn()
       .mockImplementation(async (folder: string) =>
@@ -67,6 +76,7 @@ function build() {
       id: `song-${path.basename(song.fileSrc)}`,
     })),
     findWithoutAlbum: jest.fn().mockResolvedValue([]),
+    update: jest.fn(),
     delete: jest.fn(),
   };
   const notifications = { mutateLibrary: jest.fn() };
@@ -127,6 +137,18 @@ describe('Playlist folders', () => {
       expect(playlistRepo.addSongToPlaylist).toHaveBeenCalledWith('pl-1', 'song-b.mp3');
       expect(librariesRepo.addAnalyzedFile).toHaveBeenCalledTimes(2);
       expect(Object.keys(library.analyzedFiles)).toHaveLength(2);
+    });
+
+    it('saves the picture embedded in each song as its cover', async () => {
+      const { useCase, songsRepo } = build();
+
+      await useCase.execute(buildLibrary(), root);
+
+      expect(songsRepo.update).toHaveBeenCalledWith('song-a.mp3', {
+        coverSrc: path.join('resources/img/songs', 'song-a.mp3-1000.jpg'),
+      });
+      // Remembered as checked, so the file is not read again
+      expect(songsRepo.update).toHaveBeenCalledWith('song-b.mp3', { coverSrc: '' });
     });
 
     it('reuses existing playlist and songs on rescan', async () => {

@@ -5,6 +5,7 @@ import type { Library } from '@/api/v1/libraries/domain/Library';
 import type { FileSystemServicePort } from '@/api/v1/shared/application/ports/FileSystemServicePort';
 import type { NotificationServicePort } from '@/api/v1/shared/application/ports/NotificationServicePort';
 import type { SongsRepositoryPort } from '@/api/v1/songs/application/ports/SongsRepositoryPort';
+import { SongCoverService } from '@/api/v1/songs/application/services/SongCoverService';
 import { type SongCompanions, SongFileSyncService } from '@/api/v1/songs/application/services/SongFileSyncService';
 import logger from '@/utils/logger';
 import type { PlayList } from '../../domain/PlayList';
@@ -19,6 +20,7 @@ const playlistLogger = logger.child({ category: 'Playlist Scan' });
  */
 export class ScanPlayListFoldersUseCase {
   private readonly songFileSync: SongFileSyncService;
+  private readonly songCovers: SongCoverService;
 
   constructor(
     private readonly fileSystemService: FileSystemServicePort,
@@ -28,6 +30,7 @@ export class ScanPlayListFoldersUseCase {
     private readonly notificationService: NotificationServicePort,
   ) {
     this.songFileSync = new SongFileSyncService(fileSystemService, songsRepo);
+    this.songCovers = new SongCoverService(fileSystemService, songsRepo);
   }
 
   async execute(library: Library, playlistsRoot: string): Promise<void> {
@@ -108,6 +111,8 @@ export class ScanPlayListFoldersUseCase {
         library.analyzedFiles = { ...library.analyzedFiles, [musicFile]: song.id };
         await this.librariesRepo.addAnalyzedFile(library.id, musicFile, song.id);
       }
+
+      await this.songCovers.sync(song);
     } catch (error) {
       playlistLogger.error({ error, musicFile }, 'Error processing playlist song');
     }

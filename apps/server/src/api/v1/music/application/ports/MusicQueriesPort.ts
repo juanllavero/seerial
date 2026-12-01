@@ -33,6 +33,8 @@ export interface SongRow {
   id?: string;
   albumId?: string | null;
   title: string;
+  /** Own picture, used when the song has no album */
+  coverSrc?: string | null;
   artists: string[];
   duration: number;
   trackNumber: number;

@@ -38,10 +38,13 @@ class PlayListHelper extends GenericRepositoryHelper<PlayListModel, PlayList> {
 
     const sorted = PlayListHelper.sortItems(items, model.customOrder);
 
-    // Up to 4 different album covers, in playlist order, for the playlist card
+    // Each song shows the cover of its album, or its own picture when it has no album
+    const coverOf = (song: PlayListItemModel['song']) => song?.album?.coverSrc || song?.coverSrc;
+
+    // Up to 4 different song covers, in playlist order, for the playlist card
     const images: string[] = [];
     for (const item of sorted) {
-      const cover = item.song?.album?.coverSrc;
+      const cover = coverOf(item.song);
       if (cover && !images.includes(cover)) images.push(cover);
       if (images.length === 4) break;
     }
@@ -54,7 +57,7 @@ class PlayListHelper extends GenericRepositoryHelper<PlayListModel, PlayList> {
           if (!item.song) return null;
           // The album is only loaded to get the cover: do not send it with every song
           const { album: _album, ...song } = item.song;
-          return song as unknown as Song;
+          return { ...song, coverSrc: coverOf(item.song) ?? '' } as unknown as Song;
         })
         .filter((song): song is Song => song !== null),
     };

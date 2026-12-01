@@ -241,6 +241,11 @@ export interface Song {
   duration: number;
   fileSrc: string;
   /**
+   * Picture embedded in the file of a song without album: null until it is looked for, empty when
+   * the file has none. Inside a playlist, songs of an album carry the album cover here.
+   */
+  coverSrc?: string | null;
+  /**
    * Dolby Atmos version of a song whose original file is not Atmos (`name.atmos.ext`).
    * Null when the original is already Atmos or there is no valid Atmos companion file.
    */

@@ -1,3 +1,4 @@
+import { rm } from 'node:fs/promises';
 import { IsNull } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 import { BaseRepository } from '@/api/v1/base-repository/BaseRepository';
@@ -80,6 +81,12 @@ export class SongsRepositoryImpl extends BaseRepository implements SongsReposito
 
   async delete(id: string): Promise<void> {
     const validatedId = this.validateId(id, 'Song ID');
-    return this.helper.delete(validatedId);
+    const song = await SongModel.findOne({
+      where: { id: validatedId },
+      select: { id: true, coverSrc: true },
+    });
+    await this.helper.delete(validatedId);
+    // The picture saved from the file belongs only to this song
+    if (song?.coverSrc) await rm(song.coverSrc, { force: true });
   }
 }
