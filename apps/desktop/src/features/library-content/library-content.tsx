@@ -135,6 +135,11 @@ interface LibraryContentProps {
   setSelectedElement: (item: LibraryItem) => void;
   scrollMode?: ScrollMode;
   isRestoringFocus?: boolean;
+  /**
+   * Persists a new order of the items when they are not the content of a library (playlists).
+   * Setting it also enables the reorder mode in music content.
+   */
+  onReorder?: (orderedItems: { id: string; type: string }[]) => Promise<unknown>;
 }
 
 function LibraryContent({
@@ -145,6 +150,7 @@ function LibraryContent({
   setSelectedElement,
   scrollMode = 'start',
   isRestoringFocus = true,
+  onReorder,
 }: LibraryContentProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -285,18 +291,20 @@ function LibraryContent({
         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }, 50);
 
-      if (libraryId) {
-        try {
-          await reorderItems({
-            orderedItems: next.map((item) => ({ id: item.id, type: item.type })),
-          });
+      const orderedItems = next.map((item) => ({ id: item.id, type: item.type }));
+
+      try {
+        if (onReorder) {
+          await onReorder(orderedItems);
+        } else if (libraryId) {
+          await reorderItems({ orderedItems });
           queryClient.invalidateQueries({ queryKey: ['libraries', 'content', libraryId] });
-        } catch (error) {
-          console.error('Error reordering items:', error);
         }
+      } catch (error) {
+        console.error('Error reordering items:', error);
       }
     },
-    [finalItemsPerRow, libraryId, reorderItems, queryClient],
+    [finalItemsPerRow, libraryId, onReorder, reorderItems, queryClient],
   );
 
   const handleExitReorder = useCallback(() => {
@@ -393,7 +401,7 @@ function LibraryContent({
           previousFocusKey={previousFocusKey}
           onClose={() => dispatch({ type: 'close-context-menu' })}
           items={
-            isMusicLibrary
+            isMusicLibrary && !onReorder
               ? []
               : [
                   ...(isAdmin
@@ -406,10 +414,14 @@ function LibraryContent({
                         },
                       ]
                     : []),
-                  {
-                    label: t('markAsWatched'),
-                    action: () => handleMarkWatched(contextMenuItem, true),
-                  },
+                  ...(isMusicLibrary
+                    ? []
+                    : [
+                        {
+                          label: t('markAsWatched'),
+                          action: () => handleMarkWatched(contextMenuItem, true),
+                        },
+                      ]),
                 ]
           }
         />

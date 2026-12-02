@@ -78,10 +78,20 @@ export class PlayListRepositoryImpl extends BaseRepository implements PlayListRe
     });
   }
 
+  /** By manual position; playlists never reordered (all zero) fall back to their title. */
+  private static sortPlayLists<T extends { title: string; order?: number }>(playLists: T[]): T[] {
+    const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+    return [...playLists].sort(
+      (a, b) => (a.order ?? 0) - (b.order ?? 0) || collator.compare(a.title, b.title),
+    );
+  }
+
   async findAll(): Promise<PlayList[]> {
-    return this.helper.findAll({
-      relations: SONG_RELATIONS,
-    });
+    return PlayListRepositoryImpl.sortPlayLists(
+      await this.helper.findAll({
+        relations: SONG_RELATIONS,
+      }),
+    );
   }
 
   async findById(id: string): Promise<PlayList | null> {
@@ -98,7 +108,9 @@ export class PlayListRepositoryImpl extends BaseRepository implements PlayListRe
 
   async findByLibrary(libraryId: string): Promise<PlayList[]> {
     const validatedId = this.validateId(libraryId, 'Library ID');
-    return this.helper.findManyByField('libraryId', validatedId);
+    return PlayListRepositoryImpl.sortPlayLists(
+      await this.helper.findManyByField('libraryId', validatedId),
+    );
   }
 
   async create(playList: PlayList): Promise<PlayList> {
@@ -113,10 +125,17 @@ export class PlayListRepositoryImpl extends BaseRepository implements PlayListRe
       }
     }
 
+    // Once the playlists were reordered, a new one goes last; otherwise they stay alphabetical
+    const { max } =
+      (await PlayListModel.createQueryBuilder('playlist')
+        .select('MAX(playlist.order)', 'max')
+        .getRawOne<{ max: number | null }>()) ?? {};
+
     // Generate UUID if it doesn't exist
     const dataToCreate = {
       ...playList,
       id: playList.id || uuidv4().split('-')[0],
+      order: playList.order ?? (max && max > 0 ? max + 1 : 0),
     };
 
     return this.helper.create(dataToCreate, true);
@@ -170,6 +189,25 @@ export class PlayListRepositoryImpl extends BaseRepository implements PlayListRe
     };
 
     await this.helper.createRelationship(PlayListItemModel, newRelationData, true);
+  }
+
+  async reorderPlayLists(orderedPlayListIds: string[]): Promise<boolean> {
+    const current = PlayListRepositoryImpl.sortPlayLists(
+      await PlayListModel.find({ select: { id: true, title: true, order: true } }),
+    ).map((playList) => playList.id);
+
+    // Playlists missing from the request keep their current relative order, after the listed ones
+    const known = new Set(current);
+    const requested = [...new Set(orderedPlayListIds)].filter((id) => known.has(id));
+    const finalOrder = [...requested, ...current.filter((id) => !requested.includes(id))];
+
+    await PlayListModel.getRepository().manager.transaction(async (manager) => {
+      for (const [order, id] of finalOrder.entries()) {
+        await manager.update(PlayListModel, { id }, { order });
+      }
+    });
+
+    return true;
   }
 
   async reorderSongs(playlistId: string, orderedSongIds: string[]): Promise<boolean> {

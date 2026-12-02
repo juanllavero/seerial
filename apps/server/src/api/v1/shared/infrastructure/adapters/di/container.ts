@@ -91,6 +91,7 @@ import { FindPlayListByIdUseCase } from '@/api/v1/playlists/application/usecases
 import { FindPlayListsByLibraryUseCase } from '@/api/v1/playlists/application/usecases/FindPlayListsByLibraryUseCase';
 import { RemoveFolderPlayListUseCase } from '@/api/v1/playlists/application/usecases/RemoveFolderPlayListUseCase';
 import { RemoveSongFromPlayListUseCase } from '@/api/v1/playlists/application/usecases/RemoveSongFromPlayListUseCase';
+import { ReorderPlayListsUseCase } from '@/api/v1/playlists/application/usecases/ReorderPlayListsUseCase';
 import { ReorderPlayListSongsUseCase } from '@/api/v1/playlists/application/usecases/ReorderPlayListSongsUseCase';
 import { ScanPlayListFoldersUseCase } from '@/api/v1/playlists/application/usecases/ScanPlayListFoldersUseCase';
 import { UpdatePlayListUseCase } from '@/api/v1/playlists/application/usecases/UpdatePlayListUseCase';
@@ -444,6 +445,7 @@ export const useCases = {
   deletePlayList: () => new DeletePlayListUseCase(playlistRepo),
   addSongToPlayList: () => new AddSongToPlayListUseCase(playlistRepo),
   reorderPlayListSongs: () => new ReorderPlayListSongsUseCase(playlistRepo),
+  reorderPlayLists: () => new ReorderPlayListsUseCase(playlistRepo),
   removeSongFromPlayList: () => new RemoveSongFromPlayListUseCase(playlistRepo, songsRepo),
   getPlayListsByLibrary: () => new FindPlayListsByLibraryUseCase(playlistRepo),
   removeFolderPlayList: () => new RemoveFolderPlayListUseCase(playlistRepo, songsRepo),

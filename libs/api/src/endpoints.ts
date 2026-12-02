@@ -139,6 +139,7 @@ export const API = {
         addSong: (id: string) => `/playlists/${id}/songs`,
         removeSong: (id: string, songId: string) => `/playlists/${id}/songs/${songId}`,
         reorderSongs: (id: string) => `/playlists/${id}/order`,
+        reorder: '/playlists/order',
     },
     updates: {
         /** Server self-update state (admins) */

@@ -7,6 +7,7 @@ import {
   Patch,
   Path,
   Post,
+  Put,
   Request,
   Route,
   Security,
@@ -21,6 +22,7 @@ import type {
   AddSongToPlaylistDTO,
   CreatePlayListDTO,
   ReorderPlayListSongsDTO,
+  ReorderPlayListsDTO,
   UpdatePlayListDTO,
 } from '../../../application/dtos/PlayListDTOs';
 import type { PlayList } from '../../../domain/PlayList';
@@ -53,6 +55,16 @@ export class PlayListController extends Controller {
         : (granted ?? []).includes(playList.id),
     );
     return ApiResponse.success(visible, messages.success.fetch);
+  }
+
+  /**
+   * Reorder the playlists (they are alphabetical until this is used for the first time)
+   */
+  @Put('order')
+  @Security('adminAuth')
+  public async reorderPlayLists(@Body() body: ReorderPlayListsDTO): Promise<ApiResponse<boolean>> {
+    const result = await useCases.reorderPlayLists().execute(body.orderedPlayListIds);
+    return ApiResponse.success(result, messages.success.order);
   }
 
   /**

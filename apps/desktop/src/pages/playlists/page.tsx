@@ -1,7 +1,8 @@
 import { getCurrentFocusKey, setFocus } from '@noriginmedia/norigin-spatial-navigation';
-import { useGetPlaylists } from '@seerial/api';
+import { useGetPlaylists, useReorderPlaylists } from '@seerial/api';
 import { type LibraryItem, LibraryTypes, type PlayList } from '@seerial/domain';
 import type { TFunction } from 'i18next';
+import { useQueryClient } from '@tanstack/react-query';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -25,7 +26,7 @@ function toLibraryItem(playlist: PlayList, index: number, t: TFunction): Library
     coverSrc: images?.[0] ?? '',
     images,
     numberOfItems: songCount,
-    order: index,
+    order: playlist.order ?? index,
     watched: false,
     remainingItems: 0,
     analyzingFiles: false,
@@ -46,6 +47,8 @@ function PlaylistsPage() {
   const [selectedElement, setSelectedElement] = useState<LibraryItem | null>(null);
   const isRestoringFocus = useIsRestoringFocus(selectedElement?.id);
 
+  const queryClient = useQueryClient();
+  const { mutateAsync: reorderPlaylists } = useReorderPlaylists();
   const { data: playlists, isLoading } = useGetPlaylists<PlayList[]>({
     staleTime: 30_000,
   });
@@ -66,6 +69,14 @@ function PlaylistsPage() {
 
     navigate('/home');
   }, [contentIds, navigate]);
+
+  const handleReorder = useCallback(
+    async (orderedItems: { id: string }[]) => {
+      await reorderPlaylists({ orderedPlayListIds: orderedItems.map((item) => item.id) });
+      await queryClient.invalidateQueries({ queryKey: ['playlists', 'getAll'] });
+    },
+    [reorderPlaylists, queryClient],
+  );
 
   useKeyboardBack({
     enabled: !isLoading,
@@ -89,6 +100,7 @@ function PlaylistsPage() {
       setSelectedElement={setSelectedElement}
       scrollMode="center"
       isRestoringFocus={isRestoringFocus}
+      onReorder={handleReorder}
     />
   );
 }

@@ -88,6 +88,11 @@ export const useUpdatePlaylist = <TResponse = unknown, TBody = unknown>(
 ): ApiMutationResult<TResponse, TBody> =>
     useApiMutation<TResponse, TBody>(['playlists', 'update', playlistId], API.playlists.update(playlistId), 'PATCH', asBody, options)
 
+export const useReorderPlaylists = <TResponse = unknown, TBody = unknown>(
+    options?: MutationHookOptions<TResponse, TBody>,
+): ApiMutationResult<TResponse, TBody> =>
+    useApiMutation<TResponse, TBody>(['playlists', 'reorder'], API.playlists.reorder, 'PUT', asBody, options)
+
 export const useDeletePlaylist = <TResponse = unknown>(
     playlistId: string,
     options?: MutationHookOptions<TResponse, void>,

@@ -188,4 +188,30 @@ describe('PlayListRepositoryImpl', () => {
     });
     expect(row).toBeNull();
   });
+  it('lists the playlists by title until they are reordered', async () => {
+    for (const title of ['Zeta', 'alpha', 'Mix 10', 'Mix 2']) {
+      await repo.create({ userId: 'user-1', title } as never);
+    }
+
+    expect((await repo.findAll()).map((playlist) => playlist.title)).toEqual([
+      'alpha',
+      'Mix 2',
+      'Mix 10',
+      'Zeta',
+    ]);
+  });
+
+  it('keeps the manual order of the playlists and puts new ones last', async () => {
+    const [a, b, c] = [
+      await repo.create({ userId: 'user-1', title: 'A' } as never),
+      await repo.create({ userId: 'user-1', title: 'B' } as never),
+      await repo.create({ userId: 'user-1', title: 'C' } as never),
+    ];
+
+    await repo.reorderPlayLists([c.id, a.id]);
+    await repo.create({ userId: 'user-1', title: 'AA' } as never);
+
+    expect((await repo.findAll()).map((playlist) => playlist.title)).toEqual(['C', 'A', 'B', 'AA']);
+    expect(b.id).toBeDefined();
+  });
 });

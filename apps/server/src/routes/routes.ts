@@ -1653,6 +1653,7 @@ const models: TsoaRoute.Models = {
             "description": {"dataType":"string"},
             "coverSrc": {"dataType":"string"},
             "customOrder": {"dataType":"boolean"},
+            "order": {"dataType":"double"},
             "images": {"dataType":"array","array":{"dataType":"string"}},
             "songs": {"dataType":"array","array":{"dataType":"refObject","ref":"Song"}},
         },
@@ -1707,6 +1708,13 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ReorderPlayListsDTO": {
+        "dataType": "refObject",
+        "properties": {
+            "orderedPlayListIds": {"dataType":"array","array":{"dataType":"string"},"required":true},
+        },
+        "additionalProperties": false,
+    },
     "ReorderPlayListSongsDTO": {
         "dataType": "refObject",
         "properties": {
@@ -5915,6 +5923,37 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
 
               await templateService.apiHandler({
                 methodName: 'reorderSongs',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsPlayListController_reorderPlayLists: Record<string, TsoaRoute.ParameterSchema> = {
+                body: {"in":"body","name":"body","required":true,"ref":"ReorderPlayListsDTO"},
+        };
+        app.put('/api/playlists/order',
+            authenticateMiddleware([{"adminAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(PlayListController)),
+            ...(fetchMiddlewares<RequestHandler>(PlayListController.prototype.reorderPlayLists)),
+
+            async function PlayListController_reorderPlayLists(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsPlayListController_reorderPlayLists, request, response });
+
+                const controller = new PlayListController();
+
+              await templateService.apiHandler({
+                methodName: 'reorderPlayLists',
                 controller,
                 response,
                 next,

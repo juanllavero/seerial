@@ -31,6 +31,7 @@ function buildPlayListRepo(
     delete: jest.fn(),
     addSongToPlaylist: jest.fn(),
     reorderSongs: jest.fn(),
+    reorderPlayLists: jest.fn(),
     removeSongFromPlaylist: jest.fn(),
     ...overrides,
   };
