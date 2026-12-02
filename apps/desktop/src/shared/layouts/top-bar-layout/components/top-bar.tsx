@@ -223,6 +223,12 @@ function TopBar() {
     return () => window.cancelAnimationFrame(focusFrame);
   }, [submenuItems[0]?.id, showLibraries]);
 
+  // Going back to the home (Escape/Backspace) must not leave the submenu covering the top bar
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the route change matters
+  useEffect(() => {
+    if (pathname === '/home') hideLibrariesWithoutFocusRestore();
+  }, [pathname]);
+
   useEffect(() => {
     return () => {
       if (autoOpenTimeoutRef.current) {
