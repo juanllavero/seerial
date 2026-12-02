@@ -36,24 +36,20 @@ const SongInfo = () => {
       <div className="relative inline-flex items-center justify-center">
         <AnimatedSoundBars isPlaying={isPlaying} />
 
-        <h2
-          className="text-[2.6vh] font-semibold line-clamp-1"
-          style={{ textShadow: '0 1px 2px black' }}
-        >
+        <h2 className="text-[2.6vh] font-semibold line-clamp-1 drop-shadow-lg">
           {currentSong.title}
         </h2>
       </div>
       <span
-        className="text-[1.8dvh] line-clamp-1 font-semibold text-center"
+        className="text-[1.8dvh] line-clamp-1 font-semibold text-center drop-shadow-lg"
         style={{
           color: 'var(--color-muted-foreground)',
-          textShadow: '0 1px 2px black',
         }}
       >
         {artistsText} - {album?.title}
       </span>
       {!!currentSong.hasDolbyAtmos && (
-        <DolbyAtmosBadge className="mt-[0.8dvh] text-white/90" height="2dvh" />
+        <DolbyAtmosBadge className="mt-[1dvh] text-white/90 drop-shadow-lg" height="1.8dvh" />
       )}
     </FlexBox>
   );

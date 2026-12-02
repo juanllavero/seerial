@@ -287,6 +287,7 @@ const GradientBackground: React.FC<GradientBackgroundProps> = ({ imageUrl }) => 
         width: '100%',
         height: '100vh',
         overflow: 'hidden',
+        opacity: 0.6,
       }}
     >
       <div
@@ -300,36 +301,6 @@ const GradientBackground: React.FC<GradientBackgroundProps> = ({ imageUrl }) => 
           transform: 'scaleX(-1)',
         }}
       />
-
-      {/* Debug Panel */}
-      {/* <div style={{
-        position: 'absolute',
-        top: 20,
-        left: 20,
-        background: 'rgba(0, 0, 0, 0.7)',
-        color: 'white',
-        padding: '15px',
-        borderRadius: '8px',
-        fontFamily: 'monospace',
-        zIndex: 10,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '10px'
-      }}>
-        <h4 style={{ margin: '0 0 5px 0' }}>Debug Panel</h4>
-        
-        {Object.entries(effects).map(([key, value]) => (
-          <label key={key} style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
-            <input 
-              type="checkbox" 
-              checked={value} 
-              onChange={() => toggleEffect(key as keyof typeof effects)}
-              style={{ marginRight: '8px' }}
-            />
-            {key.charAt(0).toUpperCase() + key.slice(1)}
-          </label>
-        ))}
-      </div> */}
     </div>
   );
 };
