@@ -2,6 +2,7 @@ import path from 'node:path';
 import type { AudioInfo } from '@seerial/domain';
 import type { FileSystemServicePort } from '@/api/v1/shared/application/ports/FileSystemServicePort';
 import { getAudioInfo } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/audioInfo';
+import { measureIntegratedLoudness } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/loudness';
 import logger from '@/utils/logger';
 import { getSongVariant } from '@/utils/songVariants';
 import type { Song } from '../../domain/Song';
@@ -18,6 +19,10 @@ export interface SongCompanions {
 }
 
 type ReadAudioInfo = (filePath: string) => Promise<AudioInfo | undefined>;
+type MeasureLoudness = (filePath: string) => Promise<number | null>;
+
+/** Atmos is mastered quieter than the stereo original; never attenuate more than this. */
+const MIN_MATCH_GAIN_DB = -15;
 
 /**
  * Keeps the file-derived data of a song up to date: Dolby Atmos flag, Atmos version,
@@ -28,7 +33,23 @@ export class SongFileSyncService {
     private readonly fileSystemService: FileSystemServicePort,
     private readonly songsRepo: SongsRepositoryPort,
     private readonly readAudioInfo: ReadAudioInfo = getAudioInfo,
+    private readonly measureLoudness: MeasureLoudness = measureIntegratedLoudness,
   ) {}
+
+  /**
+   * Gain (dB, never positive so it cannot clip) that makes the original as loud as its Atmos
+   * version. Atmos is bitstreamed to the receiver, so only the original can be adjusted.
+   */
+  private async computeMatchGain(original: string, atmos: string): Promise<number | null> {
+    const [originalLufs, atmosLufs] = await Promise.all([
+      this.measureLoudness(original),
+      this.measureLoudness(atmos),
+    ]);
+    if (originalLufs === null || atmosLufs === null) return null;
+
+    const gain = Math.min(0, Math.max(MIN_MATCH_GAIN_DB, atmosLufs - originalLufs));
+    return Math.round(gain * 10) / 10 || 0;
+  }
 
   /**
    * Finds the companion files of the given songs by listing their folders.
@@ -93,6 +114,7 @@ export class SongFileSyncService {
       fileSrc: musicFile,
       hasDolbyAtmos: info.hasDolbyAtmos || !!atmosFileSrc,
       atmosFileSrc,
+      atmosMatchGainDb: atmosFileSrc ? await this.computeMatchGain(musicFile, atmosFileSrc) : null,
       vocalsFileSrc: companions?.vocals ?? null,
       instrumentalFileSrc: companions?.inst ?? null,
       fileModifiedAt: modifiedAt,
@@ -111,6 +133,7 @@ export class SongFileSyncService {
     const wasAnalyzed = song.fileModifiedAt !== null && song.fileModifiedAt !== undefined;
     const fileChanged = modifiedAt !== null && song.fileModifiedAt !== modifiedAt;
     let originalIsAtmos = song.hasDolbyAtmos === true && !song.atmosFileSrc;
+    const originalChanged = fileChanged || !wasAnalyzed;
 
     if (fileChanged || !wasAnalyzed) {
       const info = await this.readAudioInfo(musicFile);
@@ -137,6 +160,20 @@ export class SongFileSyncService {
 
     if (song.hasDolbyAtmos !== hasDolbyAtmos) patch.hasDolbyAtmos = hasDolbyAtmos;
     if ((song.atmosFileSrc ?? null) !== atmosFileSrc) patch.atmosFileSrc = atmosFileSrc;
+
+    // Loudness is only measured when needed: ebur128 decodes both files completely
+    const currentGain = song.atmosMatchGainDb ?? null;
+    if (!atmosFileSrc) {
+      if (currentGain !== null) patch.atmosMatchGainDb = null;
+    } else if (
+      originalChanged ||
+      currentGain === null ||
+      (song.atmosFileSrc ?? null) !== atmosFileSrc
+    ) {
+      const gain = await this.computeMatchGain(musicFile, atmosFileSrc);
+      if (gain !== currentGain) patch.atmosMatchGainDb = gain;
+    }
+
     if ((song.vocalsFileSrc ?? null) !== vocalsFileSrc) patch.vocalsFileSrc = vocalsFileSrc;
     if ((song.instrumentalFileSrc ?? null) !== instrumentalFileSrc) {
       patch.instrumentalFileSrc = instrumentalFileSrc;

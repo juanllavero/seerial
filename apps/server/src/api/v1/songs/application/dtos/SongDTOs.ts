@@ -3,6 +3,7 @@ export interface UpdateSongDTO {
   codec?: string;
   hasDolbyAtmos?: boolean;
   atmosFileSrc?: string | null;
+  atmosMatchGainDb?: number | null;
   vocalsFileSrc?: string | null;
   instrumentalFileSrc?: string | null;
   trackNumber?: number;

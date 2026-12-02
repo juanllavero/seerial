@@ -250,6 +250,12 @@ export interface Song {
    * Null when the original is already Atmos or there is no valid Atmos companion file.
    */
   atmosFileSrc?: string | null;
+  /**
+   * Gain in dB (zero or negative) that brings the original file down to the loudness of its Dolby
+   * Atmos version. Atmos is passed through untouched, so only the original can be adjusted.
+   * Null when there is no Atmos version or it could not be measured.
+   */
+  atmosMatchGainDb?: number | null;
   /** Vocals stem (`name.vocals.ext`) used for the karaoke mix. */
   vocalsFileSrc?: string | null;
   /** Instrumental stem (`name.inst.ext`) used for the karaoke mix. */

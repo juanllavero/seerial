@@ -45,7 +45,11 @@ function storedSong(overrides: Partial<Song> = {}): Song {
   } as Song;
 }
 
-function build(probe: Record<string, AudioInfo | undefined>, modifiedAt = 1000) {
+function build(
+  probe: Record<string, AudioInfo | undefined>,
+  modifiedAt = 1000,
+  loudness: Record<string, number> = {},
+) {
   const fileSystem = {
     getFilesInFolder: jest.fn(),
     getFileStats: jest.fn().mockResolvedValue({ mtimeMs: modifiedAt }),
@@ -57,14 +61,16 @@ function build(probe: Record<string, AudioInfo | undefined>, modifiedAt = 1000) 
     update: jest.fn().mockImplementation(async (_id: string, patch: Partial<Song>) => patch),
   };
   const readAudioInfo = jest.fn(async (filePath: string) => probe[filePath]);
+  const measureLoudness = jest.fn(async (filePath: string) => loudness[filePath] ?? null);
 
   const service = new SongFileSyncService(
     fileSystem as unknown as FileSystemServicePort,
     songsRepo as unknown as SongsRepositoryPort,
     readAudioInfo,
+    measureLoudness,
   );
 
-  return { fileSystem, songsRepo, readAudioInfo, service };
+  return { fileSystem, songsRepo, readAudioInfo, measureLoudness, service };
 }
 
 const buildNew = () => ({ title: 'Song' });
@@ -178,6 +184,49 @@ describe('SongFileSyncService', () => {
         hasDolbyAtmos: true,
         atmosFileSrc: atmos,
       });
+    });
+
+    it('stores the gain that brings the original down to the Atmos loudness', async () => {
+      const { service, songsRepo } = build({ [atmos]: audio({ hasDolbyAtmos: true }) }, 1000, {
+        [original]: -9.04,
+        [atmos]: -14.0,
+      });
+      songsRepo.findByPath.mockResolvedValue(storedSong());
+
+      await service.sync(original, { atmos: [atmos] }, buildNew);
+
+      expect(songsRepo.update).toHaveBeenCalledWith('song-1', {
+        hasDolbyAtmos: true,
+        atmosFileSrc: atmos,
+        atmosMatchGainDb: -5,
+      });
+    });
+
+    it('never boosts the original when the Atmos version is louder', async () => {
+      const { service, songsRepo } = build({ [atmos]: audio({ hasDolbyAtmos: true }) }, 1000, {
+        [original]: -16,
+        [atmos]: -12,
+      });
+      songsRepo.findByPath.mockResolvedValue(storedSong());
+
+      await service.sync(original, { atmos: [atmos] }, buildNew);
+
+      expect(songsRepo.update).toHaveBeenCalledWith(
+        'song-1',
+        expect.objectContaining({ atmosMatchGainDb: 0 }),
+      );
+    });
+
+    it('does not measure again a song whose gain is already stored', async () => {
+      const { service, songsRepo, measureLoudness } = build({});
+      songsRepo.findByPath.mockResolvedValue(
+        storedSong({ hasDolbyAtmos: true, atmosFileSrc: atmos, atmosMatchGainDb: -4 }),
+      );
+
+      await service.sync(original, { atmos: [atmos] }, buildNew);
+
+      expect(measureLoudness).not.toHaveBeenCalled();
+      expect(songsRepo.update).not.toHaveBeenCalled();
     });
 
     it('trusts a registered .atmos file instead of probing it again', async () => {

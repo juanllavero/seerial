@@ -1,5 +1,5 @@
 import { getSignedSongStreamUrl } from '@seerial/api';
-import { getSongPlaybackFilePath, RepeateMode } from '@seerial/domain';
+import { getSongMatchGainDb, getSongPlaybackFilePath, RepeateMode } from '@seerial/domain';
 import { useMusicStore, useServerStore } from '@seerial/stores';
 import { invoke } from '@tauri-apps/api/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -503,6 +503,7 @@ export function useMusicPlayerMpv({
       filePath: string,
       attempt: number,
       resume?: PlaybackResumeState,
+      gainDb = 0,
     ): Promise<boolean> => {
       const signedUrl = await getSignedSongStreamUrl({
         filePath,
@@ -523,7 +524,7 @@ export function useMusicPlayerMpv({
       const { exclusiveAudio } = useSettingsStore.getState().settings;
       await invoke('set_audio_exclusive', { enabled: exclusiveAudio }).catch(console.error);
 
-      await invoke('load_url', { url: `${serverUrl}${signedUrl}` });
+      await invoke('load_url', { url: `${serverUrl}${signedUrl}`, gainDb });
 
       const ready = await waitForAudioReady(LOAD_TIMEOUT_MS);
       if (!ready || attempt !== loadAttemptRef.current) {
@@ -560,7 +561,12 @@ export function useMusicPlayerMpv({
     setIsLoading(true);
 
     try {
-      await loadMpvSource(filePath, currentAttempt, resume);
+      await loadMpvSource(
+        filePath,
+        currentAttempt,
+        resume,
+        getSongMatchGainDb(currentSong, useMusicStore.getState().isAtmosEnabled),
+      );
     } catch (error) {
       console.error(error);
       setIsPlaying(false);
@@ -660,6 +666,7 @@ export function useMusicPlayerMpv({
         getSongPlaybackFilePath(currentSong, nextEnabled),
         currentAttempt,
         resume,
+        getSongMatchGainDb(currentSong, nextEnabled),
       ).catch((error) => {
         console.error(error);
         return false;
@@ -671,7 +678,12 @@ export function useMusicPlayerMpv({
 
       // The new source failed to load: restore the previous one at the same position.
       setIsAtmosEnabled(!nextEnabled);
-      await loadMpvSource(getSongPlaybackFilePath(currentSong, !nextEnabled), currentAttempt, resume);
+      await loadMpvSource(
+        getSongPlaybackFilePath(currentSong, !nextEnabled),
+        currentAttempt,
+        resume,
+        getSongMatchGainDb(currentSong, !nextEnabled),
+      );
     } catch (error) {
       console.error(error);
     } finally {

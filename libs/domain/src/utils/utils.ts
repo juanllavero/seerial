@@ -174,6 +174,15 @@ export const getSongPlaybackFilePath = (
 ): string => (preferAtmos && song.atmosFileSrc ? song.atmosFileSrc : song.fileSrc);
 
 /**
+ * Gain in dB (zero or negative) to play a song with so both of its versions sound equally loud.
+ * The Dolby Atmos version is passed through untouched, so only the original is attenuated.
+ */
+export const getSongMatchGainDb = (
+    song: Pick<Song, "atmosFileSrc" | "atmosMatchGainDb">,
+    preferAtmos: boolean,
+): number => (preferAtmos && song.atmosFileSrc ? 0 : Math.min(0, song.atmosMatchGainDb ?? 0));
+
+/**
  * Sets a cookie with the given name, value, and expiration time in days.
  *
  * @param name - The name of the cookie.

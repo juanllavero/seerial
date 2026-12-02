@@ -50,6 +50,10 @@ export class SongModel extends BaseEntity {
   @Column({ type: 'varchar', nullable: true })
   atmosFileSrc!: string | null;
 
+  // dB (<= 0) to apply to the original so it is as loud as its Atmos version
+  @Column({ type: 'float', nullable: true })
+  atmosMatchGainDb!: number | null;
+
   @Column({ type: 'varchar', nullable: true })
   vocalsFileSrc!: string | null;
 

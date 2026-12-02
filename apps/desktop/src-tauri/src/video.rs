@@ -531,13 +531,23 @@ pub fn loadfile(state: State<MpvState>, file: String) -> Result<(), String> {
 
 #[cfg_attr(not(target_os = "macos"), tauri::command)]
 #[cfg_attr(target_os = "macos", tauri::command(async))]
-pub fn load_url(state: State<MpvState>, url: String) -> Result<(), String> {
+pub fn load_url(
+    state: State<MpvState>,
+    url: String,
+    gain_db: Option<f64>,
+) -> Result<(), String> {
     // Basic URL validation
     if !url.starts_with("http://") && !url.starts_with("https://") {
         return Err("Invalid URL: must start with http:// or https://".to_string());
     }
 
+    // Fixed gain on top of the volume slider, used to make a song as loud as its Dolby Atmos
+    // version. It is reset on every load so it never leaks into the next file, and it only
+    // affects decoded audio: a passthrough bitstream is never modified.
+    let gain = gain_db.unwrap_or(0.0).clamp(-40.0, 0.0);
+
     let result = state.with_mpv(|mpv| {
+        mpv.set_property("volume-gain", gain)?;
         mpv.command("loadfile", &[url.as_str(), "replace"])
     });
     #[cfg(target_os = "macos")]
