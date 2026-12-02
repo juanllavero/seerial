@@ -81,7 +81,7 @@ function buildEnhancedWordLines(
     origSegments
       .map((s) => s.text)
       .join('')
-      .trim() || 'â™ª';
+      .trim() || '♪';
 
   if (showPronunciation && words.pronunciation?.length) {
     const pronSegments = wordsToSegments(words.pronunciation);
@@ -131,8 +131,8 @@ function buildPlainTextLines(
 
 /**
  * Splits a translation string into the main text and the parenthesized background-vocal
- * excerpt, if present. E.g. "Pero sin mÃ­ (Solo eres tÃº)" â†’
- * { text: "Pero sin mÃ­", backgroundVocals: "(Solo eres tÃº)" }
+ * excerpt, if present. E.g. "Pero sin mí (Solo eres tú)" →
+ * { text: "Pero sin mí", backgroundVocals: "(Solo eres tú)" }
  */
 function splitTranslation(raw: string): {
   text: string;
@@ -174,7 +174,7 @@ export function buildLyricGroups(
       groups.push({
         time: line.startTime,
         agent: line.agent,
-        lines: [{ text: 'â™ª', isEnhanced: false, segments: [] }],
+        lines: [{ text: '♪', isEnhanced: false, segments: [] }],
       });
       continue;
     }

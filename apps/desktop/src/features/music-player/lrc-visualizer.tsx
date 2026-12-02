@@ -409,6 +409,41 @@ const AlignedPronunciationPair = memo(function AlignedPronunciationPair({
   );
 });
 
+const UNBREAKABLE_SCRIPTS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u;
+const WORD_CHAR = /[\p{L}\p{M}\p{N}'’]/u;
+
+/** True when two neighbour segments are syllables of the same word and must not be split by a wrap. */
+function continuesWord(previous: LyricSegment, next: LyricSegment): boolean {
+  const last = Array.from(previous.text).at(-1) ?? ' ';
+  const first = Array.from(next.text)[0] ?? ' ';
+
+  return (
+    WORD_CHAR.test(last) &&
+    WORD_CHAR.test(first) &&
+    // CJK and Thai have no spaces: every character is a place where the line may break
+    !UNBREAKABLE_SCRIPTS.test(last) &&
+    !UNBREAKABLE_SCRIPTS.test(first)
+  );
+}
+
+/** Groups the syllables of each word so the line wraps between words and never inside one. */
+function groupSegmentsIntoWords(segments: LyricSegment[]): LyricSegment[][] {
+  const words: LyricSegment[][] = [];
+
+  for (const segment of segments) {
+    const current = words.at(-1);
+    const previous = current?.at(-1);
+
+    if (current && previous && continuesWord(previous, segment)) {
+      current.push(segment);
+    } else {
+      words.push([segment]);
+    }
+  }
+
+  return words;
+}
+
 // For lines without pronunciation or simple translations
 function renderLyricLine(
   line: LyricDisplayLine,
@@ -438,16 +473,23 @@ function renderLyricLine(
       key={`${line.text}-${lineIndex}`}
       className={`flex max-w-[56dvw] flex-wrap items-end ${isV2 ? 'justify-end' : 'justify-start'}`}
     >
-      {line.segments.map((segment) =>
-        renderEnhancedSegment(
-          segment,
-          lineSizeClass,
-          isCurrentLine,
-          isPastLine,
-          lineActivationAudioTime,
-          lineActivationWallTime,
-        ),
-      )}
+      {groupSegmentsIntoWords(line.segments).map((word) => (
+        <span
+          key={`${word[0].startTime}-${word[0].text}`}
+          className="inline-flex items-end whitespace-nowrap"
+        >
+          {word.map((segment) =>
+            renderEnhancedSegment(
+              segment,
+              lineSizeClass,
+              isCurrentLine,
+              isPastLine,
+              lineActivationAudioTime,
+              lineActivationWallTime,
+            ),
+          )}
+        </span>
+      ))}
     </div>
   );
 }
