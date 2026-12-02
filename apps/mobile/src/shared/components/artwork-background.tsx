@@ -12,7 +12,8 @@ export function ArtworkBackground({
   children: ReactNode;
 }) {
   return (
-    <View style={styles.screen}>
+    // Not flattened, so the gradient is a child of this view: drawn over its background
+    <View collapsable={false} style={styles.screen}>
       {children}
       {/* After the content: native headers and tab bar look for the scroll view first */}
       <ArtworkGradient src={src} tone="adaptive" />

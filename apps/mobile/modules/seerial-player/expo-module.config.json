@@ -1,6 +1,11 @@
 {
   "platforms": ["apple"],
   "apple": {
-    "modules": ["SeerialPlayerModule", "SeerialVolumeModule", "SeerialArtworkModule"]
+    "modules": [
+      "SeerialPlayerModule",
+      "SeerialVolumeModule",
+      "SeerialArtworkModule",
+      "SeerialBackdropModule"
+    ]
   }
 }

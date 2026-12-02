@@ -113,8 +113,10 @@ function Controls({
 
     const dur = await tryGetDuration();
     setDuration(dur > 0 ? dur : video?.runtime ? video.runtime * 60 || 0 : 0);
-    setPosition(streamStartTimeRef.current ?? 0);
-  }, [video, mpv.getDuration]);
+    // Where playback really is: the saved progress is older, and would show up for a moment
+    const current = await mpv.getPosition().catch(() => undefined);
+    setPosition(typeof current === 'number' ? current : (streamStartTimeRef.current ?? 0));
+  }, [video, mpv.getDuration, mpv.getPosition]);
 
   const handlePlayPause = useCallback(() => {
     void mpv.togglePlayPause();
@@ -133,6 +135,22 @@ function Controls({
     },
     [onTimelineFocusChange],
   );
+
+  // The controls are only unmounted while hidden, so their position would be the one of the last
+  // time they were shown
+  const isHidden = controlsMode === 'hidden';
+  useEffect(() => {
+    if (!isHidden) return;
+    const sync = () => {
+      mpv
+        .getPosition()
+        .then(setPosition)
+        .catch(() => undefined);
+    };
+    sync();
+    const interval = window.setInterval(sync, 500);
+    return () => window.clearInterval(interval);
+  }, [isHidden, mpv.getPosition]);
 
   const endTime = useMemo(() => {
     const remainingSeconds = Math.max(duration - position, 0);

@@ -1,6 +1,13 @@
 import { useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import { formatTime } from '@seerial/domain';
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from 'react';
 import { Tertiary } from '@/shared/components/text';
 import FlexBox from '@/shared/components/ui/flex-box';
 import { useKeyboardShortcut } from '@/shared/hooks/use-keyboard-shortcut';
@@ -162,12 +169,8 @@ function TimelineSlider({
     onStart: (direction) => setSeekDirection(direction < 0 ? 'left' : 'right'),
   });
 
-  // Calculate knob position as a percentage
-  const getKnobPosition = () => {
-    if (duration === 0) return 0;
-    const percentage = (position / duration) * 100;
-    return percentage;
-  };
+  // Watched part of the bar, also used for the knob label
+  const fillPercent = duration > 0 ? Math.min(100, Math.max(0, (position / duration) * 100)) : 0;
 
   useKeyboardShortcut({
     key: [' ', 'Enter', 'Spacebar'],
@@ -187,26 +190,15 @@ function TimelineSlider({
     }
   });
 
-  // Update position every 500ms if not seeking
+  // Update position every 500ms if not seeking; right away when the controls appear, so the
+  // bar never shows where playback was the last time they were on screen
   useEffect(() => {
+    syncPlaybackPosition();
     const interval = setInterval(() => {
       syncPlaybackPosition();
     }, 500);
     return () => clearInterval(interval);
   }, []);
-
-  // Update slider color on position change
-  useEffect(() => {
-    if (position && sliderRef.current) {
-      const min = Number(sliderRef.current.min);
-      const max = Number(sliderRef.current.max);
-      const value = Number(sliderRef.current.value);
-
-      const percentage = ((value - min) / (max - min)) * 100;
-
-      sliderRef.current.style.setProperty('--value-percent', `${percentage}%`);
-    }
-  }, [position]);
 
   return (
     <FlexBox direction="column" width={'100%'} gap={0.5}>
@@ -219,6 +211,7 @@ function TimelineSlider({
           max={duration}
           step={0.1}
           value={position}
+          style={{ '--value-percent': `${fillPercent}%` } as CSSProperties}
           onMouseDown={handleSeekStart}
           onChange={(e) => handleSeekChange(parseFloat(e.target.value))}
           onMouseUp={(e) => handleSeekEnd(parseFloat((e.target as HTMLInputElement).value))}
@@ -252,7 +245,7 @@ function TimelineSlider({
         />
 
         {/* Current time indicator */}
-        <div className="timeline-slider-label" style={{ left: `${getKnobPosition()}%` }}>
+        <div className="timeline-slider-label" style={{ left: `${fillPercent}%` }}>
           {formatTime(position)}
         </div>
       </div>

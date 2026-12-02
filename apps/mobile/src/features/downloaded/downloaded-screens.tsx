@@ -295,7 +295,9 @@ export function DownloadedArtistScreen() {
   return (
     <>
       <Stack.Screen options={{ title: artist.name }} />
-      <SongList tracks={artist.tracks} />
+      <ArtworkBackground src={artist.tracks[0]?.coverSrc}>
+        <SongList tracks={artist.tracks} />
+      </ArtworkBackground>
     </>
   );
 }
@@ -309,20 +311,22 @@ export function DownloadedPlaylistScreen() {
   return (
     <>
       <Stack.Screen options={{ title: '', headerTransparent: true }} />
-      <SongList
-        tracks={playlist.tracks}
-        header={
-          <View style={styles.detailHeader}>
-            <ArtworkImage
-              src={playlist.coverSrc ?? playlist.images?.[0]}
-              size={220}
-              radius={12}
-              placeholderSymbol="music.note.list"
-            />
-            <Text style={styles.detailTitle}>{playlist.title}</Text>
-          </View>
-        }
-      />
+      <ArtworkBackground src={playlist.coverSrc ?? playlist.images?.[0]}>
+        <SongList
+          tracks={playlist.tracks}
+          header={
+            <View style={styles.detailHeader}>
+              <ArtworkImage
+                src={playlist.coverSrc ?? playlist.images?.[0]}
+                size={220}
+                radius={12}
+                placeholderSymbol="music.note.list"
+              />
+              <Text style={styles.detailTitle}>{playlist.title}</Text>
+            </View>
+          }
+        />
+      </ArtworkBackground>
     </>
   );
 }

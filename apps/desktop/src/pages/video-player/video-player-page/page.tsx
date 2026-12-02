@@ -450,6 +450,14 @@ function useVideoPlayerPageController({
     navigate(-1);
   }, [navigate, mpv.stop, mpv.embedMpv]);
 
+  /** Leaves the player when the video finished and there is nothing else to play. */
+  const closePlayer = useCallback(async () => {
+    if (leavingRef.current) return;
+    // Stopping mpv leaves it idle, which the health check would take for a failure and reload
+    leavingRef.current = true;
+    await handleGoBack();
+  }, [handleGoBack]);
+
   /**
    * Plays another video (next episode) exactly as if the user left the player and opened it
    * again: same teardown as going back, then the page is mounted from scratch for the new video.
@@ -551,6 +559,7 @@ function useVideoPlayerPageController({
     handleSeekCommitted,
     markCurrentAsWatched,
     openOtherVideo,
+    closePlayer,
   };
 }
 
@@ -576,6 +585,7 @@ function VideoPlayerPage() {
   const autoplayNext = useSettingsStore((state) => state.settings.autoplayNext);
   const markCurrentAsWatchedRef = useRef<() => void>(() => {});
   const openOtherVideoRef = useRef<(videoId: string) => Promise<void>>(async () => {});
+  const closePlayerRef = useRef<() => Promise<void>>(async () => {});
 
   // The player replaces itself: going back still leads to where playback was started from
   const playNextEpisode = useCallback(() => {
@@ -590,8 +600,13 @@ function VideoPlayerPage() {
   }, [nextEpisode]);
 
   const handlePlaybackFinished = useCallback(() => {
+    // The last episode or a movie: nothing follows, so the player closes by itself
+    if (!nextEpisode) {
+      void closePlayerRef.current();
+      return;
+    }
     if (autoplayNext) playNextEpisode();
-  }, [autoplayNext, playNextEpisode]);
+  }, [autoplayNext, nextEpisode, playNextEpisode]);
 
   const {
     isPageLoading,
@@ -606,6 +621,7 @@ function VideoPlayerPage() {
     handleSeekCommitted,
     markCurrentAsWatched,
     openOtherVideo,
+    closePlayer,
   } = useVideoPlayerPageController({
     video,
     loadingVideo,
@@ -618,6 +634,7 @@ function VideoPlayerPage() {
   });
   markCurrentAsWatchedRef.current = markCurrentAsWatched;
   openOtherVideoRef.current = openOtherVideo;
+  closePlayerRef.current = closePlayer;
 
   const trackSelection = useTrackSelection(video, videoLoaded);
 

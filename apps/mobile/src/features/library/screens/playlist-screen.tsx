@@ -6,6 +6,7 @@ import { SymbolView } from 'expo-symbols';
 import { useCallback } from 'react';
 // biome-ignore lint/correctness/useReactNativePlatformComponents: the app targets iOS first
 import { ActionSheetIOS, Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ArtworkBackground } from '@/shared/components/artwork-background';
 import { CollectionDownloadButton } from '@/shared/components/collection-download-button';
 import { PlayButtons } from '@/shared/components/play-buttons';
 import { PlaylistCover } from '@/shared/components/playlist-cover';
@@ -146,37 +147,39 @@ export default function PlaylistScreen() {
           ),
         }}
       />
-      <FlatList
-        data={playlist.tracks}
-        keyExtractor={(track, index) => `${track.id}-${index}`}
-        renderItem={renderItem}
-        contentInsetAdjustmentBehavior="automatic"
-        ListHeaderComponent={
-          <View style={styles.header}>
-            <PlaylistCover playlist={playlist} size={260} />
-            <View style={styles.titles}>
-              <Text style={styles.title}>{playlist.title}</Text>
-              {!!playlist.description && (
-                <Text style={styles.description} numberOfLines={3}>
-                  {playlist.description}
+      <ArtworkBackground src={playlist.coverSrc ?? playlist.images[0]}>
+        <FlatList
+          data={playlist.tracks}
+          keyExtractor={(track, index) => `${track.id}-${index}`}
+          renderItem={renderItem}
+          contentInsetAdjustmentBehavior="automatic"
+          ListHeaderComponent={
+            <View style={styles.header}>
+              <PlaylistCover playlist={playlist} size={260} />
+              <View style={styles.titles}>
+                <Text style={styles.title}>{playlist.title}</Text>
+                {!!playlist.description && (
+                  <Text style={styles.description} numberOfLines={3}>
+                    {playlist.description}
+                  </Text>
+                )}
+              </View>
+              {playlist.tracks.length > 0 ? (
+                <PlayButtons onPlay={() => play(0)} onShuffle={() => play(0, true)} />
+              ) : (
+                <Text style={styles.empty}>
+                  Mantén pulsada una canción en cualquier sitio y elige «Añadir a una playlist».
                 </Text>
               )}
             </View>
-            {playlist.tracks.length > 0 ? (
-              <PlayButtons onPlay={() => play(0)} onShuffle={() => play(0, true)} />
-            ) : (
-              <Text style={styles.empty}>
-                Mantén pulsada una canción en cualquier sitio y elige «Añadir a una playlist».
-              </Text>
-            )}
-          </View>
-        }
-        ListFooterComponent={
-          <Text style={styles.footer}>
-            {playlist.tracks.length} canciones · {formatTotalDuration(totalDuration)}
-          </Text>
-        }
-      />
+          }
+          ListFooterComponent={
+            <Text style={styles.footer}>
+              {playlist.tracks.length} canciones · {formatTotalDuration(totalDuration)}
+            </Text>
+          }
+        />
+      </ArtworkBackground>
     </>
   );
 }

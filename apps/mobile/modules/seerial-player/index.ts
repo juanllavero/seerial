@@ -1,5 +1,5 @@
 import { NativeModule, requireNativeModule, requireNativeView } from 'expo';
-import type { ViewProps } from 'react-native';
+import type { ColorValue, ViewProps } from 'react-native';
 
 export type PlaybackState = 'idle' | 'loading' | 'buffering' | 'playing' | 'paused' | 'error';
 
@@ -102,6 +102,14 @@ export const RoutePickerView = requireNativeView<RoutePickerProps>('SeerialPlaye
 export const LoopingVideoView = requireNativeView<
   ViewProps & { source: { uri: string; headers?: Record<string, string> } }
 >('SeerialArtwork');
+
+/**
+ * Radial gradients from the four corners over a base color, fading in when the colors change. It
+ * draws behind its siblings even when rendered after them.
+ */
+export const BackdropView = requireNativeView<
+  ViewProps & { colors: ColorValue[]; baseColor: ColorValue }
+>('SeerialBackdrop');
 
 /** System volume slider (follows the volume buttons) */
 export const VolumeSlider = requireNativeView<ViewProps>('SeerialVolume');

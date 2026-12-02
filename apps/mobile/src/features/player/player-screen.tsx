@@ -93,7 +93,8 @@ export default function PlayerScreen() {
     setPanel((current) => (current === target ? 'artwork' : target));
 
   return (
-    <View style={styles.container}>
+    // Not flattened, so the gradient is a child of this view: drawn over its background
+    <View collapsable={false} style={styles.container}>
       <StatusBar style="light" />
       <ArtworkGradient src={track.coverSrc} tone="dark" />
 
