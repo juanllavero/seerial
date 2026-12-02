@@ -5,7 +5,6 @@ import { memo, useEffect, useRef, useState } from 'react';
 import FadedCover from '@/shared/components/backgrounds/faded-cover';
 import FlexBox from '@/shared/components/ui/flex-box';
 import Image from '@/shared/components/ui/image';
-import { useAnimatedArtworkLoop } from '@/shared/hooks/use-animated-artwork-loop';
 import SongInfo from './song-info';
 
 interface ArtworkProps {
@@ -38,8 +37,6 @@ function Artwork({ imageSrc, albumFolderPath, shouldShowLyricsPanel }: ArtworkPr
     };
   }, [animatedBlob]);
 
-  useAnimatedArtworkLoop(videoRef, videoBlobUrl, coverStyle);
-
   if (coverStyle === 'background') {
     return <FadedCover imageSrc={imageSrc ?? ''} videoBlobUrl={videoBlobUrl} videoRef={videoRef} />;
   }
@@ -55,6 +52,7 @@ function Artwork({ imageSrc, albumFolderPath, shouldShowLyricsPanel }: ArtworkPr
             ref={videoRef}
             src={videoBlobUrl}
             autoPlay
+            loop
             muted
             playsInline
             className="size-[50vh] object-cover rounded-3xl drop-shadow-2xl"

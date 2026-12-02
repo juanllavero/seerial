@@ -26,6 +26,7 @@ const FadedCover = ({ imageSrc, videoBlobUrl, videoRef, className = '' }: FadedC
             ref={videoRef}
             src={videoBlobUrl}
             autoPlay
+            loop
             muted
             playsInline
             className="h-full w-full object-cover"

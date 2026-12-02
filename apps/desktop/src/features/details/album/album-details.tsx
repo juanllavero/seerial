@@ -1,5 +1,6 @@
+import { useGetAnimatedArtwork } from '@seerial/api';
 import { type Album, type DetailsData, formatDate, type LibraryType } from '@seerial/domain';
-import { useGradientStore, useMusicStore } from '@seerial/stores';
+import { useGradientStore, useMusicStore, useServerStore } from '@seerial/stores';
 import { Ellipsis, PlayIcon, Shuffle } from 'lucide-react';
 import { memo, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -117,17 +118,52 @@ function AlbumDetailsContent({
 }: AlbumDetailsContentProps) {
   const { navigateToRelated, hasRelatedContent } = useRelatedContent();
   const miniPlayerActive = useMusicStore((state) => state.isShown && !state.isExpanded);
+  const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
+  const [videoBlobUrl, setVideoBlobUrl] = useState<string | null>(null);
+
+  // Playlists don't have a single album artwork
+  const albumFolderPath = keepSongOrder ? undefined : album?.folder;
+  const { data: animatedBlob } = useGetAnimatedArtwork({
+    enabled: !!albumFolderPath && !!serverUrl,
+    params: albumFolderPath ? { localPath: albumFolderPath, variant: 'square' } : undefined,
+    queryKey: ['images', 'animatedArtwork', 'square', serverUrl, albumFolderPath],
+  });
+
+  useEffect(() => {
+    if (!animatedBlob) return;
+
+    const url = URL.createObjectURL(animatedBlob);
+    setVideoBlobUrl(url);
+
+    return () => {
+      URL.revokeObjectURL(url);
+      setVideoBlobUrl(null);
+    };
+  }, [animatedBlob]);
 
   return (
     <Page padding="0" justify="end" fullScreen>
       <FlexBox padding="0" height={'100%'} width={'100%'} gap={2} className="z-10">
         <FlexBox height={'100%'} width={'40vw'} justify="end" padding="10dvh 0">
-          <Image
-            url={details?.coverSrc ?? album?.coverSrc ?? ''}
-            className={cardRoundness}
-            width="60vh"
-            height="60vh"
-          />
+          {videoBlobUrl ? (
+            <video
+              src={videoBlobUrl}
+              autoPlay
+              loop
+              muted
+              playsInline
+              className={`${cardRoundness} shrink-0 object-cover`}
+              // Inline: global.css forces `height: 100%` on every <video>
+              style={{ width: '60vh', height: '60vh', aspectRatio: '1 / 1' }}
+            />
+          ) : (
+            <Image
+              url={details?.coverSrc ?? album?.coverSrc ?? ''}
+              className={cardRoundness}
+              width="60vh"
+              height="60vh"
+            />
+          )}
         </FlexBox>
         <NavigationScrollView
           direction="vertical"
@@ -141,7 +177,9 @@ function AlbumDetailsContent({
           <DetailsInfo
             details={details}
             // No year (e.g. playlists, albums without tags): nothing to format
-            infoItems={details?.year || album?.year ? [formatDate(details?.year ?? album?.year ?? '')] : []}
+            infoItems={
+              details?.year || album?.year ? [formatDate(details?.year ?? album?.year ?? '')] : []
+            }
             displayOptions={{
               hideButtons: true,
             }}
