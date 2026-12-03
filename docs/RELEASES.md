@@ -33,7 +33,7 @@ Checked on a clean install (`pnpm install --frozen-lockfile` as in CI) and runni
 - **HTPC, macOS:** Apple silicon and macOS 15+ (libmpv and its dylibs come from Homebrew's macOS 15 bottles and are shipped inside the app).
 - **Build scripts:** every dependency with an install script must be listed in `allowBuilds` (`pnpm-workspace.yaml`) with `true` or `false`: pnpm 11 stops the install otherwise (`ERR_PNPM_IGNORED_BUILDS`), and `ffmpeg-static` needs it to download ffmpeg.
 
-The download page (seerial.es, repository `seerial-landing-page`) reads these releases from the GitHub API every 10 minutes: each platform links to the newest release that has its installer, and shows "Coming soon" until there is one.
+The download page (seerial.es, repository `seerial-landing-page`) reads these releases from the GitHub API: each platform links to the newest release that has its installer, and shows "Coming soon" until there is one. After publishing, the workflow calls `https://www.seerial.es/api/revalidate` (`.github/scripts/refresh-landing.mjs`) so the page shows the new version right away; it needs the repository secret `LANDING_REVALIDATE_SECRET` with the same value as `REVALIDATE_SECRET` in the Vercel project. Without it the page still refreshes by itself, at most 10 minutes later (on the first visit after that time).
 
 ## How a release is decided
 
@@ -68,7 +68,7 @@ Both macOS apps are ad-hoc signed and not notarized:
 
 ## One-time setup
 
-1. Repository secrets `TAURI_SIGNING_PRIVATE_KEY` (content of `~/.tauri/seerial-desktop.key`) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (empty: the key has no password). Its public half is `plugins.updater.pubkey` in `tauri.conf.json`. Losing the key means installed HTPC apps can no longer update: keep a backup.
+1. Repository secret `TAURI_SIGNING_PRIVATE_KEY` (content of `~/.tauri/seerial-desktop.key`). The key has no password, so the workflow passes an empty one (GitHub does not allow empty secrets: a `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secret is ignored). Its public half is `plugins.updater.pubkey` in `tauri.conf.json`. Losing the key means installed HTPC apps can no longer update: keep a backup.
 2. `pnpm-lock.yaml` must be committed (CI installs with `--frozen-lockfile`).
 3. *Settings → Actions → General → Workflow permissions*: read and write (the workflow also declares `contents: write`).
 4. Install each app once by hand from its `*-vX.Y.Z` release; from then on they update themselves.
