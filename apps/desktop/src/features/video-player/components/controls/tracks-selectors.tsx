@@ -18,7 +18,6 @@ import PlayerMenu from '../player-menu';
 
 type SelectorPanel = 'audio' | 'subtitle';
 
-const IMAGE_SUBTITLE_CODECS = ['HDMV_PGS_SUBTITLE', 'DVD_SUBTITLE'];
 const SUBTITLE_NONE_FOCUS_KEY = 'subtitle-track-none';
 
 function getTrackFocusKey(panel: SelectorPanel, trackId: number) {
@@ -44,12 +43,10 @@ function TracksSelectors({
     chooseSubtitle,
   } = trackSelection;
 
-  const subtitleOptions = subtitleTracks.filter(
-    (track) => !IMAGE_SUBTITLE_CODECS.includes(track.codec),
-  );
   const hasAudioOptions = audioTracks.length > 1;
   // A single subtitle track is already a choice: that one or none
-  const hasSubtitleOptions = subtitleOptions.length > 0;
+  // mpv draws every kind of subtitle, image ones (PGS, DVD) included
+  const hasSubtitleOptions = subtitleTracks.length > 0;
 
   const closePanel = useCallback(() => {
     setOpenPanel((prev) => {
@@ -80,11 +77,13 @@ function TracksSelectors({
       initialFocusKeyRef.current =
         audioFocusId === undefined ? undefined : getTrackFocusKey('audio', audioFocusId);
     } else {
-      initialFocusKeyRef.current = selectedSubtitle
-        ? getTrackFocusKey('subtitle', selectedSubtitle.id)
+      // A row of the menu: focusing a key nothing has leaves the menu without focus
+      const selectedId = selectedSubtitle?.id;
+      initialFocusKeyRef.current = subtitleTracks.some((track) => track.id === selectedId)
+        ? getTrackFocusKey('subtitle', selectedId ?? 0)
         : SUBTITLE_NONE_FOCUS_KEY;
     }
-  }, [openPanel, audioFocusId, selectedSubtitle]);
+  }, [openPanel, audioFocusId, selectedSubtitle, subtitleTracks]);
 
   useEffect(() => {
     if (!openPanel) return;
@@ -201,7 +200,7 @@ function TracksSelectors({
                 void chooseSubtitle(null);
               }}
             />
-            {subtitleOptions.map(renderSubtitleTrack)}
+            {subtitleTracks.map(renderSubtitleTrack)}
           </>
         )}
       </PlayerMenu>

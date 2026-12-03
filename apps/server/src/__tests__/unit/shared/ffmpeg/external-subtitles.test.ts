@@ -34,7 +34,9 @@ describe('parseExternalSubtitleName', () => {
       displayTitle: '(Forced)(SRT)',
     });
     expect(parseExternalSubtitleName('Movie', 'Movie.en.sdh.srt')?.title).toBe('SDH');
-    expect(parseExternalSubtitleName('Movie', 'Movie.spa.Castellano.srt')?.title).toBe('Castellano');
+    expect(parseExternalSubtitleName('Movie', 'Movie.spa.Castellano.srt')?.title).toBe(
+      'Castellano',
+    );
   });
 
   it('marks the Spanish of Latin America by its region', () => {
@@ -63,7 +65,13 @@ describe('findExternalSubtitles', () => {
 
   beforeEach(() => {
     folder = fs.mkdtempSync(path.join(os.tmpdir(), 'seerial-subs-'));
-    for (const file of ['Movie.mkv', 'Movie.es.srt', 'Movie.en.forced.ass', 'Other.fr.srt', 'notes.txt']) {
+    for (const file of [
+      'Movie.mkv',
+      'Movie.es.srt',
+      'Movie.en.forced.ass',
+      'Other.fr.srt',
+      'notes.txt',
+    ]) {
       fs.writeFileSync(path.join(folder, file), '');
     }
   });
@@ -82,7 +90,9 @@ describe('findExternalSubtitles', () => {
   it('resolves only the files found next to the video', async () => {
     const video = path.join(folder, 'Movie.mkv');
 
-    expect(await resolveExternalSubtitlePath(video, 'Movie.es.srt')).toBe(path.join(folder, 'Movie.es.srt'));
+    expect(await resolveExternalSubtitlePath(video, 'Movie.es.srt')).toBe(
+      path.join(folder, 'Movie.es.srt'),
+    );
     expect(await resolveExternalSubtitlePath(video, 'Other.fr.srt')).toBeNull();
     expect(await resolveExternalSubtitlePath(video, '../Movie.es.srt')).toBeNull();
   });

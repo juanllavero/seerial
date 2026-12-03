@@ -1,8 +1,11 @@
+import type { SubtitleTrack } from '@seerial/domain';
 import { In } from 'typeorm';
 import { UserVideoPreferenceModel } from '@/api/v1/users/infrastructure/persistence/models/UserVideoPreferenceModel';
 
-type TrackedVideo = {
+export type TrackedVideo = {
   id: string;
+  fileSrc?: string;
+  subtitleTracks?: SubtitleTrack[];
   audioTracks?: unknown[];
   selectedAudioTrack?: number | null;
   selectedSubtitleTrack?: number | null;
@@ -49,8 +52,7 @@ export class UserVideoPreferencesService {
    * user picked. Videos the user never touched keep the default selection.
    */
   static async overlay<T>(userId: string, payload: T): Promise<T> {
-    const videos = new Map<string, TrackedVideo[]>();
-    UserVideoPreferencesService.collect(payload, videos, new Set());
+    const videos = UserVideoPreferencesService.findVideos(payload);
     if (videos.size === 0) return payload;
 
     const rows = await UserVideoPreferenceModel.find({
@@ -65,6 +67,16 @@ export class UserVideoPreferencesService {
       }
     }
     return payload;
+  }
+
+  /**
+   * The videos (with their tracks) found anywhere inside `payload`, by id: the same video may be
+   * in it more than once.
+   */
+  static findVideos(payload: unknown): Map<string, TrackedVideo[]> {
+    const videos = new Map<string, TrackedVideo[]>();
+    UserVideoPreferencesService.collect(payload, videos, new Set());
+    return videos;
   }
 
   private static collect(

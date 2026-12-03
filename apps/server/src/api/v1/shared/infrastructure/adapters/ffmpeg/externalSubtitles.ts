@@ -124,31 +124,40 @@ export function parseExternalSubtitleName(
 }
 
 /**
- * Subtitle files next to the video and named after it (like Plex). Their ids continue from
- * {@link EXTERNAL_SUBTITLE_ID_BASE} in the order of their names, so they never clash with the
- * streams of the file.
+ * Names of the subtitle files of a folder, null when it cannot be read (e.g. a drive that is not
+ * connected): then nothing can be said about them, which is not the same as having none.
  */
-export async function findExternalSubtitles(videoPath: string): Promise<SubtitleTrack[]> {
-  if (!videoPath) return [];
-
-  const folder = path.dirname(videoPath);
-  const videoBaseName = path.basename(videoPath, path.extname(videoPath));
-
-  let entries: string[];
+export async function listSubtitleFiles(folder: string): Promise<string[] | null> {
   try {
-    entries = (await fs.readdir(folder, { withFileTypes: true }))
+    return (await fs.readdir(folder, { withFileTypes: true }))
       .filter((entry) => entry.isFile() && isExternalSubtitleFile(entry.name))
       .map((entry) => entry.name);
   } catch (err) {
     logger.warn({ err, folder }, 'Could not look for subtitle files next to the video');
-    return [];
+    return null;
   }
+}
 
-  return entries
+/**
+ * The subtitle tracks of the files of `fileNames` (the folder of the video) named after the video.
+ * Their ids continue from {@link EXTERNAL_SUBTITLE_ID_BASE} in the order of their names, so they
+ * never clash with the streams of the file.
+ */
+export function externalSubtitlesOf(videoPath: string, fileNames: string[]): SubtitleTrack[] {
+  const videoBaseName = path.basename(videoPath, path.extname(videoPath));
+
+  return [...fileNames]
     .sort((a, b) => a.localeCompare(b))
     .map((fileName) => parseExternalSubtitleName(videoBaseName, fileName))
     .filter((track) => track !== null)
     .map((track, index) => ({ ...track, id: EXTERNAL_SUBTITLE_ID_BASE + index, selected: false }));
+}
+
+/** Subtitle files next to the video and named after it (like Plex). */
+export async function findExternalSubtitles(videoPath: string): Promise<SubtitleTrack[]> {
+  if (!videoPath) return [];
+  const fileNames = await listSubtitleFiles(path.dirname(videoPath));
+  return externalSubtitlesOf(videoPath, fileNames ?? []);
 }
 
 /** Full path of a subtitle file of the video, only when it is one of the ones found next to it. */

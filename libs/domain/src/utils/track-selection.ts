@@ -275,6 +275,9 @@ const findFirstSubtitleIndex = (tracks: SubtitleTrack[], forced: boolean): numbe
  *   preferred language; none otherwise.
  * - manual: none.
  *
+ * A subtitle file next to the video (`externalFile`) was put there to be shown, so in the always
+ * and auto modes one of them is chosen whatever the audio, following the always rules among them.
+ *
  * @returns The index of the track or {@link SUBTITLES_OFF}.
  */
 export const findPreferredSubtitleIndex = (
@@ -288,6 +291,28 @@ export const findPreferredSubtitleIndex = (
     const mode = normalizeSubtitleMode(preferences.subsMode);
     if (mode === "manualSubs") return SUBTITLES_OFF;
 
+    const externalIndexes = subtitleTracks.flatMap((track, index) => (track.externalFile ? [index] : []));
+    if (externalIndexes.length > 0) {
+        const chosen = findPreferredSubtitleIndexAmong(
+            externalIndexes.map((index) => subtitleTracks[index]),
+            preferences,
+            appLanguage,
+            "alwaysSubs",
+            audioTrack,
+        );
+        return chosen === SUBTITLES_OFF ? SUBTITLES_OFF : externalIndexes[chosen];
+    }
+
+    return findPreferredSubtitleIndexAmong(subtitleTracks, preferences, appLanguage, mode, audioTrack);
+};
+
+const findPreferredSubtitleIndexAmong = (
+    subtitleTracks: SubtitleTrack[],
+    preferences: TrackPreferences,
+    appLanguage: string | undefined,
+    mode: Exclude<SubtitleMode, "manualSubs">,
+    audioTrack: AudioTrack | null | undefined,
+): number => {
     const wanted = normalizeLanguage(preferences.preferSubLan);
     const variant = getSpanishVariantPreference(appLanguage);
     // Without a preferred language there is nothing "in the preferred language" to find

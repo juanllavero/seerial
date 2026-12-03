@@ -24,6 +24,7 @@ import {
   NotFoundException,
 } from '@/api/v1/shared/infrastructure/web/exceptions/HTTPExceptions';
 import { TrackSelectionService } from '@/api/v1/shared/infrastructure/services/TrackSelectionService';
+import { ExternalSubtitlesService } from '@/api/v1/shared/infrastructure/services/ExternalSubtitlesService';
 import { UserVideoPreferencesService } from '@/api/v1/shared/infrastructure/services/UserVideoPreferencesService';
 import { AccessControlService } from '@/api/v1/shared/infrastructure/services/AccessControlService';
 import { ApiResponse } from '@/api/v1/shared/infrastructure/web/http/APIResponse';
@@ -91,6 +92,8 @@ export class VideosController extends Controller {
     }
 
     // Each user sees the audio/subtitle tracks they picked
+    // Subtitle files may have been added next to the videos since they were analysed
+    await ExternalSubtitlesService.refresh(result);
     await UserVideoPreferencesService.overlay(getUserId(req), result);
     return ApiResponse.success(result, messages.success.fetch);
   }
@@ -111,6 +114,8 @@ export class VideosController extends Controller {
       throw new NotFoundException(messages.errors.notFound.video);
     }
 
+    // Subtitle files may have been added next to the videos since they were analysed
+    await ExternalSubtitlesService.refresh(result);
     await UserVideoPreferencesService.overlay(getUserId(req), result);
     return ApiResponse.success(result, messages.success.fetch);
   }

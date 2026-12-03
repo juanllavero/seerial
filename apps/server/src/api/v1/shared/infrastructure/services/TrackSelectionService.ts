@@ -11,6 +11,7 @@ import type { EntityManager, SelectQueryBuilder } from 'typeorm';
 import { In } from 'typeorm';
 import { EpisodeModel } from '@/api/v1/episodes/infrastructure/persistence/models/EpisodeModel';
 import { LibraryModel } from '@/api/v1/libraries/infrastructure/persistence/models/LibraryModel';
+import { MovieModel } from '@/api/v1/movies/infrastructure/persistence/models/MovieModel';
 import { SeasonModel } from '@/api/v1/seasons/infrastructure/persistence/models/SeasonModel';
 import { SeriesModel } from '@/api/v1/series/infrastructure/persistence/models/SeriesModel';
 import { UserVideoPreferenceModel } from '@/api/v1/users/infrastructure/persistence/models/UserVideoPreferenceModel';
@@ -136,6 +137,44 @@ export class TrackSelectionService {
     return TrackSelectionService.applyToSeriesVideos(series, library, force);
   }
 
+  /**
+   * Selects again the default tracks of a single video, with the preferences of its library or
+   * series (e.g. its subtitle files changed).
+   */
+  static async applyToVideo(videoId: string): Promise<number> {
+    const video = await VideoModel.createQueryBuilder('v')
+      .select([...VIDEO_COLUMNS, 'v.movieId', 'v.extraId', 'v.episodeId'])
+      .where('v.id = :videoId', { videoId })
+      .getOne();
+    if (!video) return 0;
+
+    const context = await TrackSelectionService.preferencesOfVideo(video);
+    if (!context) return 0;
+    return TrackSelectionService.applyDefaults([video], context.preferences, context.language);
+  }
+
+  private static async preferencesOfVideo(
+    video: Pick<VideoModel, 'movieId' | 'extraId' | 'episodeId'>,
+  ): Promise<{ preferences: TrackPreferences; language?: string } | null> {
+    // Extras are movies too
+    const movieId = video.movieId ?? video.extraId;
+    if (movieId) {
+      const movie = await MovieModel.findOne({ where: { id: movieId }, select: { id: true, libraryId: true } });
+      const library = movie ? await LibraryModel.findOne({ where: { id: movie.libraryId } }) : null;
+      return library ? { preferences: libraryPreferences(library), language: library.language } : null;
+    }
+
+    if (!video.episodeId) return null;
+    const episode = await EpisodeModel.findOne({ where: { id: video.episodeId }, select: { id: true, seasonId: true } });
+    const season = episode
+      ? await SeasonModel.findOne({ where: { id: episode.seasonId }, select: { id: true, seriesId: true } })
+      : null;
+    const series = season ? await SeriesModel.findOne({ where: { id: season.seriesId } }) : null;
+    const library = series ? await LibraryModel.findOne({ where: { id: series.libraryId } }) : null;
+    if (!series || !library) return null;
+    return { preferences: seriesPreferences(series, library), language: library.language };
+  }
+
   private static async applyToSeriesVideos(
     series: SeriesModel,
     library: LibraryTrackConfig,
@@ -155,7 +194,10 @@ export class TrackSelectionService {
       .select(VIDEO_COLUMNS)
       .where('v.audioTracks IS NOT NULL');
     if (!force) {
-      query.andWhere('v.selectedAudioTrack IS NULL AND v.selectedSubtitleTrack IS NULL');
+      // Videos with subtitle files are always checked: the default has to keep pointing to them
+      query.andWhere(
+        "((v.selectedAudioTrack IS NULL AND v.selectedSubtitleTrack IS NULL) OR v.subtitleTracks LIKE '%\"externalFile\"%')",
+      );
     }
     return query;
   }

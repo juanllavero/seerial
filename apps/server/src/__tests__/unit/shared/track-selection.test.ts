@@ -134,6 +134,35 @@ describe('subtitle selection', () => {
   });
 });
 
+describe('subtitle files next to the video', () => {
+  const file = (languageTag: string, extra: Partial<SubtitleTrack> = {}) =>
+    sub(languageTag, { externalFile: `Movie.${languageTag}.srt`, ...extra });
+  // Like the example movie: PGS tracks inside the file, a Spanish SRT next to it
+  const tracks = [
+    sub('eng', { codec: 'HDMV_PGS_SUBTITLE' }),
+    sub('spa', { codec: 'HDMV_PGS_SUBTITLE' }),
+    sub('spa', { codec: 'HDMV_PGS_SUBTITLE', title: 'Forzados', forced: true }),
+    file('spa'),
+  ];
+  const prefs = { preferAudioLan: 'es', preferSubLan: 'es', subsMode: 'autoSubs' };
+
+  it('chooses the file even when the audio is in the preferred language', () => {
+    expect(findPreferredSubtitleIndex(tracks, audio('spa'), prefs)).toBe(3);
+    expect(findPreferredSubtitleIndex(tracks, audio('eng'), prefs)).toBe(3);
+    expect(findPreferredSubtitleIndex(tracks, audio('spa'), { ...prefs, subsMode: 'alwaysSubs' })).toBe(3);
+  });
+
+  it('prefers among several files the one in the preferred language, or else the first', () => {
+    const files = [sub('eng'), file('eng'), file('spa', { forced: true }), file('spa')];
+    expect(findPreferredSubtitleIndex(files, audio('spa'), prefs)).toBe(3);
+    expect(findPreferredSubtitleIndex(files, audio('spa'), { ...prefs, preferSubLan: 'fr' })).toBe(1);
+  });
+
+  it('shows nothing in manual mode', () => {
+    expect(findPreferredSubtitleIndex(tracks, audio('eng'), { ...prefs, subsMode: 'manualSubs' })).toBe(-1);
+  });
+});
+
 describe('resolveDefaultTracks', () => {
   const video = {
     audioTracks: [audio('eng'), audio('spa')],

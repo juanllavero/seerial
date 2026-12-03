@@ -14,6 +14,7 @@ import {
   Security,
   Tags,
 } from 'tsoa';
+import { ExternalSubtitlesService } from '@/api/v1/shared/infrastructure/services/ExternalSubtitlesService';
 import { UserVideoPreferencesService } from '@/api/v1/shared/infrastructure/services/UserVideoPreferencesService';
 import { AccessControlService } from '@/api/v1/shared/infrastructure/services/AccessControlService';
 import { useCases } from '@/api/v1/shared/infrastructure/adapters/di/container';
@@ -50,6 +51,8 @@ export class SeasonsController extends Controller {
       throw new NotFoundException(messages.errors.notFound.season);
     }
 
+    // Subtitle files may have been added next to the videos since they were analysed
+    await ExternalSubtitlesService.refresh(result);
     await UserVideoPreferencesService.overlay(getUserId(req), result);
     return ApiResponse.success(result, messages.success.fetch);
   }

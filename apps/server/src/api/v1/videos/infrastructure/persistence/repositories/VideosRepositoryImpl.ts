@@ -2,6 +2,7 @@ import { formatDate, localizeSeasonName, type PlayBackInfo, type Video } from '@
 import { BaseRepository } from '@/api/v1/base-repository/BaseRepository';
 import { useCases } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { getMediaInfo } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/mediaInfo';
+import { ExternalSubtitlesService } from '@/api/v1/shared/infrastructure/services/ExternalSubtitlesService';
 import { NotFoundException } from '@/api/v1/shared/infrastructure/web/exceptions/HTTPExceptions';
 import { messages } from '@/config/messages';
 import { GenericRepositoryHelper } from '@/helpers/GenericRepositoryHelper';
@@ -105,11 +106,7 @@ export class VideosRepositoryImpl extends BaseRepository implements VideoReposit
 
     // Subtitle files may have been added or removed next to the video since it was scanned: the
     // stored list is what the clients choose the track from, so it follows the files
-    const externalFiles = (tracks: Video['subtitleTracks']) =>
-      JSON.stringify((tracks ?? []).filter((track) => track.externalFile));
-    if (externalFiles(video.subtitleTracks) !== externalFiles(mediaInfo.subtitleTracks)) {
-      await this.update(video.id, { subtitleTracks: mediaInfo.subtitleTracks });
-    }
+    await ExternalSubtitlesService.sync(video);
 
     return {
       ...playbackContext.videoInfo,

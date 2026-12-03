@@ -14,6 +14,7 @@ import {
   Tags,
 } from 'tsoa';
 import { HTTPCodes } from '@/api/v1/shared/domain/types/HTTPCodes';
+import { ExternalSubtitlesService } from '@/api/v1/shared/infrastructure/services/ExternalSubtitlesService';
 import { UserVideoPreferencesService } from '@/api/v1/shared/infrastructure/services/UserVideoPreferencesService';
 import { AccessControlService } from '@/api/v1/shared/infrastructure/services/AccessControlService';
 import { episodesRepo, useCases } from '@/api/v1/shared/infrastructure/adapters/di/container';
@@ -40,6 +41,8 @@ export class EpisodesController extends Controller {
     await AccessControlService.assertAccess(AccessControlService.requireUser(req), 'episode', id);
     const episode = await episodesRepo.findById(id);
     if (episode) {
+      // Subtitle files may have been added next to the videos since they were analysed
+      await ExternalSubtitlesService.refresh(episode);
       await UserVideoPreferencesService.overlay(
         AccessControlService.requireUser(req).id,
         episode,

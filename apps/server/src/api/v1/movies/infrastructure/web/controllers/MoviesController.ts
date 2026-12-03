@@ -20,6 +20,7 @@ import {
   externalSearchService,
   useCases,
 } from '@/api/v1/shared/infrastructure/adapters/di/container';
+import { ExternalSubtitlesService } from '@/api/v1/shared/infrastructure/services/ExternalSubtitlesService';
 import { UserVideoPreferencesService } from '@/api/v1/shared/infrastructure/services/UserVideoPreferencesService';
 import { AccessControlService } from '@/api/v1/shared/infrastructure/services/AccessControlService';
 import { MediaService } from '@/api/v1/shared/infrastructure/services/MediaService';
@@ -177,6 +178,8 @@ export class MoviesController extends Controller {
       backgroundSrc: localImages.backgroundPath ?? movie.backgroundSrc,
     };
     // Each user sees the audio/subtitle tracks they picked
+    // Subtitle files may have been added next to the videos since they were analysed
+    await ExternalSubtitlesService.refresh(result);
     await UserVideoPreferencesService.overlay((req as AuthenticatedRequest).user?.id as string, result);
     return ApiResponse.success(result, messages.success.fetch);
   }
