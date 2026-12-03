@@ -17,6 +17,7 @@ export const API = {
     videoStreaming: {
         transcodedUrl: '/video-streaming/transcoded-url',
         passthroughUrl: '/video-streaming/passthrough-url',
+        subtitleUrl: '/video-streaming/subtitle-url',
         transcoded: '/video-streaming/transcoded',
         passthrough: '/video-streaming/passthrough',
     },

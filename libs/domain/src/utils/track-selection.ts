@@ -135,6 +135,41 @@ export const normalizeLanguage = (code: string | undefined | null): string => {
     return LANGUAGE_BY_CODE.get(base) ?? base;
 };
 
+let englishNames: ReadonlyMap<string, string> | undefined;
+
+/** ISO 639-1 code of each known language by its English name ("spanish" → "es"). */
+const getEnglishNames = (): ReadonlyMap<string, string> => {
+    if (englishNames) return englishNames;
+    const names = new Map<string, string>();
+    try {
+        const display = new Intl.DisplayNames(["en"], { type: "language", fallback: "none" });
+        for (const [iso1] of LANGUAGE_GROUPS) {
+            const name = display.of(iso1)?.toLowerCase();
+            if (name) names.set(name, iso1);
+        }
+    } catch {
+        // Without Intl.DisplayNames only the codes and native names are recognized
+    }
+    englishNames = names;
+    return names;
+};
+
+/**
+ * The language a part of a file name stands for ("es", "spa", "es-MX", "Spanish", "Español"), as
+ * the three-letter code video files are tagged with ("spa"). Undefined when it is not a language.
+ */
+export const languageTagFromName = (text: string): string | undefined => {
+    const lower = text.trim().toLowerCase();
+    if (lower === "") return undefined;
+
+    const iso1 =
+        LANGUAGE_BY_CODE.get(lower) ?? LANGUAGE_BY_CODE.get(lower.split(/[-_]/)[0]) ?? getEnglishNames().get(lower);
+    if (!iso1) return undefined;
+
+    const group = LANGUAGE_GROUPS.find(([code]) => code === iso1);
+    return group?.[1] ?? iso1;
+};
+
 /** Labels of the subtitle modes saved by old versions of the web client instead of their keys. */
 const LEGACY_SUBTITLE_MODES: Record<string, SubtitleMode> = {
     always: "alwaysSubs",

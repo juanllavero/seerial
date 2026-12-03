@@ -109,4 +109,13 @@ export interface SubtitleTrack {
     title: string;
     /** True when the track only translates the foreign parts of the audio. */
     forced?: boolean;
+    /**
+     * Name of the subtitle file next to the video when the track is not inside it (e.g.
+     * "Movie (2001).es.srt"). Its `id` is then not a stream of the video but
+     * {@link EXTERNAL_SUBTITLE_ID_BASE} plus its position among the files.
+     */
+    externalFile?: string;
 }
+
+/** First id of the subtitle files next to a video, far from any stream index of the file. */
+export const EXTERNAL_SUBTITLE_ID_BASE = 10000;

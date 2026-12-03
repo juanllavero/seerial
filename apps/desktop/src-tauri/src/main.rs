@@ -20,7 +20,7 @@ use video::{
     set_audio_track, set_audio_delay, get_track_titles,
     set_audio_normalize, set_audio_exclusive,
     // Subtitles
-    set_subtitle_track, set_subtitle_delay,
+    set_subtitle_track, set_subtitle_delay, add_external_subtitle, set_external_subtitle_track,
     set_subtitle_font_size, set_subtitle_color,
     set_subtitle_border_size, set_subtitle_shadow_offset, set_subtitle_position,
     set_subtitle_color_preset, set_subtitle_size_preset, set_subtitle_position_preset,
@@ -152,6 +152,8 @@ async fn main() {
             set_audio_normalize,
             set_audio_exclusive,
             set_subtitle_track,
+            add_external_subtitle,
+            set_external_subtitle_track,
             set_subtitle_delay,
             set_subtitle_font_size,
             set_subtitle_color,

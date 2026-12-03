@@ -2,7 +2,8 @@ import { findThemeMedia } from '@/api/v1/shared/infrastructure/services/artwork/
 import type { Request as ExpressRequest, Response as ExpressResponse } from 'express';
 import jwt from 'jsonwebtoken';
 import path from 'node:path';
-import { Body, Controller, Get, Post, Request, Route, Security, Tags } from 'tsoa';
+import type { Readable } from 'node:stream';
+import { Body, Controller, Get, Path, Post, Request, Route, Security, Tags } from 'tsoa';
 import {
   fileSystemService,
   moviesRepo,
@@ -11,13 +12,24 @@ import {
   useCases,
   videoProcessingService,
 } from '@/api/v1/shared/infrastructure/adapters/di/container';
+import {
+  getExternalSubtitleContentType,
+  resolveExternalSubtitlePath,
+  EXTERNAL_SUBTITLE_EXTENSIONS,
+} from '@/api/v1/shared/infrastructure/adapters/ffmpeg/externalSubtitles';
 import { findMusicExtras } from '@/api/v1/shared/infrastructure/services/MediaDetailsService';
 import { AccessControlService } from '@/api/v1/shared/infrastructure/services/AccessControlService';
+import {
+  getSystemAllowedPaths,
+  sanitizeFilePathWithExtension,
+} from '@/api/v1/shared/infrastructure/services/SanitizationService';
+import { NotFoundException } from '@/api/v1/shared/infrastructure/web/exceptions/HTTPExceptions';
+import { serveFileWithRanges } from '@/api/v1/shared/infrastructure/web/http/RangeFileResponder';
 import { ApiResponse } from '@/api/v1/shared/infrastructure/web/http/APIResponse';
 import { messages } from '@/config/messages';
 import { verifyVideoStreamToken } from '@/middleware/video.middleware';
 import { getJwtSecret } from '@/utils/jwt-secret';
-import type { StreamUrlDTO, VideoUrlDTO } from '../../../application/dtos/VideoStreamingDTOs';
+import type { StreamUrlDTO, SubtitleUrlDTO, VideoUrlDTO } from '../../../application/dtos/VideoStreamingDTOs';
 import type { TranscodeVideoParams } from '../../../application/ports/VideoProcessingServicePort';
 import { prepareBackgroundVideo } from '../../services/backgroundVideo';
 
@@ -215,6 +227,79 @@ export class VideoStreamingController extends Controller {
     const url = `/video-streaming/passthrough?${params.toString()}`;
 
     return ApiResponse.success(url, messages.success.fetch);
+  }
+
+  /**
+   * Generate a JWT-signed URL for a subtitle file next to a video (see the `externalFile` of its
+   * subtitle tracks), for players that load it on their own, like mpv.
+   */
+  @Post('subtitle-url')
+  @Security('cookieAuth')
+  public async getSubtitleUrl(
+    @Body() body: SubtitleUrlDTO,
+    @Request() req: ExpressRequest,
+  ): Promise<ApiResponse<string | null>> {
+    const userId = (req as AuthenticatedRequest).user?.id as string;
+    const { videoId, file, expiresIn } = body;
+
+    await AccessControlService.assertAccess(AccessControlService.requireUser(req), 'video', videoId);
+    const video = await useCases.getVideoById().execute(videoId);
+    // Only the subtitle files found next to the video: never any other file of the folder
+    const subtitlePath =
+      video?.fileSrc && file ? await resolveExternalSubtitlePath(video.fileSrc, file) : null;
+
+    if (!subtitlePath) {
+      return ApiResponse.success(null, messages.success.fetch);
+    }
+
+    const token = jwt.sign({ userId, path: subtitlePath }, getJwtSecret(), {
+      expiresIn: (expiresIn ?? '2m') as jwt.SignOptions['expiresIn'],
+    });
+
+    // The name ends the path so that players can tell the format by its extension
+    const params = new URLSearchParams({ token });
+    return ApiResponse.success(
+      `/video-streaming/subtitle/${encodeURIComponent(path.basename(subtitlePath))}?${params.toString()}`,
+      messages.success.fetch,
+    );
+  }
+
+  /**
+   * Download a subtitle file next to a video (signed URL from `subtitle-url`)
+   * @param _name Name of the file, only there for the players that read the format from the URL
+   */
+  @Get('subtitle/{_name}')
+  public async streamSubtitleFile(
+    @Path() _name: string,
+    @Request() req: ExpressRequest,
+  ): Promise<void> {
+    const res = this.getStreamingResponse(req);
+
+    await new Promise<void>((resolve, reject) => {
+      verifyVideoStreamToken(req, res, (err?: unknown) => {
+        if (err) reject(err);
+        else resolve();
+      });
+    });
+
+    const subtitlePath = sanitizeFilePathWithExtension(
+      String(req.videoParams?.path ?? ''),
+      EXTERNAL_SUBTITLE_EXTENSIONS,
+      getSystemAllowedPaths(),
+      true,
+    );
+    const stat = fileSystemService.getFileStatsSync(subtitlePath);
+    if (!stat) {
+      throw new NotFoundException(messages.errors.notFound.file);
+    }
+
+    serveFileWithRanges({
+      req,
+      res,
+      size: stat.size,
+      contentType: getExternalSubtitleContentType(subtitlePath),
+      open: (range) => fileSystemService.createReadStream(subtitlePath, range) as Readable,
+    });
   }
 
   /**

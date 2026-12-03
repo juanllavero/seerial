@@ -185,6 +185,16 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "SubtitleUrlDTO": {
+        "dataType": "refObject",
+        "properties": {
+            "videoId": {"dataType":"string","required":true},
+            "file": {"dataType":"string","required":true},
+            "expiresIn": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"string"}]},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "VideoUrlDTO": {
         "dataType": "refObject",
         "properties": {
@@ -459,6 +469,7 @@ const models: TsoaRoute.Models = {
             "codecExt": {"dataType":"string","required":true},
             "title": {"dataType":"string","required":true},
             "forced": {"dataType":"boolean"},
+            "externalFile": {"dataType":"string"},
         },
         "additionalProperties": false,
     },
@@ -2857,6 +2868,69 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
 
               await templateService.apiHandler({
                 methodName: 'getVideoUrl',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsVideoStreamingController_getSubtitleUrl: Record<string, TsoaRoute.ParameterSchema> = {
+                body: {"in":"body","name":"body","required":true,"ref":"SubtitleUrlDTO"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.post('/api/video-streaming/subtitle-url',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController)),
+            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController.prototype.getSubtitleUrl)),
+
+            async function VideoStreamingController_getSubtitleUrl(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsVideoStreamingController_getSubtitleUrl, request, response });
+
+                const controller = new VideoStreamingController();
+
+              await templateService.apiHandler({
+                methodName: 'getSubtitleUrl',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsVideoStreamingController_streamSubtitleFile: Record<string, TsoaRoute.ParameterSchema> = {
+                _name: {"in":"path","name":"_name","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.get('/api/video-streaming/subtitle/:_name',
+            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController)),
+            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController.prototype.streamSubtitleFile)),
+
+            async function VideoStreamingController_streamSubtitleFile(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsVideoStreamingController_streamSubtitleFile, request, response });
+
+                const controller = new VideoStreamingController();
+
+              await templateService.apiHandler({
+                methodName: 'streamSubtitleFile',
                 controller,
                 response,
                 next,

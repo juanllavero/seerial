@@ -8,6 +8,13 @@ export interface StreamUrlDTO {
   expiresIn?: number | string;
 }
 
+export interface SubtitleUrlDTO {
+  videoId: string;
+  /** Name of the subtitle file (the `externalFile` of the track). */
+  file: string;
+  expiresIn?: number | string;
+}
+
 export interface VideoUrlDTO {
   filePath: string;
   localId?: string;

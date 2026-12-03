@@ -8,6 +8,7 @@ import type {
   VideoTrack,
 } from '@seerial/domain';
 import logger from '@/utils/logger';
+import { findExternalSubtitles } from './externalSubtitles';
 import { executeFfprobe, executeFfprobeRaw, readFfmpegStreamSummary } from './nativeFfmpeg';
 import {
   formatTime,
@@ -119,6 +120,10 @@ export async function getMediaInfo(
         );
       }
     }
+
+    // Subtitle files next to the video (like Plex), after the ones inside it so the stored
+    // selection (an index in this list) keeps pointing to the same track
+    subtitleTracks.push(...(await findExternalSubtitles(videoPath)));
 
     await markFormatTracks(videoPath, videoTracks, audioTracks);
 

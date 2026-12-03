@@ -386,6 +386,24 @@ export async function getSignedVideoStreamUrlPassthrough(
     return response ? `/api${response}` : ''
 }
 
+/**
+ * Signed URL of a subtitle file next to a video (the `externalFile` of one of its subtitle
+ * tracks), for players that load it on their own. Empty when the file is no longer there.
+ */
+export async function getSignedExternalSubtitleUrl(request: {
+    videoId: string
+    file: string
+    expiresIn?: string
+}): Promise<string> {
+    const response = await authenticatedFetch<string | null>(
+        API.videoStreaming.subtitleUrl,
+        'POST',
+        request,
+    )
+
+    return response ? `/api${response}` : ''
+}
+
 export async function getSignedVideoStreamUrlTranscoded(
     request: SignedStreamUrlRequest,
 ): Promise<string> {

@@ -66,6 +66,22 @@ export function useMpvPlayer() {
     [],
   );
 
+  /**
+   * Adds a subtitle file (by URL) to the playing file without selecting it. Resolves with its mpv
+   * id (for {@link setExternalSubtitleTrack}), or null when mpv could not read it.
+   * mpv forgets these files on every load.
+   */
+  const addExternalSubtitle = useCallback(
+    (url: string, title: string, language: string) =>
+      invoke<number | null>('add_external_subtitle', { url, title, language }),
+    [],
+  );
+
+  const setExternalSubtitleTrack = useCallback(
+    (mpvId: number) => invoke('set_external_subtitle_track', { mpvId }),
+    [],
+  );
+
   const waitForReady = useCallback(async (timeoutMs: number): Promise<boolean> => {
     const startedAt = Date.now();
 
@@ -112,6 +128,8 @@ export function useMpvPlayer() {
     setVolume,
     setAudioTrack,
     setSubtitleTrack,
+    addExternalSubtitle,
+    setExternalSubtitleTrack,
     waitForReady,
   };
 }

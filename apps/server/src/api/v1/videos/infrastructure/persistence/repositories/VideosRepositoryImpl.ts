@@ -103,6 +103,14 @@ export class VideosRepositoryImpl extends BaseRepository implements VideoReposit
       throw new NotFoundException(messages.errors.notFound.mediaInfo);
     }
 
+    // Subtitle files may have been added or removed next to the video since it was scanned: the
+    // stored list is what the clients choose the track from, so it follows the files
+    const externalFiles = (tracks: Video['subtitleTracks']) =>
+      JSON.stringify((tracks ?? []).filter((track) => track.externalFile));
+    if (externalFiles(video.subtitleTracks) !== externalFiles(mediaInfo.subtitleTracks)) {
+      await this.update(video.id, { subtitleTracks: mediaInfo.subtitleTracks });
+    }
+
     return {
       ...playbackContext.videoInfo,
       mediaInfoData: mediaInfo,

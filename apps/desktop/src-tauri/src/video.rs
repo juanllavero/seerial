@@ -87,11 +87,15 @@ fn map_ff_index_to_mpv_track_id(mpv: &Mpv, track_type: &str, ff_index: i64) -> R
         let mut current_type: Option<String> = None;
         let mut current_ff_index: Option<i64> = None;
         let mut current_id: Option<i64> = None;
+        let mut external = false;
 
         for (key, value) in fields {
             match key.as_str() {
                 "type" => {
                     current_type = value.str().map(ToOwned::to_owned);
+                }
+                "external" => {
+                    external = value.bool().unwrap_or(false);
                 }
                 "ff-index" => {
                     current_ff_index = value.i64();
@@ -103,7 +107,8 @@ fn map_ff_index_to_mpv_track_id(mpv: &Mpv, track_type: &str, ff_index: i64) -> R
             }
         }
 
-        if current_type.as_deref() == Some(track_type) && current_ff_index == Some(ff_index) {
+        // A file added with sub-add numbers its streams on its own: never one of the video
+        if !external && current_type.as_deref() == Some(track_type) && current_ff_index == Some(ff_index) {
             if let Some(id) = current_id {
                 return Ok(id);
             }
@@ -127,13 +132,19 @@ pub fn get_track_titles(state: State<MpvState>) -> Result<HashMap<i64, String>, 
             };
             let mut ff_index = None;
             let mut title = None;
+            let mut external = false;
 
             for (key, value) in fields {
                 match key.as_str() {
                     "ff-index" => ff_index = value.i64(),
                     "title" => title = value.str().map(ToOwned::to_owned),
+                    "external" => external = value.bool().unwrap_or(false),
                     _ => {}
                 }
+            }
+
+            if external {
+                continue;
             }
 
             if let (Some(index), Some(title)) = (ff_index, title) {
@@ -639,6 +650,77 @@ pub fn set_subtitle_track(state: State<MpvState>, track_id: i64) -> Result<(), S
 
         mpv.set_property("sid", resolved_track_id)
     })
+}
+
+/// Quotes an argument of an mpv command string: libmpv2 joins the arguments with spaces.
+fn quote_mpv_arg(value: &str) -> String {
+    format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// mpv id of the last subtitle track loaded from `url` with sub-add.
+fn find_external_subtitle_id(mpv: &Mpv, url: &str) -> Result<Option<i64>, libmpv2::Error> {
+    let track_list: MpvNode = mpv.get_property("track-list")?;
+    let mut found = None;
+
+    for track in track_list.array().into_iter().flatten() {
+        let Some(fields) = track.map() else {
+            continue;
+        };
+        let mut is_sub = false;
+        let mut filename = None;
+        let mut id = None;
+
+        for (key, value) in fields {
+            match key.as_str() {
+                "type" => is_sub = value.str() == Some("sub"),
+                "external-filename" => filename = value.str().map(ToOwned::to_owned),
+                "id" => id = value.i64(),
+                _ => {}
+            }
+        }
+
+        if is_sub && filename.as_deref() == Some(url) {
+            found = id.max(found);
+        }
+    }
+
+    Ok(found)
+}
+
+/// Adds a subtitle file next to the video (served by the server) to the playing file, without
+/// selecting it. Returns its mpv track id, for `set_external_subtitle_track`, or None when mpv
+/// could not read it. mpv drops these tracks on every load, so it is called after each one.
+#[cfg_attr(not(target_os = "macos"), tauri::command)]
+#[cfg_attr(target_os = "macos", tauri::command(async))]
+pub fn add_external_subtitle(
+    state: State<MpvState>,
+    url: String,
+    title: Option<String>,
+    language: Option<String>,
+) -> Result<Option<i64>, String> {
+    if !url.starts_with("http://") && !url.starts_with("https://") {
+        return Err("Invalid URL: must start with http:// or https://".to_string());
+    }
+
+    let args = [
+        quote_mpv_arg(&url),
+        "auto".to_string(),
+        quote_mpv_arg(title.as_deref().unwrap_or("")),
+        quote_mpv_arg(language.as_deref().unwrap_or("")),
+    ];
+    let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
+
+    state.with_mpv(|mpv| {
+        mpv.command("sub-add", &arg_refs)?;
+        find_external_subtitle_id(mpv, &url)
+    })
+}
+
+/// Selects a subtitle track added with `add_external_subtitle`, by its mpv id.
+#[cfg_attr(not(target_os = "macos"), tauri::command)]
+#[cfg_attr(target_os = "macos", tauri::command(async))]
+pub fn set_external_subtitle_track(state: State<MpvState>, mpv_id: i64) -> Result<(), String> {
+    state.with_mpv(|mpv| mpv.set_property("sid", mpv_id))
 }
 
 /// Set zoom level. 0 = no zoom, positive values zoom in, negative values zoom out.
