@@ -1,10 +1,12 @@
 import { formatTime, type Song } from '@seerial/domain';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import { memo } from 'react';
 import { AnimatedSoundBars } from '@/features/music-player';
 import { NavigationButton } from '@/shared/components/navigation';
 import { Tertiary } from '@/shared/components/text';
 import DolbyAtmosBadge from '@/shared/components/ui/dolby-atmos-badge';
 import FlexBox from '@/shared/components/ui/flex-box';
+import Image from '@/shared/components/ui/image';
 
 interface SongCardProps {
   song: Song;
@@ -13,8 +15,16 @@ interface SongCardProps {
   isPlaying: boolean;
   /** Number shown instead of the track number (position inside a playlist). */
   displayNumber?: number;
+  /** Shows the cover of the song before its title (playlists, where songs come from many albums). */
+  showCover?: boolean;
   onClick: () => void;
   onFocus: () => void;
+  onLongPress?: () => void;
+  /** The row is being moved: up and down move it instead of the focus. */
+  isReordering?: boolean;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
+  onReorderMove?: (direction: 'up' | 'down') => void;
   onNavigateToRelated?: () => void;
 }
 
@@ -24,8 +34,14 @@ function SongCard({
   focusedSongId,
   isPlaying,
   displayNumber,
+  showCover,
   onClick,
   onFocus,
+  onLongPress,
+  isReordering = false,
+  canMoveUp = false,
+  canMoveDown = false,
+  onReorderMove,
   onNavigateToRelated,
 }: SongCardProps) {
   const isCurrentSong = currentSongId === song.id;
@@ -33,22 +49,28 @@ function SongCard({
   return (
     <NavigationButton
       customKey={song.id}
-      className="w-full justify-start rounded-xl! py-[4dvh]!"
+      className={`w-full justify-start rounded-xl! py-[4dvh]! ${isReordering ? 'ring-4 ring-(--app-color) ring-inset' : ''}`}
       onClick={onClick}
+      onLongPress={onLongPress}
       onFocus={onFocus}
       onArrowPress={
-        onNavigateToRelated
+        isReordering
           ? (direction) => {
-              if (direction === 'right') {
-                onNavigateToRelated();
-                return false;
-              }
-              return true;
+              if (direction === 'up' || direction === 'down') onReorderMove?.(direction);
+              return false;
             }
-          : undefined
+          : onNavigateToRelated
+            ? (direction) => {
+                if (direction === 'right') {
+                  onNavigateToRelated();
+                  return false;
+                }
+                return true;
+              }
+            : undefined
       }
     >
-      <FlexBox justify="space-between" padding="0 1.5rem" width={'100%'}>
+      <FlexBox gap={1.5} justify="space-between" align="center" padding="0 1.5rem" width={'100%'}>
         <FlexBox gap={1.5} align="center" items="center" justify="center" className="relative">
           <FlexBox justify="center" items="center" width={'1dvh'}>
             {isCurrentSong ? (
@@ -61,6 +83,16 @@ function SongCard({
               <Tertiary className="text-current!">{displayNumber ?? song.trackNumber}</Tertiary>
             )}
           </FlexBox>
+          {showCover && (
+            <Image
+              url={song.coverSrc ?? ''}
+              aspectRatio="1/1"
+              width="6dvh"
+              height="6dvh"
+              tmdbSize="w185"
+              className="shrink-0 rounded-md"
+            />
+          )}
           <Tertiary className="text-current! truncate max-w-[70dvh]">{song.title}</Tertiary>
           {/* Lowered so the baseline of the logo matches the title's: its box includes the
               descender of the "y", which leaves the wordmark high when the boxes are centered */}
@@ -68,9 +100,17 @@ function SongCard({
             {!!song.hasDolbyAtmos && <DolbyAtmosBadge height="1.5dvh" />}
           </FlexBox>
         </FlexBox>
-        <Tertiary className="text-current!">
-          {song.duration ? formatTime(song.duration) : ''}
-        </Tertiary>
+        <FlexBox gap={1.5} align="center" items="center">
+          {isReordering && (
+            <FlexBox gap={0.5} align="center" items="center">
+              <ChevronUp size="2.5dvh" className={canMoveUp ? '' : 'opacity-25'} />
+              <ChevronDown size="2.5dvh" className={canMoveDown ? '' : 'opacity-25'} />
+            </FlexBox>
+          )}
+          <Tertiary className="text-current!">
+            {song.duration ? formatTime(song.duration) : ''}
+          </Tertiary>
+        </FlexBox>
       </FlexBox>
     </NavigationButton>
   );

@@ -55,9 +55,13 @@ class PlayListHelper extends GenericRepositoryHelper<PlayListModel, PlayList> {
       songs: sorted
         .map((item) => {
           if (!item.song) return null;
-          // The album is only loaded to get the cover: do not send it with every song
-          const { album: _album, ...song } = item.song;
-          return { ...song, coverSrc: coverOf(item.song) ?? '' } as unknown as Song;
+          // The album is only loaded to get the cover and the year: do not send it with every song
+          const { album, ...song } = item.song;
+          return {
+            ...song,
+            coverSrc: coverOf(item.song) ?? '',
+            ...(album?.year ? { year: album.year } : {}),
+          } as unknown as Song;
         })
         .filter((song): song is Song => song !== null),
     };
