@@ -12,7 +12,7 @@
   --intro-ease: cubic-bezier(0.16, 1, 0.3, 1);
   --mark-height: 17dvh;
   /* How far the S sits below the baseline of "eerial" (share of its height) */
-  --mark-drop: 0.05;
+  --mark-drop: 0.15;
 
   position: fixed;
   inset: 0;
