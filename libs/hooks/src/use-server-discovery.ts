@@ -1,6 +1,6 @@
 import { createServerClient } from '@seerial/api'
 import type { BasicUser, DiscoveredServer, PersistedServer } from '@seerial/domain'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 const DEFAULT_PORT = 34200
 const PROBE_TIMEOUT = 5000
@@ -149,7 +149,15 @@ async function detectPrivateIpv4(): Promise<string | null> {
 
 // Hook
 
-export function useServerDiscovery() {
+/** Milliseconds between two searches of the local network */
+const NETWORK_SCAN_INTERVAL = 20000
+
+/**
+ * `scanNetwork` (only available to clients that can open sockets, like the desktop app) returns
+ * the addresses of the hosts of the local network listening on the server port; the ones that
+ * answer as a Seerial server are added to the list.
+ */
+export function useServerDiscovery(scanNetwork?: (port: number) => Promise<string[]>) {
   const [servers, setServers] = useState<DiscoveredServer[]>([])
   const [privateIp, setPrivateIp] = useState<string | null>(null)
 
@@ -211,6 +219,55 @@ export function useServerDiscovery() {
       void probeAndUpdate(s.url)
     })
   }, [probeAndUpdate])
+
+  // Search the local network, now and every few seconds while the list is on screen
+  const scanRef = useRef(scanNetwork)
+  scanRef.current = scanNetwork
+  const canScan = scanNetwork !== undefined
+  useEffect(() => {
+    if (!canScan) return
+    let cancelled = false
+    const notServers = new Map<string, number>()
+
+    const scan = async () => {
+      const addresses = (await scanRef.current?.(DEFAULT_PORT).catch(() => [])) ?? []
+
+      await Promise.all(
+        addresses.map(async (address) => {
+          const url = normalizeUrl(address, DEFAULT_PORT)
+          // A host that is not a server is not asked again for a while
+          if ((notServers.get(url) ?? 0) > Date.now()) return
+          const result = await probeServer(url, 3000)
+          if (cancelled) return
+          if (!result) {
+            notServers.set(url, Date.now() + 5 * NETWORK_SCAN_INTERVAL)
+            return
+          }
+
+          setServers((prev: DiscoveredServer[]) => {
+            const found: DiscoveredServer = {
+              key: url,
+              name: result.name,
+              url,
+              status: 'online',
+              users: result.users,
+            }
+            const known = prev.some((s: DiscoveredServer) => s.url === url)
+            return known
+              ? prev.map((s: DiscoveredServer) => (s.url === url ? { ...s, ...found } : s))
+              : [...prev, found]
+          })
+        }),
+      )
+    }
+
+    void scan()
+    const interval = window.setInterval(() => void scan(), NETWORK_SCAN_INTERVAL)
+    return () => {
+      cancelled = true
+      window.clearInterval(interval)
+    }
+  }, [canScan])
 
   /**
    * Manually add a server by host + port.

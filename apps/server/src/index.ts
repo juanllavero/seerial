@@ -82,6 +82,11 @@ function isTrustedCorsOrigin(origin: string): boolean {
     return false;
   }
 
+  // The desktop client on macOS runs from tauri://localhost
+  if (parsedOrigin.protocol === 'tauri:') {
+    return parsedOrigin.hostname.toLowerCase() === 'localhost';
+  }
+
   if (parsedOrigin.protocol !== 'http:' && parsedOrigin.protocol !== 'https:') {
     return false;
   }
