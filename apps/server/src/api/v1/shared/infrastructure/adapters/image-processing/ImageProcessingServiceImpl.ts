@@ -1,3 +1,5 @@
+import { createHash, randomUUID } from 'node:crypto';
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { type LibraryType, LibraryTypes } from '@seerial/domain';
@@ -48,20 +50,43 @@ interface Palette {
   LightMuted: Swatch | null;
 }
 
+const MAX_CACHED_PALETTES = 500;
+const MAX_THUMBNAIL_DIMENSION = 3840;
+// Animated and vector images are served as they are: resizing would break them
+const NOT_RESIZABLE_EXTENSIONS = new Set(['.gif', '.svg']);
+
 export class ImageProcessingServiceImpl implements ImageProcessingServicePort {
+  private readonly paletteCache = new Map<
+    string,
+    { originalPalette: unknown; colors: string[]; css: string }
+  >();
+
   constructor(private readonly fileSystemService: FileSystemServicePort) { }
 
   async getImageColorPalette(imageSource: string, options: PaletteOptions) {
+    // A local file that is replaced keeps its path: its date and size are part of the key
+    const version = await this.getFileVersion(imageSource);
+    const cacheKey = JSON.stringify([imageSource, version, options]);
+    const cached = this.paletteCache.get(cacheKey);
+    if (cached) return cached;
+
     try {
       const palette = await Vibrant.from(imageSource).getPalette();
       const colorsRgb = this._createPalette(palette, options);
       const cssGradient = this._generateGradientCSS(colorsRgb);
 
-      return {
+      const result = {
         originalPalette: palette,
         colors: colorsRgb,
         css: cssGradient,
       };
+
+      if (this.paletteCache.size >= MAX_CACHED_PALETTES) {
+        const oldestKey = this.paletteCache.keys().next().value;
+        if (oldestKey !== undefined) this.paletteCache.delete(oldestKey);
+      }
+      this.paletteCache.set(cacheKey, result);
+      return result;
     } catch (error) {
       imageProcessingLogger.error(error, 'node-vibrant error');
       throw new Error('The image could not be processed to extract colors.');
@@ -146,30 +171,101 @@ export class ImageProcessingServiceImpl implements ImageProcessingServicePort {
         throw new Error('File does not exist');
       }
 
-      if (!width && !height) {
-        // Serve the original file without re-encoding to preserve image quality.
-        const ext = path.extname(filePath).toLowerCase();
-        const mimeTypes: Record<string, string> = {
-          '.jpg': 'image/jpeg',
-          '.jpeg': 'image/jpeg',
-          '.png': 'image/png',
-          '.webp': 'image/webp',
-          '.gif': 'image/gif',
-          '.avif': 'image/avif',
-          '.svg': 'image/svg+xml',
-        };
-        res.setHeader('Content-Type', mimeTypes[ext] ?? 'application/octet-stream');
-        // An SVG opened on its own could run scripts with the session of the user
-        if (ext === '.svg') res.setHeader('Content-Security-Policy', 'sandbox');
-        const inputStream = this.fileSystemService.createReadStream(resolvedPath);
-        await pipeline(inputStream, res);
-        return;
+      const ext = path.extname(resolvedPath).toLowerCase();
+      const wantsThumbnail = !!(width || height) && !NOT_RESIZABLE_EXTENSIONS.has(ext);
+      const version = await this.getFileVersion(resolvedPath);
+
+      if (version) {
+        const size = wantsThumbnail ? `-${width ?? 0}x${height ?? 0}` : '';
+        const etag = `"${version}${size}"`;
+        // Clients may keep the image, but ask every time whether the file has changed
+        res.setHeader('Cache-Control', 'private, no-cache');
+        res.setHeader('ETag', etag);
+        if (res.req?.headers['if-none-match'] === etag) {
+          res.status(304).end();
+          return;
+        }
       }
 
+      if (wantsThumbnail && version) {
+        const thumbnailPath = await this.getThumbnail(resolvedPath, version, width, height);
+        if (thumbnailPath) {
+          res.setHeader('Content-Type', 'image/webp');
+          await pipeline(this.fileSystemService.createReadStream(thumbnailPath), res);
+          return;
+        }
+      }
+
+      // Serve the original file without re-encoding to preserve image quality.
+      const mimeTypes: Record<string, string> = {
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.png': 'image/png',
+        '.webp': 'image/webp',
+        '.gif': 'image/gif',
+        '.avif': 'image/avif',
+        '.svg': 'image/svg+xml',
+      };
+      res.setHeader('Content-Type', mimeTypes[ext] ?? 'application/octet-stream');
+      // An SVG opened on its own could run scripts with the session of the user
+      if (ext === '.svg') res.setHeader('Content-Security-Policy', 'sandbox');
       const inputStream = this.fileSystemService.createReadStream(resolvedPath);
-      await this._compressAndStream(inputStream, res, { width, height });
+      await pipeline(inputStream, res);
     } catch (_error) {
       throw new NotFoundException(messages.errors.notFound.file);
+    }
+  }
+
+  /** Changes whenever the file is replaced. `null` when it cannot be read (e.g. a remote URL). */
+  private async getFileVersion(filePath: string): Promise<string | null> {
+    try {
+      const stats = await fs.stat(filePath);
+      return `${Math.trunc(stats.mtimeMs).toString(36)}-${stats.size.toString(36)}`;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Path of the resized copy of an image, generated the first time it is requested. WebP keeps the
+   * transparency of logos. `null` if it cannot be generated: the original is served then.
+   */
+  private async getThumbnail(
+    filePath: string,
+    version: string,
+    width?: number,
+    height?: number,
+  ): Promise<string | null> {
+    const clamp = (value?: number) =>
+      value && value > 0 ? Math.min(value, MAX_THUMBNAIL_DIMENSION) : undefined;
+    const name = createHash('sha1')
+      .update(JSON.stringify([filePath, version, clamp(width), clamp(height)]))
+      .digest('hex');
+    const folder = this.fileSystemService.getExternalPath('cache/thumbnails');
+    const thumbnailPath = path.join(folder, `${name}.webp`);
+
+    if (await this.getFileVersion(thumbnailPath)) return thumbnailPath;
+
+    const temporaryPath = `${thumbnailPath}.${randomUUID()}.tmp`;
+    try {
+      await fs.mkdir(folder, { recursive: true });
+      await sharp(filePath)
+        .rotate()
+        .resize({
+          width: clamp(width),
+          height: clamp(height),
+          fit: 'inside',
+          withoutEnlargement: true,
+        })
+        .webp({ quality: 85 })
+        .toFile(temporaryPath);
+      // Renamed when complete: a concurrent request never reads a half-written file
+      await fs.rename(temporaryPath, thumbnailPath);
+      return thumbnailPath;
+    } catch (error) {
+      await fs.rm(temporaryPath, { force: true });
+      imageProcessingLogger.warn({ err: error, filePath }, 'Could not generate the thumbnail');
+      return null;
     }
   }
 

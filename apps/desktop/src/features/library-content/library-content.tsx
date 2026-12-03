@@ -14,6 +14,7 @@ import CardContextMenu from '@/shared/components/ui/card-context-menu';
 import ContentCard, { type ReorderingArrows } from '@/shared/components/ui/content-card';
 import type { ScrollMode } from '@/shared/hooks/use-auto-scroll';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
+import { prefetchDetails, prefetchOnFocus } from '@/shared/prefetch/prefetch';
 import { useSettingsStore } from '@/shared/stores';
 import { getCardSubtitle, getCardWatchIndicator } from './card-info';
 
@@ -96,6 +97,8 @@ function libraryContentReducer(
       return state;
   }
 }
+
+const EAGER_ROWS = 3;
 
 function getReorderingArrows(
   isItemReordering: boolean,
@@ -212,12 +215,15 @@ function LibraryContent({
     (item: LibraryItem) => {
       setSelectedElement(item);
       setLastFocusedElementId(item.id);
+      prefetchOnFocus(item);
     },
     [setSelectedElement, setLastFocusedElementId],
   );
 
   const handleAction = useCallback(
     (item: LibraryItem) => {
+      // The page transition takes a moment: use it
+      void prefetchDetails(item);
       navigate(
         `/details/${item.type}/${item.id}${item.type === 'collection' ? `/${libraryType}` : ''}`,
         {
@@ -326,6 +332,12 @@ function LibraryContent({
     preAction: handleExitReorder,
   });
 
+  // Posters of the rows around the focused one are loaded before they are scrolled into view
+  const focusedIndex = Math.max(
+    0,
+    localItems.findIndex((item) => item.id === lastFocusedElementId),
+  );
+
   const cards = useMemo(
     () =>
       localItems.map((item, idx) => {
@@ -341,6 +353,7 @@ function LibraryContent({
           <ContentCard
             key={item.id}
             customKey={item.id}
+            eagerImage={Math.abs(idx - focusedIndex) <= finalItemsPerRow * EAGER_ROWS}
             title={item.title}
             subtitle={getCardSubtitle(item, libraryType, t)}
             {...(showWatchIndicator ? getCardWatchIndicator(item) : {})}
@@ -366,6 +379,7 @@ function LibraryContent({
       }),
     [
       localItems,
+      focusedIndex,
       cardWidth,
       isMusicLibrary,
       defaultImageSrc,

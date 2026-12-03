@@ -59,7 +59,7 @@ function EpisodesList({
   if (isLoading) {
     return (
       <div
-        className="flex gap-5 pt-5 z-10 w-full overflow-hidden"
+        className="appear-delayed flex gap-5 pt-5 z-10 w-full overflow-hidden"
         style={{ paddingLeft: DESKTOP_PADDING_LEFT }}
       >
         {Array.from({ length: clampedSkeletonCount }, (_, i) => `skeleton-${i}`).map((key) => (

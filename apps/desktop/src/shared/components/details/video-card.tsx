@@ -80,6 +80,7 @@ function VideoCard({
         width="100%"
         className={`h-full w-full ${cardRoundness}`}
         aspectRatio="16/9"
+        tmdbSize="w500"
       />
       {!!progress && (
         <WatchProgressBar duration={progress.duration} timeWatched={progress.timeWatched} />

@@ -1,6 +1,7 @@
 import { useGetImageColors } from '@seerial/api';
 import { useServerStore } from '@seerial/stores';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { buildImageColorsParams } from '@/shared/images/image-colors';
 
 interface GradientBackgroundProps {
   showGradient?: boolean;
@@ -34,17 +35,6 @@ const getImageColorsSourceKey = (params?: { url?: string; localPath?: string }):
   if (params?.url) return `url:${params.url}`;
   if (params?.localPath) return `local:${params.localPath}`;
   return '';
-};
-
-const buildImageColorsParams = (
-  imageSrc?: string,
-): { url?: string; localPath?: string } | undefined => {
-  if (!imageSrc || imageSrc === '') return undefined;
-  // Assets bundled with the client are not server files (no palette to extract)
-  if (imageSrc.startsWith('/img/')) return undefined;
-  if (imageSrc.startsWith('http')) return { url: imageSrc };
-  if (imageSrc.startsWith('local')) return { localPath: imageSrc.replace('local', '') };
-  return { localPath: imageSrc };
 };
 
 const GradientBackground = ({

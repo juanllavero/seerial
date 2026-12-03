@@ -10,6 +10,7 @@ import Loading from '@/shared/components/loading';
 import Page from '@/shared/components/page';
 import { Subtitle, Title } from '@/shared/components/text';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
+import { warmUpLibraries } from '@/shared/prefetch/prefetch';
 
 function Home() {
   const { currentUser } = useServerStore();
@@ -34,6 +35,18 @@ function Home() {
     // Cached per user so another profile never sees this list
     queryKey: ['continueWatching', 'getVideos', currentUser?.id],
   });
+
+  // Once the home is on screen, get the libraries ready
+  useEffect(() => {
+    if (!serverUrl || !currentUser?.id) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => void warmUpLibraries(() => cancelled), 1500);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [serverUrl, currentUser?.id]);
 
   useEffect(() => {
     let frameId = 0;

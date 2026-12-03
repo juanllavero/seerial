@@ -1,6 +1,6 @@
-import { useGetLocalImage } from '@seerial/api';
-import { useServerStore } from '@seerial/stores';
-import { memo, useEffect, useReducer, useRef } from 'react';
+import { memo, useEffect, useReducer } from 'react';
+import { isImageLoaded, markImageLoaded } from '@/shared/images/image-preload';
+import { BACKDROP_SIZE, getImageSrc } from '@/shared/images/image-source';
 import './background-image.css';
 
 interface BackgroundImageProps {
@@ -71,53 +71,25 @@ function backgroundImageReducer(
 }
 
 function BackgroundImage({ imageSrc, index = 1 }: BackgroundImageProps) {
-  const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
-  const isRemoteUrl = !!imageSrc?.startsWith('http');
-  // Assets bundled with the client (e.g. /img/...) are not server files
-  const isPublicAsset = !!imageSrc?.startsWith('/img/');
-  const localImagePath = imageSrc && !isRemoteUrl && !isPublicAsset ? imageSrc : undefined;
-  const objectUrlRef = useRef<string | null>(null);
+  const resolvedSrc = getImageSrc(imageSrc, { tmdbSize: BACKDROP_SIZE });
 
-  const { data: localImageBlob } = useGetLocalImage({
-    enabled: !!localImagePath && !!serverUrl,
-    params: localImagePath ? { path: localImagePath } : undefined,
-    queryKey: ['images', 'local', serverUrl, localImagePath],
-  });
-
+  // A preloaded background is there from the first frame, with no fade of its own
   const [backgroundState, dispatchBackgroundState] = useReducer(
     backgroundImageReducer,
-    INITIAL_BACKGROUND_IMAGE_STATE,
+    resolvedSrc,
+    (src) =>
+      src && isImageLoaded(src)
+        ? { ...INITIAL_BACKGROUND_IMAGE_STATE, currentSrc: src }
+        : INITIAL_BACKGROUND_IMAGE_STATE,
   );
   const { currentSrc, nextSrc, showNext } = backgroundState;
-  const nextImgRef = useRef<HTMLImageElement>(null);
 
   useEffect(() => {
-    if (objectUrlRef.current) {
-      URL.revokeObjectURL(objectUrlRef.current);
-      objectUrlRef.current = null;
-    }
-
-    let nextResolvedSrc: string | undefined;
-
-    if (isRemoteUrl || isPublicAsset || !imageSrc) {
-      nextResolvedSrc = isRemoteUrl || isPublicAsset ? imageSrc : undefined;
-    } else if (localImageBlob) {
-      const objectUrl = URL.createObjectURL(localImageBlob);
-      objectUrlRef.current = objectUrl;
-      nextResolvedSrc = objectUrl;
-    }
-
-    dispatchBackgroundState({ type: 'source-changed', resolvedSrc: nextResolvedSrc });
-
-    return () => {
-      if (objectUrlRef.current) {
-        URL.revokeObjectURL(objectUrlRef.current);
-        objectUrlRef.current = null;
-      }
-    };
-  }, [imageSrc, isRemoteUrl, isPublicAsset, localImageBlob]);
+    dispatchBackgroundState({ type: 'source-changed', resolvedSrc });
+  }, [resolvedSrc]);
 
   const handleNextLoaded = () => {
+    if (nextSrc) markImageLoaded(nextSrc);
     dispatchBackgroundState({ type: 'reveal-next' });
   };
 
@@ -149,7 +121,6 @@ function BackgroundImage({ imageSrc, index = 1 }: BackgroundImageProps) {
 
       {nextSrc && (
         <img
-          ref={nextImgRef}
           src={nextSrc}
           alt=""
           draggable={false}

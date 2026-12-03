@@ -12,6 +12,13 @@ import AppRoutes from './routes/routes';
 import './shared/localization/i18n';
 import './shared/styles/react-doctor-fixes.css';
 
+// Data already seen stays in memory half an hour: coming back to a screen shows it at once, while it
+// is refreshed behind
+seerialQueryClient.setDefaultOptions({
+  ...seerialQueryClient.getDefaultOptions(),
+  queries: { ...seerialQueryClient.getDefaultOptions().queries, gcTime: 30 * 60 * 1000 },
+});
+
 // Clear session and redirect to login whenever the server returns 401
 setUnauthorizedHandler(() => {
   useServerStore.getState().clearAuth();

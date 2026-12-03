@@ -1,5 +1,6 @@
 import { AnimatePresence, domAnimation, LazyMotion, m, useReducedMotion } from 'framer-motion';
 import Image from '@/shared/components/ui/image';
+import { getHeroSize } from '@/shared/images/image-source';
 
 interface HomeHeroImageProps {
   imageSrc?: string;
@@ -31,6 +32,8 @@ function HomeHeroImage({ imageSrc }: HomeHeroImageProps) {
                 width="70vw"
                 aspectRatio="2/3"
                 showSkeleton={false}
+                tmdbSize={getHeroSize()}
+                eager
                 style={{
                   maskImage: `
       linear-gradient(to right, transparent 0%, black 80%),

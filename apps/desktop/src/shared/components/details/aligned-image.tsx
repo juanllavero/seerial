@@ -28,6 +28,9 @@ const AlignedImage = ({ imageUrl, className }: { imageUrl: string; className?: s
         style={imageStyle}
         alt=""
         showSkeleton={false}
+        tmdbSize="w500"
+        transparent
+        eager
       />
     </div>
   );

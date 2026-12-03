@@ -38,3 +38,17 @@
   flex-wrap: wrap;
   /* Add more default styles as needed, or use utility classes for direction, justify, align, etc. */
 }
+
+/* Placeholders only show up when something takes long enough to be noticed */
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}
+
+.appear-delayed {
+  animation: appear 0s 150ms backwards;
+}

@@ -3,16 +3,33 @@ import { API, apiClient } from '@seerial/api';
 import type { ContinueWatchingVideoDTO } from '@seerial/domain';
 import { useDataStore, useServerStore } from '@seerial/stores';
 import { useQueryClient } from '@tanstack/react-query';
-import { memo, useCallback, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { NavigationScrollView } from '@/shared/components/navigation';
 import { ListTitle } from '@/shared/components/text';
 import CardContextMenu from '@/shared/components/ui/card-context-menu';
 import ContentCard from '@/shared/components/ui/content-card';
+import { preloadImages } from '@/shared/images/image-preload';
+import { getHeroSize, getImageSrc } from '@/shared/images/image-source';
+import { type PrefetchTarget, prefetchDetails, prefetchOnFocus } from '@/shared/prefetch/prefetch';
 
 /** Cards at each side of the selected one whose posters are loaded ahead of the scroll. */
 const PRELOAD_RADIUS = 12;
+/** Cards at each side of the selected one whose large image is loaded ahead. */
+const HERO_PRELOAD_RADIUS = 3;
+
+function toPrefetchTarget(element: ContinueWatchingVideoDTO): PrefetchTarget {
+  return {
+    type: element.seriesId ? 'series' : 'movie',
+    id: element.seriesId ?? element.movieId ?? '',
+    details: element.details && {
+      ...element.details,
+      backgroundSrc: element.backgroundImage || element.details.backgroundSrc,
+    },
+    seasonNumber: element.seasonNumber,
+  };
+}
 
 interface ContinueWatchingContentProps {
   continueWatching: ContinueWatchingVideoDTO[];
@@ -41,8 +58,22 @@ function ContinueWatchingContent({
     continueWatching.findIndex((element) => element.id === selectedElement?.id),
   );
 
+  useEffect(() => {
+    preloadImages(
+      continueWatching
+        .slice(
+          Math.max(0, selectedIndex - HERO_PRELOAD_RADIUS),
+          selectedIndex + HERO_PRELOAD_RADIUS + 1,
+        )
+        .map((element) =>
+          getImageSrc(element.backgroundImage ?? element.posterImage, { tmdbSize: getHeroSize() }),
+        ),
+    );
+  }, [continueWatching, selectedIndex]);
+
   const handleOpenDetails = useCallback(
     (element: ContinueWatchingVideoDTO) => {
+      void prefetchDetails(toPrefetchTarget(element));
       setLastFocusedElementId(element.id);
       navigate(
         `/details/${element.seriesId ? 'series' : 'movie'}/${element.seriesId ?? element.movieId}`,
@@ -107,6 +138,7 @@ function ContinueWatchingContent({
             onFocus={() => {
               setSelectedElement(element);
               setLastFocusedElementId(element.id);
+              prefetchOnFocus(toPrefetchTarget(element));
             }}
             aspectRatio="2/3"
             action={() => handleOpenDetails(element)}

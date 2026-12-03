@@ -147,7 +147,7 @@ export function setTokenRefreshHandler(handler: TokenRefreshHandler | null): voi
     tokenRefreshHandler = handler
 }
 
-function getAuthToken(): string | null {
+export function getAuthToken(): string | null {
     if (authTokenResolver) {
         return authTokenResolver()
     }

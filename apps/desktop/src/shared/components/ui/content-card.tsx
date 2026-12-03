@@ -240,6 +240,7 @@ function ContentCard({
             // />
             <Image
               url={collageImages[0]} // TODO: implement actual collage layout instead of just using the first image
+              eager={eagerImage}
               fallbackSrc={defaultImageSrc}
               height="100%"
               width="100%"

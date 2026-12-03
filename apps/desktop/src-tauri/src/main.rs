@@ -1,5 +1,6 @@
 mod video;
 mod audio;
+mod image_cache;
 #[cfg(target_os = "macos")]
 mod macos_video;
 
@@ -77,7 +78,18 @@ async fn main() {
         .plugin(tauri_plugin_process::init())
         .manage(mpv_state)
         .manage(karaoke_state)
+        .manage(image_cache::ImageCacheState::default())
+        .register_asynchronous_uri_scheme_protocol(image_cache::SCHEME, |context, request, responder| {
+            let app = context.app_handle().clone();
+            let query = request.uri().query().unwrap_or_default().to_string();
+            tauri::async_runtime::spawn_blocking(move || {
+                responder.respond(image_cache::handle(&app, &query));
+            });
+        })
         .setup(|app| {
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn_blocking(move || image_cache::prune(&handle));
+
             if let Some(window) = app.get_webview_window("main") {
                 let state = app.state::<MpvState>();
                 #[cfg(not(target_os = "macos"))]
@@ -175,7 +187,10 @@ async fn main() {
             resume_karaoke,
             seek_karaoke,
             stop_karaoke,
-            get_karaoke_status
+            get_karaoke_status,
+
+            // --- Image cache ---
+            image_cache::set_image_session
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri app");
