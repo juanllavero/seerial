@@ -55,7 +55,7 @@ function DetailsSummary({
     <FlexBox gap={0.6} direction="column">
       {infoItems && infoItems.length > 0 ? (
         <FlexBox gap={1.5} align="center">
-          {infoItems.filter(Boolean).map((item) => (
+          {[...new Set(infoItems.filter(Boolean))].map((item) => (
             <Tertiary key={`info-item-${item}`}>{item}</Tertiary>
           ))}
 

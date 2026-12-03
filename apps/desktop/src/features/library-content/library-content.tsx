@@ -1,4 +1,4 @@
-import { getCurrentFocusKey, setFocus } from '@noriginmedia/norigin-spatial-navigation';
+import { getCurrentFocusKey } from '@noriginmedia/norigin-spatial-navigation';
 import { API, apiClient, useReorderLibraryItems } from '@seerial/api';
 import { LibraryContentItemType, type LibraryItem, LibraryTypes } from '@seerial/domain';
 import { useIsAdmin } from '@seerial/hooks';
@@ -14,9 +14,12 @@ import CardContextMenu from '@/shared/components/ui/card-context-menu';
 import ContentCard, { type ReorderingArrows } from '@/shared/components/ui/content-card';
 import type { ScrollMode } from '@/shared/hooks/use-auto-scroll';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
+import { preloadInBackground } from '@/shared/images/image-preload';
+import { getImageSrc } from '@/shared/images/image-source';
 import { prefetchDetails, prefetchOnFocus } from '@/shared/prefetch/prefetch';
 import { useSettingsStore } from '@/shared/stores';
 import { getCardSubtitle, getCardWatchIndicator } from './card-info';
+import { useGridFocus } from './use-grid-focus';
 
 const GRID_GAP_REM = 1.25;
 
@@ -98,7 +101,11 @@ function libraryContentReducer(
   }
 }
 
-const EAGER_ROWS = 3;
+const EAGER_ROWS = 5;
+
+function uniqueById(items: LibraryItem[]): LibraryItem[] {
+  return [...new Map(items.map((item) => [item.id, item])).values()];
+}
 
 function getReorderingArrows(
   isItemReordering: boolean,
@@ -185,7 +192,7 @@ function LibraryContent({
     previousFocusKey: undefined,
     isReorderingMode: false,
     reorderingItemId: null,
-    localItems: content ?? [],
+    localItems: uniqueById(content ?? []),
   });
   const { contextMenuItem, previousFocusKey, isReorderingMode, reorderingItemId, localItems } =
     libraryState;
@@ -197,27 +204,22 @@ function LibraryContent({
 
   useEffect(() => {
     if (!isReorderingModeRef.current && content) {
-      dispatch({ type: 'set-local-items', items: content });
+      dispatch({ type: 'set-local-items', items: uniqueById(content) });
     }
   }, [content]);
 
   const { mutateAsync: reorderItems } = useReorderLibraryItems(libraryId ?? '');
 
-  useEffect(() => {
-    if (lastFocusedElementId && content?.find((item) => item.id === lastFocusedElementId)) {
-      setFocus(lastFocusedElementId);
-    } else if (content && content.length > 0) {
-      setFocus(content[0].id);
-    }
-  }, [lastFocusedElementId, content]);
+  const { focusedId, rememberFocus } = useGridFocus(content, lastFocusedElementId);
 
   const handleFocus = useCallback(
     (item: LibraryItem) => {
+      if (!rememberFocus(item.id)) return;
       setSelectedElement(item);
       setLastFocusedElementId(item.id);
       prefetchOnFocus(item);
     },
-    [setSelectedElement, setLastFocusedElementId],
+    [rememberFocus, setSelectedElement, setLastFocusedElementId],
   );
 
   const handleAction = useCallback(
@@ -335,8 +337,22 @@ function LibraryContent({
   // Posters of the rows around the focused one are loaded before they are scrolled into view
   const focusedIndex = Math.max(
     0,
-    localItems.findIndex((item) => item.id === lastFocusedElementId),
+    localItems.findIndex((item) => item.id === focusedId),
   );
+
+  // The rest of the posters are downloaded behind, the closest to the focus first
+  const focusedIndexRef = useRef(focusedIndex);
+  focusedIndexRef.current = focusedIndex;
+  useEffect(() => {
+    const start = focusedIndexRef.current;
+    const sources = [...localItems.slice(start), ...localItems.slice(0, start).reverse()].map(
+      (item) =>
+        getImageSrc(getItemCollageImages(item)?.[0] ?? getItemImageSource(item), {
+          tmdbSize: 'w500',
+        }),
+    );
+    return preloadInBackground(sources);
+  }, [localItems]);
 
   const cards = useMemo(
     () =>
@@ -403,7 +419,7 @@ function LibraryContent({
         className="z-10 w-full flex-1 gap-5 content-start pt-[2dvh] pb-[4dvh]"
         style={{ gap: `${GRID_GAP_REM}rem` }}
         scrollMode={scrollMode}
-        focusedElementId={lastFocusedElementId}
+        focusedElementId={focusedId}
         isRestoringFocus={isRestoringFocus}
       >
         {cards}

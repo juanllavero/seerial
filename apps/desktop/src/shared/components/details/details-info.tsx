@@ -51,7 +51,18 @@ function DetailsInfo({
   const { t } = useTranslation();
   const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
   const [focusedCastId, setFocusedCastId] = useState<string | undefined>();
-  const castMembers = cast ?? [];
+  // The same person may come twice with the same character: React and focus keys must be unique
+  const castMembers = useMemo(
+    () => [
+      ...new Map(
+        (cast ?? []).map((person) => [
+          buildCastFocusKey(person.name, person.character, person.profileImage),
+          person,
+        ]),
+      ).values(),
+    ],
+    [cast],
+  );
   const descriptionText = customDescription || details?.description;
   const fullTitle = expandedTitle || subtitle || details?.title;
   const firstCastFocusKey = useMemo(
