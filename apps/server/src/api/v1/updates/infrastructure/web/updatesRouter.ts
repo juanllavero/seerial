@@ -21,6 +21,13 @@ export function createUpdatesRouter(updater: AppUpdaterPort): Router {
     res.json(ApiResponse.success(updater.getStatus(), 'OK'));
   });
 
+  router.post('/api/updates/check', adminOnly, (_req, res, next) => {
+    updater
+      .checkNow()
+      .then((status) => res.status(202).json(ApiResponse.success(status, 'Checking for updates')))
+      .catch(next);
+  });
+
   router.post('/api/updates/install', adminOnly, (_req, res, next) => {
     if (updater.getStatus().state !== 'ready') {
       next(new BadRequestException('No update ready to install'));

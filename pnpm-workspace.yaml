@@ -4,19 +4,23 @@ packages:
 
 allowBuilds:
   '@parcel/watcher': true
-  '@scarf/scarf': set this to true or false
+  # Telemetry
+  '@scarf/scarf': false
   bcrypt: true
   better-sqlite3: true
   electron: true
-  electron-winstaller: set this to true or false
+  # Squirrel installer: the server uses NSIS
+  electron-winstaller: false
   esbuild: true
-  ffmpeg-static: set this to true or false
+  # Downloads the ffmpeg binary shipped with the server
+  ffmpeg-static: true
   lefthook: true
   msgpackr-extract: true
   ngrok: true
-  phantomjs-prebuilt: set this to true or false
+  # Only used by electron-icon-builder (icons are already generated)
+  phantomjs-prebuilt: false
   sharp: true
-  unrs-resolver: set this to true or false
+  unrs-resolver: false
 
 ignoredBuiltDependencies:
   - "@scarf/scarf"

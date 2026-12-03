@@ -28,8 +28,8 @@ interface ImageProps {
   fallbackSrc?: string;
   alt?: string;
   aspectRatio?: string;
-  width?: string;
-  height?: string;
+  width?: string | number;
+  height?: string | number;
   objectFit?: 'cover' | 'contain' | 'fill' | 'none' | 'scale-down';
   /** Controls the TMDB CDN size used for remote TMDB URLs. Defaults to 'w500'. */
   tmdbSize?: TmdbImageSize;

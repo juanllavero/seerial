@@ -48,7 +48,7 @@
 	},
 	"plugins": {
 		"updater": {
-			"pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEYwMDAwRUNBRjRGRUJBQjEKUldTeHV2NzB5ZzRBOEtvOC9XRXFWYWpLc2xjTGRNWmY4YWVzbFRJeU9LZWcrQ0RGTE5NbTR3U2UK",
+			"pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJBN0I2NEE3N0VCRUE4QTgKUldTb3FMNStwMlI3dXNyejBNNDFqZ0FRVVY4bXpEa0hYNVdVQTRhSm91Q0lYSTJwVXdkUEx1NnEK",
 			"endpoints": [
 				"https://github.com/juanllavero/seerial/releases/download/desktop-channel/latest.json"
 			],

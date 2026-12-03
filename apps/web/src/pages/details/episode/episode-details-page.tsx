@@ -44,9 +44,8 @@ function EpisodeDetailsPage() {
         <LazyImage
           url={episode.video.imgSrc}
           width={500}
-          maxHeight={300}
           height={300}
-          errorSrc={'/img/Default_video_thumbnail.jpg'}
+          fallbackSrc={'/img/Default_video_thumbnail.jpg'}
         />
 
         <VideoTracks video={episode?.video} mutate={mutate} />

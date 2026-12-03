@@ -145,6 +145,8 @@ export const API = {
     updates: {
         /** Server self-update state (admins) */
         status: '/updates',
+        /** Looks for a new version now; the result arrives through the websocket */
+        check: '/updates/check',
         install: '/updates/install',
     },
     libraries: {

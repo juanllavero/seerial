@@ -1,14 +1,14 @@
 import type { LibraryItem, LibraryType } from '@seerial/domain';
 import { useReorderableList } from '@seerial/hooks';
+import { useDataStore } from '@seerial/stores';
+import type { QueryObserverResult } from '@tanstack/react-query';
 import { useEffect } from 'react';
+import { shallow } from 'zustand/vanilla/shallow';
 import { useCardWidth } from '@/shared/hooks/use-card-width';
 import { useIsMobile } from '@/shared/hooks/use-mobile';
 import { SortableGrid } from '@/shared/lists/sortable-grid';
 import Grid from '@/shared/ui/grid';
 import MediaCard from './cards/media-card';
-import type { QueryObserverResult } from '@tanstack/react-query';
-import { shallow } from 'zustand/vanilla/shallow';
-import useDataStore from '../../../../../../libs/stores/src/data.store';
 
 interface LibraryContentProps {
   libraryContent: LibraryItem[];

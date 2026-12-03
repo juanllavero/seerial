@@ -16,7 +16,7 @@ interface CardProps {
   itemKey: string;
   imgSrc: string;
   aspectRatio: number;
-  width: string;
+  width: string | number;
   title: string;
   subtitle: string;
   action: () => void;

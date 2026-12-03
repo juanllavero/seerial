@@ -80,6 +80,15 @@ export class AppUpdaterService implements AppUpdaterPort {
     return this.status;
   }
 
+  async checkNow(): Promise<ServerUpdateStatus> {
+    // Development builds (and AppImages run without their path) never update
+    if (this.status.state !== 'unsupported') {
+      // The result (and the download, if any) reaches the clients through the websocket
+      void this.check();
+    }
+    return this.status;
+  }
+
   async install(): Promise<void> {
     if (this.status.state !== 'ready') throw new Error('No update ready to install');
     this.setStatus({ state: 'installing' });
@@ -101,6 +110,7 @@ export class AppUpdaterService implements AppUpdaterPort {
     // Once downloaded, keep offering that version until it is installed
     if (this.checking || ['downloading', 'ready', 'installing'].includes(this.status.state)) return;
     this.checking = true;
+    this.setStatus({ state: 'checking' });
     try {
       const result = await autoUpdater.checkForUpdates();
       if (!result?.isUpdateAvailable) {
@@ -146,8 +156,9 @@ export class AppUpdaterService implements AppUpdaterPort {
   private fail(error: unknown): void {
     const message = error instanceof Error ? error.message : String(error);
     updaterLogger.warn({ error: message }, 'Update failed');
-    // Offline or GitHub unreachable: try again on the next check
-    this.setStatus({ state: 'error', error: message });
+    // Offline or GitHub unreachable: try again on the next check. electron-updater errors carry
+    // the whole HTTP response; the first line says what failed
+    this.setStatus({ state: 'error', error: message.split('\n')[0].trim() });
   }
 
   private setStatus(patch: Partial<ServerUpdateStatus>): void {

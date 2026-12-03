@@ -360,6 +360,16 @@ if (hasSingleInstanceLock) {
         for (const library of libraries) {
           await useCases.scanLibrary().execute(library, false);
         }
+
+        // "Update automatically": the scheduled scan is the quiet moment to install a downloaded
+        // version (not the scan run on startup, the server has just started)
+        if (
+          smartScanRuns > 1 &&
+          loadServerConfig().config.automaticUpdates === true &&
+          appUpdaterService.getStatus().state === 'ready'
+        ) {
+          await appUpdaterService.install();
+        }
       },
     }).start();
 

@@ -2,8 +2,10 @@ name: Release
 
 # On every push to main, builds and publishes the apps that changed since their last release:
 #   - server (+ web): Windows (NSIS), macOS arm64 (dmg + zip), Linux (AppImage)
-#   - desktop (Tauri): Windows (NSIS), macOS arm64 (app + dmg)
-# Installed apps update from the `server-channel` / `desktop-channel` releases.
+#   - HTPC (apps/desktop, Tauri): Windows (NSIS), macOS arm64 (app + dmg)
+# Platforms built (comma separated: windows,macos,linux): repository variables SERVER_PLATFORMS
+# (default windows) and DESKTOP_PLATFORMS (default windows,macos). Installed apps update from the
+# `server-channel` / `desktop-channel` releases.
 # See .github/scripts/release-info.mjs (what/which version) and publish-release.mjs (where).
 
 on:
@@ -13,6 +15,10 @@ on:
     inputs:
       force:
         description: 'Release even without changes (comma separated: server,desktop)'
+        required: false
+        default: ''
+      platforms:
+        description: 'Platforms to build for both apps instead of the repository variables (windows,macos,linux)'
         required: false
         default: ''
 
@@ -29,8 +35,10 @@ jobs:
     outputs:
       server_changed: ${{ steps.info.outputs.server_changed }}
       server_version: ${{ steps.info.outputs.server_version }}
+      server_matrix: ${{ steps.info.outputs.server_matrix }}
       desktop_changed: ${{ steps.info.outputs.desktop_changed }}
       desktop_version: ${{ steps.info.outputs.desktop_version }}
+      desktop_matrix: ${{ steps.info.outputs.desktop_matrix }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,21 +46,18 @@ jobs:
       - id: info
         env:
           FORCE: ${{ inputs.force }}
+          RELEASE_PLATFORMS: ${{ inputs.platforms }}
+          SERVER_PLATFORMS: ${{ vars.SERVER_PLATFORMS }}
+          DESKTOP_PLATFORMS: ${{ vars.DESKTOP_PLATFORMS }}
         run: node .github/scripts/release-info.mjs
 
   server:
     needs: detect
     if: needs.detect.outputs.server_changed == 'true'
+    name: server (${{ matrix.name }})
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            target: --win
-          - os: macos-15
-            target: --mac
-          - os: ubuntu-latest
-            target: --linux
+      matrix: ${{ fromJSON(needs.detect.outputs.server_matrix) }}
     runs-on: ${{ matrix.os }}
     env:
       SEERIAL_VERSION: ${{ needs.detect.outputs.server_version }}
@@ -107,14 +112,10 @@ jobs:
   desktop:
     needs: detect
     if: needs.detect.outputs.desktop_changed == 'true'
+    name: htpc (${{ matrix.name }})
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            platform: windows-x86_64
-          - os: macos-15
-            platform: darwin-aarch64
+      matrix: ${{ fromJSON(needs.detect.outputs.desktop_matrix) }}
     runs-on: ${{ matrix.os }}
     env:
       DESKTOP_VERSION: ${{ needs.detect.outputs.desktop_version }}
@@ -144,7 +145,7 @@ jobs:
       - name: Bundle libmpv (macOS)
         if: runner.os == 'macOS'
         run: |
-          brew install mpv
+          brew install mpv molten-vk
           node apps/desktop/scripts/bundle-libmpv-macos.mjs
 
       - name: Set version
@@ -171,13 +172,13 @@ jobs:
           mkdir -p out
           if [ "$RUNNER_OS" = "Windows" ]; then
             exe=$(ls $b/nsis/*-setup.exe | head -1)
-            cp "$exe" "out/seerial-desktop-$v-windows-x64-setup.exe"
-            cp "$exe.sig" "out/seerial-desktop-$v-windows-x64-setup.exe.sig"
+            cp "$exe" "out/seerial-htpc-$v-windows-x64-setup.exe"
+            cp "$exe.sig" "out/seerial-htpc-$v-windows-x64-setup.exe.sig"
           else
             tgz=$(ls $b/macos/*.app.tar.gz | head -1)
-            cp "$tgz" "out/seerial-desktop-$v-macos-arm64.app.tar.gz"
-            cp "$tgz.sig" "out/seerial-desktop-$v-macos-arm64.app.tar.gz.sig"
-            cp $b/dmg/*.dmg "out/seerial-desktop-$v-macos-arm64.dmg"
+            cp "$tgz" "out/seerial-htpc-$v-macos-arm64.app.tar.gz"
+            cp "$tgz.sig" "out/seerial-htpc-$v-macos-arm64.app.tar.gz.sig"
+            cp $b/dmg/*.dmg "out/seerial-htpc-$v-macos-arm64.dmg"
           fi
           ls -la out
       - uses: actions/upload-artifact@v4

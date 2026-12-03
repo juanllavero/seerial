@@ -40,7 +40,7 @@ This produces:
 
 ### Status: ✅ Done
 > Key generated at `~/.tauri/seerial-desktop.key` (no password).
-> Public key: `dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEYwMDAwRUNBRjRGRUJBQjEKUldTeHV2NzB5ZzRBOEtvOC9XRXFWYWpLc2xjTGRNWmY4YWVzbFRJeU9LZWcrQ0RGTE5NbTR3U2UK`
+> Public key: see `plugins.updater.pubkey` in `tauri.conf.json` (key regenerated on 2026-12-03).
 
 ---
 

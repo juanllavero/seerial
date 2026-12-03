@@ -22,9 +22,24 @@ const repo = process.env.GITHUB_REPOSITORY;
 const sha = process.env.GITHUB_SHA;
 const tag = `${app}-v${version}`;
 const channelTag = `${app}-channel`;
-const title = app === 'server' ? 'Seerial Server' : 'Seerial Desktop';
+const title = app === 'server' ? 'Seerial Media Server' : 'Seerial HTPC';
 const downloadUrl = (name) => `https://github.com/${repo}/releases/download/${tag}/${encodeURIComponent(name)}`;
 const notes = fs.readFileSync(notesFile, 'utf8').trim();
+
+// GitHub release body: the changes plus a link to every commit since the previous version
+let previousTag = '';
+try {
+  previousTag = execFileSync('git', ['describe', '--tags', '--abbrev=0', '--match', `${app}-v*`, 'HEAD'], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+  }).trim();
+} catch {
+  // first release
+}
+const compare = previousTag
+  ? `\n\n**Full changelog**: https://github.com/${repo}/compare/${previousTag}...${tag}`
+  : '';
+const body = `## Changes\n\n${notes}${compare}`;
 
 const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
 const releaseExists = (t) => {
@@ -84,8 +99,8 @@ if (app === 'server') {
 if (releaseExists(tag)) {
   gh('release', 'upload', tag, '--repo', repo, '--clobber', ...binaries);
 } else {
-  gh('release', 'create', tag, '--repo', repo, '--target', sha, '--title', `${title} ${version}`,
-    '--notes', notes, '--prerelease', '--latest=false', ...binaries);
+  gh('release', 'create', tag, '--repo', repo, '--target', sha, '--title', `${title} ${version} (beta)`,
+    '--notes', body, '--prerelease', '--latest=false', ...binaries);
 }
 
 if (!releaseExists(channelTag)) {
