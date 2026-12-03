@@ -83,6 +83,20 @@ function userSelectorReducer(
   }
 }
 
+/**
+ * The cookie of the token is not kept by the webview of the installed app (macOS serves the app
+ * from tauri://localhost), so the next request would go without a session and send the user back
+ * to the login. Done after `onLogin`, which clears any previous token.
+ */
+function keepToken(token: string | undefined) {
+  if (!token) return;
+  try {
+    localStorage.setItem('auth:token', token);
+  } catch {
+    /* ignore */
+  }
+}
+
 function UserSelector({ server, users, onServerChange, onLogin }: UserSelectorProps) {
   const navigate = useNavigate();
   const [state, dispatch] = useReducer(userSelectorReducer, {
@@ -128,6 +142,7 @@ function UserSelector({ server, users, onServerChange, onLogin }: UserSelectorPr
       if (response.user) {
         onLogin(response.user);
       }
+      keepToken(response.token);
       navigate('/home');
     } catch {
       showError('Contraseña incorrecta');
@@ -156,6 +171,7 @@ function UserSelector({ server, users, onServerChange, onLogin }: UserSelectorPr
       if (response.user) {
         onLogin(response.user);
       }
+      keepToken(response.token);
       navigate('/home');
     } catch {
       showError('Error al crear usuario');
