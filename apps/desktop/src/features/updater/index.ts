@@ -1,1 +1,1 @@
-export { default as UpdateGate } from './components/update-gate';
+export { default as UpdatePrompt } from './components/update-prompt';

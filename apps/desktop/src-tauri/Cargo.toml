@@ -28,7 +28,7 @@ glutin-winit = "0.5.0"
 gl = "0.14.0"
 libmpv2="4.1.0"
 raw-window-handle = "0.6.2"
-tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync"] }
 tauri-plugin-store = "=2.2.0"
 tauri-plugin-updater = "=2.10.1"
 tauri-plugin-process = "=2.3.1"

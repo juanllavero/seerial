@@ -11,6 +11,12 @@ import { useSettingsStore } from '@/shared/stores';
 import './logo-intro.css';
 
 const PLAYED_KEY = 'seerial_intro_played_v2';
+/** Sent to the window when the intro is over. */
+export const INTRO_FINISHED_EVENT = 'seerial:intro-finished';
+
+export function isIntroFinished(): boolean {
+  return !LOOPING && sessionStorage.getItem(PLAYED_KEY) === 'true';
+}
 
 /**
  * Development aid: with `pnpm dev` the intro plays over and over (and is never marked as played),
@@ -83,6 +89,7 @@ const LogoIntro = () => {
         }
         sessionStorage.setItem(PLAYED_KEY, 'true');
         setHasPlayed(true);
+        window.dispatchEvent(new Event(INTRO_FINISHED_EVENT));
       },
       (reduceAnimations ? REDUCED_EXIT_MS : EXIT_MS) + (LOOPING ? LOOP_GAP_MS : 0),
     );

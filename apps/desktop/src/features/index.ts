@@ -19,5 +19,5 @@ export {
 } from './music-player';
 export { Search } from './search';
 export { SettingsPanel } from './settings';
-export { UpdateGate } from './updater';
+export { UpdatePrompt } from './updater';
 export { VideoPlayer } from './video-player';

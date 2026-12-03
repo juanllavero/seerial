@@ -1,6 +1,7 @@
 mod video;
 mod audio;
 mod image_cache;
+mod discovery;
 #[cfg(target_os = "macos")]
 mod macos_video;
 
@@ -190,7 +191,10 @@ async fn main() {
             get_karaoke_status,
 
             // --- Image cache ---
-            image_cache::set_image_session
+            image_cache::set_image_session,
+
+            // --- Local network ---
+            discovery::discover_servers
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri app");

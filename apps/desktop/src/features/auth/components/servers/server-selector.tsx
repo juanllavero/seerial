@@ -1,5 +1,6 @@
 import type { DiscoveredServer } from '@seerial/domain';
 import { useServerDiscovery } from '@seerial/hooks';
+import { invoke } from '@tauri-apps/api/core';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import AddServerDialog from './add-server-dialog';
@@ -9,8 +10,11 @@ interface ServerSelectorProps {
   onServerSelected: (server: DiscoveredServer) => void;
 }
 
+/** Hosts of the local network that listen on the server port (looked for by the app itself) */
+const scanNetwork = (port: number) => invoke<string[]>('discover_servers', { port });
+
 function ServerSelector({ onServerSelected }: ServerSelectorProps) {
-  const { servers, addServer } = useServerDiscovery();
+  const { servers, addServer } = useServerDiscovery(scanNetwork);
   const [showAddDialog, setShowAddDialog] = useState(false);
 
   const onlineServers = servers.filter((s: DiscoveredServer) => s.status !== 'offline');

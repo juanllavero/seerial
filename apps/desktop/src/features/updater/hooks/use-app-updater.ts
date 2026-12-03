@@ -1,18 +1,19 @@
 import { getVersion } from '@tauri-apps/api/app';
 import { relaunch } from '@tauri-apps/plugin-process';
-import { check } from '@tauri-apps/plugin-updater';
+import { check, type Update } from '@tauri-apps/plugin-updater';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-/** Longest wait for the update server before opening the app anyway (offline, GitHub down...). */
-const CHECK_TIMEOUT_MS = 6000;
+/** Longest wait for the update server (offline, GitHub down...). Nothing is shown if it fails. */
+const CHECK_TIMEOUT_MS = 8000;
 
 export type UpdatePhase =
-  | 'checking'
+  | 'idle'
+  /** A new version exists and the user has to decide. */
+  | 'available'
   | 'downloading'
   | 'installing'
   | 'restarting'
-  | 'error'
-  | 'done';
+  | 'error';
 
 export interface AppUpdaterState {
   phase: UpdatePhase;
@@ -25,7 +26,7 @@ export interface AppUpdaterState {
 }
 
 const INITIAL: AppUpdaterState = {
-  phase: 'checking',
+  phase: 'idle',
   currentVersion: null,
   newVersion: null,
   downloaded: 0,
@@ -41,34 +42,42 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
 }
 
 /**
- * Checks for a new version once, when the app starts. If there is one it is downloaded and
- * installed right away and the app restarts; otherwise (or if the check cannot be done) the app
- * opens normally. Nothing is checked while the app is running.
+ * Looks for a new version once, silently, when the app starts. If there is one the phase becomes
+ * `available`; the user decides whether to `install` it (download, install and restart) or to
+ * `dismiss` it. A failed check shows nothing. Nothing is checked while the app is running.
  */
 export function useAppUpdater() {
-  // Development builds are never updated
-  const [state, setState] = useState<AppUpdaterState>(
-    import.meta.env.DEV ? { ...INITIAL, phase: 'done' } : INITIAL,
-  );
+  const [state, setState] = useState<AppUpdaterState>(INITIAL);
+  const updateRef = useRef<Update | null>(null);
 
-  const run = useCallback(async () => {
-    setState((s) => ({ ...s, phase: 'checking', error: null, downloaded: 0, total: null }));
-    getVersion()
-      .then((currentVersion) => setState((s) => ({ ...s, currentVersion })))
-      .catch(() => undefined);
+  useEffect(() => {
+    // Development builds are never updated
+    if (import.meta.env.DEV) return;
 
-    let update: Awaited<ReturnType<typeof check>> = null;
-    try {
-      update = await withTimeout(check(), CHECK_TIMEOUT_MS);
-    } catch (error) {
-      console.warn('[updater] check failed, starting without updating:', error);
-    }
-    if (!update) {
-      setState((s) => ({ ...s, phase: 'done' }));
-      return;
-    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const update = await withTimeout(check(), CHECK_TIMEOUT_MS);
+        if (!update || cancelled) return;
 
-    setState((s) => ({ ...s, phase: 'downloading', newVersion: update.version }));
+        updateRef.current = update;
+        const currentVersion = await getVersion().catch(() => null);
+        setState((s) => ({ ...s, phase: 'available', currentVersion, newVersion: update.version }));
+      } catch (error) {
+        console.warn('[updater] check failed:', error);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const install = useCallback(async () => {
+    const update = updateRef.current;
+    if (!update) return;
+
+    setState((s) => ({ ...s, phase: 'downloading', error: null, downloaded: 0, total: null }));
     try {
       await update.downloadAndInstall((event) => {
         switch (event.event) {
@@ -95,15 +104,7 @@ export function useAppUpdater() {
     }
   }, []);
 
-  // Only once, at startup
-  const started = useRef(false);
-  useEffect(() => {
-    if (started.current || import.meta.env.DEV) return;
-    started.current = true;
-    void run();
-  }, [run]);
+  const dismiss = useCallback(() => setState((s) => ({ ...s, phase: 'idle' })), []);
 
-  const skip = useCallback(() => setState((s) => ({ ...s, phase: 'done' })), []);
-
-  return { ...state, retry: run, skip };
+  return { ...state, install, dismiss };
 }

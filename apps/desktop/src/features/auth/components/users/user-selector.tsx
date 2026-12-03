@@ -165,6 +165,11 @@ function UserSelector({ server, users, onServerChange, onLogin }: UserSelectorPr
   };
 
   const resetAndGoBack = () => {
+    // Without profiles the manual login is the first step: its way back is the list of servers
+    if (view === 'manual' && users.length === 0) {
+      onServerChange();
+      return;
+    }
     dispatch({ type: 'reset-and-go-back', hasProfiles: users.length > 0 });
   };
 
