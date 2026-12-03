@@ -83,9 +83,10 @@ function DetailsSummary({
       {descriptionText && (
         <FlexBox
           css={{
-            maxWidth: '80dvh',
-            height: '8dvh',
+            maxWidth: '50dvh',
+            height: '9dvh',
             paddingTop: 3,
+            paddingLeft: 5,
           }}
         >
           {clickableDescription ? (
@@ -97,7 +98,7 @@ function DetailsSummary({
               onBlur={() => setDescriptionFocused(false)}
               onArrowPress={handleDescriptionArrow}
               variant="ghost"
-              className="h-[10dvh] w-full max-h-none! justify-start! items-start! rounded-lg! p-0! whitespace-normal!"
+              className="h-[10dvh] w-full max-h-none! justify-start! items-start! rounded-lg! p-2! translate-x-[-1dvh] whitespace-normal!"
             >
               <div className="w-full overflow-hidden">
                 <Tertiary

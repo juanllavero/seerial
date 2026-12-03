@@ -87,6 +87,7 @@ export const en = {
     maxTranscoding: 'Maximum number of simultaneous video transcoding processes',
     timeFormat: 'Time format',
     playButton: 'Play',
+    continueButton: 'Continue',
     editButton: 'Edit',
     removeButton: 'Remove',
     applyButton: 'Apply',

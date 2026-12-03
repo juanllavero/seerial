@@ -33,7 +33,7 @@ function DetailsActionButtons({
     <FlexBox gap={1}>
       <NavigationButton
         customKey={NavigationFocusKeys.details.playButton}
-        text={t('playButton')}
+        text={timeWatchedInfo ? t('continueButton') : t('playButton')}
         icon={<PlayIcon size={'3dvh'} fill="currentColor" stroke="currentColor" />}
         onClick={handlePlay}
         hideText

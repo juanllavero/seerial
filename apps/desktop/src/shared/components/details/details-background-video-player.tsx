@@ -5,6 +5,32 @@ import { getSignedUrlFileIdentity } from '@/shared/utils/signed-url-identity';
 
 const VIDEO_REVEAL_DELAY_MS = 1250;
 
+/** From this ratio on a video is wide: 16:9 (with some margin for odd encodes) and ultrawide. */
+const MIN_WIDE_ASPECT_RATIO = 1.7;
+
+/**
+ * Wide videos sit in the top right corner and melt into the background colour on their left and
+ * bottom edges. The stops follow a soft curve: a straight ramp leaves a visible line where it starts.
+ */
+const fadeFrom = (side: 'left' | 'bottom') =>
+  `linear-gradient(to ${side === 'left' ? 'right' : 'top'}, transparent 0%, rgb(0 0 0 / 8%) 8%, rgb(0 0 0 / 30%) 18%, rgb(0 0 0 / 65%) 30%, rgb(0 0 0 / 90%) 42%, black 55%)`;
+
+const WIDE_VIDEO_STYLE: React.CSSProperties = {
+  width: 'calc(100vw * 2.2 / 3)',
+  maskImage: `${fadeFrom('left')}, ${fadeFrom('bottom')}`,
+  maskComposite: 'intersect',
+  WebkitMaskImage: `${fadeFrom('left')}, ${fadeFrom('bottom')}`,
+  WebkitMaskComposite: 'source-in',
+};
+
+/** Other videos (4:3 and the like) take the whole height of the screen. */
+const TALL_VIDEO_MASK = 'radial-gradient(circle at 80% 50%, black 10%, transparent 90%)';
+const TALL_VIDEO_STYLE: React.CSSProperties = {
+  height: '100vh',
+  maskImage: TALL_VIDEO_MASK,
+  WebkitMaskImage: TALL_VIDEO_MASK,
+};
+
 interface DetailsBackgroundVideoPlayerProps {
   localId: string;
   onEnded?: () => void;
@@ -21,7 +47,9 @@ function DetailsBackgroundVideoPlayer({
   const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
   const [videoSrc, setVideoSrc] = useState<string | null>(null);
   // Set when the file has black side bars: the picture is shown without them
-  const [aspectRatio, setAspectRatio] = useState<number | undefined>(undefined);
+  const [pictureAspectRatio, setPictureAspectRatio] = useState<number | undefined>(undefined);
+  // Otherwise the ratio is that of the file, known once its metadata is loaded
+  const [fileAspectRatio, setFileAspectRatio] = useState<number | undefined>(undefined);
   const isDisposedRef = useRef(false);
   const revealTimerRef = useRef<number | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -60,7 +88,8 @@ function DetailsBackgroundVideoPlayer({
 
         currentFileRef.current = file;
         const aspect = new URL(signedUrl, 'http://localhost').searchParams.get('aspect');
-        setAspectRatio(Number(aspect) || undefined);
+        setPictureAspectRatio(Number(aspect) || undefined);
+        setFileAspectRatio(undefined);
         setVideoSrc(`${serverUrl}${signedUrl}`);
       })
       .catch(() => {
@@ -72,6 +101,13 @@ function DetailsBackgroundVideoPlayer({
       clearRevealTimer();
     };
   }, [clearRevealTimer, localId, onUnavailable, serverUrl]);
+
+  const handleLoadedMetadata = useCallback(() => {
+    const video = videoRef.current;
+    if (video?.videoWidth && video.videoHeight) {
+      setFileAspectRatio(video.videoWidth / video.videoHeight);
+    }
+  }, []);
 
   const handleCanPlay = useCallback(() => {
     if (videoRef.current) {
@@ -95,17 +131,19 @@ function DetailsBackgroundVideoPlayer({
     if (!isDisposedRef.current) onUnavailable?.();
   }, [onUnavailable, onVisibilityChange]);
 
-  const mask = 'radial-gradient(circle at 80% 50%, black 10%, transparent 90%)';
+  const aspectRatio = pictureAspectRatio ?? fileAspectRatio;
+  const isWide = (aspectRatio ?? 0) >= MIN_WIDE_ASPECT_RATIO;
 
   if (!videoSrc) return null;
 
   return (
     <div
-      className="fixed top-0 right-0 h-screen w-auto z-0 pointer-events-none"
+      className="fixed top-0 right-0 z-0 pointer-events-none"
       style={{
-        WebkitMaskImage: mask,
-        maskImage: mask,
+        ...(isWide ? WIDE_VIDEO_STYLE : TALL_VIDEO_STYLE),
         aspectRatio,
+        // Placed once its shape is known, so it never jumps from one layout to the other
+        visibility: aspectRatio ? 'visible' : 'hidden',
       }}
     >
       {/** biome-ignore lint/a11y/useMediaCaption: background decorative video, no captions needed */}
@@ -115,6 +153,7 @@ function DetailsBackgroundVideoPlayer({
         autoPlay
         playsInline
         className="h-full w-full object-cover"
+        onLoadedMetadata={handleLoadedMetadata}
         onCanPlay={handleCanPlay}
         onEnded={handleEnded}
         onError={handleError}

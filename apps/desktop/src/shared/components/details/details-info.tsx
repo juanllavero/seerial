@@ -142,7 +142,7 @@ function DetailsInfo({
         width="100dvw"
         height="100dvh"
         padding="4dvh 0 0 0"
-        className="absolute z-50 top-0"
+        className="absolute z-100 top-0 bg-black/80"
       >
         <FlexBox align="start" height={'100%'} gap={5} padding="0 5dvh">
           <FlexBox
