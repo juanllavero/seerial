@@ -12,8 +12,8 @@ import {
   NavigationScrollView,
 } from '@/shared/components/navigation';
 import { Subtitle } from '@/shared/components/text';
-import FlexBox from '@/shared/components/ui/flex-box';
 import DolbyAtmosBadge from '@/shared/components/ui/dolby-atmos-badge';
+import FlexBox from '@/shared/components/ui/flex-box';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
 
 interface QueueMenuProps {

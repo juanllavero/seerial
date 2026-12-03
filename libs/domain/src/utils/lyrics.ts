@@ -63,6 +63,63 @@ function buildAlignedLine(
   };
 }
 
+/** One synchronized column: a piece of the original text and its transliteration. */
+export interface AlignedPair {
+  orig?: LyricSegment;
+  pron?: LyricSegment;
+}
+
+let wordSegmenter: Intl.Segmenter | null | undefined;
+
+function getWordSegmenter(): Intl.Segmenter | null {
+  if (wordSegmenter === undefined) {
+    try {
+      wordSegmenter =
+        typeof Intl.Segmenter === 'function'
+          ? new Intl.Segmenter(undefined, { granularity: 'word' })
+          : null;
+    } catch {
+      wordSegmenter = null;
+    }
+  }
+  return wordSegmenter;
+}
+
+/**
+ * Groups the synchronized columns into words, so the original text and its transliteration can
+ * be drawn together ("居る" over "iru") instead of syllable by syllable. A word ends at a space
+ * of either text, or where the dictionary of `Intl.Segmenter` (which knows Japanese and Chinese
+ * words) puts a boundary of the original text.
+ */
+export function groupAlignedPairsIntoWords<T extends AlignedPair>(pairs: T[]): T[][] {
+  const segmenter = getWordSegmenter();
+  const boundaries = new Set<number>();
+
+  if (segmenter) {
+    const fullText = pairs.map((pair) => pair.orig?.text ?? '').join('');
+    for (const part of segmenter.segment(fullText)) boundaries.add(part.index);
+  }
+
+  const words: T[][] = [];
+  let offset = 0;
+
+  for (const pair of pairs) {
+    const current = words.at(-1);
+    const previous = current?.at(-1);
+    const endsWithSpace =
+      /\s$/.test(previous?.orig?.text ?? '') || /\s$/.test(previous?.pron?.text ?? '');
+    const continuesWord =
+      !!previous && !endsWithSpace && !!segmenter && !boundaries.has(offset) && !!pair.orig;
+
+    if (current && continuesWord) current.push(pair);
+    else words.push([pair]);
+
+    offset += pair.orig?.text.length ?? 0;
+  }
+
+  return words;
+}
+
 function wordsToSegments(words: EnhancedLyricsLine['original']): LyricSegment[] {
   return words.map((w) => ({
     text: w.text,

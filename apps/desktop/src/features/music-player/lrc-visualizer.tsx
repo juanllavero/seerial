@@ -5,7 +5,9 @@ import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { shallow } from 'zustand/shallow';
 import {
+  type AlignedPair,
   buildLyricGroups,
+  groupAlignedPairsIntoWords,
   type LyricDisplayLine,
   type LyricGroup,
   type LyricSegment,
@@ -163,10 +165,10 @@ function getLineSizeClass(lineIndex: number) {
   }
 
   if (lineIndex === 1) {
-    return 'text-[4vh] font-semibold';
+    return 'text-[2.4vh] font-semibold';
   }
 
-  return 'text-[3vh] font-medium pt-4';
+  return 'text-[4vh] font-medium pt-4';
 }
 
 interface EnhancedSegmentProps {
@@ -345,7 +347,7 @@ const AlignedPronunciationPair = memo(function AlignedPronunciationPair({
     }
   }
 
-  const pairedSegments = [];
+  const pairedSegments: AlignedPair[] = [];
   for (let i = 0; i <= maxIndex; i++) {
     pairedSegments.push({
       orig: originalSegmentsByIndex.get(i),
@@ -356,60 +358,58 @@ const AlignedPronunciationPair = memo(function AlignedPronunciationPair({
   const origSizeClass = getLineSizeClass(0);
   const pronSizeClass = getLineSizeClass(1);
 
-  // 3. flex-wrap handles line breaks automatically when the screen is narrow
+  const renderSegment = (segment: LyricSegment, sizeClass: string) =>
+    renderEnhancedSegment(
+      segment,
+      sizeClass,
+      isCurrentLine,
+      isPastLine,
+      lineActivationAudioTime,
+      lineActivationWallTime,
+    );
+
+  // Each word is a column: its original text over its whole transliteration ("居る" over "iru"),
+  // so neither is split into syllables. flex-wrap breaks the line only between words.
   return (
     <div
       key={`paired-${originalLine.text}`}
-      className={`flex max-w-[56dvw] flex-wrap items-end gap-x-[1.2vh] gap-y-[1.5vh] ${isV2 ? 'justify-end' : 'justify-start'}`}
+      className={`flex max-w-[56dvw] flex-wrap items-end gap-x-[1.6vh] gap-y-[1.5vh] ${isV2 ? 'justify-end' : 'justify-start'}`}
     >
-      {pairedSegments.map((pair, index) => {
-        if (!pair.orig && !pair.pron) return null;
+      {groupAlignedPairsIntoWords(pairedSegments.filter((pair) => pair.orig || pair.pron)).map(
+        (word, index) => {
+          const origSegments = word.flatMap((pair) => (pair.orig ? [pair.orig] : []));
+          const pronSegments = word.flatMap((pair) => (pair.pron ? [pair.pron] : []));
+          const first = word[0];
 
-        return (
-          // Vertical column: forces original and romaji to NEVER be separated
-          <div
-            key={pair.orig?.startTime ?? pair.pron?.startTime ?? index}
-            className="flex flex-col items-center justify-end"
-          >
-            {/* Top: Original text */}
-            <div className="flex h-full items-end pb-[0.2vh]">
-              {pair.orig ? (
-                renderEnhancedSegment(
-                  pair.orig,
-                  origSizeClass,
-                  isCurrentLine,
-                  isPastLine,
-                  lineActivationAudioTime,
-                  lineActivationWallTime,
-                )
-              ) : (
-                <span className={origSizeClass}>&nbsp;</span>
-              )}
+          return (
+            <div
+              key={first.orig?.startTime ?? first.pron?.startTime ?? index}
+              className="flex flex-col items-center justify-end whitespace-nowrap"
+            >
+              <div className="flex items-end pb-[0.2vh]">
+                {origSegments.length > 0 ? (
+                  origSegments.map((segment) => renderSegment(segment, origSizeClass))
+                ) : (
+                  <span className={origSizeClass}>&nbsp;</span>
+                )}
+              </div>
+              <div className="flex items-start">
+                {pronSegments.length > 0 ? (
+                  pronSegments.map((segment) => renderSegment(segment, pronSizeClass))
+                ) : (
+                  <span className={pronSizeClass}>&nbsp;</span>
+                )}
+              </div>
             </div>
-
-            {/* Bottom: Pronunciation (Romaji) */}
-            <div className="flex items-start">
-              {pair.pron ? (
-                renderEnhancedSegment(
-                  pair.pron,
-                  pronSizeClass,
-                  isCurrentLine,
-                  isPastLine,
-                  lineActivationAudioTime,
-                  lineActivationWallTime,
-                )
-              ) : (
-                <span className={pronSizeClass}>&nbsp;</span>
-              )}
-            </div>
-          </div>
-        );
-      })}
+          );
+        },
+      )}
     </div>
   );
 });
 
-const UNBREAKABLE_SCRIPTS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u;
+const UNBREAKABLE_SCRIPTS =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u;
 const WORD_CHAR = /[\p{L}\p{M}\p{N}'’]/u;
 
 /** True when two neighbour segments are syllables of the same word and must not be split by a wrap. */

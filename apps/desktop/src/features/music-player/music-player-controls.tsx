@@ -1,7 +1,7 @@
-import { useMusicStore } from '@seerial/stores';
 import { setFocus, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import type { Song } from '@seerial/domain';
 import { useLocalStorage } from '@seerial/hooks';
+import { useMusicStore } from '@seerial/stores';
 import { AnimatePresence, domAnimation, LazyMotion, m } from 'framer-motion';
 import { AudioLines, Languages, Layers, List, MicVocal, SkipBack, SkipForward } from 'lucide-react';
 import {

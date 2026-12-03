@@ -795,8 +795,7 @@ export function useMusicPlayerMpv({
     isKaraokeReady,
     shouldShowKaraokeButton,
     karaokeMix,
-    isAtmosActive:
-      isAtmosEnabled && !!currentSong?.atmosFileSrc && playbackBackend === 'mpv',
+    isAtmosActive: isAtmosEnabled && !!currentSong?.atmosFileSrc && playbackBackend === 'mpv',
     isAtmosAvailable: !!currentSong?.atmosFileSrc,
     togglePlayPause,
     stopPlayback,
