@@ -1,10 +1,15 @@
+import { API, apiClient } from '@seerial/api';
 import type { Album, Song } from '@seerial/domain';
+import { useIsAdmin } from '@seerial/hooks';
 import { useMusicStore } from '@seerial/stores';
-import { memo, useMemo } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { shallow } from 'zustand/shallow';
 import ListTitle from '@/shared/components/text/list-title';
+import CardContextMenu from '@/shared/components/ui/card-context-menu';
 import FlexBox from '@/shared/components/ui/flex-box';
+import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
 import SongCard from './song-card';
 
 interface SongsListProps {
@@ -43,16 +48,77 @@ function SongsList({
     shallow,
   );
 
+  // Reordering (playlists, administrators only): the list is kept here while a song is moved, and
+  // every move is saved right away. The playlist stays in that order, also after a rescan.
+  const isAdmin = useIsAdmin();
+  const queryClient = useQueryClient();
+  const [localSongs, setLocalSongs] = useState(songs);
+  const [reorderingSongId, setReorderingSongId] = useState<string | null>(null);
+  const [menuSong, setMenuSong] = useState<Song | null>(null);
+  const reorderingRef = useRef(false);
+  reorderingRef.current = reorderingSongId !== null;
+  const localSongsRef = useRef(localSongs);
+  localSongsRef.current = localSongs;
+
+  useEffect(() => {
+    if (!reorderingRef.current) setLocalSongs(songs);
+  }, [songs]);
+
+  const canReorder = !!keepOrder && isAdmin;
+
+  const moveSong = useCallback(
+    async (songId: string, direction: 'up' | 'down') => {
+      const current = localSongsRef.current;
+      const index = current.findIndex((song) => song.id === songId);
+      const target = direction === 'up' ? index - 1 : index + 1;
+      if (index === -1 || target < 0 || target >= current.length) return;
+
+      const next = [...current];
+      const [moved] = next.splice(index, 1);
+      next.splice(target, 0, moved);
+      localSongsRef.current = next;
+      setLocalSongs(next);
+
+      setTimeout(() => {
+        document
+          .querySelector(`[data-focus-key="${songId}"]`)
+          ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 50);
+
+      try {
+        await apiClient.patch(API.playlists.reorderSongs(album.id), {
+          orderedSongIds: next.flatMap((song) => (song.id ? [song.id] : [])),
+        });
+      } catch (error) {
+        console.error('Error reordering songs:', error);
+      }
+    },
+    [album.id],
+  );
+
+  const exitReorder = useCallback(() => {
+    setReorderingSongId(null);
+    void queryClient.invalidateQueries({ queryKey: ['playlists', 'getById', album.id] });
+  }, [queryClient, album.id]);
+
+  useKeyboardBack({
+    enabled: reorderingSongId !== null,
+    navigateOnBack: false,
+    capture: true,
+    stopPropagation: true,
+    preAction: exitReorder,
+  });
+
   const sortedSongs = useMemo(
     () =>
       keepOrder
-        ? songs
+        ? localSongs
         : songs.toSorted(
-        (a, b) =>
-          getSafeTrackNumber(a) - getSafeTrackNumber(b) ||
-          a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }),
-      ),
-    [songs, keepOrder],
+            (a, b) =>
+              getSafeTrackNumber(a) - getSafeTrackNumber(b) ||
+              a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }),
+          ),
+    [songs, localSongs, keepOrder],
   );
 
   const discNumbers = useMemo(
@@ -64,14 +130,14 @@ function SongsList({
   const queue = useMemo(
     () =>
       keepOrder
-        ? songs
+        ? localSongs
         : songs.toSorted(
-        (a, b) =>
-          getSafeDiscNumber(a) - getSafeDiscNumber(b) ||
-          getSafeTrackNumber(a) - getSafeTrackNumber(b) ||
-          a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }),
-      ),
-    [songs, keepOrder],
+            (a, b) =>
+              getSafeDiscNumber(a) - getSafeDiscNumber(b) ||
+              getSafeTrackNumber(a) - getSafeTrackNumber(b) ||
+              a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }),
+          ),
+    [songs, localSongs, keepOrder],
   );
 
   const showTracksHeader =
@@ -93,10 +159,22 @@ function SongsList({
                   key={song.id ?? `${song.title}-${song.fileSrc}`}
                   song={song}
                   displayNumber={keepOrder ? index + 1 : undefined}
+                  showCover={keepOrder}
                   currentSongId={currentSong?.id}
                   focusedSongId={focusedSongId}
                   isPlaying={isPlaying}
-                  onClick={() => setPlaybackContext(song, album, queue)}
+                  onClick={() =>
+                    song.id && reorderingSongId === song.id
+                      ? exitReorder()
+                      : setPlaybackContext(song, album, queue)
+                  }
+                  onLongPress={
+                    canReorder && reorderingSongId === null ? () => setMenuSong(song) : undefined
+                  }
+                  isReordering={!!song.id && reorderingSongId === song.id}
+                  canMoveUp={index > 0}
+                  canMoveDown={index < sortedSongs.length - 1}
+                  onReorderMove={(direction) => song.id && moveSong(song.id, direction)}
                   onFocus={() => song.id && onSongFocus?.(song.id)}
                   onNavigateToRelated={onNavigateToRelated}
                 />
@@ -134,6 +212,19 @@ function SongsList({
             );
           })}
         </FlexBox>
+      )}
+      {menuSong && (
+        <CardContextMenu
+          title={menuSong.title}
+          previousFocusKey={menuSong.id}
+          onClose={() => setMenuSong(null)}
+          items={[
+            {
+              label: t('reorderMode'),
+              action: () => setReorderingSongId(menuSong.id ?? null),
+            },
+          ]}
+        />
       )}
     </FlexBox>
   );

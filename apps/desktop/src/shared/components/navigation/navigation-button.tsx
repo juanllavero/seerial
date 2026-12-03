@@ -1,6 +1,7 @@
 import { useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import type { CSSProperties } from 'react';
 import { memo } from 'react';
+import { useLongPressEnter } from '@/shared/hooks/use-long-press-enter';
 import Tertiary from '../text/tertiary';
 import { Button } from '../ui/button';
 
@@ -12,6 +13,8 @@ interface FocusableButtonProps {
   children?: React.ReactNode;
   disabled?: boolean;
   onClick?: (e: React.MouseEvent) => void;
+  /** Holding Enter on the focused button: a tap of Enter then runs `onClick` on release. */
+  onLongPress?: () => void;
   onFocus?: () => void;
   onBlur?: () => void;
   onArrowPress?: (direction: string) => boolean | undefined;
@@ -71,6 +74,7 @@ function FocusableButton({
   children,
   disabled,
   onClick,
+  onLongPress,
   onFocus,
   onBlur,
   onArrowPress,
@@ -81,7 +85,8 @@ function FocusableButton({
   animateText = false,
 }: FocusableButtonProps) {
   const { ref, focused } = useFocusable({
-    onEnterPress: onClick,
+    // With a long press, Enter is handled on release (see useLongPressEnter)
+    onEnterPress: onLongPress ? undefined : onClick,
     onFocus,
     onBlur,
     onArrowPress: onArrowPress
@@ -93,6 +98,12 @@ function FocusableButton({
       : undefined,
     focusKey: customKey,
   });
+
+  useLongPressEnter(
+    focused,
+    onLongPress,
+    onClick ? () => onClick({} as React.MouseEvent) : undefined,
+  );
 
   const textColor = getTextColor(focused, selected);
   const backgroundColor = getBackgroundColor(focused, selected, variant);
