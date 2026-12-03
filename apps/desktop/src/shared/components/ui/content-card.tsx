@@ -3,7 +3,7 @@ import {
   setFocus,
   useFocusable,
 } from '@noriginmedia/norigin-spatial-navigation';
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react';
 import { memo, useCallback, useEffect, useRef } from 'react';
 import { shallow } from 'zustand/shallow';
 import { useSettingsStore } from '@/shared/stores';
@@ -38,6 +38,10 @@ export interface ReorderingArrows {
   right: boolean;
 }
 
+/** Round mark in the top right corner of a card. */
+const CARD_BADGE_CLASS =
+  'absolute top-[0.4dvh] right-[0.4dvh] flex h-[3.2dvh] min-w-[3.2dvh] items-center justify-center rounded-lg bg-black/80 px-[0.8dvh] font-bold text-[1.7dvh] text-white shadow-md';
+
 interface CardProps {
   imgSrc: string;
   /** Up to 4 server image paths for collection collage. When provided with more than 1 entry, renders a 2×2 grid. */
@@ -57,6 +61,8 @@ interface CardProps {
   duration?: number;
   timeWatched?: number;
   remainingItems?: number;
+  /** Shows a tick instead of the remaining items. */
+  watched?: boolean;
   showRemainingItems?: boolean;
   /** When provided, holding Enter triggers this callback instead of immediate action on press. */
   onLongPress?: () => void;
@@ -66,12 +72,15 @@ interface CardProps {
   reorderingArrows?: ReorderingArrows;
   /** Called when an arrow is pressed while in reorder mode. */
   onReorderMove?: (direction: 'up' | 'down' | 'left' | 'right') => void;
+  /** Loads the image before the card is on screen (cards about to be scrolled into view). */
+  eagerImage?: boolean;
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: UI card handles multiple interaction modes in one place by design.
 function ContentCard({
   imgSrc,
   collageImages,
-  defaultImageSrc: _defaultImageSrc = '/img/fileNotFound.jpg',
+  defaultImageSrc = '/img/fileNotFound.jpg',
   aspectRatio = '2/3',
   width = 'auto',
   title,
@@ -84,11 +93,13 @@ function ContentCard({
   duration,
   timeWatched,
   remainingItems,
+  watched = false,
   showRemainingItems = true,
   onLongPress,
   isReordering = false,
   reorderingArrows,
   onReorderMove,
+  eagerImage = false,
 }: CardProps) {
   const isCollage = collageImages && collageImages.length > 1;
   const mediaAspectRatio = parseAspectRatio(aspectRatio);
@@ -150,9 +161,14 @@ function ContentCard({
     if (!focused || !onLongPress) return;
 
     let timerId: ReturnType<typeof setTimeout> | null = null;
+    // Only a press that started while this card was focused may trigger it. Otherwise
+    // the release of an Enter that activated something else (e.g. a dialog button that
+    // moved focus back here) would run the card action.
+    let pressStartedHere = false;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' || e.repeat) return;
+      pressStartedHere = true;
       // Reset for each new physical key press.
       longPressTriggeredRef.current = false;
       timerId = setTimeout(() => {
@@ -162,7 +178,8 @@ function ContentCard({
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
-      if (e.key !== 'Enter') return;
+      if (e.key !== 'Enter' || !pressStartedHere) return;
+      pressStartedHere = false;
       if (timerId) {
         clearTimeout(timerId);
         timerId = null;
@@ -197,6 +214,9 @@ function ContentCard({
         flex: width ? `0 0 ${width}` : undefined,
         maxWidth: width,
         aspectRatio: `${cardAspectRatio}`,
+        // Not stretched by its row: WebKit kept the stretched height when the width grew
+        // (fewer cards per row), and the card lost its aspect ratio until it was remounted
+        alignSelf: 'flex-start',
       }}
     >
       <div
@@ -205,7 +225,7 @@ function ContentCard({
         <div
           className={`relative h-full w-full scale-95 ${cardRoundness} border-2 transition-transform duration-350 ${
             isReordering
-              ? 'transform scale-[1.04] border-yellow-400'
+              ? 'transform scale-[1] border-yellow-400'
               : focused
                 ? 'transform scale-100 border-white'
                 : 'border-transparent'
@@ -220,6 +240,8 @@ function ContentCard({
             // />
             <Image
               url={collageImages[0]} // TODO: implement actual collage layout instead of just using the first image
+              eager={eagerImage}
+              fallbackSrc={defaultImageSrc}
               height="100%"
               width="100%"
               tmdbSize="w500"
@@ -229,6 +251,8 @@ function ContentCard({
           ) : (
             <Image
               url={imgSrc}
+              eager={eagerImage}
+              fallbackSrc={defaultImageSrc}
               height="100%"
               width="100%"
               tmdbSize="w500"
@@ -241,10 +265,13 @@ function ContentCard({
           {hasWatchProgress && <WatchProgressBar duration={duration} timeWatched={timeWatched} />}
 
           {/* Remaining Items */}
-          {showRemainingItems && remainingItems !== undefined && remainingItems > 0 && (
-            <div className="absolute right-2 top-2 rounded-full bg-black/70 px-2 py-1">
-              <span className="text-xs font-medium">{remainingItems}</span>
+          {!!watched && (
+            <div className={CARD_BADGE_CLASS}>
+              <Check className="size-[2dvh]" strokeWidth={3} />
             </div>
+          )}
+          {!watched && showRemainingItems && !!remainingItems && remainingItems > 0 && (
+            <div className={CARD_BADGE_CLASS}>{remainingItems}</div>
           )}
 
           {/* Reorder direction arrows */}
@@ -253,28 +280,28 @@ function ContentCard({
               {reorderingArrows?.up && (
                 <div className="absolute inset-x-0 top-2 z-20 flex justify-center">
                   <div className="rounded-full bg-black/70 p-0.5">
-                    <ChevronUp className="h-[2dvh] w-[2dvh] text-white" />
+                    <ChevronUp className="size-[2dvh] text-white" />
                   </div>
                 </div>
               )}
               {reorderingArrows?.down && (
                 <div className="absolute inset-x-0 bottom-2 z-20 flex justify-center">
                   <div className="rounded-full bg-black/70 p-0.5">
-                    <ChevronDown className="h-[2dvh] w-[2dvh] text-white" />
+                    <ChevronDown className="size-[2dvh] text-white" />
                   </div>
                 </div>
               )}
               {reorderingArrows?.left && (
                 <div className="absolute inset-y-0 left-2 z-20 flex items-center">
                   <div className="rounded-full bg-black/70 p-0.5">
-                    <ChevronLeft className="h-[2dvh] w-[2dvh] text-white" />
+                    <ChevronLeft className="size-[2dvh] text-white" />
                   </div>
                 </div>
               )}
               {reorderingArrows?.right && (
                 <div className="absolute inset-y-0 right-2 z-20 flex items-center">
                   <div className="rounded-full bg-black/70 p-0.5">
-                    <ChevronRight className="h-[2dvh] w-[2dvh] text-white" />
+                    <ChevronRight className="size-[2dvh] text-white" />
                   </div>
                 </div>
               )}
@@ -303,6 +330,7 @@ export default memo(
   ContentCard,
   (prev, next) =>
     prev.imgSrc === next.imgSrc &&
+    prev.eagerImage === next.eagerImage &&
     prev.title === next.title &&
     prev.subtitle === next.subtitle &&
     prev.collageImages?.join(',') === next.collageImages?.join(',') &&
@@ -310,6 +338,12 @@ export default memo(
     prev.width === next.width &&
     prev.duration === next.duration &&
     prev.timeWatched === next.timeWatched &&
+    prev.watched === next.watched &&
+    prev.remainingItems === next.remainingItems &&
+    prev.showRemainingItems === next.showRemainingItems &&
+    prev.noInfo === next.noInfo &&
+    prev.defaultImageSrc === next.defaultImageSrc &&
+    !prev.onLongPress === !next.onLongPress &&
     prev.isReordering === next.isReordering &&
     prev.reorderingArrows?.up === next.reorderingArrows?.up &&
     prev.reorderingArrows?.down === next.reorderingArrows?.down &&

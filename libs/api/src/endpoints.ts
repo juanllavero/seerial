@@ -17,6 +17,7 @@ export const API = {
     videoStreaming: {
         transcodedUrl: '/video-streaming/transcoded-url',
         passthroughUrl: '/video-streaming/passthrough-url',
+        subtitleUrl: '/video-streaming/subtitle-url',
         transcoded: '/video-streaming/transcoded',
         passthrough: '/video-streaming/passthrough',
     },
@@ -29,14 +30,17 @@ export const API = {
         getMediaInfo: (id: string) => `/videos/${id}/media-info`,
         updateMediaInfo: (id: string) => `/videos/${id}/media-info`,
         setWatchState: (id: string) => `/videos/${id}/watch-state`,
+        trackSelection: (id: string) => `/videos/${id}/track-selection`,
         chapterThumbnails: (id: string) => `/videos/${id}/chapter-thumbnails`,
         thumbnail: '/videos/thumbnail',
         subtitles: '/videos/subtitles',
     },
     users: {
         create: '/users',
+        findAll: '/users',
         update: (id: string) => `/users/${id}`,
         delete: (id: string) => `/users/${id}`,
+        revokeSessions: (id: string) => `/users/${id}/revoke-sessions`,
         findAllPublic: '/users/public',
         login: '/users/login',
         logout: '/users/logout',
@@ -47,6 +51,41 @@ export const API = {
         lyrics: (id: string) => `/songs/${id}/lyrics`,
         streamUrl: '/songs/stream-url',
         stream: '/songs/stream',
+    },
+    /** Flat, music-only view of every music library (mobile client) */
+    music: {
+        albums: '/music/albums',
+        album: (id: string) => `/music/albums/${id}`,
+        artists: '/music/artists',
+        artist: (id: string) => `/music/artists/${id}`,
+        songs: '/music/songs',
+        playlists: '/music/playlists',
+        playlist: (id: string) => `/music/playlists/${id}`,
+        playlistSongs: (id: string) => `/music/playlists/${id}/songs`,
+        playlistSong: (id: string, songId: string) => `/music/playlists/${id}/songs/${songId}`,
+        playlistOrder: (id: string) => `/music/playlists/${id}/order`,
+        recentlyAdded: '/music/recently-added',
+        recentlyPlayed: '/music/recently-played',
+        plays: '/music/plays',
+        songStream: (id: string) => `/music/songs/${id}/stream`,
+        songDownload: (id: string) => `/music/songs/${id}/download`,
+        downloads: '/music/downloads',
+        download: (id: string) => `/music/downloads/${id}`,
+        downloadRetry: (id: string) => `/music/downloads/${id}/retry`,
+    },
+    /** Public music catalog (Deezer) proxied by the server */
+    catalog: {
+        search: '/catalog/search',
+        home: '/catalog/home',
+        track: (id: string) => `/catalog/tracks/${id}`,
+        trackLyrics: (id: string) => `/catalog/tracks/${id}/lyrics`,
+        trackStream: (id: string) => `/catalog/tracks/${id}/stream`,
+        trackSources: (id: string) => `/catalog/tracks/${id}/sources`,
+        trackSource: (id: string) => `/catalog/tracks/${id}/source`,
+        album: (id: string) => `/catalog/albums/${id}`,
+        artist: (id: string) => `/catalog/artists/${id}`,
+        radio: '/catalog/radio',
+        prefetch: '/catalog/prefetch',
     },
     search: {
         media: '/search/media',
@@ -100,6 +139,15 @@ export const API = {
         delete: (id: string) => `/playlists/${id}`,
         addSong: (id: string) => `/playlists/${id}/songs`,
         removeSong: (id: string, songId: string) => `/playlists/${id}/songs/${songId}`,
+        reorderSongs: (id: string) => `/playlists/${id}/order`,
+        reorder: '/playlists/order',
+    },
+    updates: {
+        /** Server self-update state (admins) */
+        status: '/updates',
+        /** Looks for a new version now; the result arrives through the websocket */
+        check: '/updates/check',
+        install: '/updates/install',
     },
     libraries: {
         getAll: '/libraries',
@@ -109,8 +157,15 @@ export const API = {
         delete: (id: string) => `/libraries/${id}`,
         content: (id: string) => `/libraries/${id}/content`,
         scan: (id: string) => `/libraries/${id}/scan`,
+        scanActivity: '/libraries/scan-activity',
         reorder: '/libraries/order',
         reorderItems: (id: string) => `/libraries/${id}/order`,
+    },
+    artwork: {
+        /** Local images of a content: paths by field (coverSrc, logoSrc, backgroundSrc) */
+        list: (owner: string, id: string) => `/artwork/${owner}/${id}`,
+        upload: (owner: string, id: string) => `/artwork/${owner}/${id}/upload`,
+        download: (owner: string, id: string, field: string) => `/artwork/${owner}/${id}/${field}`,
     },
     images: {
         upload: '/images',
@@ -147,10 +202,8 @@ export const API = {
         removeAlbum: (id: string, albumId: string) => `/collections/${id}/albums/${albumId}`,
     },
     artists: {
-        create: '/artists',
         getById: (id: string) => `/artists/${id}`,
         update: (id: string) => `/artists/${id}`,
-        delete: (id: string) => `/artists/${id}`,
     },
     albums: {
         get: (id: string) => `/albums/${id}`,

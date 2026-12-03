@@ -1,14 +1,19 @@
 import { useMusicStore } from '@seerial/stores';
-import { useMemo } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
-import { AppSidebar, CardWidthSlider } from '@/features/shell';
+import {
+  AppSidebar,
+  CardWidthSlider,
+  ScanActivityIndicator,
+  ServerUpdateButton,
+} from '@/features/shell';
 import { useIsMobile } from '@/shared/hooks/use-mobile';
 import { useIsTablet } from '@/shared/hooks/use-tablet';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/shared/ui/sidebar';
 
 const SideBarLayout = () => {
   const location = useLocation();
-  const inSettings = useMemo(() => location.pathname.includes('/settings'), [location.pathname]);
+  const { pathname } = location;
+  const inSettings = pathname.includes('/settings');
   const isMobile = useIsMobile();
   const isTablet = useIsTablet();
   const hasSong = useMusicStore((state) => Boolean(state.currentSong));
@@ -38,6 +43,8 @@ const SideBarLayout = () => {
           </div>
         </SidebarInset>
       </SidebarProvider>
+      <ScanActivityIndicator />
+      <ServerUpdateButton />
     </div>
   );
 };

@@ -1,5 +1,5 @@
 import { API, useGet } from '@seerial/api';
-import type { Movie } from '@seerial/domain';
+import type { Movie, UpdateMovieDTO } from '@seerial/domain';
 import { shallow } from 'zustand/shallow';
 import useEditDialog from '@/features/management/hooks/use-edit-dialog';
 import { ImageType } from '@/shared/lib/constants';
@@ -12,13 +12,10 @@ import MediaTab from '../media-tab';
 
 interface MovieImageState {
   logos: string[];
-  localLogoFolder: string;
   selectedLogo: string;
   backgrounds: string[];
-  localBackgroundFolder: string;
   selectedBackground: string;
   posters: string[];
-  localPosterFolder: string;
   selectedPoster: string;
 }
 
@@ -35,19 +32,17 @@ function MovieDialog() {
 
   const { control, images, selectedTab, setSelectedTab, handleUpdate, t } = useEditDialog<
     Movie,
-    MovieImageState
+    MovieImageState,
+    UpdateMovieDTO
   >({
     entity: movie,
     configs: [movieInfoConfig, movieTagsConfig],
     initialImages: {
       logos: [],
-      localLogoFolder: '',
       selectedLogo: '',
       backgrounds: [],
-      localBackgroundFolder: '',
       selectedBackground: '',
       posters: [],
-      localPosterFolder: '',
       selectedPoster: '',
     },
     getImagesFromEntity: (m) => ({
@@ -57,9 +52,6 @@ function MovieDialog() {
       selectedLogo: m.logoSrc || '',
       selectedPoster: m.coverSrc || '',
       selectedBackground: m.backgroundSrc || '',
-      localLogoFolder: `img/logos/${m.id}`,
-      localBackgroundFolder: `img/backgrounds/${m.id}`,
-      localPosterFolder: `img/posters/${m.id}`,
     }),
     getExtraSubmitData: (imgs, m) => ({
       logoSrc: imgs.selectedLogo ?? m.logoSrc,
@@ -68,6 +60,36 @@ function MovieDialog() {
     }),
     apiUpdateUrl: movie ? API.movies.update(movie.id) : '',
     errorMessage: 'Error updating movie',
+    dtoKeys: [
+      'name',
+      'nameLock',
+      'overview',
+      'overviewLock',
+      'year',
+      'yearLock',
+      'tagline',
+      'taglineLock',
+      'genres',
+      'genresLock',
+      'productionStudios',
+      'productionStudiosLock',
+      'directedBy',
+      'directedByLock',
+      'writtenBy',
+      'writtenByLock',
+      'creator',
+      'creatorLock',
+      'musicComposer',
+      'musicComposerLock',
+      'videoSrc',
+      'musicSrc',
+      'logoSrc',
+      'logosUrls',
+      'backgroundSrc',
+      'backgroundsUrls',
+      'coverSrc',
+      'coversUrls',
+    ],
   });
 
   if (!movie) return null;
@@ -91,7 +113,7 @@ function MovieDialog() {
             <ImageListTab
               imagesList={images.logos}
               type={ImageType.LOGO}
-              localFolder={images.localLogoFolder}
+              artwork={{ owner: 'movie', id: movie.id, field: 'logoSrc' }}
               selectImage={images.setSelectedLogo}
               selectedImage={images.selectedLogo}
             />
@@ -102,7 +124,7 @@ function MovieDialog() {
           content: (
             <ImageListTab
               imagesList={images.backgrounds}
-              localFolder={images.localBackgroundFolder}
+              artwork={{ owner: 'movie', id: movie.id, field: 'backgroundSrc' }}
               selectImage={images.setSelectedBackground}
               selectedImage={images.selectedBackground}
             />
@@ -113,7 +135,7 @@ function MovieDialog() {
           content: (
             <ImageListTab
               imagesList={images.posters}
-              localFolder={images.localPosterFolder}
+              artwork={{ owner: 'movie', id: movie.id, field: 'coverSrc' }}
               selectImage={images.setSelectedPoster}
               selectedImage={images.selectedPoster}
               type={ImageType.POSTER}

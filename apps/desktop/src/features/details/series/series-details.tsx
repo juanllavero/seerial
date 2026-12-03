@@ -2,18 +2,27 @@ import {
   API,
   apiClient,
   unwrapApiPayload,
+  useGetLibrary,
   useSetEpisodeWatchState,
   useUpdateVideoMediaInfo,
 } from '@seerial/api';
-import type { DetailsData, Episode, LibraryType, Season, Series, Video } from '@seerial/domain';
+import type {
+  DetailsData,
+  Episode,
+  LibraryType,
+  Season,
+  Series,
+  TrackPreferences,
+  Video,
+} from '@seerial/domain';
 import { formatDate, formatTimeForView, getAudioTrack, getSubtitleTrack } from '@seerial/domain';
 import { useLocalStorage } from '@seerial/hooks';
 import { useServerStore } from '@seerial/stores';
 import { useQueryClient } from '@tanstack/react-query';
 import { t } from 'i18next';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { shallow } from 'zustand/shallow';
 import EpisodesList, {
   MAX_SKELETON_COUNT,
@@ -23,8 +32,11 @@ import { useSeriesDetailsFocusStore } from '@/features/details/series/stores/ser
 import DetailsBackgroundLayers from '@/shared/components/details/details-background-layers';
 import DetailsBackgroundPlayback from '@/shared/components/details/details-background-playback';
 import DetailsInfo from '@/shared/components/details/details-info';
+import DetailsOptionsMenu from '@/shared/components/details/details-options-menu';
 import Page from '@/shared/components/page';
-import { DetailsWithRelatedContent } from '../shared';
+import { formatAudioSummary, formatSubtitleSummary } from '@/shared/utils/track-labels';
+import { getWatchProgress } from '@/shared/utils/watch-progress';
+import DetailsWithRelatedContent from '../shared/details-with-related-content';
 
 interface SeriesDetailsProps {
   series: Series | undefined;
@@ -40,16 +52,53 @@ interface SeriesDetailsProps {
 function getInitialSeason(
   series: Series | undefined,
   currentSeasonNumber: number | undefined,
+  focusedEpisodeId: string | undefined,
 ): Season | null {
   if (!series?.seasons?.length) {
     return null;
   }
 
+  // The season that holds the requested episode wins over its number, which may not match
+  const seasonByEpisode = focusedEpisodeId
+    ? series.seasons.find((season) =>
+        season.episodes.some((episode) => episode.id === focusedEpisodeId),
+      )
+    : null;
+  if (seasonByEpisode) return seasonByEpisode;
+
   const seasonByNumber = currentSeasonNumber
     ? series.seasons.find((season) => season.seasonNumber === currentSeasonNumber)
     : null;
 
-  return seasonByNumber ?? series.seasons[0] ?? null;
+  // Specials (season 0) only when the series has nothing else
+  const sortedSeasons = series.seasons.toSorted((a, b) => a.seasonNumber - b.seasonNumber);
+  const firstSeason = sortedSeasons.find((season) => season.seasonNumber > 0) ?? sortedSeasons[0];
+  return seasonByNumber ?? firstSeason ?? null;
+}
+
+/**
+ * Season to show for this history entry: the one the user chose in it, the one of the episode the
+ * player went on to, or the one the navigation asked for.
+ */
+function resolveSeasonToSelect(
+  series: Series | undefined,
+  navigationKey: string,
+  currentSeasonNumber: number | undefined,
+  focusedEpisodeId: string | undefined,
+): Season | null {
+  const store = useSeriesDetailsFocusStore.getState();
+  // The player went on to other episodes: show the last one played, whatever the season
+  const playedEpisode = series ? store.consumePlayedEpisode(series.id) : null;
+  if (playedEpisode) {
+    store.setSeasonForNavigation(navigationKey, playedEpisode.seasonId);
+    store.setLastFocusedEpisodeForSeason(playedEpisode.seasonId, playedEpisode.episodeId);
+  }
+
+  const chosenSeasonId = useSeriesDetailsFocusStore.getState().seasonByNavigation[navigationKey];
+  return (
+    series?.seasons?.find((season) => season.id === chosenSeasonId) ??
+    getInitialSeason(series, currentSeasonNumber, focusedEpisodeId)
+  );
 }
 
 function getSeasonEpisodeState(
@@ -61,7 +110,7 @@ function getSeasonEpisodeState(
     return { selectedEpisode: null, isRestoringEpisodeFocus: false };
   }
 
-  const sortedEpisodes = [...selectedSeason.episodes].sort(
+  const sortedEpisodes = selectedSeason.episodes.toSorted(
     (a, b) => a.episodeNumber - b.episodeNumber,
   );
 
@@ -89,6 +138,48 @@ function getSeasonEpisodeState(
   return { selectedEpisode: sortedEpisodes[0], isRestoringEpisodeFocus: true };
 }
 
+interface SeriesSelectionState {
+  selectedSeason: Season | null;
+  selectedEpisode: Episode | null;
+  isRestoringEpisodeFocus: boolean;
+}
+
+type SeriesSelectionAction =
+  | { type: 'set-season'; season: Season | null }
+  | {
+      type: 'set-episode-state';
+      selectedEpisode: Episode | null;
+      isRestoringEpisodeFocus: boolean;
+    }
+  | { type: 'select-episode'; episode: Episode };
+
+function seriesSelectionReducer(
+  state: SeriesSelectionState,
+  action: SeriesSelectionAction,
+): SeriesSelectionState {
+  switch (action.type) {
+    case 'set-season':
+      return {
+        ...state,
+        selectedSeason: action.season,
+      };
+    case 'set-episode-state':
+      return {
+        ...state,
+        selectedEpisode: action.selectedEpisode,
+        isRestoringEpisodeFocus: action.isRestoringEpisodeFocus,
+      };
+    case 'select-episode':
+      return {
+        ...state,
+        selectedEpisode: action.episode,
+        isRestoringEpisodeFocus: false,
+      };
+    default:
+      return state;
+  }
+}
+
 function buildDetailsInfoItems(selectedEpisode: Episode | null, seriesYear: string | undefined) {
   const seasonEpisodeLabel = selectedEpisode
     ? `${t('seasonLetter')}${selectedEpisode.seasonNumber}${t('episodeLetter')}${selectedEpisode.episodeNumber}`
@@ -98,35 +189,52 @@ function buildDetailsInfoItems(selectedEpisode: Episode | null, seriesYear: stri
     seasonEpisodeLabel,
     formatDate(selectedEpisode ? String(selectedEpisode.year) : (seriesYear ?? '')),
     selectedEpisode ? formatTimeForView(selectedEpisode.video.runtime ?? 0) : '',
-  ];
+  ].filter(Boolean);
+}
+
+/** Preferences of the series, or the ones of its library when it has none of its own. */
+function getTrackPreferences(
+  series: Series | undefined,
+  library: TrackPreferences | undefined,
+): TrackPreferences {
+  return {
+    preferAudioLan: series?.preferAudioLan || library?.preferAudioLan || '',
+    preferSubLan: series?.preferSubLan || library?.preferSubLan || '',
+    subsMode: series?.subsMode || library?.subsMode || 'autoSubs',
+  };
 }
 
 function getEpisodeAudioInfo(
   selectedEpisode: Episode | null,
-  series: Series | undefined,
+  preferences: TrackPreferences,
+  appLanguage: string,
 ): string | undefined {
   if (!selectedEpisode) {
     return undefined;
   }
 
-  return getAudioTrack(series?.preferAudioLan ?? '', selectedEpisode.video)?.displayTitle;
+  const track = getAudioTrack(preferences.preferAudioLan ?? '', selectedEpisode.video);
+  return track ? formatAudioSummary(track, appLanguage) : undefined;
 }
 
 function getEpisodeSubtitleInfo(
   selectedEpisode: Episode | null,
-  series: Series | undefined,
-  appLanguage?: string,
+  preferences: TrackPreferences,
+  appLanguage: string,
 ): string | undefined {
   if (!selectedEpisode) {
     return undefined;
   }
 
-  return getSubtitleTrack(
-    series?.preferSubLan ?? '',
-    series?.subsMode ?? 'autoSubs',
+  const track = getSubtitleTrack(
+    preferences.preferSubLan ?? '',
+    preferences.subsMode ?? 'autoSubs',
     selectedEpisode.video,
     appLanguage,
-  )?.displayTitle;
+    preferences.preferAudioLan,
+  );
+  if (typeof track === 'string') return t('none');
+  return track ? formatSubtitleSummary(track, appLanguage, t('forcedTrack')) : undefined;
 }
 
 function SeriesDetails({
@@ -148,21 +256,30 @@ function SeriesDetails({
     }),
     shallow,
   );
-  const [selectedSeason, setSelectedSeason] = useState<Season | null>(null);
-  const [selectedEpisode, setSelectedEpisode] = useState<Episode | null>(null);
+  const [selectionState, dispatchSelection] = useReducer(seriesSelectionReducer, {
+    selectedSeason: null,
+    selectedEpisode: null,
+    isRestoringEpisodeFocus: true,
+  });
+  const { selectedSeason, selectedEpisode, isRestoringEpisodeFocus } = selectionState;
   const [resolvedVideoData, setResolvedVideoData] = useState<Map<string, Video>>(new Map());
-  const [isRestoringEpisodeFocus, setIsRestoringEpisodeFocus] = useState(true);
   const [isBackgroundVideoVisible, setIsBackgroundVideoVisible] = useState(false);
   const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
+  const [isOptionsOpen, setIsOptionsOpen] = useState(false);
   const prevSelectedSeasonIdRef = useRef<string | null>(null);
   const isMarkingWatchedRef = useRef(false);
   const [hideUnwatchedThumbnails, setHideUnwatchedThumbnails] = useLocalStorage<boolean>(
     `hide-thumbnails-${series?.id ?? ''}`,
     false,
   );
+  // The season on screen wins: the cached details only cover the wait for the series
   const backgroundImageSrc =
-    details?.backgroundSrc ?? selectedSeason?.backgroundSrc ?? series?.coverSrc;
+    selectedSeason?.backgroundSrc || details?.backgroundSrc || series?.coverSrc;
 
+  const { key: navigationKey } = useLocation();
+  const setSeasonForNavigation = useSeriesDetailsFocusStore(
+    (state) => state.setSeasonForNavigation,
+  );
   const getLastFocusedEpisodeForSeason = useSeriesDetailsFocusStore(
     (state) => state.getLastFocusedEpisodeForSeason,
   );
@@ -191,27 +308,41 @@ function SeriesDetails({
   }, [selectedEpisode, resolvedVideoData, updateMediaInfo]);
 
   useEffect(() => {
-    const seasonToSelect = getInitialSeason(series, currentSeasonNumber);
-    setSelectedSeason(seasonToSelect);
-  }, [series, currentSeasonNumber]);
+    const seasonToSelect = resolveSeasonToSelect(
+      series,
+      navigationKey,
+      currentSeasonNumber,
+      focusedEpisodeId,
+    );
+    dispatchSelection({ type: 'set-season', season: seasonToSelect });
+  }, [series, currentSeasonNumber, focusedEpisodeId, navigationKey]);
 
   useEffect(() => {
+    const store = useSeriesDetailsFocusStore.getState();
+    const isApplied = store.appliedEpisodeNavigations[navigationKey];
     const nextState = getSeasonEpisodeState(
       selectedSeason,
       getLastFocusedEpisodeForSeason,
-      focusedEpisodeId,
+      isApplied ? undefined : focusedEpisodeId,
     );
+    // The requested episode becomes the last focused one, and from then on the user's moves win
+    if (!isApplied && focusedEpisodeId && nextState.selectedEpisode?.id === focusedEpisodeId) {
+      store.setLastFocusedEpisodeForSeason(selectedSeason?.id ?? '', focusedEpisodeId);
+      store.markEpisodeNavigationApplied(navigationKey);
+    }
     const seasonId = selectedSeason?.id ?? null;
     const seasonChanged = prevSelectedSeasonIdRef.current !== seasonId;
     prevSelectedSeasonIdRef.current = seasonId;
-    setSelectedEpisode(nextState.selectedEpisode);
-    setIsRestoringEpisodeFocus(seasonChanged ? nextState.isRestoringEpisodeFocus : false);
-  }, [selectedSeason, getLastFocusedEpisodeForSeason, focusedEpisodeId]);
+    dispatchSelection({
+      type: 'set-episode-state',
+      selectedEpisode: nextState.selectedEpisode,
+      isRestoringEpisodeFocus: seasonChanged ? nextState.isRestoringEpisodeFocus : false,
+    });
+  }, [selectedSeason, getLastFocusedEpisodeForSeason, focusedEpisodeId, navigationKey]);
 
   const handleSelectEpisode = useCallback(
     (episode: Episode) => {
-      setSelectedEpisode(episode);
-      setIsRestoringEpisodeFocus(false);
+      dispatchSelection({ type: 'select-episode', episode });
 
       if (selectedSeason) {
         setLastFocusedEpisodeForSeason(selectedSeason.id, episode.id);
@@ -223,6 +354,12 @@ function SeriesDetails({
   const handlePlay = useCallback(() => {
     if (selectedEpisode) {
       navigate(`/video-player/${selectedEpisode.video.id}`);
+    }
+  }, [selectedEpisode, navigate]);
+
+  const handlePlayFromStart = useCallback(() => {
+    if (selectedEpisode) {
+      navigate(`/video-player/${selectedEpisode.video.id}`, { state: { fromStart: true } });
     }
   }, [selectedEpisode, navigate]);
 
@@ -249,13 +386,18 @@ function SeriesDetails({
     return resolved ? { ...selectedEpisode, video: resolved } : selectedEpisode;
   }, [selectedEpisode, resolvedVideoData]);
 
+  const { data: library } = useGetLibrary(series?.libraryId ?? '', {
+    enabled: !!series?.libraryId,
+  });
+  const trackPreferences = useMemo(() => getTrackPreferences(series, library), [series, library]);
+
   const episodeAudioInfo = useMemo(
-    () => getEpisodeAudioInfo(episodeForTrackInfo, series),
-    [episodeForTrackInfo, series],
+    () => getEpisodeAudioInfo(episodeForTrackInfo, trackPreferences, i18n.language),
+    [episodeForTrackInfo, trackPreferences, i18n.language],
   );
   const episodeSubtitleInfo = useMemo(
-    () => getEpisodeSubtitleInfo(episodeForTrackInfo, series, i18n.language),
-    [episodeForTrackInfo, series, i18n.language],
+    () => getEpisodeSubtitleInfo(episodeForTrackInfo, trackPreferences, i18n.language),
+    [episodeForTrackInfo, trackPreferences, i18n.language],
   );
 
   const handleMarkWatched = useCallback(async () => {
@@ -269,14 +411,42 @@ function SeriesDetails({
       await queryClient.invalidateQueries({
         queryKey: ['series', 'get', series.id],
       });
+      await queryClient.invalidateQueries({ queryKey: ['libraries'] });
     } finally {
       isMarkingWatchedRef.current = false;
     }
   }, [queryClient, selectedEpisode, series, setEpisodeWatchState]);
 
+  // The server marks the whole series when it is its last season
+  const markSeasonWatched = useCallback(async () => {
+    if (selectedSeason) {
+      await apiClient.post(API.seasons.setWatchState(selectedSeason.id), { watched: true });
+    }
+  }, [selectedSeason]);
+
+  const markSeriesWatched = useCallback(async () => {
+    if (series) await apiClient.post(API.series.setWatchState(series.id), { watched: true });
+  }, [series]);
+
+  const refreshAfterMarking = useCallback(
+    async (mark: () => Promise<void>) => {
+      try {
+        await mark();
+      } finally {
+        queryClient.removeQueries({ queryKey: ['videos', 'get'] });
+        await queryClient.invalidateQueries({ queryKey: ['series'] });
+        await queryClient.invalidateQueries({ queryKey: ['continueWatching'] });
+        await queryClient.invalidateQueries({ queryKey: ['libraries'] });
+      }
+    },
+    [queryClient],
+  );
+
   const handleToggleHideThumbnails = useCallback(() => {
     setHideUnwatchedThumbnails((prev) => !prev);
   }, [setHideUnwatchedThumbnails]);
+
+  const episodeProgress = getWatchProgress(selectedEpisode?.video, currentUser?.id);
 
   if (!isLoading && !series) return <span>Series not found</span>;
 
@@ -305,21 +475,30 @@ function SeriesDetails({
       <Page justify="end" padding={'0'} fullScreen>
         <DetailsInfo
           details={details}
-          disableInitialFocus
+          behaviorOptions={{
+            disableInitialFocus: true,
+          }}
           subtitle={selectedEpisode?.name}
+          isExpandedImageLandscape={true}
           expandedTitle={selectedEpisode?.name ?? details?.title}
-          expandedImageSrc={selectedSeason?.backgroundSrc ?? selectedEpisode?.video.imgSrc}
+          expandedImageSrc={selectedEpisode?.video.imgSrc ?? selectedSeason?.backgroundSrc}
           cast={series?.cast}
           onDescriptionExpandedChange={setIsDescriptionExpanded}
           infoItems={detailsInfoItems}
+          durationInfo={episodeProgress?.duration}
+          timeWatchedInfo={episodeProgress?.timeWatched}
           videoInfo={episodeForTrackInfo?.video.videoTracks?.[0]?.displayTitle}
           audioInfo={episodeAudioInfo}
           subtitleInfo={episodeSubtitleInfo}
           handlePlay={handlePlay}
+          handlePlayFromStart={handlePlayFromStart}
           handleMarkWatched={handleMarkWatched}
           handleToggleHideThumbnails={handleToggleHideThumbnails}
-          isWatched={isWatched}
-          hideUnwatchedThumbnails={hideUnwatchedThumbnails}
+          handleMoreOptions={() => setIsOptionsOpen(true)}
+          displayOptions={{
+            isWatched,
+            hideUnwatchedThumbnails,
+          }}
           customDescription={selectedEpisode?.overview}
         />
         {!isDescriptionExpanded && (
@@ -336,12 +515,40 @@ function SeriesDetails({
             />
             <SeasonSelector
               seasons={series?.seasons ?? []}
-              onSelectSeason={setSelectedSeason}
+              onSelectSeason={(season) => {
+                setSeasonForNavigation(navigationKey, season.id);
+                dispatchSelection({ type: 'set-season', season });
+              }}
               selectedSeasonId={selectedSeason?.id}
             />
           </>
         )}
       </Page>
+      {isOptionsOpen && (
+        <DetailsOptionsMenu
+          title={selectedEpisode?.name}
+          video={episodeForTrackInfo?.video}
+          preferences={{
+            preferAudioLan: trackPreferences.preferAudioLan ?? '',
+            preferSubLan: trackPreferences.preferSubLan ?? '',
+            subsMode: trackPreferences.subsMode ?? 'autoSubs',
+          }}
+          actions={[
+            {
+              label: t('markSeasonWatched'),
+              run: () => refreshAfterMarking(markSeasonWatched),
+            },
+            {
+              label: t('markSeriesWatched'),
+              run: () => refreshAfterMarking(markSeriesWatched),
+            },
+          ]}
+          onVideoChange={(video) =>
+            setResolvedVideoData((prev) => new Map(prev).set(video.id, video))
+          }
+          onClose={() => setIsOptionsOpen(false)}
+        />
+      )}
     </DetailsWithRelatedContent>
   );
 }

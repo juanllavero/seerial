@@ -80,6 +80,20 @@ export function getApiErrorMessage(error: unknown, fallback = 'Request failed'):
     return fallback
 }
 
+export function getApiErrorCode(error: unknown): string | null {
+    if (!axios.isAxiosError(error)) {
+        return null
+    }
+
+    const payload = error.response?.data
+
+    if (isApiEnvelope(payload) && isObject(payload.data) && typeof payload.data.code === 'string') {
+        return payload.data.code
+    }
+
+    return null
+}
+
 export function unwrapApiPayload<TResponse>(payload: unknown): TResponse {
     if (!isApiEnvelope(payload)) {
         return payload as TResponse
@@ -114,7 +128,30 @@ function safeGetCookieValue(name: string): string | null {
     }
 }
 
-function getAuthToken(): string | null {
+type AuthTokenResolver = () => string | null
+let authTokenResolver: AuthTokenResolver | null = null
+
+type TokenRefreshHandler = (token: string) => void
+let tokenRefreshHandler: TokenRefreshHandler | null = null
+
+/**
+ * Overrides where the Bearer token comes from. Platforms without `localStorage` or cookies
+ * (React Native) keep it in their own secure storage and register it here.
+ */
+export function setAuthTokenResolver(resolver: AuthTokenResolver | null): void {
+    authTokenResolver = resolver
+}
+
+/** Called with the renewed token the server sends in `X-New-Token`. */
+export function setTokenRefreshHandler(handler: TokenRefreshHandler | null): void {
+    tokenRefreshHandler = handler
+}
+
+export function getAuthToken(): string | null {
+    if (authTokenResolver) {
+        return authTokenResolver()
+    }
+
     const fromStorage = safeGetLocalStorageValue('auth:token')
     if (fromStorage) {
         return fromStorage
@@ -185,6 +222,12 @@ apiClient.interceptors.request.use((config) => {
         headers.set('Authorization', `Bearer ${token}`)
     }
 
+    // The instance sends JSON by default, and with that header axios turns a FormData into JSON
+    // (a file becomes `{}`). Without it the request goes out as multipart with its boundary.
+    if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+        headers.delete('Content-Type')
+    }
+
     config.headers = headers
     config.withCredentials = true
     return config
@@ -193,7 +236,9 @@ apiClient.interceptors.request.use((config) => {
 apiClient.interceptors.response.use(
     (response) => {
         const newToken = response.headers['x-new-token'] as string | undefined
-        if (newToken) {
+        if (newToken && tokenRefreshHandler) {
+            tokenRefreshHandler(newToken)
+        } else if (newToken) {
             // Update localStorage token (for Bearer-auth environments)
             try {
                 localStorage.setItem('auth:token', newToken)
@@ -322,6 +367,8 @@ export async function patchServerConfig(
 interface SignedStreamUrlRequest {
     filePath: string
     localId?: string
+    /** Music collection the file is an extra of (lets the server authorize a non-library file) */
+    collectionId?: string
     start?: number
     audio?: number
     expiresIn?: string
@@ -332,6 +379,24 @@ export async function getSignedVideoStreamUrlPassthrough(
 ): Promise<string> {
     const response = await authenticatedFetch<string>(
         API.videoStreaming.passthroughUrl,
+        'POST',
+        request,
+    )
+
+    return response ? `/api${response}` : ''
+}
+
+/**
+ * Signed URL of a subtitle file next to a video (the `externalFile` of one of its subtitle
+ * tracks), for players that load it on their own. Empty when the file is no longer there.
+ */
+export async function getSignedExternalSubtitleUrl(request: {
+    videoId: string
+    file: string
+    expiresIn?: string
+}): Promise<string> {
+    const response = await authenticatedFetch<string | null>(
+        API.videoStreaming.subtitleUrl,
         'POST',
         request,
     )

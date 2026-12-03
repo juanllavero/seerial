@@ -1,6 +1,6 @@
 function Loading() {
   return (
-    <div className="container">
+    <div className="container appear-delayed">
       <div className="dot" />
       <div className="dot" />
       <div className="dot" />

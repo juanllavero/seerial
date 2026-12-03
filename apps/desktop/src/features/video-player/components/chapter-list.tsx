@@ -1,7 +1,7 @@
 import { FocusContext, setFocus, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import type { Chapter } from '@seerial/domain';
 import { invoke } from '@tauri-apps/api/core';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavigationScrollView } from '@/shared/components/navigation';
 import { ListTitle } from '@/shared/components/text';
@@ -14,6 +14,7 @@ interface ChapterListProps {
   isExpanded: boolean;
   onExpand: () => void;
   onCollapse: () => void;
+  onSeekCommitted?: (position: number) => void;
 }
 
 function getActiveChapterIndex(chapters: Chapter[], position: number): number {
@@ -26,17 +27,29 @@ function getActiveChapterIndex(chapters: Chapter[], position: number): number {
   return activeIndex;
 }
 
-function ChapterList({ chapters, position, isExpanded, onExpand, onCollapse }: ChapterListProps) {
+function ChapterList({
+  chapters,
+  position,
+  isExpanded,
+  onExpand,
+  onCollapse,
+  onSeekCommitted,
+}: ChapterListProps) {
   const { t } = useTranslation();
   const activeIndex = getActiveChapterIndex(chapters, position);
   const activeChapterId = `chapter-${activeIndex}`;
+  // The list follows the chapter with the focus; until there is one, the one playing
+  const [focusedChapterId, setFocusedChapterId] = useState<string | null>(null);
 
   const { ref, focusKey } = useFocusable({
     focusKey: NavigationFocusKeys.player.chapters,
     trackChildren: true,
     saveLastFocusedChild: false,
     onFocus: onExpand,
-    onBlur: onCollapse,
+    onBlur: () => {
+      setFocusedChapterId(null);
+      onCollapse();
+    },
     onArrowPress: (direction) => {
       if (direction === 'up') {
         onCollapse();
@@ -53,9 +66,13 @@ function ChapterList({ chapters, position, isExpanded, onExpand, onCollapse }: C
     }
   }, [isExpanded, activeChapterId]);
 
-  const handleChapterEnter = useCallback((chapterTime: number) => {
-    invoke('set_position', { position: chapterTime }).catch(console.error);
-  }, []);
+  const handleChapterEnter = useCallback(
+    (chapterTime: number) => {
+      onSeekCommitted?.(chapterTime);
+      invoke('set_position', { position: chapterTime }).catch(console.error);
+    },
+    [onSeekCommitted],
+  );
 
   if (!chapters.length) return null;
 
@@ -67,18 +84,19 @@ function ChapterList({ chapters, position, isExpanded, onExpand, onCollapse }: C
           customFocusKey={`${NavigationFocusKeys.player.chapters}-scroll`}
           direction="horizontal"
           scrollMode="center"
-          focusedElementId={activeChapterId}
+          focusedElementId={focusedChapterId ?? activeChapterId}
           isRestoringFocus={false}
           className="gap-4 pb-2"
         >
           {chapters.map((chapter, i) => (
             <ChapterCard
-              key={`chapter-time-${chapter.time}`}
+              // Some files have several chapters at the same time
+              key={`chapter-${i}-${chapter.time}`}
               chapter={chapter}
               isActive={i === activeIndex}
               focusKey={`chapter-${i}`}
               onEnterPress={() => handleChapterEnter(chapter.time)}
-              onFocus={() => {}}
+              onFocus={() => setFocusedChapterId(`chapter-${i}`)}
             />
           ))}
         </NavigationScrollView>

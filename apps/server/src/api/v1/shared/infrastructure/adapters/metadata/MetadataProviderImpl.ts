@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+import { artworkService } from '@/api/v1/shared/infrastructure/services/artwork/ArtworkService';
 import type { Video } from '@seerial/domain';
 import type {
   CreditsResponse,
@@ -22,25 +22,33 @@ import type { Season } from '@/api/v1/seasons/domain/Season';
 import type { Series } from '@/api/v1/series/domain/Series';
 import logger from '@/utils/logger';
 import type { MetadataProviderPort } from '../../../application/ports/MetadataProviderPort';
-import { fileSystemService, imdbScoreService, metadataProvider, useCases } from '../di/container';
+import { fileSystemService, imdbScoreService, metadataProvider, moviesRepo, seasonsRepo, seriesRepo, useCases } from '../di/container';
 import type { TMDbApiClient } from './TMDbApiClient';
 
 const metadataLogger = logger.child({ category: 'Metadata' });
 const metadataManagerLogger = logger.child({ category: 'Metadata Manager' });
 
 export class MetadataProviderImpl implements MetadataProviderPort {
-  constructor(private readonly apiClient: TMDbApiClient) {}
+  constructor(private readonly apiClient: TMDbApiClient) { }
 
   private readonly BASE_URL: string = 'https://image.tmdb.org/t/p/original';
 
   //#region SEARCH
-  public async searchMovies(name: string, year: string): Promise<MovieResult[]> {
+  public async searchMovies(
+    name: string,
+    year: string,
+    language = '',
+    page = 1,
+  ): Promise<MovieResult[]> {
     try {
       // Prepare query parameters
       const queryParams = {
         query: name.trim(),
         year: year.trim(),
         include_adult: false,
+        // Titles in the language of the library, as its folders are expected to be
+        language: language.trim(),
+        page: String(page),
       };
 
       // Make API request
@@ -67,13 +75,20 @@ export class MetadataProviderImpl implements MetadataProviderPort {
     }
   }
 
-  public async searchTVShows(name: string, year: string): Promise<TvResult[]> {
+  public async searchTVShows(
+    name: string,
+    year: string,
+    language = '',
+    page = 1,
+  ): Promise<TvResult[]> {
     try {
       // Prepare query parameters
       const queryParams = {
         query: name.trim(),
         first_air_date_year: year.trim(),
         include_adult: false,
+        language: language.trim(),
+        page: String(page),
       };
 
       // Make API request
@@ -123,11 +138,15 @@ export class MetadataProviderImpl implements MetadataProviderPort {
   //#endregion
 
   //#region GET DATA
-  public async getMovie(id: number, language: string): Promise<MovieResponse | null> {
+  public async getMovie(
+    id: number,
+    language: string,
+    append: string[] = [],
+  ): Promise<MovieResponse | null> {
     if (id < 1) return null;
 
     try {
-      const queryParams = { language: language.trim() };
+      const queryParams = { language: language.trim(), append_to_response: append.join(',') };
       const data = await this.apiClient.makeRequest(`movie/${id}`, queryParams);
 
       if (!data) {
@@ -146,11 +165,15 @@ export class MetadataProviderImpl implements MetadataProviderPort {
     }
   }
 
-  public async getTVShow(id: number, language: string): Promise<ShowResponse | null> {
+  public async getTVShow(
+    id: number,
+    language: string,
+    append: string[] = [],
+  ): Promise<ShowResponse | null> {
     if (id < 1) return null;
 
     try {
-      const queryParams = { language: language.trim() };
+      const queryParams = { language: language.trim(), append_to_response: append.join(',') };
       const data = await this.apiClient.makeRequest(`tv/${id}`, queryParams);
 
       if (!data) {
@@ -439,10 +462,11 @@ export class MetadataProviderImpl implements MetadataProviderPort {
     // Update crew and credits
     await this.updateSeriesCredits(series, language);
 
-    // Download logos and posters
     await this.downloadSeriesImages(series);
+    // Local images win over the ones of internet, which are saved in local
+    await artworkService.sync('series', series);
 
-    await useCases.updateSeries().execute(series.id, series);
+    await seriesRepo.update(series.id, series);
     return series;
   }
 
@@ -505,23 +529,17 @@ export class MetadataProviderImpl implements MetadataProviderPort {
    * @param series instance of the series.
    */
   public async updateSeasonMetadata(season: Season, series: Series): Promise<Season> {
-    // Create folders if they do not exist
-    const outputImageDir = fileSystemService.getExternalPath(
-      `resources/img/backgrounds/${season.id}`,
-    );
-    if (!fs.existsSync(outputImageDir)) {
-      fs.mkdirSync(outputImageDir);
-    }
-
     // If there is another season with background, use its background instead of downloading another one
     if (series.seasons && series.seasons.length > 1) {
       for (let i = 0; i < series.seasons.length; i++) {
         const s = series.seasons[i];
         if (s.backgroundSrc.length > 0) {
-          season.backgroundSrc = s.backgroundSrc;
+          // The address in internet, not the file of the other season
+          season.backgroundSrc = s.backgroundsUrls?.[0] ?? s.backgroundSrc;
           season.backgroundsUrls = s.backgroundsUrls;
 
-          await useCases.updateSeason().execute(season.id, season);
+          await artworkService.sync('season', season);
+          await seasonsRepo.update(season.id, season);
           return season;
         }
       }
@@ -535,7 +553,8 @@ export class MetadataProviderImpl implements MetadataProviderPort {
         season.backgroundsUrls = backdrops.map((bg) => `${this.BASE_URL}${bg.file_path}`);
         season.backgroundSrc = season.backgroundsUrls[0];
       }
-      await useCases.updateSeason().execute(season.id, season);
+      await artworkService.sync('season', season);
+      await seasonsRepo.update(season.id, season);
     } catch (error) {
       metadataManagerLogger.error(error, `Error updating backgrounds for season ${season.id}`);
     }
@@ -586,9 +605,12 @@ export class MetadataProviderImpl implements MetadataProviderPort {
     if (images?.stills) {
       video.imgUrls = images.stills.map((img) => `${this.BASE_URL}${img.file_path}`);
     }
-    video.imgSrc = episodeMetadata.still_path
-      ? `${this.BASE_URL}${episodeMetadata.still_path}`
-      : '';
+    if (episodeMetadata.still_path) {
+      video.imgSrc = `${this.BASE_URL}${episodeMetadata.still_path}`;
+    } else if (!video.imgSrc?.startsWith('resources/')) {
+      // A frame taken from the video itself is kept when TMDb has no image
+      video.imgSrc = '';
+    }
 
     await useCases.updateEpisode().execute(episode.id, episode);
     await useCases.updateVideo().execute(video.id, video);
@@ -631,10 +653,11 @@ export class MetadataProviderImpl implements MetadataProviderPort {
     // Update cast and crew
     await this.updateMovieCredits(movie, movieMetadata.id ?? 0, language);
 
-    // Download images (logos, backgrounds and posters)
     await this.downloadMovieImages(movie, collection);
+    // Local images win over the ones of internet, which are saved in local
+    await artworkService.sync('movie', movie);
 
-    await useCases.updateMovie().execute(movie.id, movie);
+    await moviesRepo.update(movie.id, movie);
     if (collection) {
       await useCases.updateCollection().execute(collection.id, collection);
     }
@@ -674,9 +697,7 @@ export class MetadataProviderImpl implements MetadataProviderPort {
       const outputDir = fileSystemService.getExternalPath(
         `resources/img/thumbnails/video/${video.id}/`,
       );
-      if (!fs.existsSync(outputDir)) {
-        fs.mkdirSync(outputDir);
-      }
+      fileSystemService.createFolder(outputDir);
 
       if (thumbnails.length > 0) {
         video.imgUrls = thumbnails.map((thumb) => `${this.BASE_URL}${thumb.file_path}`);
@@ -765,22 +786,8 @@ export class MetadataProviderImpl implements MetadataProviderPort {
       .map((person) => person.name as string);
   }
 
-  private ensureMovieImageDirectories(movieId: string, collectionId?: string): void {
-    const dirs = [
-      fileSystemService.getExternalPath(`resources/img/logos/${movieId}`),
-      fileSystemService.getExternalPath(`resources/img/posters/${movieId}`),
-      fileSystemService.getExternalPath(`resources/img/backgrounds/${movieId}`),
-    ];
-
-    if (collectionId) {
-      dirs.push(fileSystemService.getExternalPath(`resources/img/posters/${collectionId}`));
-    }
-
-    for (const dir of dirs) {
-      if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir);
-      }
-    }
+  private ensureMovieImageDirectories(_movieId: string, _collectionId?: string): void {
+    // Folders are no longer pre-created; images are stored in content media/ folders
   }
 
   private assignMovieImageUrls(
@@ -826,19 +833,6 @@ export class MetadataProviderImpl implements MetadataProviderPort {
    * @param series instance of the series.
    */
   private async downloadSeriesImages(series: Series) {
-    // Create folders if they do not exist
-    const outputLogosDir = fileSystemService.getExternalPath(`resources/img/logos/${series.id}`);
-    if (!fs.existsSync(outputLogosDir)) {
-      fs.mkdirSync(outputLogosDir);
-    }
-
-    const outputPostersDir = fileSystemService.getExternalPath(
-      `resources/img/posters/${series.id}`,
-    );
-    if (!fs.existsSync(outputPostersDir)) {
-      fs.mkdirSync(outputPostersDir);
-    }
-
     try {
       const images = await metadataProvider.getTVShowImages(series.themdbId);
       if (!images) return;

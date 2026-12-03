@@ -1,9 +1,12 @@
-import fs from 'node:fs';
 import { DataSource, type EntityManager, type EntityTarget, type Repository } from 'typeorm';
 import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
 import { AlbumArtistModel } from '@/api/v1/albums/infrastructure/persistence/models/AlbumArtistModel';
 import { AlbumModel } from '@/api/v1/albums/infrastructure/persistence/models/AlbumModel';
 import { ArtistModel } from '@/api/v1/artists/infrastructure/persistence/models/ArtistModel';
+import { CatalogLinkModel } from '@/api/v1/catalog/infrastructure/persistence/models/CatalogLinkModel';
+import { ExternalSourceModel } from '@/api/v1/catalog/infrastructure/persistence/models/ExternalSourceModel';
+import { MusicDownloadJobModel } from '@/api/v1/catalog/infrastructure/persistence/models/MusicDownloadJobModel';
+import { PlayEventModel } from '@/api/v1/music/infrastructure/persistence/models/PlayEventModel';
 import { CollectionModel } from '@/api/v1/collections/infrastructure/persistence/models/CollectionModel';
 import { EpisodeModel } from '@/api/v1/episodes/infrastructure/persistence/models/EpisodeModel';
 import { LibraryCollectionModel } from '@/api/v1/libraries/infrastructure/persistence/models/LibraryCollectionModel';
@@ -18,19 +21,43 @@ import { fileSystemService } from '@/api/v1/shared/infrastructure/adapters/di/co
 import { SongModel } from '@/api/v1/songs/infrastructure/persistence/models/SongModel';
 import { UserLibraryModel } from '@/api/v1/users/infrastructure/persistence/models/UserLibraryModel';
 import { UserModel } from '@/api/v1/users/infrastructure/persistence/models/UserModel';
+import { UserPlayListModel } from '@/api/v1/users/infrastructure/persistence/models/UserPlayListModel';
+import { UserVideoPreferenceModel } from '@/api/v1/users/infrastructure/persistence/models/UserVideoPreferenceModel';
 import { VideoModel } from '@/api/v1/videos/infrastructure/persistence/models/VideoModel';
 import { WatchListModel } from '@/api/v1/watch-lists/infrastructure/persistence/models/WatchListModel';
 import logger from '@/utils/logger';
+import { foldSearchText, SEARCH_FOLD_SQL_FUNCTION } from '@/utils/searchText';
 
 const dbLogger = logger.child({ category: 'Database' });
 
 export class DatabaseManager {
-  private constructor() { }
+  private constructor() {}
 
   public static get DB_PATH(): string {
     return fileSystemService.getExternalPath('resources/db/data.db');
   }
   public static dataSource: DataSource | null = null;
+
+  /**
+   * Deletes WatchList rows whose user no longer exists (no-op on fresh databases).
+   */
+  private static async removeOrphanWatchListRows(): Promise<void> {
+    const dataSource = DatabaseManager.dataSource;
+    if (!dataSource) return;
+    const runner = dataSource.createQueryRunner();
+    try {
+      const tables = (await runner.query(
+        `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('WatchList', 'User')`,
+      )) as { name: string }[] | undefined;
+      if (Array.isArray(tables) && tables.length === 2) {
+        await runner.query(
+          'DELETE FROM "WatchList" WHERE "user_id" NOT IN (SELECT "id" FROM "User")',
+        );
+      }
+    } finally {
+      await runner.release();
+    }
+  }
 
   /**
    * Initialize SQLite DB with TypeORM and better-sqlite3.
@@ -46,6 +73,14 @@ export class DatabaseManager {
         type: 'better-sqlite3',
         database: DatabaseManager.DB_PATH,
         namingStrategy: new SnakeNamingStrategy(),
+        // Accent and case insensitive text matching for the library search
+        prepareDatabase: (db: {
+          function: (name: string, options: object, fn: (value: unknown) => string) => void;
+        }) => {
+          db.function(SEARCH_FOLD_SQL_FUNCTION, { deterministic: true }, (value) =>
+            foldSearchText(typeof value === 'string' ? value : value == null ? '' : String(value)),
+          );
+        },
         entities: [
           CollectionModel,
           LibraryCollectionModel,
@@ -65,6 +100,12 @@ export class DatabaseManager {
           ServerModel,
           UserModel,
           UserLibraryModel,
+          UserPlayListModel,
+          PlayEventModel,
+          ExternalSourceModel,
+          CatalogLinkModel,
+          MusicDownloadJobModel,
+          UserVideoPreferenceModel,
         ],
         logging: false,
         // logger: {
@@ -92,6 +133,10 @@ export class DatabaseManager {
       // Sync models to db — always synchronise because this is a local SQLite instance.
       // In production the database lives only on the user's machine, so auto-synchronisation
       // is safe and avoids the need to ship migration files with every release.
+      // WatchList.userId became a real foreign key: drop rows of already deleted users first,
+      // otherwise the schema rebuild would fail on databases created before the constraint existed.
+      await DatabaseManager.removeOrphanWatchListRows();
+
       await DatabaseManager.dataSource.synchronize();
 
       // One-time data migration: copy collection membership from the old junction tables
@@ -255,8 +300,8 @@ export class DatabaseManager {
    */
   private static ensureDatabaseDirectory(): void {
     const dbDir = fileSystemService.getExternalPath('resources/db/');
-    if (!fs.existsSync(dbDir)) {
-      fs.mkdirSync(dbDir, { recursive: true });
+    if (!fileSystemService.existsSync(dbDir)) {
+      fileSystemService.createFolder(dbDir);
     }
   }
 
@@ -269,7 +314,12 @@ export class DatabaseManager {
    * dropped manually once you are confident the migration succeeded.
    */
   private static async migrateCollectionFKs(): Promise<void> {
-    const qr = DatabaseManager.dataSource!.createQueryRunner();
+    const dataSource = DatabaseManager.dataSource;
+    if (!dataSource) {
+      return;
+    }
+
+    const qr = dataSource.createQueryRunner();
     await qr.connect();
     try {
       const tableNames: string[] = (

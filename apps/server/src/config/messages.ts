@@ -10,7 +10,6 @@ export const messages = {
     login: 'Login successful.',
     fetch: 'Data retrieved successfully.',
     scan: 'Scan completed successfully.',
-    processStarted: 'Background processing started successfully.',
   },
   errors: {
     create: 'Failed to create element.',
@@ -41,12 +40,16 @@ export const messages = {
       credentials: 'Invalid credentials.',
       dbInit: 'Database not initialized.',
       userNotAuthenticated: 'User not authenticated.',
-      audioSeparatorUnavailable: 'audio-separator is not installed or not available in PATH.',
-      stemSeparationFailed: 'Failed to separate song stems.',
     },
     conflict: {
       itemAlreadyInCollection: 'Item is already in the collection.',
       itemNotInCollection: 'Item is not in the collection.',
+      localPlayList:
+        'This playlist is created from a local folder and can only be removed from the file system.',
+      usernameTaken: 'That username is already in use.',
+      lastAdmin: 'The last administrator cannot be removed or demoted.',
+      localSong:
+        'This song comes from a local playlist folder and can only be removed from the file system.',
     },
     collection: {
       nameExists: 'A collection with that name already exists.',

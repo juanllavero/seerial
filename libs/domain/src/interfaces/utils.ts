@@ -1,3 +1,5 @@
+import type { DetailsData } from './media-core'
+
 export interface APIResponse<T> {
   data: T
   message: string
@@ -48,6 +50,13 @@ export interface LibrarySearchNavigationTarget {
   detailsId: string
   focusItemId?: string
   currentSeasonNumber?: number
+  /** Same data the library grid hands to the details pages, so they render complete at once */
+  details?: DetailsData
+  collectionId?: string
+  /** Episodes of the current season (series) */
+  numberOfItems?: number
+  /** Collage of a collection without its own poster */
+  collageImages?: string[]
 }
 
 export interface LibrarySearchItem {
@@ -79,6 +88,7 @@ export enum SettingsSection {
   ServerTranscode,
   ServerLanguages,
   ServerLibraries,
+  ServerUsers,
 }
 
 //#region DropDown Menu

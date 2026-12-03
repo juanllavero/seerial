@@ -1,17 +1,23 @@
 import { init, setFocus } from '@noriginmedia/norigin-spatial-navigation';
-import { seerialQueryClient, setApiBaseUrl, setUnauthorizedHandler } from '@seerial/api';
+import { seerialQueryClient, setUnauthorizedHandler } from '@seerial/api';
 import { useServerStore } from '@seerial/stores';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import { useTranslation } from 'react-i18next';
 import { BrowserRouter } from 'react-router-dom';
 import { GlobalMusicPlayer } from '@/features/music-player';
-import { UpdateDialog } from '@/features/updater';
+import { UpdateGate } from '@/features/updater';
 import { useFeedbackSounds } from '@/shared/hooks/use-feedback-sounds';
-import { AppRoutes } from './routes';
-import { updateAppLanguage } from './shared/localization/language.helpers';
+import AppRoutes from './routes/routes';
 import './shared/localization/i18n';
+import './shared/styles/react-doctor-fixes.css';
+
+// Data already seen stays in memory half an hour: coming back to a screen shows it at once, while it
+// is refreshed behind
+seerialQueryClient.setDefaultOptions({
+  ...seerialQueryClient.getDefaultOptions(),
+  queries: { ...seerialQueryClient.getDefaultOptions().queries, gcTime: 30 * 60 * 1000 },
+});
 
 // Clear session and redirect to login whenever the server returns 401
 setUnauthorizedHandler(() => {
@@ -20,10 +26,12 @@ setUnauthorizedHandler(() => {
 });
 
 function App() {
-  const { i18n } = useTranslation();
-  const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
-
   useFeedbackSounds();
+
+  // Check the persisted server at startup; if it is unreachable, Root sends us back to the login
+  useEffect(() => {
+    void useServerStore.getState().initializeStatusChecks();
+  }, []);
 
   useEffect(() => {
     init({
@@ -37,20 +45,14 @@ function App() {
     return () => window.cancelAnimationFrame(focusFrame);
   }, []);
 
-  useEffect(() => {
-    updateAppLanguage(i18n);
-  }, [i18n]);
-
-  useEffect(() => {
-    setApiBaseUrl(serverUrl);
-  }, [serverUrl]);
-
   return (
-    <BrowserRouter>
-      <AppRoutes />
-      <GlobalMusicPlayer />
-      <UpdateDialog />
-    </BrowserRouter>
+    // A new version is installed at startup, before the app is shown
+    <UpdateGate>
+      <BrowserRouter>
+        <AppRoutes />
+        <GlobalMusicPlayer />
+      </BrowserRouter>
+    </UpdateGate>
   );
 }
 

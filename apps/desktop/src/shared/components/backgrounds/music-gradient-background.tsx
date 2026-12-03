@@ -166,6 +166,37 @@ function animateCopies(copies: AlbumCopy[], effectsRef: React.MutableRefObject<E
   });
 }
 
+async function setupTextureScene({
+  resolvedUrl,
+  container,
+  app,
+  filtersRef,
+  effectsRef,
+  isDestroyed,
+  setResizeHandler,
+}: {
+  resolvedUrl: string;
+  container: PIXI.Container;
+  app: PIXI.Application;
+  filtersRef: React.MutableRefObject<FiltersRegistry>;
+  effectsRef: React.MutableRefObject<EffectsState>;
+  isDestroyed: () => boolean;
+  setResizeHandler: (handler: () => void) => void;
+}) {
+  if (isDestroyed()) return;
+  const texture = await loadTexture(resolvedUrl);
+  if (!texture) return;
+  if (isDestroyed()) return;
+
+  const copies = createAlbumCopies(texture, container);
+  const handleResizeFn = createResizeHandler(copies, filtersRef);
+
+  window.addEventListener('resize', handleResizeFn);
+  setResizeHandler(handleResizeFn);
+  handleResizeFn();
+  app.ticker.add(() => animateCopies(copies, effectsRef));
+}
+
 const GradientBackground: React.FC<GradientBackgroundProps> = ({ imageUrl }) => {
   const { resolvedUrl } = useResolveImageUrl(imageUrl, true);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -195,36 +226,40 @@ const GradientBackground: React.FC<GradientBackgroundProps> = ({ imageUrl }) => 
     let handleResizeFn: () => void;
     let isDestroyed = false;
 
-    const initPixi = async () => {
-      await app.init({
-        resizeTo: window,
-        backgroundColor: 0x000000,
-        resolution: window.devicePixelRatio || 1,
-        autoDensity: true,
-      });
+    const initPixi = () => {
+      void app
+        .init({
+          resizeTo: window,
+          backgroundColor: 0x000000,
+          resolution: window.devicePixelRatio || 1,
+          autoDensity: true,
+        })
+        .then(() => {
+          if (isDestroyed) return;
 
-      if (isDestroyed) return;
+          if (containerRef.current) {
+            containerRef.current.appendChild(app.canvas);
+          }
 
-      if (containerRef.current) {
-        containerRef.current.appendChild(app.canvas);
-      }
+          const container = new PIXI.Container();
+          app.stage.addChild(container);
+          applyFilters(app, filtersRef, effectsRef);
 
-      const container = new PIXI.Container();
-      app.stage.addChild(container);
-      applyFilters(app, filtersRef, effectsRef);
-
-      try {
-        const texture = await loadTexture(resolvedUrl);
-        if (isDestroyed || !texture) return;
-        const copies = createAlbumCopies(texture, container);
-        handleResizeFn = createResizeHandler(copies, filtersRef);
-
-        window.addEventListener('resize', handleResizeFn);
-        handleResizeFn();
-        app.ticker.add(() => animateCopies(copies, effectsRef));
-      } catch (error) {
-        console.error('Final error loading texture:', error);
-      }
+          return setupTextureScene({
+            resolvedUrl,
+            container,
+            app,
+            filtersRef,
+            effectsRef,
+            isDestroyed: () => isDestroyed,
+            setResizeHandler: (handler) => {
+              handleResizeFn = handler;
+            },
+          });
+        })
+        .catch((error) => {
+          console.error('Final error loading texture:', error);
+        });
     };
 
     initPixi();
@@ -252,6 +287,7 @@ const GradientBackground: React.FC<GradientBackgroundProps> = ({ imageUrl }) => 
         width: '100%',
         height: '100vh',
         overflow: 'hidden',
+        opacity: 0.6,
       }}
     >
       <div
@@ -265,36 +301,6 @@ const GradientBackground: React.FC<GradientBackgroundProps> = ({ imageUrl }) => 
           transform: 'scaleX(-1)',
         }}
       />
-
-      {/* Debug Panel */}
-      {/* <div style={{
-        position: 'absolute',
-        top: 20,
-        left: 20,
-        background: 'rgba(0, 0, 0, 0.7)',
-        color: 'white',
-        padding: '15px',
-        borderRadius: '8px',
-        fontFamily: 'monospace',
-        zIndex: 10,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '10px'
-      }}>
-        <h4 style={{ margin: '0 0 5px 0' }}>Debug Panel</h4>
-        
-        {Object.entries(effects).map(([key, value]) => (
-          <label key={key} style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
-            <input 
-              type="checkbox" 
-              checked={value} 
-              onChange={() => toggleEffect(key as keyof typeof effects)}
-              style={{ marginRight: '8px' }}
-            />
-            {key.charAt(0).toUpperCase() + key.slice(1)}
-          </label>
-        ))}
-      </div> */}
     </div>
   );
 };

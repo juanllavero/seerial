@@ -1,4 +1,7 @@
+import { isThemeVideoFile } from '@/api/v1/shared/infrastructure/services/artwork/themeFileNames';
+import { syncContentImages } from '@/api/v1/shared/infrastructure/services/artwork/contentArtwork';
 import { type Video, VideoType } from '@seerial/domain';
+import path from 'node:path';
 import type { MovieResponse } from 'moviedb-promise';
 import type { CollectionsRepositoryPort } from '@/api/v1/collections/application/ports/CollectionsRepositoryPort';
 import type { Collection } from '@/api/v1/collections/domain/Collection';
@@ -15,6 +18,7 @@ import type { VideoRepositoryPort } from '@/api/v1/videos/application/ports/Vide
 import logger from '@/utils/logger';
 import { getFileName } from '@/utils/utils';
 import type { Movie } from '../../domain/Movie';
+import { findMovie } from '../services/movieMatching';
 import type { MoviesRepositoryPort } from '../ports/MoviesRepositoryPort';
 
 export class ScanMovieUseCase {
@@ -62,7 +66,10 @@ export class ScanMovieUseCase {
         isDir: await this.filesManager.isFolder(`${root}/${f.name}`),
       })),
     );
-    const validFolders = subFolders.filter((f) => f.isDir).map((f) => f.path);
+    // Media folders held the images, theme and background video in previous versions: not content
+    const validFolders = subFolders
+      .filter((f) => f.isDir && getFileName(f.path).toLowerCase() !== 'media')
+      .map((f) => f.path);
 
     // Decision logic: Is it a movie collection or a single movie with folders?
     // We assume that if there are folders inside, it's a collection, UNLESS the folder is named "extras".
@@ -89,6 +96,12 @@ export class ScanMovieUseCase {
 
   private async handleSingleMovieScan(library: Library, root: string): Promise<void> {
     const { mainFiles, extraFiles } = await this.detectMovieFiles(root);
+
+    if (mainFiles.length === 0) {
+      logger.info({ libraryId: library.id, root }, 'Skipping movie folder with no video files');
+      return;
+    }
+
     await this.writeQueue.enqueue(async () => {
       await this.processMovieFolder(library, root, mainFiles, extraFiles);
     });
@@ -101,9 +114,10 @@ export class ScanMovieUseCase {
   ): Promise<void> {
     const collectionTitle = getFileName(root);
 
-    // Create or retrieve collection
+    // Create or retrieve collection, unless the user has moved every movie to other collections
     const collection = await this.writeQueue.enqueue(async () => {
       let coll = await this.collectionRepo.getByName(collectionTitle);
+      if (!(await this.hasFolderCollectionMovies(library, folders, coll?.id))) return undefined;
       if (!coll) {
         coll = await this.collectionRepo.add({ title: collectionTitle });
       }
@@ -113,7 +127,7 @@ export class ScanMovieUseCase {
       return coll;
     });
 
-    if (!collection) {
+    if (collection === null) {
       logger.error({ root }, 'Failed to process collection');
       return;
     }
@@ -134,6 +148,28 @@ export class ScanMovieUseCase {
         });
       }
     }
+
+    // The images the user has in the folder of the collection
+    if (collection) await syncContentImages('collection', collection.id);
+  }
+
+  /** True when a movie of the folder is new, has no collection or is in the one of the folder */
+  private async hasFolderCollectionMovies(
+    library: Library,
+    folders: string[],
+    collectionId?: string,
+  ): Promise<boolean> {
+    for (const folder of folders) {
+      const movieId = library.analyzedFolders[folder];
+      const movie = movieId ? await this.movieRepository.findById(movieId) : null;
+      if (!movie || this.belongsToFolder(movie, collectionId)) return true;
+    }
+    return false;
+  }
+
+  private belongsToFolder(movie: Movie, collectionId?: string): boolean {
+    const current = (movie as Movie & { collectionId?: string | null }).collectionId;
+    return !current || current === collectionId;
   }
 
   //#endregion
@@ -158,7 +194,7 @@ export class ScanMovieUseCase {
           extraFiles.push(...extrasInFolder);
         }
       } else {
-        if (this.filesManager.isVideoFile(fullPath)) {
+        if (this.filesManager.isVideoFile(fullPath) && !isThemeVideoFile(fullPath)) {
           mainFiles.push(fullPath);
         }
       }
@@ -180,24 +216,29 @@ export class ScanMovieUseCase {
     folderPath: string,
     mainFiles: string[],
     extraFiles: string[],
-    collection?: Collection,
+    folderCollection?: Collection,
   ) {
     // Get or create movie
     const movie = await this.getOrCreateMovie(library, folderPath);
     if (!movie) return;
 
-    // Link to collection if it exists
-    if (collection) {
-      await this.collectionRepo.addMovie(collection.id, movie.id).catch((e) => logger.warn(e));
-    }
+    const collection =
+      folderCollection && this.belongsToFolder(movie, folderCollection.id)
+        ? folderCollection
+        : undefined;
 
-    // Search Metadata (if not locked or if it's new)
-    const nameAndYear = extractNameAndYear(getFileName(folderPath));
+    // A single movie at the root of the library is a file, so its name has an extension. The
+    // names of folders can have dots that are part of the title
+    const folderName =
+      mainFiles[0] === folderPath ? getFileName(folderPath) : path.basename(folderPath);
+    const [name, year] = extractNameAndYear(folderName);
 
-    const name = nameAndYear[0];
-    const year = nameAndYear[1];
-
-    const movieMetadata = await this.searchMovieMetadata(name, year, library.language);
+    // A movie already identified keeps its identification: searching again would undo the
+    // corrections of the user
+    const movieMetadata =
+      movie.themdbId > 0
+        ? await this.getMovieMetadata(movie.themdbId, library.language)
+        : await this.identifyMovie(folderName, mainFiles, library.language);
 
     if (movieMetadata) {
       await this.metadataProvider
@@ -217,7 +258,10 @@ export class ScanMovieUseCase {
     this.notificationService.mutateMovie(movie);
 
     // Download main theme in parallel
-    downloaderService.autoDownloadFirstAudioResult(`${movie.name} main theme`, movie.id);
+    downloaderService.autoDownloadFirstAudioResult(`${movie.name} main theme`, 'movie', movie, {
+      id: library.id,
+      name: library.name,
+    });
 
     // Process videos sequentially (already in queue)
     const allFiles = [...mainFiles, ...extraFiles];
@@ -232,6 +276,15 @@ export class ScanMovieUseCase {
 
     // Update movie in DB
     await this.movieRepository.update(movie.id, movie);
+    // Without metadata, the images the user has in the folder are still used
+    if (!movieMetadata) await syncContentImages('movie', movie.id);
+
+    // Link to the collection AFTER the updates above: they save the whole movie as it was read
+    // (without collection), and used to overwrite this link, leaving the movies of every collection
+    // folder as standalone movies
+    if (collection) {
+      await this.collectionRepo.addMovie(collection.id, movie.id).catch((e) => logger.warn(e));
+    }
 
     // Mutate content on clients
     this.notificationService.mutateMovie(movie);
@@ -334,7 +387,7 @@ export class ScanMovieUseCase {
     logger.info({ videoId: video.id, filePath }, 'Extracting media info for video');
 
     try {
-      const mediaInfo = await getMediaInfo(filePath, false);
+      const mediaInfo = await getMediaInfo(filePath);
       if (!mediaInfo) {
         logger.warn({ filePath }, 'getMediaInfo returned no data, falling back to runtime only');
         await this.ensureRuntime(video, filePath);
@@ -344,6 +397,7 @@ export class ScanMovieUseCase {
       video.videoTracks = mediaInfo.videoTracks;
       video.subtitleTracks = mediaInfo.subtitleTracks;
       video.audioTracks = mediaInfo.audioTracks;
+      video.chapters = mediaInfo.chapters;
       video.runtime = mediaInfo.duration;
       await this.videoRepo.update(video.id, video);
     } catch (_e) {
@@ -408,26 +462,37 @@ export class ScanMovieUseCase {
     return movie;
   }
 
-  /**
-   * Search TMDB for movie metadata
-   * @param name Movie title
-   * @param year Release date
-   * @param lang Language
-   * @returns Movie metadata or null
-   */
-  private async searchMovieMetadata(
-    name: string,
-    year: string,
+  private async getMovieMetadata(id: number, lang: string): Promise<MovieResponse | null> {
+    try {
+      return await this.metadataProvider.getMovie(id, lang);
+    } catch (_e) {
+      logger.warn({ id }, 'TMDB request failed');
+      return null;
+    }
+  }
+
+  /** Searches TMDB for the movie of these files, by title, year and duration */
+  private async identifyMovie(
+    folderName: string,
+    mainFiles: string[],
     lang: string,
   ): Promise<MovieResponse | null> {
+    const [name, folderYear] = extractNameAndYear(folderName);
+    // With several files none of their names or durations is the one of the movie
+    const file = mainFiles.length === 1 ? mainFiles[0] : undefined;
+    const [fileName, fileYear] = file ? extractNameAndYear(getFileName(file)) : ['', '1'];
+    // extractNameAndYear answers '1' when there is no year
+    const year = [folderYear, fileYear].find((value) => value !== '1');
+
     try {
-      const results = await this.metadataProvider.searchMovies(name, year);
-      if (!results || results.length === 0) return null;
-      const firstResultId = results[0]?.id;
-      if (!firstResultId) return null;
-      return await this.metadataProvider.getMovie(firstResultId, lang);
-    } catch (_e) {
-      logger.warn({ name, year }, 'TMDB Search failed');
+      const runtime = file ? await getOnlyRuntime(file) : 0;
+      return await findMovie(
+        this.metadataProvider,
+        { names: [...new Set([name, fileName].filter(Boolean))], year, runtime },
+        lang,
+      );
+    } catch (error) {
+      logger.warn({ error, name, year }, 'TMDB Search failed');
       return null;
     }
   }

@@ -1,7 +1,18 @@
-import { exec, spawn } from 'node:child_process';
-import fs, { chmodSync, createWriteStream, existsSync, mkdirSync, unlinkSync } from 'node:fs';
+import type { ArtworkEntity } from '@/api/v1/shared/infrastructure/services/artwork/ArtworkService';
+import type { ArtworkSlot } from '@/api/v1/shared/infrastructure/services/artwork/artworkFiles';
+import {
+  commitThemeMedia,
+  findInSlot,
+  findThemeMedia,
+  removeTemporaryFiles,
+  temporaryStem,
+  type ThemeKind,
+  type ThemeOwner,
+  themeMediaSlot,
+} from '@/api/v1/shared/infrastructure/services/artwork/themeMedia';
+import { spawn } from 'node:child_process';
+import fsPromises from 'node:fs/promises';
 import path from 'node:path';
-import { promisify } from 'node:util';
 import { https } from 'follow-redirects';
 import {
   downloaderService,
@@ -9,6 +20,7 @@ import {
   notificationService,
 } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { resolveFfmpegPath } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/nativeFfmpeg';
+import { scanActivity } from '@/api/v1/shared/infrastructure/services/ScanActivityTracker';
 import { WriteQueue } from '@/api/v1/shared/infrastructure/services/WriteQueue';
 import type { MediaSearchResult } from '@/data/interfaces/SearchResults';
 import logger from '@/utils/logger';
@@ -23,14 +35,11 @@ const {
   resolvedPath: ffmpegLocation,
 } = resolveFfmpegPath();
 
-const ffmpegArg = ffmpegLocation ? ` --ffmpeg-location "${ffmpegLocation}"` : '';
-
-const nodeExecutableName = path.basename(process.execPath).toLowerCase();
-// If the server process itself is node, use its known path directly.
-// Otherwise (e.g. packaged Electron), fall back to "node" so yt-dlp resolves it from PATH.
-const jsRuntimesArg = nodeExecutableName.startsWith('node')
-  ? ` --js-runtimes "node:${process.execPath}"`
-  : ' --js-runtimes "node"';
+// yt-dlp needs a JavaScript runtime for YouTube. Always use the one running this server: plain
+// node in development, or the Electron binary in the packaged app, which behaves as node when
+// ELECTRON_RUN_AS_NODE is set (the yt-dlp children inherit it). No global node install is needed.
+const YT_DLP_JS_RUNTIME_ARGS = ['--js-runtimes', `node:${process.execPath}`];
+const YT_DLP_ENV: NodeJS.ProcessEnv = { ...process.env, ELECTRON_RUN_AS_NODE: '1' };
 
 if (!ffmpegStaticExists && ffmpegPathFinal && systemFfmpegPath) {
   downloaderLogger.info(
@@ -46,11 +55,75 @@ if (!ffmpegStaticExists && ffmpegPathFinal && !systemFfmpegPath) {
   );
 }
 
-const execAsync = promisify(exec);
-
 // Singleton queue: all auto-downloads are serialized so only one yt-dlp search+download
 // runs at a time, preventing unbounded memory usage during library scans.
 const autoDownloadQueue = new WriteQueue();
+
+// Themes whose download failed (no results, YouTube refusing...) are not tried again until the
+// server restarts, so the periodic scans do not repeat the same failing downloads over and over.
+const failedThemeDownloads = new Set<string>();
+
+const MAX_SEARCH_QUERY_LENGTH = 300;
+
+const YT_DLP_UPDATE_TIMEOUT_MS = 180_000;
+
+// A real yt-dlp binary is ~18 MB: anything tiny is an error page or a cut download
+const MIN_YT_DLP_SIZE_BYTES = 1_000_000;
+
+function normalizeSearchQuery(input: string): string {
+  return input.trim().replace(/\s+/g, ' ').slice(0, MAX_SEARCH_QUERY_LENGTH);
+}
+
+function isSafeMediaUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function runProcessCaptureStdout(command: string, args: string[]): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, {
+      shell: false,
+      windowsHide: true,
+      env: YT_DLP_ENV,
+    });
+
+    let stdout = '';
+    let stderr = '';
+
+    child.stdout.on('data', (data: Buffer) => {
+      stdout += data.toString();
+    });
+
+    child.stderr.on('data', (data: Buffer) => {
+      stderr += data.toString();
+    });
+
+    child.on('error', (error) => reject(error));
+    child.on('close', (code) => {
+      if (code === 0) {
+        resolve(stdout);
+        return;
+      }
+
+      reject(
+        new Error(
+          `Process exited with code ${code ?? 'unknown'}${stderr ? `: ${stderr.trim()}` : ''}`,
+        ),
+      );
+    });
+  });
+}
+
+interface ThemeDownloadOptions {
+  overwrite: boolean;
+  /** Sent to the clients when the download ends */
+  name: string;
+  waitForCompletion?: boolean;
+}
 
 export class DownloaderServiceImpl implements DownloaderServicePort {
   private getBinDir = (): string => {
@@ -77,11 +150,112 @@ export class DownloaderServiceImpl implements DownloaderServicePort {
   private async forceReDownloadYtDlp(): Promise<void> {
     const ytDlpPath = this.getYtDlpPath();
     try {
-      if (existsSync(ytDlpPath)) unlinkSync(ytDlpPath);
+      if (fileSystemService.existsSync(ytDlpPath)) fileSystemService.deleteFile(ytDlpPath);
     } catch (err) {
       downloaderLogger.warn({ err }, 'Could not delete existing yt-dlp binary before re-download');
     }
     await this.downloadYoutubeDownloader();
+  }
+
+  /**
+   * Updates yt-dlp to the latest GitHub release. YouTube changes often and an old binary ends up
+   * refused (HTTP 403), which breaks every download. It never throws: with no connection, or if
+   * anything fails, the current binary is kept.
+   *
+   * It does not use `yt-dlp -U`: that refuses to update builds it considers "unofficial" (which
+   * is what the downloaded binary was reported as). The new release is downloaded next to the old
+   * one and swapped in only when complete, so a failed update never leaves the server without it.
+   */
+  async updateYoutubeDownloader(timeoutMs = YT_DLP_UPDATE_TIMEOUT_MS): Promise<void> {
+    const ytDlpPath = this.getYtDlpPath();
+    if (!fileSystemService.existsSync(ytDlpPath)) return;
+
+    try {
+      await Promise.race([
+        this.updateToLatestRelease(ytDlpPath),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('yt-dlp update timed out')), timeoutMs).unref?.(),
+        ),
+      ]);
+    } catch (error) {
+      downloaderLogger.warn(
+        { err: error instanceof Error ? error.message : String(error) },
+        'Could not update yt-dlp, keeping the current version',
+      );
+    }
+  }
+
+  private async updateToLatestRelease(ytDlpPath: string): Promise<void> {
+    const [current, latest] = await Promise.all([
+      runProcessCaptureStdout(ytDlpPath, ['--version']).then((v) => v.trim()),
+      this.getLatestYtDlpVersion(),
+    ]);
+
+    // Versions are dates (2026.03.17, nightlies add a time), so they compare as text
+    if (current >= latest) {
+      downloaderLogger.info({ current, latest }, 'yt-dlp is up to date');
+      return;
+    }
+
+    downloaderLogger.info({ current, latest }, 'Updating yt-dlp');
+    const downloaded = `${ytDlpPath}.new`;
+    await this.downloadBinary(downloaded);
+
+    const size = (await fsPromises.stat(downloaded)).size;
+    if (size < MIN_YT_DLP_SIZE_BYTES) {
+      await fsPromises.rm(downloaded, { force: true });
+      throw new Error(`Downloaded yt-dlp is too small (${size} bytes)`);
+    }
+    if (process.platform !== 'win32') await fsPromises.chmod(downloaded, 0o755);
+
+    // A running executable cannot be overwritten on Windows, but it can be renamed
+    const previous = `${ytDlpPath}.old`;
+    await fsPromises.rm(previous, { force: true }).catch(() => {});
+    await fsPromises.rename(ytDlpPath, previous);
+    try {
+      await fsPromises.rename(downloaded, ytDlpPath);
+    } catch (error) {
+      await fsPromises.rename(previous, ytDlpPath); // Put the working one back
+      throw error;
+    }
+    await fsPromises.rm(previous, { force: true }).catch(() => {});
+
+    downloaderLogger.info({ from: current, to: latest }, 'yt-dlp updated');
+  }
+
+  private async getLatestYtDlpVersion(): Promise<string> {
+    const response = await fetch('https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest', {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'seerial-media-server' },
+    });
+    if (!response.ok) throw new Error(`GitHub answered HTTP ${response.status}`);
+
+    const tag = ((await response.json()) as { tag_name?: string }).tag_name;
+    if (!tag) throw new Error('GitHub did not report the latest yt-dlp version');
+    return tag;
+  }
+
+  /** Downloads the yt-dlp release for this platform (following redirects) to `destination`. */
+  private downloadBinary(destination: string): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const file = fileSystemService.createWriteStream(destination);
+      const fail = (error: Error) => {
+        file.destroy();
+        fsPromises.rm(destination, { force: true }).catch(() => {});
+        reject(error);
+      };
+
+      https
+        .get(this.getDownloadURL(), (response) => {
+          if (response.statusCode !== 200) {
+            fail(new Error(`Error downloading yt-dlp. HTTP code ${response.statusCode}`));
+            return;
+          }
+          response.pipe(file);
+          file.on('finish', () => resolve());
+          file.on('error', fail);
+        })
+        .on('error', fail);
+    });
   }
 
   /**
@@ -91,23 +265,27 @@ export class DownloaderServiceImpl implements DownloaderServicePort {
     const binDir = this.getBinDir();
     const ytDlpPath = this.getYtDlpPath();
 
-    if (existsSync(ytDlpPath)) {
+    if (fileSystemService.existsSync(ytDlpPath)) {
       downloaderLogger.info({ message: 'yt-dlp is already in:', ytDlpPath });
       return;
     }
 
-    if (!existsSync(binDir)) mkdirSync(binDir, { recursive: true });
+    fileSystemService.createFolder(binDir);
 
     const url = this.getDownloadURL();
 
     downloaderLogger.info({ message: 'Downloading yt-dlp from:', url });
 
     return new Promise((resolve, reject) => {
-      const file = createWriteStream(ytDlpPath);
+      const file = fileSystemService.createWriteStream(ytDlpPath);
 
       https
         .get(url, (response) => {
           if (response.statusCode !== 200) {
+            file.destroy();
+            if (fileSystemService.existsSync(ytDlpPath)) {
+              fileSystemService.deleteFile(ytDlpPath);
+            }
             reject(
               new Error(`[DepCheck]: Error downloading yt-dlp. HTTP code ${response.statusCode}`),
             );
@@ -117,35 +295,62 @@ export class DownloaderServiceImpl implements DownloaderServicePort {
           response.pipe(file);
 
           file.on('finish', () => {
-            file.close(() => {
-              try {
-                if (process.platform !== 'win32') {
-                  chmodSync(ytDlpPath, 0o755); // Add executable permission
-                }
-                resolve();
-              } catch (err) {
-                reject(err);
+            try {
+              if (process.platform !== 'win32') {
+                fileSystemService.chmod(ytDlpPath, 0o755); // Add executable permission
               }
-            });
+              resolve();
+            } catch (err) {
+              reject(err);
+            }
+          });
+
+          file.on('error', (err) => {
+            if (fileSystemService.existsSync(ytDlpPath)) {
+              fileSystemService.deleteFile(ytDlpPath);
+            }
+            reject(err);
           });
         })
         .on('error', (err) => {
           // Clean partially downloaded file
           try {
-            if (existsSync(ytDlpPath)) unlinkSync(ytDlpPath);
-          } catch {}
+            if (fileSystemService.existsSync(ytDlpPath)) fileSystemService.deleteFile(ytDlpPath);
+          } catch { }
           reject(err);
         });
     });
   }
 
   public async searchVideos(query: string, numberOfResults: number): Promise<MediaSearchResult[]> {
-    const searchQuery = `"${downloaderService.getYtDlpPath()}" "ytsearch${
-      numberOfResults > 0 ? numberOfResults : 1
-    }:${query}" --dump-json --default-search ytsearch --no-playlist --no-check-certificate --geo-bypass --flat-playlist --skip-download --quiet --ignore-errors${ffmpegArg}${jsRuntimesArg}`;
+    const safeQuery = normalizeSearchQuery(query);
+    if (!safeQuery) {
+      return [];
+    }
+
+    const ytDlpPath = downloaderService.getYtDlpPath();
+    const searchArgs = [
+      `ytsearch${numberOfResults > 0 ? numberOfResults : 1}:${safeQuery}`,
+      '--dump-json',
+      '--default-search',
+      'ytsearch',
+      '--no-playlist',
+      '--no-check-certificate',
+      '--geo-bypass',
+      '--flat-playlist',
+      '--skip-download',
+      '--quiet',
+      '--ignore-errors',
+    ];
+
+    if (ffmpegLocation) {
+      searchArgs.push('--ffmpeg-location', ffmpegLocation);
+    }
+
+    searchArgs.push(...YT_DLP_JS_RUNTIME_ARGS);
 
     try {
-      const { stdout } = await execAsync(searchQuery);
+      const stdout = await runProcessCaptureStdout(ytDlpPath, searchArgs);
 
       if (!stdout) return [];
 
@@ -176,7 +381,7 @@ export class DownloaderServiceImpl implements DownloaderServicePort {
         );
         try {
           await this.forceReDownloadYtDlp();
-          const { stdout: retryStdout } = await execAsync(searchQuery);
+          const retryStdout = await runProcessCaptureStdout(ytDlpPath, searchArgs);
           if (!retryStdout) return [];
           const retryEntries = retryStdout
             .split('\n')
@@ -201,55 +406,60 @@ export class DownloaderServiceImpl implements DownloaderServicePort {
     }
   }
 
-  public async downloadVideo(url: string, downloadFolder: string, fileName: string): Promise<void> {
-    const folder = fileSystemService.getExternalPath(downloadFolder);
-
-    // Make sure the download path has a trailing slash
-    const outputPath = path.join(folder, `${fileName}.webm`);
-
-    // Remove if exists
-    if (fs.existsSync(outputPath)) {
-      try {
-        fs.unlinkSync(outputPath);
-      } catch (error) {
-        downloaderLogger.error({ error, outputPath }, 'File not removed');
-      }
+  /**
+   * Downloads a theme song or background video into its place. It is downloaded to a temporary file
+   * first, so a failed download does not lose the previous one. Without `overwrite` an existing
+   * file always wins. Runs in the background unless `waitForCompletion` is set.
+   */
+  public async downloadThemeMedia(
+    url: string,
+    kind: ThemeKind,
+    slot: ArtworkSlot,
+    { overwrite, name, waitForCompletion = false }: ThemeDownloadOptions,
+  ): Promise<void> {
+    if (!isSafeMediaUrl(url)) {
+      throw new Error('Invalid media URL');
     }
 
-    // Prepare yt-dlp command
-    const command = `"${downloaderService.getYtDlpPath()}" -f "bestvideo*+bestaudio/best" -o "${outputPath}" ${url} -q --progress --force-overwrite${ffmpegArg}${jsRuntimesArg}`;
+    fileSystemService.createFolder(slot.folder);
 
-    this.downloadContent(command, fileName);
-  }
+    const stem = temporaryStem(slot);
+    const [format, extension] =
+      kind === 'theme' ? ['bestaudio/best', 'opus'] : ['bestvideo*+bestaudio/best', 'webm'];
 
-  public async downloadAudio(url: string, downloadFolder: string, fileName: string): Promise<void> {
-    const folder = fileSystemService.getExternalPath(downloadFolder);
+    const command = downloaderService.getYtDlpPath();
+    const args = ['-f', format, '-o', `${stem}.${extension}`, url, '-q', '--progress'];
 
-    // Create folder if it doesn't exist
-    fileSystemService.createFolder(folder);
-
-    // Make sure the download path has a trailing slash
-    const outputPath = path.join(folder, `${fileName}.opus`);
-
-    // Remove if exists
-    if (fs.existsSync(outputPath)) {
-      try {
-        fs.unlinkSync(outputPath);
-      } catch (error) {
-        downloaderLogger.error({ error, outputPath }, 'File not removed');
-      }
+    if (ffmpegLocation) {
+      args.push('--ffmpeg-location', ffmpegLocation);
     }
 
-    // Prepare the yt-dlp command to download only the audio (the best audio available)
-    const command = `"${downloaderService.getYtDlpPath()}" -f "bestaudio/best" -o "${outputPath}" ${url} -q --progress --force-overwrite${ffmpegArg}${jsRuntimesArg}`;
+    args.push(...YT_DLP_JS_RUNTIME_ARGS);
 
-    this.downloadContent(command, fileName);
+    const finished = this.downloadContent(command, args, name, (succeeded) => {
+      if (succeeded) return commitThemeMedia(slot, kind, stem, { overwrite }) !== null;
+      removeTemporaryFiles(stem);
+      return false;
+    });
+    if (waitForCompletion) await finished;
   }
 
-  private async downloadContent(command: string, fileName: string) {
+  private downloadContent(
+    command: string,
+    args: string[],
+    fileName: string,
+    settle: (succeeded: boolean) => boolean,
+  ): Promise<void> {
+    let finish: () => void = () => {};
+    const finished = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+
     try {
-      const process = spawn(command, {
-        shell: true,
+      const process = spawn(command, args, {
+        shell: false,
+        windowsHide: true,
+        env: YT_DLP_ENV,
       });
 
       process.stdout.on('data', (data: Buffer) => {
@@ -293,8 +503,21 @@ export class DownloaderServiceImpl implements DownloaderServicePort {
         }
       });
 
+      process.on('error', (error) => {
+        downloaderLogger.error(error, 'yt-dlp could not be started');
+        finish();
+      });
+
       process.on('close', (code: number) => {
-        if (code === 0) {
+        // The file is in its place before the clients are told
+        let saved = false;
+        try {
+          saved = settle(code === 0);
+        } catch (error) {
+          downloaderLogger.error(error, 'The downloaded file could not be saved');
+        }
+        finish();
+        if (saved) {
           // Generate message for WebSockets
           const message = {
             header: 'DOWNLOAD_COMPLETE',
@@ -316,27 +539,57 @@ export class DownloaderServiceImpl implements DownloaderServicePort {
       });
     } catch (error) {
       downloaderLogger.error(error, 'Error executing yt-dlp');
+      finish();
     }
+
+    return finished;
   }
 
-  public autoDownloadFirstAudioResult(query: string, elementId: string): Promise<void> {
-    // Enqueue so downloads run sequentially in the background, avoiding
-    // spawning a yt-dlp process per item during large scans.
-    autoDownloadQueue.enqueue(async () => {
-      const result = await this.searchVideos(query, 1);
+  public async autoDownloadFirstAudioResult(
+    query: string,
+    owner: ThemeOwner,
+    entity: ArtworkEntity,
+    library?: { id: string; name: string },
+  ): Promise<void> {
+    const elementId = entity.id;
+    try {
+      // The themes the content already has are kept: scans run often, and what the user has in
+      // local is never replaced
+      const slot = await themeMediaSlot(owner, entity, 'theme');
+      if (!slot || failedThemeDownloads.has(elementId)) return;
+      if (await findThemeMedia(owner, entity, 'theme')) return;
+      // Downloaded by a previous version and not moved yet
+      const previous = fileSystemService.join('resources', 'music', elementId, `${elementId}.opus`);
+      if (fileSystemService.existsSync(fileSystemService.getExternalPath(previous))) return;
 
-      if (result.length === 0) {
-        downloaderLogger.warn({ query }, 'No results found for auto-download');
-        return;
-      }
+      if (library) scanActivity.musicQueued(library.id, library.name);
 
-      const video = result[0];
-      const downloadFolder = fileSystemService.join('resources', 'music', elementId);
+      // Enqueue so downloads run sequentially in the background, avoiding
+      // spawning a yt-dlp process per item during large scans.
+      autoDownloadQueue
+        .enqueue(async () => {
+          const [video] = await this.searchVideos(query, 1);
 
-      await this.downloadAudio(video.url, downloadFolder, elementId);
-    });
+          if (!video) {
+            downloaderLogger.warn({ query }, 'No results found for auto-download');
+            failedThemeDownloads.add(elementId);
+            return;
+          }
 
-    // Return immediately — the caller (scan use-case) does not need to await this.
-    return Promise.resolve();
+          await this.downloadThemeMedia(video.url, 'theme', slot, {
+            overwrite: false,
+            name: elementId,
+            waitForCompletion: true,
+          });
+          if (!findInSlot(slot, 'theme')) failedThemeDownloads.add(elementId);
+        })
+        .catch((error) => downloaderLogger.error({ error, query }, 'Auto-download failed'))
+        .finally(() => {
+          if (library) scanActivity.musicSettled(library.id);
+        });
+      // The caller (scan use-case) does not need to wait for the download
+    } catch (error) {
+      downloaderLogger.error({ error, query }, 'Auto-download failed');
+    }
   }
 }

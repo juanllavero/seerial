@@ -6,7 +6,8 @@ import FlexBox from '@/shared/components/ui/flex-box';
 import Image from '@/shared/components/ui/image';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
-import { Title } from '../text';
+import ListTitle from '../text/list-title';
+import Subtitle from '../text/subtitle';
 import Tertiary from '../text/tertiary';
 import DetailsActionButtons from './details-action-buttons';
 import DetailsCastCard from './details-cast-card';
@@ -28,26 +29,40 @@ function DetailsInfo({
   timeWatchedInfo,
   customDescription,
   handlePlay,
+  handlePlayFromStart,
   handleMoreOptions,
   handleMarkWatched,
   handleToggleHideThumbnails,
-  isWatched,
-  hideUnwatchedThumbnails,
   videoInfo,
+  mediaFormatBadges,
   audioInfo,
   subtitleInfo,
-  hideButtons,
-  enableKeyboardBack = true,
-  disableInitialFocus = false,
+  displayOptions,
+  behaviorOptions,
   cast,
+  isExpandedImageLandscape = false,
   expandedImageSrc,
   expandedTitle,
   onDescriptionExpandedChange,
 }: DetailsInfoProps) {
+  const { isWatched, hideUnwatchedThumbnails, hideButtons } = displayOptions ?? {};
+  const { enableKeyboardBack = true, disableInitialFocus = false } = behaviorOptions ?? {};
+
   const { t } = useTranslation();
   const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
   const [focusedCastId, setFocusedCastId] = useState<string | undefined>();
-  const castMembers = cast ?? [];
+  // The same person may come twice with the same character: React and focus keys must be unique
+  const castMembers = useMemo(
+    () => [
+      ...new Map(
+        (cast ?? []).map((person) => [
+          buildCastFocusKey(person.name, person.character, person.profileImage),
+          person,
+        ]),
+      ).values(),
+    ],
+    [cast],
+  );
   const descriptionText = customDescription || details?.description;
   const fullTitle = expandedTitle || subtitle || details?.title;
   const firstCastFocusKey = useMemo(
@@ -64,11 +79,12 @@ function DetailsInfo({
 
   const closeExpandedDescription = useCallback(() => {
     setIsDescriptionExpanded(false);
+    onDescriptionExpandedChange?.(false);
 
     requestAnimationFrame(() => {
       setFocus(NavigationFocusKeys.details.descriptionButton);
     });
-  }, []);
+  }, [onDescriptionExpandedChange]);
 
   const openExpandedDescription = useCallback(() => {
     if (!descriptionText) {
@@ -76,7 +92,8 @@ function DetailsInfo({
     }
 
     setIsDescriptionExpanded(true);
-  }, [descriptionText]);
+    onDescriptionExpandedChange?.(true);
+  }, [descriptionText, onDescriptionExpandedChange]);
 
   useKeyboardBack({
     enabled: enableKeyboardBack,
@@ -99,10 +116,6 @@ function DetailsInfo({
   }, [disableInitialFocus, isDescriptionExpanded]);
 
   useEffect(() => {
-    onDescriptionExpandedChange?.(isDescriptionExpanded);
-  }, [isDescriptionExpanded, onDescriptionExpandedChange]);
-
-  useEffect(() => {
     if (!isDescriptionExpanded || !firstCastFocusKey) {
       return;
     }
@@ -116,6 +129,9 @@ function DetailsInfo({
     return () => {
       window.cancelAnimationFrame(frame);
     };
+    // Avoid calling prop callback in effect; instead, call directly in the handler where state changes
+    // If you need to synchronize, lift state up to a shared Provider or use a shared state management
+    // Remove prop callback call from effect
   }, [isDescriptionExpanded, firstCastFocusKey]);
 
   if (isDescriptionExpanded) {
@@ -123,15 +139,19 @@ function DetailsInfo({
       <FlexBox
         direction="column"
         justify="space-between"
-        width={'100%'}
-        height="100%"
-        className="z-50"
-        padding="4dvh 4rem"
+        width="100dvw"
+        height="100dvh"
+        padding="4dvh 0 0 0"
+        className="absolute z-100 top-0 bg-black/80"
       >
-        <FlexBox className="flex-row" align="stretch" gap={3} css={{ maxHeight: '56dvh' }}>
+        <FlexBox align="start" height={'100%'} gap={5} padding="0 5dvh">
           <FlexBox
             className="shrink-0 overflow-hidden rounded-xl bg-black/35"
-            css={{ width: '34dvh', height: '52dvh' }}
+            css={{
+              height: isExpandedImageLandscape ? '44dvh' : '58dvh',
+              width: 'auto',
+              aspectRatio: isExpandedImageLandscape ? '16 / 9' : '3 / 4',
+            }}
           >
             <Image
               url={expandedImageSrc}
@@ -144,7 +164,7 @@ function DetailsInfo({
           </FlexBox>
 
           <FlexBox direction="column" gap={1.2} css={{ minWidth: 0 }}>
-            {!!fullTitle && <Title className="line-clamp-2">{fullTitle}</Title>}
+            {!!fullTitle && <Subtitle className="line-clamp-2">{fullTitle}</Subtitle>}
             <Tertiary
               className="overflow-y-auto pr-2"
               style={{ color: 'var(--text-secondary)', maxHeight: '40dvh' }}
@@ -155,8 +175,8 @@ function DetailsInfo({
         </FlexBox>
 
         {castMembers.length > 0 && (
-          <FlexBox direction="column" gap={1.2}>
-            <Tertiary style={{ color: 'var(--text-primary)' }}>{t('cast')}</Tertiary>
+          <FlexBox direction="column" gap={1.2} height={'35dvh'}>
+            <ListTitle style={{ color: 'var(--text-primary)' }}>{t('cast')}</ListTitle>
             <NavigationScrollView
               direction="horizontal"
               className="w-full gap-4 pb-[2dvh]"
@@ -196,7 +216,9 @@ function DetailsInfo({
         infoItems={infoItems}
         durationInfo={durationInfo}
         timeWatchedInfo={timeWatchedInfo}
+        mediaFormatBadges={mediaFormatBadges}
         customDescription={customDescription}
+        clickableDescription={!hideButtons}
         onDescriptionClick={openExpandedDescription}
       />
 
@@ -213,6 +235,7 @@ function DetailsInfo({
         >
           <DetailsActionButtons
             handlePlay={handlePlay}
+            handlePlayFromStart={handlePlayFromStart}
             handleMoreOptions={handleMoreOptions}
             handleMarkWatched={handleMarkWatched}
             handleToggleHideThumbnails={handleToggleHideThumbnails}

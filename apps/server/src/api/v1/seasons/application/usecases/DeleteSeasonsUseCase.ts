@@ -1,12 +1,9 @@
-import {
-  contentCleanupService,
-  useCases,
-} from '@/api/v1/shared/infrastructure/adapters/di/container';
+import { useCases } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { NotFoundException } from '@/api/v1/shared/infrastructure/web/exceptions/HTTPExceptions';
 import type { SeasonsRepositoryPort } from '../ports/SeasonsRepositoryPort';
 
 export class DeleteSeasonUseCase {
-  constructor(private seasonsRepo: SeasonsRepositoryPort) {}
+  constructor(private seasonsRepo: SeasonsRepositoryPort) { }
 
   async execute(id: string): Promise<void> {
     const season = await this.seasonsRepo.findById(id, 'few');
@@ -16,9 +13,6 @@ export class DeleteSeasonUseCase {
     for (const episode of season.episodes || []) {
       await useCases.deleteEpisode().execute(episode.id);
     }
-
-    // Delete local media files and folders
-    contentCleanupService.cleanSeason(id);
 
     await this.seasonsRepo.delete(id);
   }

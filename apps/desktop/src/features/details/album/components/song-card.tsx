@@ -3,6 +3,7 @@ import { memo } from 'react';
 import { AnimatedSoundBars } from '@/features/music-player';
 import { NavigationButton } from '@/shared/components/navigation';
 import { Tertiary } from '@/shared/components/text';
+import DolbyAtmosBadge from '@/shared/components/ui/dolby-atmos-badge';
 import FlexBox from '@/shared/components/ui/flex-box';
 
 interface SongCardProps {
@@ -10,6 +11,8 @@ interface SongCardProps {
   currentSongId?: string;
   focusedSongId?: string;
   isPlaying: boolean;
+  /** Number shown instead of the track number (position inside a playlist). */
+  displayNumber?: number;
   onClick: () => void;
   onFocus: () => void;
   onNavigateToRelated?: () => void;
@@ -20,6 +23,7 @@ function SongCard({
   currentSongId,
   focusedSongId,
   isPlaying,
+  displayNumber,
   onClick,
   onFocus,
   onNavigateToRelated,
@@ -45,7 +49,7 @@ function SongCard({
       }
     >
       <FlexBox justify="space-between" padding="0 1.5rem" width={'100%'}>
-        <FlexBox gap={1.5} items="center" justify="center" className="relative">
+        <FlexBox gap={1.5} align="center" items="center" justify="center" className="relative">
           <FlexBox justify="center" items="center" width={'1dvh'}>
             {isCurrentSong ? (
               <AnimatedSoundBars
@@ -54,10 +58,15 @@ function SongCard({
                 translate={false}
               />
             ) : (
-              <Tertiary className="text-current!">{song.trackNumber}</Tertiary>
+              <Tertiary className="text-current!">{displayNumber ?? song.trackNumber}</Tertiary>
             )}
           </FlexBox>
           <Tertiary className="text-current! truncate max-w-[70dvh]">{song.title}</Tertiary>
+          {/* Lowered so the baseline of the logo matches the title's: its box includes the
+              descender of the "y", which leaves the wordmark high when the boxes are centered */}
+          <FlexBox align="center" style={{ position: 'relative', top: '0.3dvh' }}>
+            {!!song.hasDolbyAtmos && <DolbyAtmosBadge height="1.5dvh" />}
+          </FlexBox>
         </FlexBox>
         <Tertiary className="text-current!">
           {song.duration ? formatTime(song.duration) : ''}

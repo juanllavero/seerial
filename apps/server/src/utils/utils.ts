@@ -1,5 +1,7 @@
-import fs from 'node:fs';
+import path from 'node:path';
 import axios from 'axios';
+import { fileSystemService } from '@/api/v1/shared/infrastructure/adapters/di/container';
+import { isSafePublicHttpUrl } from '@/utils/network-security';
 
 /**
  * Checks if a string is a valid URL
@@ -16,15 +18,26 @@ export const isValidURL = (urlString: string) => {
 };
 
 export const downloadImage = async (url: string, filePath: string) => {
+  if (!(await isSafePublicHttpUrl(url))) {
+    throw new Error('Blocked remote URL');
+  }
+
   try {
     const response = await axios({
       url,
       method: 'GET',
       responseType: 'stream',
+      timeout: 10000,
+      maxContentLength: 50 * 1024 * 1024,
+      maxBodyLength: 50 * 1024 * 1024,
+      maxRedirects: 3,
     });
 
+    // The folder may not exist yet (the media folder of a series is created with its first image)
+    fileSystemService.createFolder(path.dirname(filePath));
+
     return new Promise<void>((resolve, reject) => {
-      const writer = fs.createWriteStream(filePath);
+      const writer = fileSystemService.createWriteStream(filePath);
       response.data.pipe(writer);
       writer.on('finish', resolve);
       writer.on('error', reject);

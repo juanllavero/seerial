@@ -2,6 +2,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { useCallback } from 'react';
 
 const READY_POLL_INTERVAL_MS = 250;
+/** mpv still idle this long after a load means the file could not be opened. */
+const LOAD_FAILED_IDLE_MS = 3000;
 
 export interface MpvPlaybackStatus {
   position?: number;
@@ -44,6 +46,12 @@ export function useMpvPlayer() {
     [],
   );
 
+  /** Fast, approximate seek (nearest keyframe): for resuming, not for user seeks. */
+  const seekToKeyframe = useCallback(
+    (position: number) => invoke<void>('seek_keyframe', { position }),
+    [],
+  );
+
   const getPlaybackStatus = useCallback(() => invoke<MpvPlaybackStatus>('get_playback_status'), []);
 
   const setVolume = useCallback((volume: number) => invoke('set_volume', { volume }), []);
@@ -58,23 +66,50 @@ export function useMpvPlayer() {
     [],
   );
 
+  /**
+   * Adds a subtitle file (by URL) to the playing file without selecting it. Resolves with its mpv
+   * id (for {@link setExternalSubtitleTrack}), or null when mpv could not read it.
+   * mpv forgets these files on every load.
+   */
+  const addExternalSubtitle = useCallback(
+    (url: string, title: string, language: string) =>
+      invoke<number | null>('add_external_subtitle', { url, title, language }),
+    [],
+  );
+
+  const setExternalSubtitleTrack = useCallback(
+    (mpvId: number) => invoke('set_external_subtitle_track', { mpvId }),
+    [],
+  );
+
   const waitForReady = useCallback(async (timeoutMs: number): Promise<boolean> => {
     const startedAt = Date.now();
 
-    while (Date.now() - startedAt < timeoutMs) {
+    const pollUntilReady = async (): Promise<boolean> => {
+      if (Date.now() - startedAt >= timeoutMs) {
+        return false;
+      }
+
       try {
-        const duration = await invoke<number>('get_duration');
-        if (Number.isFinite(duration) && duration > 0) {
+        const status = await invoke<MpvPlaybackStatus>('get_playback_status');
+        const { duration } = status;
+        if (typeof duration === 'number' && Number.isFinite(duration) && duration > 0) {
           return true;
+        }
+        // Opening a file (even a slow one, e.g. a disk spinning up) leaves idle mode at once:
+        // still idle means mpv gave up on it, no point in waiting for the timeout
+        if (status.idleActive && Date.now() - startedAt >= LOAD_FAILED_IDLE_MS) {
+          return false;
         }
       } catch {
         // Keep polling until timeout to allow MPV buffering and metadata parsing.
       }
 
       await new Promise<void>((resolve) => setTimeout(resolve, READY_POLL_INTERVAL_MS));
-    }
+      return pollUntilReady();
+    };
 
-    return false;
+    return pollUntilReady();
   }, []);
 
   return {
@@ -88,10 +123,13 @@ export function useMpvPlayer() {
     getPosition,
     getDuration,
     setPosition,
+    seekToKeyframe,
     getPlaybackStatus,
     setVolume,
     setAudioTrack,
     setSubtitleTrack,
+    addExternalSubtitle,
+    setExternalSubtitleTrack,
     waitForReady,
   };
 }

@@ -7,6 +7,7 @@ import { FindPlayListByIdUseCase } from '@/api/v1/playlists/application/usecases
 import { RemoveSongFromPlayListUseCase } from '@/api/v1/playlists/application/usecases/RemoveSongFromPlayListUseCase';
 import { UpdatePlayListUseCase } from '@/api/v1/playlists/application/usecases/UpdatePlayListUseCase';
 import type { PlayList } from '@/api/v1/playlists/domain/PlayList';
+import type { SongsRepositoryPort } from '@/api/v1/songs/application/ports/SongsRepositoryPort';
 
 function buildPlayList(overrides: Partial<PlayList> = {}): PlayList {
   return {
@@ -23,10 +24,14 @@ function buildPlayListRepo(
   return {
     findAll: jest.fn(),
     findById: jest.fn(),
+    findByFolder: jest.fn(),
+    findByLibrary: jest.fn(),
     create: jest.fn(),
     update: jest.fn(),
     delete: jest.fn(),
     addSongToPlaylist: jest.fn(),
+    reorderSongs: jest.fn(),
+    reorderPlayLists: jest.fn(),
     removeSongFromPlaylist: jest.fn(),
     ...overrides,
   };
@@ -40,16 +45,17 @@ describe('Playlist use cases', () => {
         create: jest.fn().mockResolvedValue(playList),
       });
 
-      const result = await new CreatePlayListUseCase(repo).execute({
-        title: 'Road Trip',
-        description: 'Driving songs',
-      });
+      const result = await new CreatePlayListUseCase(repo).execute(
+        { title: 'Road Trip', description: 'Driving songs' },
+        'admin-1',
+      );
 
       expect(result).toEqual(playList);
       expect(repo.create).toHaveBeenCalledWith({
         id: '',
         title: 'Road Trip',
         description: 'Driving songs',
+        userId: 'admin-1',
       });
     });
   });
@@ -137,7 +143,10 @@ describe('Playlist use cases', () => {
         removeSongFromPlaylist: jest.fn().mockResolvedValue(undefined),
       });
 
-      await new RemoveSongFromPlayListUseCase(repo).execute('playlist-1', 'song-1');
+      await new RemoveSongFromPlayListUseCase(repo, {} as SongsRepositoryPort).execute(
+        'playlist-1',
+        'song-1',
+      );
 
       expect(repo.removeSongFromPlaylist).toHaveBeenCalledWith('playlist-1', 'song-1');
     });

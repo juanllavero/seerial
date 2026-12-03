@@ -1,9 +1,10 @@
-import { getCurrentFocusKey, setFocus } from '@noriginmedia/norigin-spatial-navigation';
+import { getCurrentFocusKey } from '@noriginmedia/norigin-spatial-navigation';
 import { API, apiClient, useReorderLibraryItems } from '@seerial/api';
 import { LibraryContentItemType, type LibraryItem, LibraryTypes } from '@seerial/domain';
-import { useDataStore, useGradientStore, useServerStore } from '@seerial/stores';
+import { useIsAdmin } from '@seerial/hooks';
+import { useDataStore, useGradientStore } from '@seerial/stores';
 import { useQueryClient } from '@tanstack/react-query';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { shallow } from 'zustand/shallow';
@@ -13,9 +14,128 @@ import CardContextMenu from '@/shared/components/ui/card-context-menu';
 import ContentCard, { type ReorderingArrows } from '@/shared/components/ui/content-card';
 import type { ScrollMode } from '@/shared/hooks/use-auto-scroll';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
+import { preloadInBackground } from '@/shared/images/image-preload';
+import { getImageSrc } from '@/shared/images/image-source';
+import { prefetchDetails, prefetchOnFocus } from '@/shared/prefetch/prefetch';
 import { useSettingsStore } from '@/shared/stores';
+import { getCardSubtitle, getCardWatchIndicator } from './card-info';
+import { useGridFocus } from './use-grid-focus';
 
 const GRID_GAP_REM = 1.25;
+
+interface LibraryContentState {
+  contextMenuItem: LibraryItem | null;
+  previousFocusKey?: string;
+  isReorderingMode: boolean;
+  reorderingItemId: string | null;
+  localItems: LibraryItem[];
+}
+
+type LibraryContentAction =
+  | { type: 'set-local-items'; items: LibraryItem[] }
+  | { type: 'open-context-menu'; item: LibraryItem; previousFocusKey?: string }
+  | { type: 'close-context-menu' }
+  | { type: 'enter-reorder-mode'; itemId: string }
+  | { type: 'exit-reorder-mode' }
+  | {
+      type: 'move-reorder-item';
+      itemId: string;
+      direction: 'up' | 'down' | 'left' | 'right';
+      itemsPerRow: number;
+    };
+
+function libraryContentReducer(
+  state: LibraryContentState,
+  action: LibraryContentAction,
+): LibraryContentState {
+  switch (action.type) {
+    case 'set-local-items':
+      return { ...state, localItems: action.items };
+    case 'open-context-menu':
+      return {
+        ...state,
+        contextMenuItem: action.item,
+        previousFocusKey: action.previousFocusKey,
+      };
+    case 'close-context-menu':
+      return { ...state, contextMenuItem: null };
+    case 'enter-reorder-mode':
+      return {
+        ...state,
+        isReorderingMode: true,
+        reorderingItemId: action.itemId,
+      };
+    case 'exit-reorder-mode':
+      return {
+        ...state,
+        isReorderingMode: false,
+        reorderingItemId: null,
+      };
+    case 'move-reorder-item': {
+      const idx = state.localItems.findIndex((item) => item.id === action.itemId);
+      if (idx === -1) {
+        return state;
+      }
+
+      let newIdx = idx;
+      if (action.direction === 'left') {
+        newIdx = idx - 1;
+      } else if (action.direction === 'right') {
+        newIdx = idx + 1;
+      } else if (action.direction === 'up') {
+        newIdx = idx - action.itemsPerRow;
+      } else if (action.direction === 'down') {
+        newIdx = idx + action.itemsPerRow;
+      }
+
+      if (newIdx < 0 || newIdx >= state.localItems.length) {
+        return state;
+      }
+
+      const next = [...state.localItems];
+      [next[idx], next[newIdx]] = [next[newIdx], next[idx]];
+      return { ...state, localItems: next };
+    }
+    default:
+      return state;
+  }
+}
+
+const EAGER_ROWS = 5;
+
+function uniqueById(items: LibraryItem[]): LibraryItem[] {
+  return [...new Map(items.map((item) => [item.id, item])).values()];
+}
+
+function getReorderingArrows(
+  isItemReordering: boolean,
+  idx: number,
+  finalItemsPerRow: number,
+  totalItems: number,
+): ReorderingArrows | undefined {
+  if (!isItemReordering) {
+    return undefined;
+  }
+
+  return {
+    up: idx - finalItemsPerRow >= 0,
+    down: idx + finalItemsPerRow < totalItems,
+    left: idx > 0,
+    right: idx < totalItems - 1,
+  };
+}
+
+function getItemImageSource(item: LibraryItem): string {
+  return item.images && item.images.length === 1 ? item.images[0] : (item.coverSrc ?? '');
+}
+
+function getItemCollageImages(item: LibraryItem): string[] | undefined {
+  return item.images && item.images.length > 1 ? item.images : undefined;
+}
+
+function getItemAspectRatio(isMusicLibrary: boolean, itemType: LibraryItem['type']): '1' | '2/3' {
+  return isMusicLibrary || itemType === LibraryContentItemType.ALBUM ? '1' : '2/3';
+}
 
 interface LibraryContentProps {
   content: LibraryItem[] | undefined;
@@ -25,6 +145,11 @@ interface LibraryContentProps {
   setSelectedElement: (item: LibraryItem) => void;
   scrollMode?: ScrollMode;
   isRestoringFocus?: boolean;
+  /**
+   * Persists a new order of the items when they are not the content of a library (playlists).
+   * Setting it also enables the reorder mode in music content.
+   */
+  onReorder?: (orderedItems: { id: string; type: string }[]) => Promise<unknown>;
 }
 
 function LibraryContent({
@@ -35,18 +160,21 @@ function LibraryContent({
   setSelectedElement,
   scrollMode = 'start',
   isRestoringFocus = true,
+  onReorder,
 }: LibraryContentProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  // Reordering changes the order for everybody: only administrators can persist it
+  const isAdmin = useIsAdmin();
   const setGradientImageSrc = useGradientStore((state) => state.setGradientImageSrc);
-  const currentUser = useServerStore((state) => state.currentUser);
 
   useEffect(() => {
     const src = selectedElement?.coverSrc || selectedElement?.images?.[0] || '';
     setGradientImageSrc(src);
   }, [selectedElement, setGradientImageSrc]);
   const itemsPerRow = useSettingsStore((s) => s.settings.cardsPerRow);
+  const showWatchIndicator = useSettingsStore((s) => s.settings.watchedIndicator);
   const isMusicLibrary = libraryType === LibraryTypes.MUSIC;
   const finalItemsPerRow = isMusicLibrary ? itemsPerRow - 1 : itemsPerRow; // Music libraries have smaller cards, so we can fit more in the same space.
   const cardWidth = `calc((100% - ${(finalItemsPerRow - 1) * GRID_GAP_REM}rem) / ${finalItemsPerRow})`;
@@ -59,46 +187,45 @@ function LibraryContent({
     }),
     shallow,
   );
-
-  // Context menu state
-  const [contextMenuItem, setContextMenuItem] = useState<LibraryItem | null>(null);
-  const [previousFocusKey, setPreviousFocusKey] = useState<string | undefined>(undefined);
-
-  // Reorder state
-  const [isReorderingMode, setIsReorderingMode] = useState(false);
-  const [reorderingItemId, setReorderingItemId] = useState<string | null>(null);
-  const [localItems, setLocalItems] = useState<LibraryItem[]>([]);
-  // Keep a ref to localItems so event handlers in reorder always have the latest value.
+  const [libraryState, dispatch] = useReducer(libraryContentReducer, {
+    contextMenuItem: null,
+    previousFocusKey: undefined,
+    isReorderingMode: false,
+    reorderingItemId: null,
+    localItems: uniqueById(content ?? []),
+  });
+  const { contextMenuItem, previousFocusKey, isReorderingMode, reorderingItemId, localItems } =
+    libraryState;
   const localItemsRef = useRef(localItems);
   localItemsRef.current = localItems;
 
+  const isReorderingModeRef = useRef(isReorderingMode);
+  isReorderingModeRef.current = isReorderingMode;
+
+  useEffect(() => {
+    if (!isReorderingModeRef.current && content) {
+      dispatch({ type: 'set-local-items', items: uniqueById(content) });
+    }
+  }, [content]);
+
   const { mutateAsync: reorderItems } = useReorderLibraryItems(libraryId ?? '');
 
-  useEffect(() => {
-    if (lastFocusedElementId && content?.find((item) => item.id === lastFocusedElementId)) {
-      setFocus(lastFocusedElementId);
-    } else if (content && content.length > 0) {
-      setFocus(content[0].id);
-    }
-  }, [lastFocusedElementId, content]);
-
-  // Sync localItems when content changes and we're not in reorder mode
-  useEffect(() => {
-    if (!isReorderingMode && content) {
-      setLocalItems(content);
-    }
-  }, [content, isReorderingMode]);
+  const { focusedId, rememberFocus } = useGridFocus(content, lastFocusedElementId);
 
   const handleFocus = useCallback(
     (item: LibraryItem) => {
+      if (!rememberFocus(item.id)) return;
       setSelectedElement(item);
       setLastFocusedElementId(item.id);
+      prefetchOnFocus(item);
     },
-    [setSelectedElement, setLastFocusedElementId],
+    [rememberFocus, setSelectedElement, setLastFocusedElementId],
   );
 
   const handleAction = useCallback(
     (item: LibraryItem) => {
+      // The page transition takes a moment: use it
+      void prefetchDetails(item);
       navigate(
         `/details/${item.type}/${item.id}${item.type === 'collection' ? `/${libraryType}` : ''}`,
         {
@@ -122,10 +249,7 @@ function LibraryContent({
         if (item.type === 'movie') {
           await apiClient.post(API.movies.setWatchState(item.id), { watched });
         } else if (item.type === 'series') {
-          await apiClient.post(API.series.setWatchState(item.id), {
-            watched,
-            userId: currentUser?.id,
-          });
+          await apiClient.post(API.series.setWatchState(item.id), { watched });
         } else if (item.type === 'collection') {
           const res = await apiClient.get<{
             movies: LibraryItem[];
@@ -136,7 +260,7 @@ function LibraryContent({
               apiClient.post(API.movies.setWatchState(m.id), { watched }),
             ),
             ...res.data.series.map((s) =>
-              apiClient.post(API.series.setWatchState(s.id), { watched, userId: currentUser?.id }),
+              apiClient.post(API.series.setWatchState(s.id), { watched }),
             ),
           ]);
         }
@@ -145,24 +269,63 @@ function LibraryContent({
         // Silently fail
       }
     },
-    [currentUser, queryClient, libraryId],
+    [queryClient, libraryId],
   );
 
-  const handleExitReorder = useCallback(async () => {
-    setIsReorderingMode(false);
-    setReorderingItemId(null);
-    if (libraryId) {
+  const handleReorderMove = useCallback(
+    async (itemId: string, direction: 'up' | 'down' | 'left' | 'right') => {
+      const items = localItemsRef.current;
+      const idx = items.findIndex((item) => item.id === itemId);
+      if (idx === -1) return;
+
+      let newIdx = idx;
+      if (direction === 'left') newIdx = idx - 1;
+      else if (direction === 'right') newIdx = idx + 1;
+      else if (direction === 'up') newIdx = idx - finalItemsPerRow;
+      else if (direction === 'down') newIdx = idx + finalItemsPerRow;
+
+      if (newIdx < 0 || newIdx >= items.length) return;
+
+      const next = [...items];
+
+      const [movedItem] = next.splice(idx, 1);
+
+      next.splice(newIdx, 0, movedItem);
+
+      dispatch({ type: 'set-local-items', items: next });
+
+      setTimeout(() => {
+        const el = document.querySelector(`[data-focus-key="${itemId}"]`);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 50);
+
+      const orderedItems = next.map((item) => ({ id: item.id, type: item.type }));
+
       try {
-        await reorderItems({
-          libraryId,
-          orderedItems: localItemsRef.current.map((item) => ({ id: item.id, type: item.type })),
-        });
-        await queryClient.invalidateQueries({ queryKey: ['libraries', 'content', libraryId] });
-      } catch {
-        // Silently fail
+        if (onReorder) {
+          await onReorder(orderedItems);
+        } else if (libraryId) {
+          await reorderItems({ orderedItems });
+          queryClient.invalidateQueries({ queryKey: ['libraries', 'content', libraryId] });
+        }
+      } catch (error) {
+        console.error('Error reordering items:', error);
       }
-    }
-  }, [libraryId, reorderItems, queryClient]);
+    },
+    [finalItemsPerRow, libraryId, onReorder, reorderItems, queryClient],
+  );
+
+  const handleExitReorder = useCallback(() => {
+    dispatch({ type: 'exit-reorder-mode' });
+  }, []);
+
+  const handleLongPress = useCallback((item: LibraryItem) => {
+    dispatch({
+      type: 'open-context-menu',
+      item,
+      previousFocusKey: getCurrentFocusKey() ?? item.id,
+    });
+  }, []);
 
   useKeyboardBack({
     enabled: isReorderingMode,
@@ -171,56 +334,50 @@ function LibraryContent({
     preAction: handleExitReorder,
   });
 
-  const handleReorderMove = useCallback(
-    (itemId: string, direction: 'up' | 'down' | 'left' | 'right') => {
-      setLocalItems((prev) => {
-        const idx = prev.findIndex((i) => i.id === itemId);
-        if (idx === -1) return prev;
-        let newIdx = idx;
-        if (direction === 'left') newIdx = idx - 1;
-        else if (direction === 'right') newIdx = idx + 1;
-        else if (direction === 'up') newIdx = idx - finalItemsPerRow;
-        else if (direction === 'down') newIdx = idx + finalItemsPerRow;
-        if (newIdx < 0 || newIdx >= prev.length) return prev;
-        const next = [...prev];
-        [next[idx], next[newIdx]] = [next[newIdx], next[idx]];
-        return next;
-      });
-    },
-    [finalItemsPerRow],
+  // Posters of the rows around the focused one are loaded before they are scrolled into view
+  const focusedIndex = Math.max(
+    0,
+    localItems.findIndex((item) => item.id === focusedId),
   );
 
-  const handleLongPress = useCallback((item: LibraryItem) => {
-    setPreviousFocusKey(getCurrentFocusKey() ?? item.id);
-    setContextMenuItem(item);
-  }, []);
+  // The rest of the posters are downloaded behind, the closest to the focus first
+  const focusedIndexRef = useRef(focusedIndex);
+  focusedIndexRef.current = focusedIndex;
+  useEffect(() => {
+    const start = focusedIndexRef.current;
+    const sources = [...localItems.slice(start), ...localItems.slice(0, start).reverse()].map(
+      (item) =>
+        getImageSrc(getItemCollageImages(item)?.[0] ?? getItemImageSource(item), {
+          tmdbSize: 'w500',
+        }),
+    );
+    return preloadInBackground(sources);
+  }, [localItems]);
 
   const cards = useMemo(
     () =>
       localItems.map((item, idx) => {
         const isItemReordering = isReorderingMode && reorderingItemId === item.id;
-        const reorderingArrows: ReorderingArrows | undefined = isItemReordering
-          ? {
-              up: idx - finalItemsPerRow >= 0,
-              down: idx + finalItemsPerRow < localItems.length,
-              left: idx > 0,
-              right: idx < localItems.length - 1,
-            }
-          : undefined;
+        const reorderingArrows = getReorderingArrows(
+          isItemReordering,
+          idx,
+          finalItemsPerRow,
+          localItems.length,
+        );
 
         return (
           <ContentCard
             key={item.id}
             customKey={item.id}
+            eagerImage={Math.abs(idx - focusedIndex) <= finalItemsPerRow * EAGER_ROWS}
             title={item.title}
-            subtitle={item.years}
+            subtitle={getCardSubtitle(item, libraryType, t)}
+            {...(showWatchIndicator ? getCardWatchIndicator(item) : {})}
             width={cardWidth}
             onFocus={() => handleFocus(item)}
-            aspectRatio={isMusicLibrary || item.type === LibraryContentItemType.ALBUM ? '1' : '2/3'}
-            imgSrc={
-              item.images && item.images.length === 1 ? item.images[0] : (item.coverSrc ?? '')
-            }
-            collageImages={item.images && item.images.length > 1 ? item.images : undefined}
+            aspectRatio={getItemAspectRatio(isMusicLibrary, item.type)}
+            imgSrc={getItemImageSource(item)}
+            collageImages={getItemCollageImages(item)}
             defaultImageSrc={defaultImageSrc}
             action={() => {
               if (isReorderingMode && reorderingItemId === item.id) {
@@ -238,6 +395,7 @@ function LibraryContent({
       }),
     [
       localItems,
+      focusedIndex,
       cardWidth,
       isMusicLibrary,
       defaultImageSrc,
@@ -249,16 +407,19 @@ function LibraryContent({
       isReorderingMode,
       reorderingItemId,
       finalItemsPerRow,
+      libraryType,
+      showWatchIndicator,
+      t,
     ],
   );
 
   return (
     <Page padding="0 4dvh">
       <NavigationGridView
-        className="z-10 flex-1 gap-5 content-start pt-[2dvh] pb-[4dvh]"
+        className="z-10 w-full flex-1 gap-5 content-start pt-[2dvh] pb-[4dvh]"
         style={{ gap: `${GRID_GAP_REM}rem` }}
         scrollMode={scrollMode}
-        focusedElementId={lastFocusedElementId}
+        focusedElementId={focusedId}
         isRestoringFocus={isRestoringFocus}
       >
         {cards}
@@ -268,22 +429,29 @@ function LibraryContent({
         <CardContextMenu
           title={contextMenuItem.title}
           previousFocusKey={previousFocusKey}
-          onClose={() => setContextMenuItem(null)}
+          onClose={() => dispatch({ type: 'close-context-menu' })}
           items={
-            isMusicLibrary
+            isMusicLibrary && !onReorder
               ? []
               : [
-                  {
-                    label: t('reorderMode'),
-                    action: () => {
-                      setIsReorderingMode(true);
-                      setReorderingItemId(contextMenuItem.id);
-                    },
-                  },
-                  {
-                    label: t('markAsWatched'),
-                    action: () => handleMarkWatched(contextMenuItem, true),
-                  },
+                  ...(isAdmin
+                    ? [
+                        {
+                          label: t('reorderMode'),
+                          action: () => {
+                            dispatch({ type: 'enter-reorder-mode', itemId: contextMenuItem.id });
+                          },
+                        },
+                      ]
+                    : []),
+                  ...(isMusicLibrary
+                    ? []
+                    : [
+                        {
+                          label: t('markAsWatched'),
+                          action: () => handleMarkWatched(contextMenuItem, true),
+                        },
+                      ]),
                 ]
           }
         />

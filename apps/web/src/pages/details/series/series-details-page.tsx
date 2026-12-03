@@ -3,7 +3,7 @@ import type { Season, Series } from '@seerial/domain';
 import { useIsAdmin } from '@seerial/hooks';
 import { useDataStore, useServerStore } from '@seerial/stores';
 import { t } from 'i18next';
-import { Pencil } from 'lucide-react';
+import { Pencil, ScanSearch, Trash2 } from 'lucide-react';
 import { useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { shallow } from 'zustand/shallow';
@@ -11,7 +11,6 @@ import { useDialogStore } from '@/features/management';
 import {
   CastList,
   SeriesMyListButton as MyListButton,
-  SeriesPlayButton as PlayButton,
   SeriesSeasonContent as SeasonContent,
   SeriesSeasonSelectable as SeasonSelectable,
 } from '@/features/media-details';
@@ -24,6 +23,7 @@ import { MarkWatchedIcon, UnmarkWatchedIcon } from '@/shared/ui/icon-library';
 import LazyImage from '@/shared/ui/lazy-image';
 import NotFound from '@/shared/ui/not-found';
 import { Skeleton } from '@/shared/ui/skeleton';
+import LogoImage from '@/shared/ui/logo-image';
 function SeriesDetailsPage() {
   const { seriesId } = useParams();
   const { selectedSeasonId, selectSeason, setCurrentBackground, currentBackground } = useDataStore(
@@ -89,14 +89,7 @@ function SeriesDetailsPage() {
     const logoUrl = series.logoSrc;
 
     if (logoUrl && logoUrl !== '') {
-      return (
-        <LazyImage
-          url={logoUrl}
-          maxHeight={isMobile ? '100%' : 200}
-          width={isMobile ? '100%' : 350}
-          errorSrc="/img/Default_video_thumbnail.jpg"
-        />
-      );
+      return <LogoImage className="mt-5 pb-5" imageUrl={logoUrl} />;
     } else {
       return (
         <span
@@ -113,11 +106,7 @@ function SeriesDetailsPage() {
 
   const toggleSeasonWatched = async () => {
     if (season) {
-      await create(API.seasons.setWatchState(season.id), {
-        seasonId: season.id,
-        watched: !isWatched,
-        userId: user?.id,
-      });
+      await create(API.seasons.setWatchState(season.id), { watched: !isWatched });
 
       mutateSeries();
     }
@@ -152,10 +141,9 @@ function SeriesDetailsPage() {
                 <FlexBox className="image-container">
                   <LazyImage
                     url={series.coverSrc}
-                    width={330}
-                    maxHeight={495}
-                    height={495}
-                    errorSrc={'/img/fileNotFound.jpg'}
+                    width={'27dvh'}
+                    height={'40dvh'}
+                    className="rounded-sm"
                   />
                 </FlexBox>
               ))}
@@ -222,10 +210,6 @@ function SeriesDetailsPage() {
             </span>
           </FlexBox>
           <FlexBox gap={1} wrap="wrap">
-            <PlayButton
-              selectedSeasonId={selectedSeasonId}
-              currentlyWatchingEpisodeId={undefined}
-            />
             {!isMobile && (
               <>
                 <Button
@@ -249,6 +233,24 @@ function SeriesDetailsPage() {
                 }}
               >
                 <Pencil />
+              </Button>
+            )}
+            {isAdmin && seriesId && (
+              <Button
+                variant={'ghost'}
+                title={t('correctIdentification')}
+                onClick={() => openDialog('identification', { seriesId })}
+              >
+                <ScanSearch />
+              </Button>
+            )}
+            {isAdmin && seriesId && (
+              <Button
+                variant={'ghost'}
+                title={t('deleteSeries')}
+                onClick={() => openDialog('deleteSeries', { id: seriesId })}
+              >
+                <Trash2 />
               </Button>
             )}
             {/* <Button

@@ -1,18 +1,22 @@
+import type { Readable } from 'node:stream';
+import { serveFileWithRanges } from '@/api/v1/shared/infrastructure/web/http/RangeFileResponder';
 import type { Request as ExpressRequest, Response as ExpressResponse } from 'express';
+import path from 'node:path';
+import { fileSystemService } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { executeFfmpegPipeToStream } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/nativeFfmpeg';
 import {
-  getSystemAllowedPaths,
-  sanitizeVideoPath,
+    getSystemAllowedPaths,
+    sanitizeVideoPath,
 } from '@/api/v1/shared/infrastructure/services/SanitizationService';
 import {
-  BadRequestException,
-  NotFoundException,
+    BadRequestException,
+    NotFoundException,
 } from '@/api/v1/shared/infrastructure/web/exceptions/HTTPExceptions';
 import { messages } from '@/config/messages';
 import logger from '@/utils/logger';
 import type {
-  TranscodeVideoParams,
-  VideoProcessingServicePort,
+    TranscodeVideoParams,
+    VideoProcessingServicePort,
 } from '../../application/ports/VideoProcessingServicePort';
 
 const videoProcessingLogger = logger.child({ category: 'Video Processing' });
@@ -41,7 +45,7 @@ export class VideoProcessingServiceImpl implements VideoProcessingServicePort {
         true, // Must exist
       );
 
-      if (!require('node:fs').existsSync(sanitizedVideoPath)) {
+      if (!fileSystemService.existsSync(sanitizedVideoPath)) {
         throw new NotFoundException(messages.errors.notFound.video);
       }
 
@@ -124,8 +128,6 @@ export class VideoProcessingServiceImpl implements VideoProcessingServicePort {
 
   streamDirectVideoFile(req: ExpressRequest, res: ExpressResponse): void {
     const { path: videoPath } = req.videoParams;
-    const fs = require('node:fs');
-    const path = require('node:path');
 
     try {
       const sanitizedVideoPath = sanitizeVideoPath(
@@ -134,45 +136,25 @@ export class VideoProcessingServiceImpl implements VideoProcessingServicePort {
         true, // Must exist
       );
 
-      if (!fs.existsSync(sanitizedVideoPath)) {
+      if (!fileSystemService.existsSync(sanitizedVideoPath)) {
         throw new NotFoundException(messages.errors.notFound.video);
       }
 
-      const stat = fs.statSync(sanitizedVideoPath);
-      const fileSize = stat.size;
-      const range = req.headers.range;
-
-      if (range) {
-        const parts = range.replace(/bytes=/, '').split('-');
-        const start = parseInt(parts[0], 10);
-        const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
-
-        if (start >= fileSize) {
-          res.status(416).send(`Requested range not satisfiable\n${start} >= ${fileSize}`);
-          return;
-        }
-
-        const chunkSize = end - start + 1;
-        const file = fs.createReadStream(sanitizedVideoPath, { start, end });
-        const ext = path.extname(sanitizedVideoPath).toLowerCase();
-        const contentType = this.getVideoContentType(ext);
-
-        res.writeHead(206, {
-          'Content-Range': `bytes ${start}-${end}/${fileSize}`,
-          'Accept-Ranges': 'bytes',
-          'Content-Length': chunkSize,
-          'Content-Type': contentType,
-          'Cross-Origin-Resource-Policy': 'cross-origin',
-        });
-        file.pipe(res);
-      } else {
-        res.writeHead(200, {
-          'Content-Length': fileSize,
-          'Content-Type': 'video/mp4',
-          'Cross-Origin-Resource-Policy': 'cross-origin',
-        });
-        fs.createReadStream(sanitizedVideoPath).pipe(res);
+      const stat = fileSystemService.getFileStatsSync(sanitizedVideoPath);
+      if (!stat) {
+        throw new NotFoundException(messages.errors.notFound.video);
       }
+      const ext = path.extname(sanitizedVideoPath).toLowerCase();
+
+      serveFileWithRanges({
+        req,
+        res,
+        size: stat.size,
+        contentType: this.getVideoContentType(ext),
+        headers: { 'Cross-Origin-Resource-Policy': 'cross-origin' },
+        open: (range) =>
+          fileSystemService.createReadStream(sanitizedVideoPath, range) as Readable,
+      });
     } catch (error) {
       const message = error instanceof Error ? error.message : `Invalid video path: ${videoPath}`;
       throw new BadRequestException(message);

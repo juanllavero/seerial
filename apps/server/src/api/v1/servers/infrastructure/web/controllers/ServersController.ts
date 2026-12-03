@@ -10,6 +10,7 @@ import { messages } from '@/config/messages';
 import type {
   ServerConfigDTO,
   ServerConfigResponse,
+  ServerPublicInfoResponse,
   ServerStatusResponse,
   ServerUserDTO,
   UpdateServerConfigDTO,
@@ -17,14 +18,35 @@ import type {
 } from '../../../application/dtos/ServerDTOs';
 import type { Server } from '../../../domain/Server';
 import { ServerConfigService } from '../../services/ServerConfigService';
+import { DEFAULT_SERVER_CONFIG, loadServerConfig } from '../../services/ServerSettings';
 
 @Route('servers')
 @Tags('Servers')
 export class ServersController extends Controller {
   /**
+   * Minimal public server info, used by clients before login to detect the server and show the
+   * profile picker. Deliberately exposes nothing else (no API key status, no config).
+   */
+  @Get('public')
+  @Security('public')
+  public async getPublicInfo(): Promise<ApiResponse<ServerPublicInfoResponse>> {
+    const allUsers: User[] = await useCases.getAllUsers().execute();
+
+    return ApiResponse.success(
+      {
+        id: ServerConfigService.serverConfig.id,
+        name: ServerConfigService.serverConfig.name,
+        users: allUsers.map((u) => ({ id: u.id, username: u.username, avatar: u.avatar })),
+      },
+      messages.success.fetch,
+    );
+  }
+
+  /**
    * Get server status
    */
   @Get()
+  @Security('cookieAuth')
   public async getServerStatus(): Promise<ApiResponse<ServerStatusResponse>> {
     const getUsers = useCases.getAllUsers();
     const allUsers: User[] = await getUsers.execute();
@@ -57,56 +79,17 @@ export class ServersController extends Controller {
   }
 
   /**
-   * Update server configuration
-   */
-  @Patch('{id}')
-  @Security('adminAuth')
-  public async update(
-    @Path() id: string,
-    @Body() body: UpdateServerDTO,
-  ): Promise<ApiResponse<Server>> {
-    const result = await useCases.updateServer().execute(id, body);
-    return ApiResponse.success(result, messages.success.update);
-  }
-
-  /**
    * Get a specific server config setting
    */
   @Get('config/{key}')
   @Security('adminAuth')
   public async getServerConfigKey(@Path() key: string): Promise<ApiResponse<ServerConfigResponse>> {
-    const SERVER_CONFIG_FILE = fileSystemService.getExternalPath(
-      'resources/config/serverConfig.json',
-    );
+    const { config: configData } = loadServerConfig();
 
-    const defaultServerConfig = {
-      autoScan: false,
-      autoScanPeriod: 'never',
-      generateChapters: 'never',
-      autoSelectTracks: true,
-      preferAudioLan: 'es-ES',
-      preferSubsLan: 'es-ES',
-      subsMode: 'autoSubs',
-      tempTranscodeFolder: '',
-      transcodeBuffer: 60,
-      transcodePreset: 'veryfast',
-      maxTranscodeProcesses: 4,
-      automaticUpdates: false,
-    };
-
-    // Restrict to known keys to prevent prototype pollution via path parameter
-    const allowedKeys = Object.keys(defaultServerConfig) as (keyof typeof defaultServerConfig)[];
-    if (!(allowedKeys as string[]).includes(key)) {
-      this.setStatus(400);
-      return ApiResponse.success({ key, value: null }, messages.success.fetch);
-    }
-
-    fileSystemService.createJSONFile(SERVER_CONFIG_FILE, defaultServerConfig);
-    const configData = JSON.parse(
-      fileSystemService.readFileSync(SERVER_CONFIG_FILE, 'utf8'),
-    ) as Record<string, unknown>;
-
-    const value = Object.hasOwn(configData, key) ? configData[key] : null;
+    // Restrict key lookup to known settings while keeping backward-compatible null responses.
+    const allowedKeys = Object.keys(DEFAULT_SERVER_CONFIG) as string[];
+    const isAllowedKey = allowedKeys.includes(key);
+    const value = isAllowedKey && Object.hasOwn(configData, key) ? configData[key] : null;
     return ApiResponse.success({ key, value }, messages.success.fetch);
   }
 
@@ -116,28 +99,8 @@ export class ServersController extends Controller {
   @Get('config')
   @Security('adminAuth')
   public async getServerConfig(): Promise<ApiResponse<ServerConfigDTO>> {
-    const SERVER_CONFIG_FILE = fileSystemService.getExternalPath(
-      'resources/config/serverConfig.json',
-    );
-
-    const defaultServerConfig = {
-      autoScan: false,
-      autoScanPeriod: 'never',
-      generateChapters: 'never',
-      autoSelectTracks: true,
-      preferAudioLan: 'es-ES',
-      preferSubsLan: 'es-ES',
-      subsMode: 'autoSubs',
-      tempTranscodeFolder: '',
-      transcodeBuffer: 60,
-      transcodePreset: 'veryfast',
-      maxTranscodeProcesses: 4,
-      automaticUpdates: false,
-    };
-
-    fileSystemService.createJSONFile(SERVER_CONFIG_FILE, defaultServerConfig);
-    const configData = JSON.parse(fileSystemService.readFileSync(SERVER_CONFIG_FILE, 'utf8'));
-    return ApiResponse.success(configData, messages.success.fetch);
+    const { config } = loadServerConfig();
+    return ApiResponse.success(config as unknown as ServerConfigDTO, messages.success.fetch);
   }
 
   /**
@@ -148,33 +111,28 @@ export class ServersController extends Controller {
   public async updateServerConfig(
     @Body() body: UpdateServerConfigDTO,
   ): Promise<ApiResponse<ServerConfigDTO>> {
-    const SERVER_CONFIG_FILE = fileSystemService.getExternalPath(
-      'resources/config/serverConfig.json',
-    );
+    const { file, config } = loadServerConfig();
+    const configData = { ...config, ...body };
 
-    const defaultServerConfig = {
-      autoScan: false,
-      autoScanPeriod: 'never',
-      generateChapters: 'never',
-      autoSelectTracks: true,
-      preferAudioLan: 'es-ES',
-      preferSubsLan: 'es-ES',
-      subsMode: 'autoSubs',
-      tempTranscodeFolder: '',
-      transcodeBuffer: 60,
-      transcodePreset: 'veryfast',
-      maxTranscodeProcesses: 4,
-      automaticUpdates: false,
-    };
+    // Synchronous on purpose: the client sends several PATCH requests back to back, and an
+    // un-awaited async write let them overlap and corrupt the file.
+    fileSystemService.writeFileSync(file, JSON.stringify(configData, null, 2));
 
-    fileSystemService.createJSONFile(SERVER_CONFIG_FILE, defaultServerConfig);
-    const updates = body;
-    let configData = JSON.parse(fileSystemService.readFileSync(SERVER_CONFIG_FILE, 'utf8'));
+    return ApiResponse.success(configData as unknown as ServerConfigDTO, messages.success.update);
+  }
 
-    configData = { ...configData, ...updates };
-
-    fileSystemService.writeFile(SERVER_CONFIG_FILE, JSON.stringify(configData, null, 2));
-
-    return ApiResponse.success(configData, messages.success.update);
+  /**
+   * Update server configuration.
+   * Declared after the static `config` routes: otherwise `PATCH /servers/config` would be
+   * captured by this `{id}` route.
+   */
+  @Patch('{id}')
+  @Security('adminAuth')
+  public async update(
+    @Path() id: string,
+    @Body() body: UpdateServerDTO,
+  ): Promise<ApiResponse<Server>> {
+    const result = await useCases.updateServer().execute(id, body);
+    return ApiResponse.success(result, messages.success.update);
   }
 }

@@ -8,12 +8,13 @@ import {
 } from '@seerial/api';
 import {
   type DetailsData,
-  formatDate,
   formatTimeForView,
   getAudioTrack,
+  getMediaFormatBadges,
   getSubtitleTrack,
   type LibraryType,
   type Movie,
+  needsMediaFormatAnalysis,
   type Video,
 } from '@seerial/domain';
 import { useServerStore } from '@seerial/stores';
@@ -25,8 +26,11 @@ import { shallow } from 'zustand/shallow';
 import DetailsBackgroundLayers from '@/shared/components/details/details-background-layers';
 import DetailsBackgroundPlayback from '@/shared/components/details/details-background-playback';
 import DetailsInfo from '@/shared/components/details/details-info';
+import DetailsOptionsMenu from '@/shared/components/details/details-options-menu';
 import Page from '@/shared/components/page';
-import { DetailsWithRelatedContent } from '../shared';
+import { formatAudioSummary, formatSubtitleSummary } from '@/shared/utils/track-labels';
+import { getWatchProgress } from '@/shared/utils/watch-progress';
+import DetailsWithRelatedContent from '../shared/details-with-related-content';
 
 interface MovieDetailsProps {
   movie: Movie | undefined;
@@ -37,10 +41,11 @@ interface MovieDetailsProps {
 }
 
 function MovieDetails({ movie, isLoading, details, collectionId, libraryType }: MovieDetailsProps) {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [selectedVideo, selectVideo] = useState<Video | null>(null);
   const [resolvedVideoData, setResolvedVideoData] = useState<Map<string, Video>>(new Map());
   const [isBackgroundVideoVisible, setIsBackgroundVideoVisible] = useState(false);
+  const [isOptionsOpen, setIsOptionsOpen] = useState(false);
   const backgroundImageSrc = details?.backgroundSrc ?? movie?.backgroundSrc ?? movie?.coverSrc;
   const queryClient = useQueryClient();
   const { currentUser } = useServerStore(
@@ -70,6 +75,12 @@ function MovieDetails({ movie, isLoading, details, collectionId, libraryType }: 
     }
   }, [navigate, selectedVideo]);
 
+  const handlePlayFromStart = useCallback(() => {
+    if (selectedVideo) {
+      navigate(`/video-player/${selectedVideo.id}`, { state: { fromStart: true } });
+    }
+  }, [navigate, selectedVideo]);
+
   const isWatched = useMemo(() => {
     return (
       movie?.watchLists?.some(
@@ -87,10 +98,17 @@ function MovieDetails({ movie, isLoading, details, collectionId, libraryType }: 
     await queryClient.invalidateQueries({
       queryKey: ['movies', 'get', movie.id],
     });
+    await queryClient.invalidateQueries({ queryKey: ['libraries'] });
   }, [movie, isUpdatingWatchState, isWatched, queryClient, setMovieWatchState]);
 
   useEffect(() => {
-    if (!selectedVideo?.id || (selectedVideo.audioTracks && selectedVideo.audioTracks.length > 0))
+    // Analyse the video when it has no tracks yet, or when it was analysed before Dolby Atmos
+    // detection existed (its tracks carry no Atmos information)
+    const hasTracks = !!selectedVideo?.audioTracks && selectedVideo.audioTracks.length > 0;
+    if (
+      !selectedVideo?.id ||
+      (hasTracks && !needsMediaFormatAnalysis(selectedVideo.audioTracks, selectedVideo.videoTracks))
+    )
       return;
     if (resolvedVideoData.has(selectedVideo.id)) return;
 
@@ -109,20 +127,38 @@ function MovieDetails({ movie, isLoading, details, collectionId, libraryType }: 
     [selectedVideo, resolvedVideoData],
   );
 
-  const movieAudioInfo = useMemo(() => {
+  // Audio track that will play for this user (their own pick or the library preference)
+  const selectedAudioTrack = useMemo(() => {
     if (!effectiveVideo || !library) return undefined;
-    return getAudioTrack(library.preferAudioLan ?? '', effectiveVideo)?.displayTitle;
+    return getAudioTrack(library.preferAudioLan ?? '', effectiveVideo) ?? undefined;
   }, [effectiveVideo, library]);
+
+  const movieAudioInfo = selectedAudioTrack
+    ? formatAudioSummary(selectedAudioTrack, i18n.language)
+    : undefined;
+
+  const mediaFormatBadges = useMemo(
+    () =>
+      effectiveVideo && library
+        ? getMediaFormatBadges(effectiveVideo.videoTracks, selectedAudioTrack)
+        : [],
+    [effectiveVideo, library, selectedAudioTrack],
+  );
 
   const movieSubtitleInfo = useMemo(() => {
     if (!effectiveVideo || !library) return undefined;
-    return getSubtitleTrack(
+    const track = getSubtitleTrack(
       library.preferSubLan ?? '',
       library.subsMode ?? 'autoSubs',
       effectiveVideo,
       i18n.language,
-    )?.displayTitle;
-  }, [effectiveVideo, library, i18n.language]);
+      library.preferAudioLan,
+    );
+    if (typeof track === 'string') return t('none');
+    return track ? formatSubtitleSummary(track, i18n.language, t('forcedTrack')) : undefined;
+  }, [effectiveVideo, library, i18n.language, t]);
+
+  const movieProgress = getWatchProgress(selectedVideo, currentUser?.id);
 
   if (!isLoading && !movie) return <span>Movie not found</span>;
 
@@ -156,17 +192,39 @@ function MovieDetails({ movie, isLoading, details, collectionId, libraryType }: 
           expandedTitle={details?.title ?? movie?.name}
           cast={movie?.cast}
           infoItems={[
-            formatDate(details?.year ?? movie?.year ?? ''),
+            (details?.year ?? movie?.year ?? '').split('-')[0],
             selectedVideo ? formatTimeForView(selectedVideo.runtime ?? 0) : '',
-          ]}
+          ].filter(Boolean)}
+          durationInfo={movieProgress?.duration}
+          timeWatchedInfo={movieProgress?.timeWatched}
           audioInfo={movieAudioInfo}
           subtitleInfo={movieSubtitleInfo}
           videoInfo={effectiveVideo?.videoTracks?.[0]?.displayTitle}
+          mediaFormatBadges={mediaFormatBadges}
           handlePlay={handlePlay}
+          handlePlayFromStart={handlePlayFromStart}
           handleMarkWatched={handleMarkWatched}
-          isWatched={isWatched}
+          handleMoreOptions={() => setIsOptionsOpen(true)}
+          displayOptions={{
+            isWatched,
+          }}
         />
       </Page>
+      {isOptionsOpen && (
+        <DetailsOptionsMenu
+          title={details?.title ?? movie?.name}
+          video={effectiveVideo}
+          preferences={{
+            preferAudioLan: library?.preferAudioLan ?? '',
+            preferSubLan: library?.preferSubLan ?? '',
+            subsMode: library?.subsMode ?? 'autoSubs',
+          }}
+          onVideoChange={(video) =>
+            setResolvedVideoData((prev) => new Map(prev).set(video.id, video))
+          }
+          onClose={() => setIsOptionsOpen(false)}
+        />
+      )}
     </DetailsWithRelatedContent>
   );
 }

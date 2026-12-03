@@ -1,5 +1,9 @@
 import { useDialogStore } from '@/features/management';
-import { MovieContent, CastList, MovieMyListButton as MyListButton } from '@/features/media-details';
+import {
+  MovieContent,
+  CastList,
+  MovieMyListButton as MyListButton,
+} from '@/features/media-details';
 import { useSettingsStore } from '@/features/settings';
 import { useIsMobile } from '@/shared/hooks/use-mobile';
 import { Button } from '@/shared/ui/button';
@@ -7,6 +11,7 @@ import ExpandableText from '@/shared/ui/expandable-text';
 import FlexBox from '@/shared/ui/flex-box';
 import { UnmarkWatchedIcon, MarkWatchedIcon } from '@/shared/ui/icon-library';
 import LazyImage from '@/shared/ui/lazy-image';
+import LogoImage from '@/shared/ui/logo-image';
 import NotFound from '@/shared/ui/not-found';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { useGet, API, useSetMovieWatchState } from '@seerial/api';
@@ -14,9 +19,9 @@ import { type Movie, formatTimeForView } from '@seerial/domain';
 import { useIsAdmin } from '@seerial/hooks';
 import { useServerStore, useDataStore } from '@seerial/stores';
 import { t } from 'i18next';
-import { PlayIcon, Pencil } from 'lucide-react';
+import { Info, Pencil, ScanSearch } from 'lucide-react';
 import { useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { shallow } from 'zustand/shallow';
 
 function MovieDetailsPage() {
@@ -32,13 +37,12 @@ function MovieDetailsPage() {
   const clientSettings = useSettingsStore((state) => state.clientSettings);
   const { openDialog } = useDialogStore((state) => ({ openDialog: state.openDialog }), shallow);
   const isAdmin = useIsAdmin();
-  const navigate = useNavigate();
 
   // Get movie data
   const { data: movie, isLoading, error, mutate } = useGet<Movie>(API.movies.get(movieId ?? ''));
   const { mutateAsync: setMovieWatchState } = useSetMovieWatchState<
     unknown,
-    { movieId: string; watched: boolean; userId?: string }
+    { watched: boolean }
   >(movie?.id ?? '');
 
   const isMobile = useIsMobile();
@@ -64,14 +68,7 @@ function MovieDetailsPage() {
     const logoUrl = movie.logoSrc;
 
     if (logoUrl && logoUrl !== '') {
-      return (
-        <LazyImage
-          url={logoUrl}
-          maxHeight={isMobile ? '100%' : 200}
-          width={isMobile ? '100%' : 350}
-          errorSrc="/img/Default_video_thumbnail.jpg"
-        />
-      );
+      return <LogoImage className="mt-5 pb-5" imageUrl={logoUrl} />;
     } else {
       return (
         <span
@@ -88,17 +85,9 @@ function MovieDetailsPage() {
 
   const toggleMovieWatched = async () => {
     if (movie) {
-      await setMovieWatchState({
-        movieId: movie.id,
-        watched: !isWatched,
-        userId: user?.id,
-      });
+      await setMovieWatchState({ watched: !isWatched });
       mutate();
     }
-  };
-
-  const getPlayButtonText = () => {
-    return t('playButton');
   };
 
   if (error) {
@@ -125,10 +114,9 @@ function MovieDetailsPage() {
                 <FlexBox className="image-container">
                   <LazyImage
                     url={movie.coverSrc}
-                    width={330}
-                    maxHeight={495}
-                    height={495}
-                    errorSrc={'/img/fileNotFound.jpg'}
+                    width={'27dvh'}
+                    height={'40dvh'}
+                    className="rounded-sm"
                   />
                 </FlexBox>
               ))}
@@ -188,18 +176,6 @@ function MovieDetailsPage() {
             )}
           </FlexBox>
           <FlexBox gap={1} wrap="wrap">
-            <Button
-              onClick={() => {
-                if (movie?.videos && movie.videos.length > 0) {
-                  navigate(`/video-player/${movie.videos[0].id}`);
-                }
-              }}
-            >
-              <FlexBox align="center" gap={0.5} className="text-black">
-                <PlayIcon color="#111111" />
-                {getPlayButtonText()}
-              </FlexBox>
-            </Button>
             {!isMobile && (
               <>
                 <Button
@@ -223,6 +199,32 @@ function MovieDetailsPage() {
                 }}
               >
                 <Pencil />
+              </Button>
+            )}
+            {isAdmin && (
+              <Button
+                variant={'ghost'}
+                title={t('correctIdentification')}
+                onClick={() => {
+                  if (movie) {
+                    openDialog('identification', { movieId: movie.id });
+                  }
+                }}
+              >
+                <ScanSearch />
+              </Button>
+            )}
+            {isAdmin && (
+              <Button
+                variant={'ghost'}
+                title={t('mediaInfo')}
+                onClick={() => {
+                  if (movie) {
+                    openDialog('mediaInfo', { movieId: movie.id });
+                  }
+                }}
+              >
+                <Info />
               </Button>
             )}
             {/* <Button

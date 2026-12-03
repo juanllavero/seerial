@@ -3,8 +3,7 @@ import { API } from '../endpoints'
 import { type ApiMutationResult, type ApiQueryResult, asBody, asVoid, type MutationHookOptions, type QueryHookOptions, useApiMutation, useApiQuery } from './common'
 
 export interface GetLibraryContentParams {
-    type?: string
-    flat?: string
+    /** Only the server's `watched` filter exists; other query parameters are ignored. */
     watched?: boolean
     [key: string]: unknown
 }
@@ -89,6 +88,11 @@ export const useUpdatePlaylist = <TResponse = unknown, TBody = unknown>(
 ): ApiMutationResult<TResponse, TBody> =>
     useApiMutation<TResponse, TBody>(['playlists', 'update', playlistId], API.playlists.update(playlistId), 'PATCH', asBody, options)
 
+export const useReorderPlaylists = <TResponse = unknown, TBody = unknown>(
+    options?: MutationHookOptions<TResponse, TBody>,
+): ApiMutationResult<TResponse, TBody> =>
+    useApiMutation<TResponse, TBody>(['playlists', 'reorder'], API.playlists.reorder, 'PUT', asBody, options)
+
 export const useDeletePlaylist = <TResponse = unknown>(
     playlistId: string,
     options?: MutationHookOptions<TResponse, void>,
@@ -158,7 +162,7 @@ export const useReorderCollectionContent = <TResponse = unknown, TBody = unknown
     useApiMutation<TResponse, TBody>(
         ['collections', 'reorderContent', collectionId],
         API.collections.reorderContent(collectionId),
-        'PATCH',
+        'POST',
         asBody,
         options,
     )

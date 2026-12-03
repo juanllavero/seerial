@@ -1,4 +1,4 @@
-import type { DropdownContent, DropdownItem, LibraryItem } from '@seerial/domain';
+import { LibraryTypes, type DropdownContent, type DropdownItem, type LibraryItem, type LibraryType } from '@seerial/domain';
 import type { NavigateFunction } from 'react-router-dom';
 import type { DialogName, DialogPayloads } from '@/features/management';
 
@@ -22,6 +22,9 @@ interface MenuActions {
   toggleSeriesWatched: (seriesId: string, watched: boolean, userId: string) => void;
 }
 
+/** Library item types the web client knows how to open (playlists are desktop only). */
+type WebItemType = Exclude<LibraryItem['type'], 'playlist'>;
+
 type OpenDialog = <T extends DialogName>(name: T, payload: DialogPayloads[T]) => void;
 type Translate = (key: string) => string;
 
@@ -29,31 +32,34 @@ interface MenuOptions {
   item: LibraryItem;
   t: Translate;
   userId?: string;
+  /** Removing from the library is an administrator action. */
+  isAdmin?: boolean;
   openDialog: OpenDialog;
   actions: MenuActions;
 }
 
-export function getCardPresentation(item: LibraryItem): CardPresentation {
-  const isMusic = item.type === 'album';
+export function getCardPresentation(item: LibraryItem, libraryType: LibraryType): CardPresentation {
+  const isMusic = libraryType === LibraryTypes.MUSIC;
   const errorSrc = isMusic ? '/img/songDefault.png' : '/img/fileNotFound.jpg';
 
   return {
     aspectRatio: isMusic ? 1 : 2 / 3,
     errorSrc,
-    imgSrc: item.coverSrc && item.coverSrc !== '' ? item.coverSrc : errorSrc,
+    imgSrc: item.type === 'collection' && item.images && item.images.length > 0 ? item.images[0] : (item.coverSrc && item.coverSrc !== '' ? item.coverSrc : errorSrc),
     cornerNumber: item.type === 'series' ? item.remainingItems : undefined,
   };
 }
 
 export function createMediaCardAction(
   item: LibraryItem,
-  libraryType: string,
+  libraryType: LibraryType,
   navigate: NavigateFunction,
   actions: SelectionActions,
   libraryId: string,
 ) {
+  // Playlists only exist in the desktop client
   const navigationByType: Record<
-    LibraryItem['type'],
+    WebItemType,
     { select: (id: string) => void; path: string }
   > = {
     collection: {
@@ -74,7 +80,7 @@ export function createMediaCardAction(
     },
   };
 
-  const navigation = navigationByType[item.type];
+  const navigation = navigationByType[item.type as WebItemType];
 
   return () => {
     navigation.select(item.id);
@@ -82,7 +88,14 @@ export function createMediaCardAction(
   };
 }
 
-export function createMediaCardMenuContent({ item, t, userId, openDialog, actions }: MenuOptions) {
+const DELETE_DIALOG_BY_TYPE: Record<WebItemType, 'deleteSeries' | 'deleteMovie' | 'deleteAlbum' | 'deleteCollection'> = {
+  series: 'deleteSeries',
+  movie: 'deleteMovie',
+  album: 'deleteAlbum',
+  collection: 'deleteCollection',
+};
+
+export function createMediaCardMenuContent({ item, t, userId, isAdmin, openDialog, actions }: MenuOptions) {
   const isSeries = item.type === 'series';
   const isMovie = item.type === 'movie';
   const isAlbum = item.type === 'album';
@@ -144,33 +157,41 @@ export function createMediaCardMenuContent({ item, t, userId, openDialog, action
     });
   }
 
+  const deleteDialog = DELETE_DIALOG_BY_TYPE[item.type as WebItemType];
+  const removeGroup =
+    isAdmin && deleteDialog
+      ? [
+          { separator: true, items: [] },
+          {
+            separator: false,
+            items: [
+              {
+                title: t('removeButton'),
+                action: () => openDialog(deleteDialog, { id: item.id }),
+              },
+            ],
+          },
+        ]
+      : [];
+
   return {
     items: [
       {
         separator: false,
         items: mediaActions,
       },
-      { separator: true, items: [] },
-      {
-        separator: false,
-        items: [
-          {
-            title: t('removeButton'),
-            action: () => console.log('Remove clicked'),
-          },
-        ],
-      },
+      ...removeGroup,
     ],
   } satisfies DropdownContent;
 }
 
 export function openMediaCardEditDialog(item: LibraryItem, openDialog: OpenDialog) {
-  const dialogByType: Record<LibraryItem['type'], 'collection' | 'series' | 'movie' | 'album'> = {
+  const dialogByType: Record<WebItemType, 'collection' | 'series' | 'movie' | 'album'> = {
     collection: 'collection',
     series: 'series',
     movie: 'movie',
     album: 'album',
   };
 
-  openDialog(dialogByType[item.type], { id: item.id });
+  openDialog(dialogByType[item.type as WebItemType], { id: item.id });
 }

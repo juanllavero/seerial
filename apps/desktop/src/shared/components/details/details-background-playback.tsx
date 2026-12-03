@@ -1,4 +1,5 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getSignedVideoStreamUrlPassthrough } from '@seerial/api';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import DetailsBackgroundAudioPlayer from '@/shared/components/details/details-background-audio-player';
 import DetailsBackgroundVideoPlayer from '@/shared/components/details/details-background-video-player';
 
@@ -6,6 +7,23 @@ type PlaybackMode = 'none' | 'audio' | 'video';
 
 function normalizeLocalIds(localIds: Array<string | null | undefined>): string[] {
   return Array.from(new Set(localIds.filter((value): value is string => Boolean(value))));
+}
+
+/** Index of the first candidate with a theme video, -1 when none has one. */
+async function findThemeVideoIndex(localIds: string[]): Promise<number> {
+  for (const [index, localId] of localIds.entries()) {
+    try {
+      const signedUrl = await getSignedVideoStreamUrlPassthrough({
+        filePath: 'none',
+        localId,
+        expiresIn: '10m',
+      });
+      if (signedUrl) return index;
+    } catch {
+      // No theme video for this candidate: try the next one
+    }
+  }
+  return -1;
 }
 
 interface DetailsBackgroundPlaybackProps {
@@ -24,79 +42,94 @@ function DetailsBackgroundPlayback({
 
   const audioCandidatesKey = audioCandidates.join('|');
   const videoCandidatesKey = videoCandidates.join('|');
-  const hasAudioCandidates = audioCandidates.length > 0;
-  const hasVideoCandidates = videoCandidates.length > 0;
 
-  const [mode, setMode] = useState<PlaybackMode>('none');
-  const [audioIndex, setAudioIndex] = useState(0);
-  const [videoIndex, setVideoIndex] = useState(0);
-  const previousCandidatesRef = useRef({ audio: '', video: '' });
+  const [playbackState, setPlaybackState] = useState<{
+    mode: PlaybackMode;
+    audioIndex: number;
+    videoIndex: number;
+  }>({
+    mode: 'none',
+    audioIndex: 0,
+    videoIndex: 0,
+  });
 
+  const { mode, audioIndex, videoIndex } = playbackState;
+
+  // Picks what to play for new candidates (e.g. another season). Whether a theme video exists is
+  // asked first, without touching what plays: switching to the video player to find out unmounted
+  // the theme music and restarted it on every season change, even when it was the same song.
   useEffect(() => {
-    if (
-      previousCandidatesRef.current.audio === audioCandidatesKey &&
-      previousCandidatesRef.current.video === videoCandidatesKey
-    ) {
-      return;
-    }
+    let cancelled = false;
 
-    previousCandidatesRef.current = {
-      audio: audioCandidatesKey,
-      video: videoCandidatesKey,
+    void findThemeVideoIndex(videoCandidatesKey ? videoCandidatesKey.split('|') : []).then(
+      (videoIndex) => {
+        if (cancelled) return;
+        if (videoIndex !== -1) {
+          setPlaybackState({ mode: 'video', videoIndex, audioIndex: 0 });
+          return;
+        }
+        // Same audio player instance when it was already playing: it keeps the song if unchanged
+        setPlaybackState({
+          mode: audioCandidatesKey ? 'audio' : 'none',
+          audioIndex: 0,
+          videoIndex: 0,
+        });
+      },
+    );
+
+    return () => {
+      cancelled = true;
     };
-
-    setAudioIndex(0);
-    setVideoIndex(0);
-    onVideoVisibilityChange?.(false);
-
-    if (hasVideoCandidates) {
-      setMode('video');
-      return;
-    }
-
-    if (hasAudioCandidates) {
-      setMode('audio');
-      return;
-    }
-
-    setMode('none');
-  }, [
-    audioCandidatesKey,
-    hasAudioCandidates,
-    hasVideoCandidates,
-    onVideoVisibilityChange,
-    videoCandidatesKey,
-  ]);
+  }, [audioCandidatesKey, videoCandidatesKey]);
 
   const handleVideoUnavailable = useCallback(() => {
     onVideoVisibilityChange?.(false);
 
-    if (videoIndex + 1 < videoCandidates.length) {
-      setVideoIndex(videoIndex + 1);
-      return;
-    }
+    setPlaybackState((currentState) => {
+      if (currentState.videoIndex + 1 < videoCandidates.length) {
+        return {
+          ...currentState,
+          videoIndex: currentState.videoIndex + 1,
+        };
+      }
 
-    if (audioCandidates.length > 0) {
-      setAudioIndex(0);
-      setMode('audio');
-      return;
-    }
+      if (audioCandidates.length > 0) {
+        return {
+          ...currentState,
+          audioIndex: 0,
+          mode: 'audio',
+        };
+      }
 
-    setMode('none');
-  }, [audioCandidates.length, onVideoVisibilityChange, videoCandidates.length, videoIndex]);
+      return {
+        ...currentState,
+        mode: 'none',
+      };
+    });
+  }, [audioCandidates.length, onVideoVisibilityChange, videoCandidates.length]);
 
   const handleAudioUnavailable = useCallback(() => {
-    if (audioIndex + 1 < audioCandidates.length) {
-      setAudioIndex(audioIndex + 1);
-      return;
-    }
+    setPlaybackState((currentState) => {
+      if (currentState.audioIndex + 1 < audioCandidates.length) {
+        return {
+          ...currentState,
+          audioIndex: currentState.audioIndex + 1,
+        };
+      }
 
-    setMode('none');
-  }, [audioCandidates.length, audioIndex]);
+      return {
+        ...currentState,
+        mode: 'none',
+      };
+    });
+  }, [audioCandidates.length]);
 
   const handleVideoEnded = useCallback(() => {
     onVideoVisibilityChange?.(false);
-    setMode('none');
+    setPlaybackState((currentState) => ({
+      ...currentState,
+      mode: 'none',
+    }));
   }, [onVideoVisibilityChange]);
 
   const activeAudioLocalId = audioCandidates[audioIndex];

@@ -1,5 +1,7 @@
 # Desktop Release & Auto-Update Implementation Plan
 
+> **Superseded by [RELEASES.md](./RELEASES.md)**: `desktop-release.yml` was replaced by `release.yml` (server + desktop, Windows + macOS), the update endpoint is now the `desktop-channel` release and updates are installed at startup (`UpdateGate`) instead of an optional dialog.
+
 **Date:** 2026 | **Status:** ✅ Implemented — pending E2E validation (Step 9) and first release push
 
 Goal: enable user testing for `@seerial/desktop` with a Windows installer, in-app auto-update detection/install, and automated CI/CD publishing on push to `main`.
@@ -38,7 +40,7 @@ This produces:
 
 ### Status: ✅ Done
 > Key generated at `~/.tauri/seerial-desktop.key` (no password).
-> Public key: `dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEYwMDAwRUNBRjRGRUJBQjEKUldTeHV2NzB5ZzRBOEtvOC9XRXFWYWpLc2xjTGRNWmY4YWVzbFRJeU9LZWcrQ0RGTE5NbTR3U2UK`
+> Public key: see `plugins.updater.pubkey` in `tauri.conf.json` (key regenerated on 2026-12-03).
 
 ---
 

@@ -26,6 +26,8 @@ import { FilesController } from './../api/v1/shared/infrastructure/web/controlle
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { DownloadController } from './../api/v1/shared/infrastructure/web/controllers/DownloadController';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+import { ArtworkController } from './../api/v1/shared/infrastructure/web/controllers/ArtworkController';
+// WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { APIKeyController } from './../api/v1/shared/infrastructure/web/controllers/APIKeyController';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { AlbumsController } from './../api/v1/albums/infrastructure/web/controllers/AlbumsController';
@@ -47,6 +49,12 @@ import { PlayListController } from './../api/v1/playlists/infrastructure/web/con
 import { SeasonsController } from './../api/v1/seasons/infrastructure/web/controllers/SeasonsController';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { SeriesController } from './../api/v1/series/infrastructure/web/controllers/SeriesController';
+// WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+import { MusicController } from './../api/v1/music/infrastructure/web/controllers/MusicController';
+// WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+import { MusicDownloadsController } from './../api/v1/catalog/infrastructure/web/controllers/MusicDownloadsController';
+// WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+import { CatalogController } from './../api/v1/catalog/infrastructure/web/controllers/CatalogController';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { ServersController } from './../api/v1/servers/infrastructure/web/controllers/ServersController';
 import { expressAuthentication } from './../middleware/tsoa.authentication';
@@ -78,7 +86,7 @@ const models: TsoaRoute.Models = {
             "videoId": {"dataType":"string","required":true},
             "timeWatched": {"dataType":"double","required":true},
             "watched": {"dataType":"boolean","required":true},
-            "userId": {"dataType":"string","required":true},
+            "userId": {"dataType":"string"},
         },
         "additionalProperties": false,
     },
@@ -156,6 +164,7 @@ const models: TsoaRoute.Models = {
         "dataType": "refObject",
         "properties": {
             "filePath": {"dataType":"string","required":true},
+            "localId": {"dataType":"string"},
             "start": {"dataType":"double"},
             "audio": {"dataType":"double"},
             "quality": {"dataType":"string"},
@@ -176,11 +185,24 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "SubtitleUrlDTO": {
+        "dataType": "refObject",
+        "properties": {
+            "videoId": {"dataType":"string","required":true},
+            "file": {"dataType":"string","required":true},
+            "expiresIn": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"string"}]},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "VideoUrlDTO": {
         "dataType": "refObject",
         "properties": {
             "filePath": {"dataType":"string","required":true},
             "localId": {"dataType":"string"},
+            "collectionId": {"dataType":"string"},
+            "start": {"dataType":"double"},
+            "audio": {"dataType":"double"},
             "expiresIn": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"string"}]},
         },
         "additionalProperties": false,
@@ -241,6 +263,8 @@ const models: TsoaRoute.Models = {
             "episodeNumber": {"dataType":"double","required":true},
             "seasonNumber": {"dataType":"double","required":true},
             "order": {"dataType":"double","required":true},
+            "metadataSeason": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"enum","enums":[null]}]},
+            "metadataEpisode": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"enum","enums":[null]}]},
             "video": {"ref":"Video","required":true},
         },
         "additionalProperties": false,
@@ -271,6 +295,7 @@ const models: TsoaRoute.Models = {
         "properties": {
             "id": {"dataType":"string","required":true},
             "libraryId": {"dataType":"string","required":true},
+            "collectionId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "imdbId": {"dataType":"string","required":true},
             "themdbId": {"dataType":"double","required":true},
             "imdbScore": {"dataType":"double","required":true},
@@ -341,6 +366,7 @@ const models: TsoaRoute.Models = {
         "properties": {
             "id": {"dataType":"string","required":true},
             "libraryId": {"dataType":"string","required":true},
+            "collectionId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "themdbId": {"dataType":"double","required":true},
             "order": {"dataType":"double","required":true},
             "name": {"dataType":"string","required":true},
@@ -423,6 +449,10 @@ const models: TsoaRoute.Models = {
             "profile": {"dataType":"string","required":true},
             "refFrames": {"dataType":"string","required":true},
             "colorRange": {"dataType":"string","required":true},
+            "colorTransfer": {"dataType":"string"},
+            "hdrFormat": {"dataType":"string"},
+            "hasDolbyVision": {"dataType":"boolean"},
+            "hasHdr10Plus": {"dataType":"boolean"},
         },
         "additionalProperties": false,
     },
@@ -438,6 +468,8 @@ const models: TsoaRoute.Models = {
             "codec": {"dataType":"string","required":true},
             "codecExt": {"dataType":"string","required":true},
             "title": {"dataType":"string","required":true},
+            "forced": {"dataType":"boolean"},
+            "externalFile": {"dataType":"string"},
         },
         "additionalProperties": false,
     },
@@ -458,6 +490,8 @@ const models: TsoaRoute.Models = {
             "bitDepth": {"dataType":"string","required":true},
             "profile": {"dataType":"string","required":true},
             "samplingRate": {"dataType":"string","required":true},
+            "hasDolbyAtmos": {"dataType":"boolean"},
+            "hasDtsX": {"dataType":"boolean"},
         },
         "additionalProperties": false,
     },
@@ -530,6 +564,15 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "SetVideoTrackSelectionDTO": {
+        "dataType": "refObject",
+        "properties": {
+            "selectedAudioTrack": {"dataType":"double"},
+            "selectedSubtitleTrack": {"dataType":"double"},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "UpdateVideoDTO": {
         "dataType": "refObject",
         "properties": {
@@ -551,7 +594,7 @@ const models: TsoaRoute.Models = {
         "dataType": "refObject",
         "properties": {
             "watched": {"dataType":"boolean","required":true},
-            "userId": {"dataType":"string","required":true},
+            "userId": {"dataType":"string"},
         },
         "additionalProperties": false,
     },
@@ -580,6 +623,8 @@ const models: TsoaRoute.Models = {
             "allowDownloads": {"dataType":"boolean","required":true},
             "hideInLogin": {"dataType":"boolean","required":true},
             "maxSessions": {"dataType":"double","required":true},
+            "libraryIds": {"dataType":"array","array":{"dataType":"string"}},
+            "playlistIds": {"dataType":"array","array":{"dataType":"string"}},
         },
         "additionalProperties": false,
     },
@@ -613,6 +658,8 @@ const models: TsoaRoute.Models = {
             "allowDownloads": {"dataType":"boolean"},
             "hideInLogin": {"dataType":"boolean"},
             "maxSessions": {"dataType":"double"},
+            "libraryIds": {"dataType":"array","array":{"dataType":"string"}},
+            "playlistIds": {"dataType":"array","array":{"dataType":"string"}},
         },
         "additionalProperties": false,
     },
@@ -641,6 +688,8 @@ const models: TsoaRoute.Models = {
             "allowDownloads": {"dataType":"boolean"},
             "hideInLogin": {"dataType":"boolean"},
             "maxSessions": {"dataType":"double"},
+            "libraryIds": {"dataType":"array","array":{"dataType":"string"}},
+            "playlistIds": {"dataType":"array","array":{"dataType":"string"}},
         },
         "additionalProperties": false,
     },
@@ -690,7 +739,7 @@ const models: TsoaRoute.Models = {
         "dataType": "refObject",
         "properties": {
             "id": {"dataType":"string"},
-            "albumId": {"dataType":"string","required":true},
+            "albumId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "title": {"dataType":"string","required":true},
             "codec": {"dataType":"string","required":true},
             "hasDolbyAtmos": {"dataType":"boolean","required":true},
@@ -700,6 +749,10 @@ const models: TsoaRoute.Models = {
             "composers": {"dataType":"array","array":{"dataType":"string"},"required":true},
             "duration": {"dataType":"double","required":true},
             "fileSrc": {"dataType":"string","required":true},
+            "atmosFileSrc": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "vocalsFileSrc": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "instrumentalFileSrc": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "fileModifiedAt": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"enum","enums":[null]}]},
         },
         "additionalProperties": false,
     },
@@ -721,38 +774,15 @@ const models: TsoaRoute.Models = {
             "title": {"dataType":"string"},
             "codec": {"dataType":"string"},
             "hasDolbyAtmos": {"dataType":"boolean"},
+            "atmosFileSrc": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "vocalsFileSrc": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "instrumentalFileSrc": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "trackNumber": {"dataType":"double"},
             "discNumber": {"dataType":"double"},
             "artists": {"dataType":"array","array":{"dataType":"string"}},
             "composers": {"dataType":"array","array":{"dataType":"string"}},
             "duration": {"dataType":"double"},
             "fileSrc": {"dataType":"string"},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "SeparateSongStemsResponseDTO": {
-        "dataType": "refObject",
-        "properties": {
-            "jobId": {"dataType":"string","required":true},
-            "songId": {"dataType":"string","required":true},
-            "inputPath": {"dataType":"string","required":true},
-            "instrumentalPath": {"dataType":"string","required":true},
-            "vocalsPath": {"dataType":"string","required":true},
-            "status": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["queued"]},{"dataType":"enum","enums":["started"]},{"dataType":"enum","enums":["processing"]},{"dataType":"enum","enums":["completed"]},{"dataType":"enum","enums":["error"]}],"required":true},
-            "message": {"dataType":"string"},
-            "progress": {"dataType":"double"},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "ApiResponse_SeparateSongStemsResponseDTO_": {
-        "dataType": "refObject",
-        "properties": {
-            "success": {"dataType":"boolean","required":true},
-            "message": {"dataType":"string","required":true},
-            "data": {"dataType":"union","subSchemas":[{"ref":"SeparateSongStemsResponseDTO"},{"dataType":"enum","enums":[null]}],"required":true},
-            "timestamp": {"dataType":"string","required":true},
         },
         "additionalProperties": false,
     },
@@ -860,6 +890,10 @@ const models: TsoaRoute.Models = {
             "detailsId": {"dataType":"string","required":true},
             "focusItemId": {"dataType":"string"},
             "currentSeasonNumber": {"dataType":"double"},
+            "details": {"ref":"DetailsData"},
+            "collectionId": {"dataType":"string"},
+            "numberOfItems": {"dataType":"double"},
+            "collageImages": {"dataType":"array","array":{"dataType":"string"}},
         },
         "additionalProperties": false,
     },
@@ -963,8 +997,8 @@ const models: TsoaRoute.Models = {
         "dataType": "refObject",
         "properties": {
             "url": {"dataType":"string","required":true},
-            "downloadFolder": {"dataType":"string","required":true},
-            "fileName": {"dataType":"string","required":true},
+            "owner": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["movie"]},{"dataType":"enum","enums":["series"]},{"dataType":"enum","enums":["season"]}],"required":true},
+            "id": {"dataType":"string","required":true},
         },
         "additionalProperties": false,
     },
@@ -973,8 +1007,8 @@ const models: TsoaRoute.Models = {
         "dataType": "refObject",
         "properties": {
             "url": {"dataType":"string","required":true},
-            "downloadFolder": {"dataType":"string","required":true},
-            "fileName": {"dataType":"string","required":true},
+            "owner": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["movie"]},{"dataType":"enum","enums":["series"]},{"dataType":"enum","enums":["season"]}],"required":true},
+            "id": {"dataType":"string","required":true},
         },
         "additionalProperties": false,
     },
@@ -985,6 +1019,36 @@ const models: TsoaRoute.Models = {
             "url": {"dataType":"string","required":true},
             "downloadFolder": {"dataType":"string","required":true},
             "fileName": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse___91_field-string_93__58_string__": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"dataType":"nestedObjectLiteral","nestedProperties":{},"additionalProperties":{"dataType":"string"}},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse__path-string__": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"dataType":"nestedObjectLiteral","nestedProperties":{"path":{"dataType":"string","required":true}}},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ArtworkAddressDTO": {
+        "dataType": "refObject",
+        "properties": {
+            "url": {"dataType":"string","required":true},
         },
         "additionalProperties": false,
     },
@@ -1021,6 +1085,7 @@ const models: TsoaRoute.Models = {
         "properties": {
             "id": {"dataType":"string","required":true},
             "libraryId": {"dataType":"string","required":true},
+            "collectionId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "title": {"dataType":"string","required":true},
             "year": {"dataType":"string"},
             "genres": {"dataType":"array","array":{"dataType":"string"},"required":true},
@@ -1142,6 +1207,7 @@ const models: TsoaRoute.Models = {
             "shows": {"dataType":"array","array":{"dataType":"refObject","ref":"Series"},"required":true},
             "movies": {"dataType":"array","array":{"dataType":"refObject","ref":"Movie"},"required":true},
             "albums": {"dataType":"array","array":{"dataType":"refObject","ref":"Album"},"required":true},
+            "songs": {"dataType":"array","array":{"dataType":"refObject","ref":"Song"}},
         },
         "additionalProperties": false,
     },
@@ -1192,7 +1258,7 @@ const models: TsoaRoute.Models = {
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "ItemType": {
         "dataType": "refAlias",
-        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["series"]},{"dataType":"enum","enums":["movie"]},{"dataType":"enum","enums":["album"]},{"dataType":"enum","enums":["collection"]}],"validators":{}},
+        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["series"]},{"dataType":"enum","enums":["movie"]},{"dataType":"enum","enums":["album"]},{"dataType":"enum","enums":["collection"]},{"dataType":"enum","enums":["playlist"]}],"validators":{}},
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "LibraryItem": {
@@ -1305,11 +1371,16 @@ const models: TsoaRoute.Models = {
     "UpdateEpisodeDTO": {
         "dataType": "refObject",
         "properties": {
-            "title": {"dataType":"string"},
-            "episodeNumber": {"dataType":"double"},
-            "description": {"dataType":"string"},
-            "airDate": {"dataType":"string"},
-            "duration": {"dataType":"double"},
+            "name": {"dataType":"string","required":true},
+            "nameLock": {"dataType":"boolean","required":true},
+            "year": {"dataType":"string","required":true},
+            "yearLock": {"dataType":"boolean","required":true},
+            "overview": {"dataType":"string","required":true},
+            "overviewLock": {"dataType":"boolean","required":true},
+            "directedBy": {"dataType":"array","array":{"dataType":"string"},"required":true},
+            "directedByLock": {"dataType":"boolean","required":true},
+            "writtenBy": {"dataType":"array","array":{"dataType":"string"},"required":true},
+            "writtenByLock": {"dataType":"boolean","required":true},
         },
         "additionalProperties": false,
     },
@@ -1327,52 +1398,81 @@ const models: TsoaRoute.Models = {
         "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["Shows"]},{"dataType":"enum","enums":["Movies"]},{"dataType":"enum","enums":["Music"]}],"validators":{}},
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "Record_string.string_": {
+    "Pick_Library.Exclude_keyofLibrary.analyzedFiles-or-analyzedFolders__": {
         "dataType": "refAlias",
-        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{},"additionalProperties":{"dataType":"string"},"validators":{}},
+        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{"series":{"dataType":"array","array":{"dataType":"refObject","ref":"Series"},"required":true},"id":{"dataType":"string","required":true},"name":{"dataType":"string","required":true},"language":{"dataType":"string","required":true},"type":{"ref":"LibraryType","required":true},"order":{"dataType":"double","required":true},"hidden":{"dataType":"boolean","required":true},"folders":{"dataType":"array","array":{"dataType":"string"},"required":true},"preferAudioLan":{"dataType":"string"},"preferSubLan":{"dataType":"string"},"subsMode":{"dataType":"string"},"backgroundSrc":{"dataType":"string","required":true},"movies":{"dataType":"array","array":{"dataType":"refObject","ref":"Movie"},"required":true},"albums":{"dataType":"array","array":{"dataType":"refObject","ref":"Album"},"required":true},"collections":{"dataType":"array","array":{"dataType":"refObject","ref":"Collection"},"required":true}},"validators":{}},
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "Library": {
-        "dataType": "refObject",
-        "properties": {
-            "id": {"dataType":"string","required":true},
-            "name": {"dataType":"string","required":true},
-            "language": {"dataType":"string","required":true},
-            "type": {"ref":"LibraryType","required":true},
-            "order": {"dataType":"double","required":true},
-            "hidden": {"dataType":"boolean","required":true},
-            "folders": {"dataType":"array","array":{"dataType":"string"},"required":true},
-            "preferAudioLan": {"dataType":"string"},
-            "preferSubLan": {"dataType":"string"},
-            "subsMode": {"dataType":"string"},
-            "analyzedFiles": {"ref":"Record_string.string_","required":true},
-            "analyzedFolders": {"ref":"Record_string.string_","required":true},
-            "backgroundSrc": {"dataType":"string","required":true},
-            "series": {"dataType":"array","array":{"dataType":"refObject","ref":"Series"},"required":true},
-            "movies": {"dataType":"array","array":{"dataType":"refObject","ref":"Movie"},"required":true},
-            "albums": {"dataType":"array","array":{"dataType":"refObject","ref":"Album"},"required":true},
-            "collections": {"dataType":"array","array":{"dataType":"refObject","ref":"Collection"},"required":true},
-        },
-        "additionalProperties": false,
+    "Omit_Library.analyzedFiles-or-analyzedFolders_": {
+        "dataType": "refAlias",
+        "type": {"ref":"Pick_Library.Exclude_keyofLibrary.analyzedFiles-or-analyzedFolders__","validators":{}},
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "ApiResponse_Library-Array_": {
+    "LibrarySummary": {
+        "dataType": "refAlias",
+        "type": {"ref":"Omit_Library.analyzedFiles-or-analyzedFolders_","validators":{}},
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_LibrarySummary-Array_": {
         "dataType": "refObject",
         "properties": {
             "success": {"dataType":"boolean","required":true},
             "message": {"dataType":"string","required":true},
-            "data": {"dataType":"union","subSchemas":[{"dataType":"array","array":{"dataType":"refObject","ref":"Library"}},{"dataType":"enum","enums":[null]}],"required":true},
+            "data": {"dataType":"union","subSchemas":[{"dataType":"array","array":{"dataType":"refAlias","ref":"LibrarySummary"}},{"dataType":"enum","enums":[null]}],"required":true},
             "timestamp": {"dataType":"string","required":true},
         },
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "ApiResponse_Library_": {
+    "ScanProgress": {
+        "dataType": "refObject",
+        "properties": {
+            "libraryId": {"dataType":"string","required":true},
+            "libraryName": {"dataType":"string","required":true},
+            "processed": {"dataType":"double","required":true},
+            "total": {"dataType":"double","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "MusicDownloadProgress": {
+        "dataType": "refObject",
+        "properties": {
+            "libraryId": {"dataType":"string","required":true},
+            "libraryName": {"dataType":"string","required":true},
+            "completed": {"dataType":"double","required":true},
+            "total": {"dataType":"double","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ScanActivity": {
+        "dataType": "refObject",
+        "properties": {
+            "scan": {"dataType":"union","subSchemas":[{"ref":"ScanProgress"},{"dataType":"enum","enums":[null]}],"required":true},
+            "music": {"dataType":"union","subSchemas":[{"ref":"MusicDownloadProgress"},{"dataType":"enum","enums":[null]}],"required":true},
+            "queued": {"dataType":"double","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_ScanActivity_": {
         "dataType": "refObject",
         "properties": {
             "success": {"dataType":"boolean","required":true},
             "message": {"dataType":"string","required":true},
-            "data": {"dataType":"union","subSchemas":[{"ref":"Library"},{"dataType":"enum","enums":[null]}],"required":true},
+            "data": {"dataType":"union","subSchemas":[{"ref":"ScanActivity"},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_LibrarySummary_": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"ref":"LibrarySummary"},{"dataType":"enum","enums":[null]}],"required":true},
             "timestamp": {"dataType":"string","required":true},
         },
         "additionalProperties": false,
@@ -1403,23 +1503,6 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "UpdateLibraryDTO": {
-        "dataType": "refObject",
-        "properties": {
-            "name": {"dataType":"string"},
-            "language": {"dataType":"string"},
-            "type": {"ref":"LibraryType"},
-            "order": {"dataType":"double"},
-            "hidden": {"dataType":"boolean"},
-            "folders": {"dataType":"array","array":{"dataType":"string"}},
-            "preferAudioLan": {"dataType":"string"},
-            "preferSubLan": {"dataType":"string"},
-            "subsMode": {"dataType":"string"},
-            "backgroundSrc": {"dataType":"string"},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "ApiResponse_boolean_": {
         "dataType": "refObject",
         "properties": {
@@ -1435,6 +1518,23 @@ const models: TsoaRoute.Models = {
         "dataType": "refObject",
         "properties": {
             "orderedLibraryIds": {"dataType":"array","array":{"dataType":"string"},"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "UpdateLibraryDTO": {
+        "dataType": "refObject",
+        "properties": {
+            "name": {"dataType":"string"},
+            "language": {"dataType":"string"},
+            "type": {"ref":"LibraryType"},
+            "order": {"dataType":"double"},
+            "hidden": {"dataType":"boolean"},
+            "folders": {"dataType":"array","array":{"dataType":"string"}},
+            "preferAudioLan": {"dataType":"string"},
+            "preferSubLan": {"dataType":"string"},
+            "subsMode": {"dataType":"string"},
+            "backgroundSrc": {"dataType":"string"},
         },
         "additionalProperties": false,
     },
@@ -1469,9 +1569,34 @@ const models: TsoaRoute.Models = {
     "UpdateMovieDTO": {
         "dataType": "refObject",
         "properties": {
-            "title": {"dataType":"string"},
-            "releaseDate": {"dataType":"string"},
+            "name": {"dataType":"string"},
+            "nameLock": {"dataType":"boolean"},
             "overview": {"dataType":"string"},
+            "overviewLock": {"dataType":"boolean"},
+            "year": {"dataType":"string"},
+            "yearLock": {"dataType":"boolean"},
+            "tagline": {"dataType":"string"},
+            "taglineLock": {"dataType":"boolean"},
+            "genres": {"dataType":"array","array":{"dataType":"string"}},
+            "genresLock": {"dataType":"boolean"},
+            "productionStudios": {"dataType":"array","array":{"dataType":"string"}},
+            "productionStudiosLock": {"dataType":"boolean"},
+            "directedBy": {"dataType":"array","array":{"dataType":"string"}},
+            "directedByLock": {"dataType":"boolean"},
+            "writtenBy": {"dataType":"array","array":{"dataType":"string"}},
+            "writtenByLock": {"dataType":"boolean"},
+            "creator": {"dataType":"array","array":{"dataType":"string"}},
+            "creatorLock": {"dataType":"boolean"},
+            "musicComposer": {"dataType":"array","array":{"dataType":"string"}},
+            "musicComposerLock": {"dataType":"boolean"},
+            "videoSrc": {"dataType":"string"},
+            "musicSrc": {"dataType":"string"},
+            "logoSrc": {"dataType":"string"},
+            "logosUrls": {"dataType":"array","array":{"dataType":"string"}},
+            "backgroundSrc": {"dataType":"string"},
+            "backgroundsUrls": {"dataType":"array","array":{"dataType":"string"}},
+            "coverSrc": {"dataType":"string"},
+            "coversUrls": {"dataType":"array","array":{"dataType":"string"}},
         },
         "additionalProperties": false,
     },
@@ -1532,8 +1657,16 @@ const models: TsoaRoute.Models = {
         "dataType": "refObject",
         "properties": {
             "id": {"dataType":"string","required":true},
+            "userId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "libraryId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "folder": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "title": {"dataType":"string","required":true},
             "description": {"dataType":"string"},
+            "coverSrc": {"dataType":"string"},
+            "customOrder": {"dataType":"boolean"},
+            "order": {"dataType":"double"},
+            "images": {"dataType":"array","array":{"dataType":"string"}},
+            "songs": {"dataType":"array","array":{"dataType":"refObject","ref":"Song"}},
         },
         "additionalProperties": false,
     },
@@ -1586,6 +1719,21 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ReorderPlayListsDTO": {
+        "dataType": "refObject",
+        "properties": {
+            "orderedPlayListIds": {"dataType":"array","array":{"dataType":"string"},"required":true},
+        },
+        "additionalProperties": false,
+    },
+    "ReorderPlayListSongsDTO": {
+        "dataType": "refObject",
+        "properties": {
+            "orderedSongIds": {"dataType":"array","array":{"dataType":"string"},"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "ApiResponse_Season_": {
         "dataType": "refObject",
         "properties": {
@@ -1624,7 +1772,7 @@ const models: TsoaRoute.Models = {
         "dataType": "refObject",
         "properties": {
             "watched": {"dataType":"boolean","required":true},
-            "userId": {"dataType":"string","required":true},
+            "userId": {"dataType":"string"},
         },
         "additionalProperties": false,
     },
@@ -1705,7 +1853,7 @@ const models: TsoaRoute.Models = {
         "dataType": "refObject",
         "properties": {
             "watched": {"dataType":"boolean","required":true},
-            "userId": {"dataType":"string","required":true},
+            "userId": {"dataType":"string"},
         },
         "additionalProperties": false,
     },
@@ -1772,12 +1920,663 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "MusicArtistRef": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "name": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "MusicAlbumSummary": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "libraryId": {"dataType":"string","required":true},
+            "title": {"dataType":"string","required":true},
+            "year": {"dataType":"string","required":true},
+            "genres": {"dataType":"array","array":{"dataType":"string"},"required":true},
+            "coverSrc": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "artists": {"dataType":"array","array":{"dataType":"refObject","ref":"MusicArtistRef"},"required":true},
+            "songCount": {"dataType":"double","required":true},
+            "hasDolbyAtmos": {"dataType":"boolean","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_MusicAlbumSummary-Array_": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"dataType":"array","array":{"dataType":"refObject","ref":"MusicAlbumSummary"}},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "MusicTrack": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "title": {"dataType":"string","required":true},
+            "artists": {"dataType":"array","array":{"dataType":"string"},"required":true},
+            "albumId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "albumTitle": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "albumArtists": {"dataType":"array","array":{"dataType":"refObject","ref":"MusicArtistRef"},"required":true},
+            "coverSrc": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "duration": {"dataType":"double","required":true},
+            "trackNumber": {"dataType":"double","required":true},
+            "discNumber": {"dataType":"double","required":true},
+            "codec": {"dataType":"string","required":true},
+            "hasDolbyAtmos": {"dataType":"boolean","required":true},
+            "isLossless": {"dataType":"boolean","required":true},
+            "hasLyrics": {"dataType":"boolean"},
+            "source": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["library"]},{"dataType":"enum","enums":["catalog"]}]},
+            "catalogId": {"dataType":"string"},
+            "catalogAlbumId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "catalogArtistId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "explicit": {"dataType":"boolean"},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "MusicAlbumDetail": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "libraryId": {"dataType":"string","required":true},
+            "title": {"dataType":"string","required":true},
+            "year": {"dataType":"string","required":true},
+            "genres": {"dataType":"array","array":{"dataType":"string"},"required":true},
+            "coverSrc": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "artists": {"dataType":"array","array":{"dataType":"refObject","ref":"MusicArtistRef"},"required":true},
+            "songCount": {"dataType":"double","required":true},
+            "hasDolbyAtmos": {"dataType":"boolean","required":true},
+            "description": {"dataType":"string","required":true},
+            "folder": {"dataType":"string","required":true},
+            "hasAnimatedArtwork": {"dataType":"boolean","required":true},
+            "totalDuration": {"dataType":"double","required":true},
+            "isLossless": {"dataType":"boolean","required":true},
+            "tracks": {"dataType":"array","array":{"dataType":"refObject","ref":"MusicTrack"},"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_MusicAlbumDetail_": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"ref":"MusicAlbumDetail"},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "MusicArtistSummary": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "name": {"dataType":"string","required":true},
+            "albumCount": {"dataType":"double","required":true},
+            "imageSrc": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_MusicArtistSummary-Array_": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"dataType":"array","array":{"dataType":"refObject","ref":"MusicArtistSummary"}},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "MusicArtistDetail": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "name": {"dataType":"string","required":true},
+            "albumCount": {"dataType":"double","required":true},
+            "imageSrc": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "albums": {"dataType":"array","array":{"dataType":"refObject","ref":"MusicAlbumSummary"},"required":true},
+            "tracks": {"dataType":"array","array":{"dataType":"refObject","ref":"MusicTrack"},"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_MusicArtistDetail_": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"ref":"MusicArtistDetail"},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "MusicPage_MusicTrack_": {
+        "dataType": "refObject",
+        "properties": {
+            "items": {"dataType":"array","array":{"dataType":"refObject","ref":"MusicTrack"},"required":true},
+            "total": {"dataType":"double","required":true},
+            "offset": {"dataType":"double","required":true},
+            "limit": {"dataType":"double","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_MusicPage_MusicTrack__": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"ref":"MusicPage_MusicTrack_"},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "MusicPlaylistSummary": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "title": {"dataType":"string","required":true},
+            "description": {"dataType":"string","required":true},
+            "coverSrc": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "images": {"dataType":"array","array":{"dataType":"string"},"required":true},
+            "songCount": {"dataType":"double","required":true},
+            "isFolderPlaylist": {"dataType":"boolean","required":true},
+            "canEdit": {"dataType":"boolean","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_MusicPlaylistSummary-Array_": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"dataType":"array","array":{"dataType":"refObject","ref":"MusicPlaylistSummary"}},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "MusicPlaylistDetail": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "title": {"dataType":"string","required":true},
+            "description": {"dataType":"string","required":true},
+            "coverSrc": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "images": {"dataType":"array","array":{"dataType":"string"},"required":true},
+            "songCount": {"dataType":"double","required":true},
+            "isFolderPlaylist": {"dataType":"boolean","required":true},
+            "canEdit": {"dataType":"boolean","required":true},
+            "tracks": {"dataType":"array","array":{"dataType":"refObject","ref":"MusicTrack"},"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_MusicPlaylistDetail_": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"ref":"MusicPlaylistDetail"},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_MusicPlaylistSummary_": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"ref":"MusicPlaylistSummary"},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "CreatePlaylistRequest": {
+        "dataType": "refObject",
+        "properties": {
+            "title": {"dataType":"string","required":true},
+            "description": {"dataType":"string"},
+            "songIds": {"dataType":"array","array":{"dataType":"string"}},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "UpdatePlaylistRequest": {
+        "dataType": "refObject",
+        "properties": {
+            "title": {"dataType":"string"},
+            "description": {"dataType":"string"},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "PlayContextType": {
+        "dataType": "refAlias",
+        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["album"]},{"dataType":"enum","enums":["playlist"]},{"dataType":"enum","enums":["artist"]},{"dataType":"enum","enums":["catalog-album"]},{"dataType":"enum","enums":["catalog-artist"]},{"dataType":"enum","enums":["catalog-playlist"]}],"validators":{}},
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "PlayContext": {
+        "dataType": "refObject",
+        "properties": {
+            "type": {"ref":"PlayContextType","required":true},
+            "id": {"dataType":"string","required":true},
+            "title": {"dataType":"string","required":true},
+            "subtitle": {"dataType":"string"},
+            "imageSrc": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "PlayEventInput": {
+        "dataType": "refObject",
+        "properties": {
+            "songId": {"dataType":"string"},
+            "catalogTrackId": {"dataType":"string"},
+            "playedAt": {"dataType":"double","required":true},
+            "playedMs": {"dataType":"double","required":true},
+            "completed": {"dataType":"boolean","required":true},
+            "artists": {"dataType":"array","array":{"dataType":"string"}},
+            "context": {"ref":"PlayContext"},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "RecentlyPlayedItem": {
+        "dataType": "refObject",
+        "properties": {
+            "type": {"ref":"PlayContextType","required":true},
+            "id": {"dataType":"string","required":true},
+            "title": {"dataType":"string","required":true},
+            "subtitle": {"dataType":"string"},
+            "imageSrc": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "playedAt": {"dataType":"double","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_RecentlyPlayedItem-Array_": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"dataType":"array","array":{"dataType":"refObject","ref":"RecentlyPlayedItem"}},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "MusicStreamMode": {
+        "dataType": "refAlias",
+        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["passthrough"]},{"dataType":"enum","enums":["remux"]},{"dataType":"enum","enums":["transcode"]}],"validators":{}},
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "MusicStreamDescriptor": {
+        "dataType": "refObject",
+        "properties": {
+            "url": {"dataType":"string","required":true},
+            "mode": {"ref":"MusicStreamMode","required":true},
+            "variant": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["original"]},{"dataType":"enum","enums":["atmos"]}],"required":true},
+            "codec": {"dataType":"string","required":true},
+            "container": {"dataType":"string","required":true},
+            "channels": {"dataType":"double","required":true},
+            "isAtmos": {"dataType":"boolean","required":true},
+            "isLossless": {"dataType":"boolean","required":true},
+            "mimeType": {"dataType":"string","required":true},
+            "expiresAt": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_MusicStreamDescriptor_": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"ref":"MusicStreamDescriptor"},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "MusicStreamVariant": {
+        "dataType": "refAlias",
+        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["auto"]},{"dataType":"enum","enums":["original"]},{"dataType":"enum","enums":["atmos"]}],"validators":{}},
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "MusicClientProfile": {
+        "dataType": "refAlias",
+        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["ios"]},{"dataType":"enum","enums":["android"]}],"validators":{}},
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "MusicStreamRequest": {
+        "dataType": "refObject",
+        "properties": {
+            "variant": {"ref":"MusicStreamVariant"},
+            "profile": {"ref":"MusicClientProfile"},
+            "preferAtmos": {"dataType":"boolean"},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "MusicDownloadState": {
+        "dataType": "refAlias",
+        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["queued"]},{"dataType":"enum","enums":["downloading"]},{"dataType":"enum","enums":["tagging"]},{"dataType":"enum","enums":["importing"]},{"dataType":"enum","enums":["done"]},{"dataType":"enum","enums":["failed"]}],"validators":{}},
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "MusicDownloadJob": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "catalogTrackId": {"dataType":"string","required":true},
+            "catalogAlbumId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "title": {"dataType":"string","required":true},
+            "artist": {"dataType":"string","required":true},
+            "album": {"dataType":"string","required":true},
+            "coverUrl": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "state": {"ref":"MusicDownloadState","required":true},
+            "error": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "songId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "createdAt": {"dataType":"double","required":true},
+            "updatedAt": {"dataType":"double","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_MusicDownloadJob-Array_": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"dataType":"array","array":{"dataType":"refObject","ref":"MusicDownloadJob"}},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "AddToLibraryBody": {
+        "dataType": "refObject",
+        "properties": {
+            "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["track"]},{"dataType":"enum","enums":["album"]}],"required":true},
+            "catalogId": {"dataType":"string","required":true},
+            "libraryId": {"dataType":"string"},
+            "addToPlaylistId": {"dataType":"string"},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "CatalogArtistRef": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "name": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "LibraryMatch": {
+        "dataType": "refObject",
+        "properties": {
+            "songId": {"dataType":"string"},
+            "albumId": {"dataType":"string"},
+            "artistId": {"dataType":"string"},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "CatalogTrack": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "title": {"dataType":"string","required":true},
+            "artists": {"dataType":"array","array":{"dataType":"refObject","ref":"CatalogArtistRef"},"required":true},
+            "albumId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "albumTitle": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "coverUrl": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "duration": {"dataType":"double","required":true},
+            "trackNumber": {"dataType":"double","required":true},
+            "discNumber": {"dataType":"double","required":true},
+            "explicit": {"dataType":"boolean","required":true},
+            "isrc": {"dataType":"string"},
+            "releaseDate": {"dataType":"string"},
+            "libraryMatch": {"dataType":"union","subSchemas":[{"ref":"LibraryMatch"},{"dataType":"enum","enums":[null]}],"required":true},
+            "downloadState": {"dataType":"union","subSchemas":[{"ref":"MusicDownloadState"},{"dataType":"enum","enums":[null]}]},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "CatalogRecordType": {
+        "dataType": "refAlias",
+        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["album"]},{"dataType":"enum","enums":["single"]},{"dataType":"enum","enums":["ep"]},{"dataType":"enum","enums":["compile"]}],"validators":{}},
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "CatalogAlbum": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "title": {"dataType":"string","required":true},
+            "artist": {"ref":"CatalogArtistRef","required":true},
+            "coverUrl": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "releaseDate": {"dataType":"string","required":true},
+            "recordType": {"ref":"CatalogRecordType","required":true},
+            "trackCount": {"dataType":"double","required":true},
+            "explicit": {"dataType":"boolean","required":true},
+            "libraryMatch": {"dataType":"union","subSchemas":[{"ref":"LibraryMatch"},{"dataType":"enum","enums":[null]}],"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "CatalogArtist": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "name": {"dataType":"string","required":true},
+            "pictureUrl": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "fans": {"dataType":"double","required":true},
+            "libraryMatch": {"dataType":"union","subSchemas":[{"ref":"LibraryMatch"},{"dataType":"enum","enums":[null]}],"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "CatalogSearchResult": {
+        "dataType": "refObject",
+        "properties": {
+            "tracks": {"dataType":"array","array":{"dataType":"refObject","ref":"CatalogTrack"},"required":true},
+            "albums": {"dataType":"array","array":{"dataType":"refObject","ref":"CatalogAlbum"},"required":true},
+            "artists": {"dataType":"array","array":{"dataType":"refObject","ref":"CatalogArtist"},"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_CatalogSearchResult_": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"ref":"CatalogSearchResult"},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "CatalogShelf": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "title": {"dataType":"string","required":true},
+            "subtitle": {"dataType":"string"},
+            "tracks": {"dataType":"array","array":{"dataType":"refObject","ref":"CatalogTrack"}},
+            "albums": {"dataType":"array","array":{"dataType":"refObject","ref":"CatalogAlbum"}},
+            "artists": {"dataType":"array","array":{"dataType":"refObject","ref":"CatalogArtist"}},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "CatalogHome": {
+        "dataType": "refObject",
+        "properties": {
+            "shelves": {"dataType":"array","array":{"dataType":"refObject","ref":"CatalogShelf"},"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_CatalogHome_": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"ref":"CatalogHome"},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_CatalogTrack_": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"ref":"CatalogTrack"},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "CatalogAlbumDetail": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "title": {"dataType":"string","required":true},
+            "artist": {"ref":"CatalogArtistRef","required":true},
+            "coverUrl": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "releaseDate": {"dataType":"string","required":true},
+            "recordType": {"ref":"CatalogRecordType","required":true},
+            "trackCount": {"dataType":"double","required":true},
+            "explicit": {"dataType":"boolean","required":true},
+            "libraryMatch": {"dataType":"union","subSchemas":[{"ref":"LibraryMatch"},{"dataType":"enum","enums":[null]}],"required":true},
+            "genres": {"dataType":"array","array":{"dataType":"string"},"required":true},
+            "label": {"dataType":"string","required":true},
+            "duration": {"dataType":"double","required":true},
+            "tracks": {"dataType":"array","array":{"dataType":"refObject","ref":"CatalogTrack"},"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_CatalogAlbumDetail_": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"ref":"CatalogAlbumDetail"},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "CatalogArtistDetail": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "name": {"dataType":"string","required":true},
+            "pictureUrl": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "fans": {"dataType":"double","required":true},
+            "libraryMatch": {"dataType":"union","subSchemas":[{"ref":"LibraryMatch"},{"dataType":"enum","enums":[null]}],"required":true},
+            "topTracks": {"dataType":"array","array":{"dataType":"refObject","ref":"CatalogTrack"},"required":true},
+            "albums": {"dataType":"array","array":{"dataType":"refObject","ref":"CatalogAlbum"},"required":true},
+            "singles": {"dataType":"array","array":{"dataType":"refObject","ref":"CatalogAlbum"},"required":true},
+            "related": {"dataType":"array","array":{"dataType":"refObject","ref":"CatalogArtist"},"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_CatalogArtistDetail_": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"ref":"CatalogArtistDetail"},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_CatalogTrack-Array_": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"dataType":"array","array":{"dataType":"refObject","ref":"CatalogTrack"}},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "SourceCandidateDTO": {
+        "dataType": "refObject",
+        "properties": {
+            "videoId": {"dataType":"string","required":true},
+            "title": {"dataType":"string","required":true},
+            "channel": {"dataType":"string","required":true},
+            "duration": {"dataType":"double","required":true},
+            "score": {"dataType":"double","required":true},
+            "isCurrent": {"dataType":"boolean","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_SourceCandidateDTO-Array_": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"dataType":"array","array":{"dataType":"refObject","ref":"SourceCandidateDTO"}},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "ServerUserDTO": {
         "dataType": "refObject",
         "properties": {
             "id": {"dataType":"string","required":true},
             "username": {"dataType":"string","required":true},
             "avatar": {"dataType":"string"},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ServerPublicInfoResponse": {
+        "dataType": "refObject",
+        "properties": {
+            "id": {"dataType":"string","required":true},
+            "name": {"dataType":"string","required":true},
+            "users": {"dataType":"array","array":{"dataType":"refObject","ref":"ServerUserDTO"},"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_ServerPublicInfoResponse_": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"ref":"ServerPublicInfoResponse"},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
         },
         "additionalProperties": false,
     },
@@ -1800,6 +2599,75 @@ const models: TsoaRoute.Models = {
             "message": {"dataType":"string","required":true},
             "data": {"dataType":"union","subSchemas":[{"ref":"ServerStatusResponse"},{"dataType":"enum","enums":[null]}],"required":true},
             "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ServerConfigResponse": {
+        "dataType": "refObject",
+        "properties": {
+            "key": {"dataType":"string"},
+            "value": {"dataType":"any"},
+        },
+        "additionalProperties": {"dataType":"any"},
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_ServerConfigResponse_": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"ref":"ServerConfigResponse"},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ServerConfigDTO": {
+        "dataType": "refObject",
+        "properties": {
+            "smartScan": {"dataType":"boolean","required":true},
+            "smartScanPeriod": {"dataType":"string","required":true},
+            "generateChapters": {"dataType":"string","required":true},
+            "autoSelectTracks": {"dataType":"boolean","required":true},
+            "preferAudioLan": {"dataType":"string","required":true},
+            "preferSubsLan": {"dataType":"string","required":true},
+            "subsMode": {"dataType":"string","required":true},
+            "tempTranscodeFolder": {"dataType":"string","required":true},
+            "transcodeBuffer": {"dataType":"double","required":true},
+            "transcodePreset": {"dataType":"string","required":true},
+            "maxTranscodeProcesses": {"dataType":"double","required":true},
+            "automaticUpdates": {"dataType":"boolean","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_ServerConfigDTO_": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"ref":"ServerConfigDTO"},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "UpdateServerConfigDTO": {
+        "dataType": "refObject",
+        "properties": {
+            "smartScan": {"dataType":"boolean"},
+            "smartScanPeriod": {"dataType":"string"},
+            "generateChapters": {"dataType":"string"},
+            "autoSelectTracks": {"dataType":"boolean"},
+            "preferAudioLan": {"dataType":"string"},
+            "preferSubsLan": {"dataType":"string"},
+            "subsMode": {"dataType":"string"},
+            "tempTranscodeFolder": {"dataType":"string"},
+            "transcodeBuffer": {"dataType":"double"},
+            "transcodePreset": {"dataType":"string"},
+            "maxTranscodeProcesses": {"dataType":"double"},
+            "automaticUpdates": {"dataType":"boolean"},
         },
         "additionalProperties": false,
     },
@@ -1862,75 +2730,6 @@ const models: TsoaRoute.Models = {
             "enableAutoPortMapping": {"dataType":"boolean"},
             "publicHttpPort": {"dataType":"double"},
             "publicHttpsPort": {"dataType":"double"},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "ServerConfigResponse": {
-        "dataType": "refObject",
-        "properties": {
-            "key": {"dataType":"string"},
-            "value": {"dataType":"any"},
-        },
-        "additionalProperties": {"dataType":"any"},
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "ApiResponse_ServerConfigResponse_": {
-        "dataType": "refObject",
-        "properties": {
-            "success": {"dataType":"boolean","required":true},
-            "message": {"dataType":"string","required":true},
-            "data": {"dataType":"union","subSchemas":[{"ref":"ServerConfigResponse"},{"dataType":"enum","enums":[null]}],"required":true},
-            "timestamp": {"dataType":"string","required":true},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "ServerConfigDTO": {
-        "dataType": "refObject",
-        "properties": {
-            "autoScan": {"dataType":"boolean","required":true},
-            "autoScanPeriod": {"dataType":"string","required":true},
-            "generateChapters": {"dataType":"string","required":true},
-            "autoSelectTracks": {"dataType":"boolean","required":true},
-            "preferAudioLan": {"dataType":"string","required":true},
-            "preferSubsLan": {"dataType":"string","required":true},
-            "subsMode": {"dataType":"string","required":true},
-            "tempTranscodeFolder": {"dataType":"string","required":true},
-            "transcodeBuffer": {"dataType":"double","required":true},
-            "transcodePreset": {"dataType":"string","required":true},
-            "maxTranscodeProcesses": {"dataType":"double","required":true},
-            "automaticUpdates": {"dataType":"boolean","required":true},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "ApiResponse_ServerConfigDTO_": {
-        "dataType": "refObject",
-        "properties": {
-            "success": {"dataType":"boolean","required":true},
-            "message": {"dataType":"string","required":true},
-            "data": {"dataType":"union","subSchemas":[{"ref":"ServerConfigDTO"},{"dataType":"enum","enums":[null]}],"required":true},
-            "timestamp": {"dataType":"string","required":true},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "UpdateServerConfigDTO": {
-        "dataType": "refObject",
-        "properties": {
-            "autoScan": {"dataType":"boolean"},
-            "autoScanPeriod": {"dataType":"string"},
-            "generateChapters": {"dataType":"string"},
-            "autoSelectTracks": {"dataType":"boolean"},
-            "preferAudioLan": {"dataType":"string"},
-            "preferSubsLan": {"dataType":"string"},
-            "subsMode": {"dataType":"string"},
-            "tempTranscodeFolder": {"dataType":"string"},
-            "transcodeBuffer": {"dataType":"double"},
-            "transcodePreset": {"dataType":"string"},
-            "maxTranscodeProcesses": {"dataType":"double"},
-            "automaticUpdates": {"dataType":"boolean"},
         },
         "additionalProperties": false,
     },
@@ -2080,6 +2879,69 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
             }
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsVideoStreamingController_getSubtitleUrl: Record<string, TsoaRoute.ParameterSchema> = {
+                body: {"in":"body","name":"body","required":true,"ref":"SubtitleUrlDTO"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.post('/api/video-streaming/subtitle-url',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController)),
+            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController.prototype.getSubtitleUrl)),
+
+            async function VideoStreamingController_getSubtitleUrl(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsVideoStreamingController_getSubtitleUrl, request, response });
+
+                const controller = new VideoStreamingController();
+
+              await templateService.apiHandler({
+                methodName: 'getSubtitleUrl',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsVideoStreamingController_streamSubtitleFile: Record<string, TsoaRoute.ParameterSchema> = {
+                _name: {"in":"path","name":"_name","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.get('/api/video-streaming/subtitle/:_name',
+            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController)),
+            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController.prototype.streamSubtitleFile)),
+
+            async function VideoStreamingController_streamSubtitleFile(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsVideoStreamingController_streamSubtitleFile, request, response });
+
+                const controller = new VideoStreamingController();
+
+              await templateService.apiHandler({
+                methodName: 'streamSubtitleFile',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsVideoStreamingController_streamVideo: Record<string, TsoaRoute.ParameterSchema> = {
                 req: {"in":"request","name":"req","required":true,"dataType":"object"},
         };
@@ -2129,226 +2991,6 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
 
               await templateService.apiHandler({
                 methodName: 'streamVideoFile',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: undefined,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsVideosController_get: Record<string, TsoaRoute.ParameterSchema> = {
-                id: {"in":"path","name":"id","required":true,"dataType":"string"},
-        };
-        app.get('/api/videos/:id',
-            authenticateMiddleware([{"cookieAuth":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(VideosController)),
-            ...(fetchMiddlewares<RequestHandler>(VideosController.prototype.get)),
-
-            async function VideosController_get(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsVideosController_get, request, response });
-
-                const controller = new VideosController();
-
-              await templateService.apiHandler({
-                methodName: 'get',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: undefined,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsVideosController_getByEpisodeId: Record<string, TsoaRoute.ParameterSchema> = {
-                episodeId: {"in":"path","name":"episodeId","required":true,"dataType":"string"},
-        };
-        app.get('/api/videos/by-episode/:episodeId',
-            authenticateMiddleware([{"cookieAuth":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(VideosController)),
-            ...(fetchMiddlewares<RequestHandler>(VideosController.prototype.getByEpisodeId)),
-
-            async function VideosController_getByEpisodeId(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsVideosController_getByEpisodeId, request, response });
-
-                const controller = new VideosController();
-
-              await templateService.apiHandler({
-                methodName: 'getByEpisodeId',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: undefined,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsVideosController_getPlaybackInfo: Record<string, TsoaRoute.ParameterSchema> = {
-                id: {"in":"path","name":"id","required":true,"dataType":"string"},
-        };
-        app.get('/api/videos/playback-info/:id',
-            authenticateMiddleware([{"cookieAuth":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(VideosController)),
-            ...(fetchMiddlewares<RequestHandler>(VideosController.prototype.getPlaybackInfo)),
-
-            async function VideosController_getPlaybackInfo(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsVideosController_getPlaybackInfo, request, response });
-
-                const controller = new VideosController();
-
-              await templateService.apiHandler({
-                methodName: 'getPlaybackInfo',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: undefined,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsVideosController_update: Record<string, TsoaRoute.ParameterSchema> = {
-                id: {"in":"path","name":"id","required":true,"dataType":"string"},
-                body: {"in":"body","name":"body","required":true,"ref":"UpdateVideoDTO"},
-        };
-        app.patch('/api/videos/:id',
-            authenticateMiddleware([{"adminAuth":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(VideosController)),
-            ...(fetchMiddlewares<RequestHandler>(VideosController.prototype.update)),
-
-            async function VideosController_update(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsVideosController_update, request, response });
-
-                const controller = new VideosController();
-
-              await templateService.apiHandler({
-                methodName: 'update',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: undefined,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsVideosController_delete: Record<string, TsoaRoute.ParameterSchema> = {
-                id: {"in":"path","name":"id","required":true,"dataType":"string"},
-        };
-        app.delete('/api/videos/:id',
-            authenticateMiddleware([{"adminAuth":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(VideosController)),
-            ...(fetchMiddlewares<RequestHandler>(VideosController.prototype.delete)),
-
-            async function VideosController_delete(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsVideosController_delete, request, response });
-
-                const controller = new VideosController();
-
-              await templateService.apiHandler({
-                methodName: 'delete',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: undefined,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsVideosController_updateMediaInfo: Record<string, TsoaRoute.ParameterSchema> = {
-                id: {"in":"path","name":"id","required":true,"dataType":"string"},
-        };
-        app.get('/api/videos/:id/media-info',
-            authenticateMiddleware([{"adminAuth":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(VideosController)),
-            ...(fetchMiddlewares<RequestHandler>(VideosController.prototype.updateMediaInfo)),
-
-            async function VideosController_updateMediaInfo(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsVideosController_updateMediaInfo, request, response });
-
-                const controller = new VideosController();
-
-              await templateService.apiHandler({
-                methodName: 'updateMediaInfo',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: undefined,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsVideosController_setWatchState: Record<string, TsoaRoute.ParameterSchema> = {
-                id: {"in":"path","name":"id","required":true,"dataType":"string"},
-                body: {"in":"body","name":"body","required":true,"ref":"SetVideoWatchStateDTO"},
-                req: {"in":"request","name":"req","required":true,"dataType":"object"},
-        };
-        app.post('/api/videos/:id/watch-state',
-            authenticateMiddleware([{"cookieAuth":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(VideosController)),
-            ...(fetchMiddlewares<RequestHandler>(VideosController.prototype.setWatchState)),
-
-            async function VideosController_setWatchState(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsVideosController_setWatchState, request, response });
-
-                const controller = new VideosController();
-
-              await templateService.apiHandler({
-                methodName: 'setWatchState',
                 controller,
                 response,
                 next,
@@ -2425,8 +3067,266 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
             }
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsVideosController_get: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.get('/api/videos/:id',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(VideosController)),
+            ...(fetchMiddlewares<RequestHandler>(VideosController.prototype.get)),
+
+            async function VideosController_get(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsVideosController_get, request, response });
+
+                const controller = new VideosController();
+
+              await templateService.apiHandler({
+                methodName: 'get',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsVideosController_getByEpisodeId: Record<string, TsoaRoute.ParameterSchema> = {
+                episodeId: {"in":"path","name":"episodeId","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.get('/api/videos/by-episode/:episodeId',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(VideosController)),
+            ...(fetchMiddlewares<RequestHandler>(VideosController.prototype.getByEpisodeId)),
+
+            async function VideosController_getByEpisodeId(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsVideosController_getByEpisodeId, request, response });
+
+                const controller = new VideosController();
+
+              await templateService.apiHandler({
+                methodName: 'getByEpisodeId',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsVideosController_getPlaybackInfo: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.get('/api/videos/playback-info/:id',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(VideosController)),
+            ...(fetchMiddlewares<RequestHandler>(VideosController.prototype.getPlaybackInfo)),
+
+            async function VideosController_getPlaybackInfo(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsVideosController_getPlaybackInfo, request, response });
+
+                const controller = new VideosController();
+
+              await templateService.apiHandler({
+                methodName: 'getPlaybackInfo',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsVideosController_setTrackSelection: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"ref":"SetVideoTrackSelectionDTO"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.patch('/api/videos/:id/track-selection',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(VideosController)),
+            ...(fetchMiddlewares<RequestHandler>(VideosController.prototype.setTrackSelection)),
+
+            async function VideosController_setTrackSelection(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsVideosController_setTrackSelection, request, response });
+
+                const controller = new VideosController();
+
+              await templateService.apiHandler({
+                methodName: 'setTrackSelection',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsVideosController_update: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"ref":"UpdateVideoDTO"},
+        };
+        app.patch('/api/videos/:id',
+            authenticateMiddleware([{"adminAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(VideosController)),
+            ...(fetchMiddlewares<RequestHandler>(VideosController.prototype.update)),
+
+            async function VideosController_update(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsVideosController_update, request, response });
+
+                const controller = new VideosController();
+
+              await templateService.apiHandler({
+                methodName: 'update',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsVideosController_delete: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+        };
+        app.delete('/api/videos/:id',
+            authenticateMiddleware([{"adminAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(VideosController)),
+            ...(fetchMiddlewares<RequestHandler>(VideosController.prototype.delete)),
+
+            async function VideosController_delete(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsVideosController_delete, request, response });
+
+                const controller = new VideosController();
+
+              await templateService.apiHandler({
+                methodName: 'delete',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsVideosController_updateMediaInfo: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.get('/api/videos/:id/media-info',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(VideosController)),
+            ...(fetchMiddlewares<RequestHandler>(VideosController.prototype.updateMediaInfo)),
+
+            async function VideosController_updateMediaInfo(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsVideosController_updateMediaInfo, request, response });
+
+                const controller = new VideosController();
+
+              await templateService.apiHandler({
+                methodName: 'updateMediaInfo',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsVideosController_setWatchState: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"ref":"SetVideoWatchStateDTO"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.post('/api/videos/:id/watch-state',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(VideosController)),
+            ...(fetchMiddlewares<RequestHandler>(VideosController.prototype.setWatchState)),
+
+            async function VideosController_setWatchState(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsVideosController_setWatchState, request, response });
+
+                const controller = new VideosController();
+
+              await templateService.apiHandler({
+                methodName: 'setWatchState',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsVideosController_getChapterThumbnails: Record<string, TsoaRoute.ParameterSchema> = {
                 id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
         };
         app.get('/api/videos/:id/chapter-thumbnails',
             authenticateMiddleware([{"cookieAuth":[]}]),
@@ -2460,7 +3360,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
                 body: {"in":"body","name":"body","required":true,"ref":"CreateUserDTO"},
         };
         app.post('/api/users',
-            authenticateMiddleware([{"managementAuth":[]}]),
+            authenticateMiddleware([{"userManagementAuth":[]}]),
             ...(fetchMiddlewares<RequestHandler>(UsersController)),
             ...(fetchMiddlewares<RequestHandler>(UsersController.prototype.create)),
 
@@ -2492,7 +3392,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
                 body: {"in":"body","name":"body","required":true,"ref":"UpdateUserDTO"},
         };
         app.patch('/api/users/:id',
-            authenticateMiddleware([{"managementAuth":[]}]),
+            authenticateMiddleware([{"userManagementAuth":[]}]),
             ...(fetchMiddlewares<RequestHandler>(UsersController)),
             ...(fetchMiddlewares<RequestHandler>(UsersController.prototype.update)),
 
@@ -2523,7 +3423,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
                 id: {"in":"path","name":"id","required":true,"dataType":"string"},
         };
         app.delete('/api/users/:id',
-            authenticateMiddleware([{"managementAuth":[]}]),
+            authenticateMiddleware([{"userManagementAuth":[]}]),
             ...(fetchMiddlewares<RequestHandler>(UsersController)),
             ...(fetchMiddlewares<RequestHandler>(UsersController.prototype.delete)),
 
@@ -2539,6 +3439,67 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
 
               await templateService.apiHandler({
                 methodName: 'delete',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsUsersController_revokeSessions: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+        };
+        app.post('/api/users/:id/revoke-sessions',
+            authenticateMiddleware([{"userManagementAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(UsersController)),
+            ...(fetchMiddlewares<RequestHandler>(UsersController.prototype.revokeSessions)),
+
+            async function UsersController_revokeSessions(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsUsersController_revokeSessions, request, response });
+
+                const controller = new UsersController();
+
+              await templateService.apiHandler({
+                methodName: 'revokeSessions',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsUsersController_findAllWithAccess: Record<string, TsoaRoute.ParameterSchema> = {
+        };
+        app.get('/api/users',
+            authenticateMiddleware([{"userManagementAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(UsersController)),
+            ...(fetchMiddlewares<RequestHandler>(UsersController.prototype.findAllWithAccess)),
+
+            async function UsersController_findAllWithAccess(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsUsersController_findAllWithAccess, request, response });
+
+                const controller = new UsersController();
+
+              await templateService.apiHandler({
+                methodName: 'findAllWithAccess',
                 controller,
                 response,
                 next,
@@ -2704,42 +3665,12 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
             }
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsSongsController_separateStems: Record<string, TsoaRoute.ParameterSchema> = {
-                id: {"in":"path","name":"id","required":true,"dataType":"string"},
-        };
-        app.post('/api/songs/:id/separate-stems',
-            authenticateMiddleware([{"adminAuth":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(SongsController)),
-            ...(fetchMiddlewares<RequestHandler>(SongsController.prototype.separateStems)),
-
-            async function SongsController_separateStems(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsSongsController_separateStems, request, response });
-
-                const controller = new SongsController();
-
-              await templateService.apiHandler({
-                methodName: 'separateStems',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: 202,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsSongsController_getSongsLyrics: Record<string, TsoaRoute.ParameterSchema> = {
                 id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
         };
         app.get('/api/songs/:id/lyrics',
-            authenticateMiddleware([{"adminAuth":[]}]),
+            authenticateMiddleware([{"cookieAuth":[]}]),
             ...(fetchMiddlewares<RequestHandler>(SongsController)),
             ...(fetchMiddlewares<RequestHandler>(SongsController.prototype.getSongsLyrics)),
 
@@ -2836,7 +3767,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
                 query: {"in":"query","name":"query","required":true,"dataType":"string"},
         };
         app.get('/api/search/media',
-            authenticateMiddleware([{"cookieAuth":[]}]),
+            authenticateMiddleware([{"adminAuth":[]}]),
             ...(fetchMiddlewares<RequestHandler>(SearchController)),
             ...(fetchMiddlewares<RequestHandler>(SearchController.prototype.searchDownloadableMedia)),
 
@@ -2865,6 +3796,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsSearchController_searchLibraryContent: Record<string, TsoaRoute.ParameterSchema> = {
                 query: {"in":"query","name":"query","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
                 limit: {"in":"query","name":"limit","dataType":"double"},
         };
         app.get('/api/search/library',
@@ -2898,6 +3830,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
         const argsMediaController_getDetails: Record<string, TsoaRoute.ParameterSchema> = {
                 type: {"in":"path","name":"type","required":true,"dataType":"string"},
                 id: {"in":"query","name":"id","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
         };
         app.get('/api/media/details/:type',
             authenticateMiddleware([{"cookieAuth":[]}]),
@@ -2931,6 +3864,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
                 itemType: {"in":"path","name":"itemType","required":true,"dataType":"string"},
                 mediaType: {"in":"path","name":"mediaType","required":true,"dataType":"string"},
                 id: {"in":"query","name":"id","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
         };
         app.get('/api/media/:itemType/:mediaType',
             authenticateMiddleware([{"cookieAuth":[]}]),
@@ -3144,6 +4078,112 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
             }
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsArtworkController_getImages: Record<string, TsoaRoute.ParameterSchema> = {
+                owner: {"in":"path","name":"owner","required":true,"dataType":"string"},
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+        };
+        app.get('/api/artwork/:owner/:id',
+            authenticateMiddleware([{"adminAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(ArtworkController)),
+            ...(fetchMiddlewares<RequestHandler>(ArtworkController.prototype.getImages)),
+
+            async function ArtworkController_getImages(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsArtworkController_getImages, request, response });
+
+                const controller = new ArtworkController();
+
+              await templateService.apiHandler({
+                methodName: 'getImages',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsArtworkController_upload: Record<string, TsoaRoute.ParameterSchema> = {
+                owner: {"in":"path","name":"owner","required":true,"dataType":"string"},
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                field: {"in":"formData","name":"field","required":true,"dataType":"string"},
+                image: {"in":"formData","name":"image","required":true,"dataType":"file"},
+        };
+        app.post('/api/artwork/:owner/:id/upload',
+            authenticateMiddleware([{"adminAuth":[]}]),
+            upload.fields([
+                {
+                    name: "image",
+                    maxCount: 1
+                }
+            ]),
+            ...(fetchMiddlewares<RequestHandler>(ArtworkController)),
+            ...(fetchMiddlewares<RequestHandler>(ArtworkController.prototype.upload)),
+
+            async function ArtworkController_upload(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsArtworkController_upload, request, response });
+
+                const controller = new ArtworkController();
+
+              await templateService.apiHandler({
+                methodName: 'upload',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsArtworkController_download: Record<string, TsoaRoute.ParameterSchema> = {
+                owner: {"in":"path","name":"owner","required":true,"dataType":"string"},
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                field: {"in":"path","name":"field","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"ref":"ArtworkAddressDTO"},
+        };
+        app.post('/api/artwork/:owner/:id/:field',
+            authenticateMiddleware([{"adminAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(ArtworkController)),
+            ...(fetchMiddlewares<RequestHandler>(ArtworkController.prototype.download)),
+
+            async function ArtworkController_download(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsArtworkController_download, request, response });
+
+                const controller = new ArtworkController();
+
+              await templateService.apiHandler({
+                methodName: 'download',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsAPIKeyController_configureApiKey: Record<string, TsoaRoute.ParameterSchema> = {
                 body: {"in":"body","name":"body","required":true,"ref":"APIKeyDTO"},
         };
@@ -3177,6 +4217,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsAlbumsController_get: Record<string, TsoaRoute.ParameterSchema> = {
                 id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
         };
         app.get('/api/albums/:id',
             authenticateMiddleware([{"cookieAuth":[]}]),
@@ -3273,7 +4314,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
                 id: {"in":"path","name":"id","required":true,"dataType":"string"},
         };
         app.get('/api/artists/:id',
-            authenticateMiddleware([{"adminAuth":[]}]),
+            authenticateMiddleware([{"cookieAuth":[]}]),
             ...(fetchMiddlewares<RequestHandler>(ArtistsController)),
             ...(fetchMiddlewares<RequestHandler>(ArtistsController.prototype.getById)),
 
@@ -3333,9 +4374,10 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsCollectionsController_getAll: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
         };
         app.get('/api/collections',
-            authenticateMiddleware([{"adminAuth":[]}]),
+            authenticateMiddleware([{"cookieAuth":[]}]),
             ...(fetchMiddlewares<RequestHandler>(CollectionsController)),
             ...(fetchMiddlewares<RequestHandler>(CollectionsController.prototype.getAll)),
 
@@ -3395,9 +4437,10 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsCollectionsController_getMusicExtras: Record<string, TsoaRoute.ParameterSchema> = {
                 collectionId: {"in":"path","name":"collectionId","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
         };
         app.get('/api/collections/:collectionId/music-extras',
-            authenticateMiddleware([{"adminAuth":[]}]),
+            authenticateMiddleware([{"cookieAuth":[]}]),
             ...(fetchMiddlewares<RequestHandler>(CollectionsController)),
             ...(fetchMiddlewares<RequestHandler>(CollectionsController.prototype.getMusicExtras)),
 
@@ -3429,7 +4472,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
                 req: {"in":"request","name":"req","required":true,"dataType":"object"},
         };
         app.get('/api/collections/:collectionId/content',
-            authenticateMiddleware([{"adminAuth":[]}]),
+            authenticateMiddleware([{"cookieAuth":[]}]),
             ...(fetchMiddlewares<RequestHandler>(CollectionsController)),
             ...(fetchMiddlewares<RequestHandler>(CollectionsController.prototype.getCollectionContent)),
 
@@ -3682,6 +4725,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsCollectionsController_get: Record<string, TsoaRoute.ParameterSchema> = {
                 id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
         };
         app.get('/api/collections/:id',
             authenticateMiddleware([{"cookieAuth":[]}]),
@@ -3776,6 +4820,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsEpisodesController_get: Record<string, TsoaRoute.ParameterSchema> = {
                 id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
         };
         app.get('/api/episodes/:id',
             authenticateMiddleware([{"cookieAuth":[]}]),
@@ -3906,7 +4951,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
                 image: {"in":"formData","name":"image","required":true,"dataType":"file"},
         };
         app.post('/api/images',
-            authenticateMiddleware([{"cookieAuthFast":[]}]),
+            authenticateMiddleware([{"adminAuth":[]}]),
             upload.fields([
                 {
                     name: "image",
@@ -4141,9 +5186,10 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsLibrariesController_getAll: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
         };
         app.get('/api/libraries',
-            authenticateMiddleware([{"adminAuth":[]}]),
+            authenticateMiddleware([{"cookieAuth":[]}]),
             ...(fetchMiddlewares<RequestHandler>(LibrariesController)),
             ...(fetchMiddlewares<RequestHandler>(LibrariesController.prototype.getAll)),
 
@@ -4170,11 +5216,42 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
             }
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsLibrariesController_getScanActivity: Record<string, TsoaRoute.ParameterSchema> = {
+        };
+        app.get('/api/libraries/scan-activity',
+            authenticateMiddleware([{"adminAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(LibrariesController)),
+            ...(fetchMiddlewares<RequestHandler>(LibrariesController.prototype.getScanActivity)),
+
+            async function LibrariesController_getScanActivity(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsLibrariesController_getScanActivity, request, response });
+
+                const controller = new LibrariesController();
+
+              await templateService.apiHandler({
+                methodName: 'getScanActivity',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsLibrariesController_getById: Record<string, TsoaRoute.ParameterSchema> = {
                 id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
         };
         app.get('/api/libraries/:id',
-            authenticateMiddleware([{"adminAuth":[]}]),
+            authenticateMiddleware([{"cookieAuth":[]}]),
             ...(fetchMiddlewares<RequestHandler>(LibrariesController)),
             ...(fetchMiddlewares<RequestHandler>(LibrariesController.prototype.getById)),
 
@@ -4207,7 +5284,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
                 watched: {"in":"query","name":"watched","dataType":"boolean"},
         };
         app.get('/api/libraries/:id/content',
-            authenticateMiddleware([{"adminAuth":[]}]),
+            authenticateMiddleware([{"cookieAuth":[]}]),
             ...(fetchMiddlewares<RequestHandler>(LibrariesController)),
             ...(fetchMiddlewares<RequestHandler>(LibrariesController.prototype.getContent)),
 
@@ -4237,7 +5314,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
         const argsLibrariesController_startScan: Record<string, TsoaRoute.ParameterSchema> = {
                 id: {"in":"path","name":"id","required":true,"dataType":"string"},
         };
-        app.get('/api/libraries/:id/scan',
+        app.post('/api/libraries/:id/scan',
             authenticateMiddleware([{"adminAuth":[]}]),
             ...(fetchMiddlewares<RequestHandler>(LibrariesController)),
             ...(fetchMiddlewares<RequestHandler>(LibrariesController.prototype.startScan)),
@@ -4285,6 +5362,37 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
 
               await templateService.apiHandler({
                 methodName: 'create',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsLibrariesController_reorder: Record<string, TsoaRoute.ParameterSchema> = {
+                body: {"in":"body","name":"body","required":true,"ref":"ReorderLibrariesDTO"},
+        };
+        app.patch('/api/libraries/order',
+            authenticateMiddleware([{"adminAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(LibrariesController)),
+            ...(fetchMiddlewares<RequestHandler>(LibrariesController.prototype.reorder)),
+
+            async function LibrariesController_reorder(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsLibrariesController_reorder, request, response });
+
+                const controller = new LibrariesController();
+
+              await templateService.apiHandler({
+                methodName: 'reorder',
                 controller,
                 response,
                 next,
@@ -4359,42 +5467,11 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
             }
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsLibrariesController_reorder: Record<string, TsoaRoute.ParameterSchema> = {
-                body: {"in":"body","name":"body","required":true,"ref":"ReorderLibrariesDTO"},
-        };
-        app.post('/api/libraries/order',
-            authenticateMiddleware([{"adminAuth":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(LibrariesController)),
-            ...(fetchMiddlewares<RequestHandler>(LibrariesController.prototype.reorder)),
-
-            async function LibrariesController_reorder(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsLibrariesController_reorder, request, response });
-
-                const controller = new LibrariesController();
-
-              await templateService.apiHandler({
-                methodName: 'reorder',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: undefined,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsLibrariesController_reorderItems: Record<string, TsoaRoute.ParameterSchema> = {
                 id: {"in":"path","name":"id","required":true,"dataType":"string"},
                 body: {"in":"body","name":"body","required":true,"ref":"ReorderItemsDTO"},
         };
-        app.post('/api/libraries/:id/order',
+        app.patch('/api/libraries/:id/order',
             authenticateMiddleware([{"adminAuth":[]}]),
             ...(fetchMiddlewares<RequestHandler>(LibrariesController)),
             ...(fetchMiddlewares<RequestHandler>(LibrariesController.prototype.reorderItems)),
@@ -4584,6 +5661,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
         const argsMoviesController_searchMovies: Record<string, TsoaRoute.ParameterSchema> = {
                 name: {"in":"query","name":"name","required":true,"dataType":"string"},
                 year: {"in":"query","name":"year","dataType":"string"},
+                language: {"in":"query","name":"language","dataType":"string"},
         };
         app.get('/api/movies/search',
             authenticateMiddleware([{"adminAuth":[]}]),
@@ -4646,6 +5724,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsMoviesController_get: Record<string, TsoaRoute.ParameterSchema> = {
                 id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
         };
         app.get('/api/movies/:id',
             authenticateMiddleware([{"cookieAuth":[]}]),
@@ -4680,7 +5759,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
                 req: {"in":"request","name":"req","required":true,"dataType":"object"},
         };
         app.get('/api/movies/:id/remaining-videos',
-            authenticateMiddleware([{"adminAuth":[]}]),
+            authenticateMiddleware([{"cookieAuth":[]}]),
             ...(fetchMiddlewares<RequestHandler>(MoviesController)),
             ...(fetchMiddlewares<RequestHandler>(MoviesController.prototype.getRemainingVideos)),
 
@@ -4708,9 +5787,10 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsPlayListController_getAll: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
         };
         app.get('/api/playlists',
-            authenticateMiddleware([{"adminAuth":[]}]),
+            authenticateMiddleware([{"cookieAuth":[]}]),
             ...(fetchMiddlewares<RequestHandler>(PlayListController)),
             ...(fetchMiddlewares<RequestHandler>(PlayListController.prototype.getAll)),
 
@@ -4739,9 +5819,10 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsPlayListController_getById: Record<string, TsoaRoute.ParameterSchema> = {
                 id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
         };
         app.get('/api/playlists/:id',
-            authenticateMiddleware([{"adminAuth":[]}]),
+            authenticateMiddleware([{"cookieAuth":[]}]),
             ...(fetchMiddlewares<RequestHandler>(PlayListController)),
             ...(fetchMiddlewares<RequestHandler>(PlayListController.prototype.getById)),
 
@@ -4770,6 +5851,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsPlayListController_create: Record<string, TsoaRoute.ParameterSchema> = {
                 body: {"in":"body","name":"body","required":true,"ref":"CreatePlayListDTO"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
         };
         app.post('/api/playlists',
             authenticateMiddleware([{"adminAuth":[]}]),
@@ -4894,6 +5976,69 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
             }
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsPlayListController_reorderSongs: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"ref":"ReorderPlayListSongsDTO"},
+        };
+        app.patch('/api/playlists/:id/order',
+            authenticateMiddleware([{"adminAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(PlayListController)),
+            ...(fetchMiddlewares<RequestHandler>(PlayListController.prototype.reorderSongs)),
+
+            async function PlayListController_reorderSongs(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsPlayListController_reorderSongs, request, response });
+
+                const controller = new PlayListController();
+
+              await templateService.apiHandler({
+                methodName: 'reorderSongs',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsPlayListController_reorderPlayLists: Record<string, TsoaRoute.ParameterSchema> = {
+                body: {"in":"body","name":"body","required":true,"ref":"ReorderPlayListsDTO"},
+        };
+        app.put('/api/playlists/order',
+            authenticateMiddleware([{"adminAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(PlayListController)),
+            ...(fetchMiddlewares<RequestHandler>(PlayListController.prototype.reorderPlayLists)),
+
+            async function PlayListController_reorderPlayLists(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsPlayListController_reorderPlayLists, request, response });
+
+                const controller = new PlayListController();
+
+              await templateService.apiHandler({
+                methodName: 'reorderPlayLists',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsPlayListController_removeSong: Record<string, TsoaRoute.ParameterSchema> = {
                 id: {"in":"path","name":"id","required":true,"dataType":"string"},
                 songId: {"in":"path","name":"songId","required":true,"dataType":"string"},
@@ -4928,6 +6073,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsSeasonsController_get: Record<string, TsoaRoute.ParameterSchema> = {
                 id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
                 include: {"in":"query","name":"include","ref":"IncludeType"},
         };
         app.get('/api/seasons/:id',
@@ -5247,6 +6393,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
         const argsSeriesController_searchSeries: Record<string, TsoaRoute.ParameterSchema> = {
                 name: {"in":"query","name":"name","required":true,"dataType":"string"},
                 year: {"in":"query","name":"year","dataType":"string"},
+                language: {"in":"query","name":"language","dataType":"string"},
         };
         app.get('/api/series/search',
             authenticateMiddleware([{"adminAuth":[]}]),
@@ -5309,6 +6456,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsSeriesController_get: Record<string, TsoaRoute.ParameterSchema> = {
                 id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
                 include: {"in":"query","name":"include","ref":"IncludeType"},
         };
         app.get('/api/series/:id',
@@ -5344,7 +6492,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
                 req: {"in":"request","name":"req","required":true,"dataType":"object"},
         };
         app.get('/api/series/:id/remaining-episodes',
-            authenticateMiddleware([{"adminAuth":[]}]),
+            authenticateMiddleware([{"cookieAuth":[]}]),
             ...(fetchMiddlewares<RequestHandler>(SeriesController)),
             ...(fetchMiddlewares<RequestHandler>(SeriesController.prototype.getRemainingEpisodes)),
 
@@ -5371,9 +6519,1130 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
             }
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsMusicController_getAlbums: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.get('/api/music/albums',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(MusicController)),
+            ...(fetchMiddlewares<RequestHandler>(MusicController.prototype.getAlbums)),
+
+            async function MusicController_getAlbums(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsMusicController_getAlbums, request, response });
+
+                const controller = new MusicController();
+
+              await templateService.apiHandler({
+                methodName: 'getAlbums',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsMusicController_getRecentlyAdded: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+                limit: {"in":"query","name":"limit","dataType":"double"},
+        };
+        app.get('/api/music/recently-added',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(MusicController)),
+            ...(fetchMiddlewares<RequestHandler>(MusicController.prototype.getRecentlyAdded)),
+
+            async function MusicController_getRecentlyAdded(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsMusicController_getRecentlyAdded, request, response });
+
+                const controller = new MusicController();
+
+              await templateService.apiHandler({
+                methodName: 'getRecentlyAdded',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsMusicController_getAlbum: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.get('/api/music/albums/:id',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(MusicController)),
+            ...(fetchMiddlewares<RequestHandler>(MusicController.prototype.getAlbum)),
+
+            async function MusicController_getAlbum(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsMusicController_getAlbum, request, response });
+
+                const controller = new MusicController();
+
+              await templateService.apiHandler({
+                methodName: 'getAlbum',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsMusicController_getArtists: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.get('/api/music/artists',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(MusicController)),
+            ...(fetchMiddlewares<RequestHandler>(MusicController.prototype.getArtists)),
+
+            async function MusicController_getArtists(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsMusicController_getArtists, request, response });
+
+                const controller = new MusicController();
+
+              await templateService.apiHandler({
+                methodName: 'getArtists',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsMusicController_getArtist: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.get('/api/music/artists/:id',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(MusicController)),
+            ...(fetchMiddlewares<RequestHandler>(MusicController.prototype.getArtist)),
+
+            async function MusicController_getArtist(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsMusicController_getArtist, request, response });
+
+                const controller = new MusicController();
+
+              await templateService.apiHandler({
+                methodName: 'getArtist',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsMusicController_getSongs: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+                offset: {"in":"query","name":"offset","dataType":"double"},
+                limit: {"in":"query","name":"limit","dataType":"double"},
+                q: {"in":"query","name":"q","dataType":"string"},
+        };
+        app.get('/api/music/songs',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(MusicController)),
+            ...(fetchMiddlewares<RequestHandler>(MusicController.prototype.getSongs)),
+
+            async function MusicController_getSongs(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsMusicController_getSongs, request, response });
+
+                const controller = new MusicController();
+
+              await templateService.apiHandler({
+                methodName: 'getSongs',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsMusicController_getPlaylists: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.get('/api/music/playlists',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(MusicController)),
+            ...(fetchMiddlewares<RequestHandler>(MusicController.prototype.getPlaylists)),
+
+            async function MusicController_getPlaylists(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsMusicController_getPlaylists, request, response });
+
+                const controller = new MusicController();
+
+              await templateService.apiHandler({
+                methodName: 'getPlaylists',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsMusicController_getPlaylist: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.get('/api/music/playlists/:id',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(MusicController)),
+            ...(fetchMiddlewares<RequestHandler>(MusicController.prototype.getPlaylist)),
+
+            async function MusicController_getPlaylist(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsMusicController_getPlaylist, request, response });
+
+                const controller = new MusicController();
+
+              await templateService.apiHandler({
+                methodName: 'getPlaylist',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsMusicController_createPlaylist: Record<string, TsoaRoute.ParameterSchema> = {
+                body: {"in":"body","name":"body","required":true,"ref":"CreatePlaylistRequest"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.post('/api/music/playlists',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(MusicController)),
+            ...(fetchMiddlewares<RequestHandler>(MusicController.prototype.createPlaylist)),
+
+            async function MusicController_createPlaylist(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsMusicController_createPlaylist, request, response });
+
+                const controller = new MusicController();
+
+              await templateService.apiHandler({
+                methodName: 'createPlaylist',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsMusicController_updatePlaylist: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"ref":"UpdatePlaylistRequest"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.patch('/api/music/playlists/:id',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(MusicController)),
+            ...(fetchMiddlewares<RequestHandler>(MusicController.prototype.updatePlaylist)),
+
+            async function MusicController_updatePlaylist(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsMusicController_updatePlaylist, request, response });
+
+                const controller = new MusicController();
+
+              await templateService.apiHandler({
+                methodName: 'updatePlaylist',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsMusicController_deletePlaylist: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.delete('/api/music/playlists/:id',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(MusicController)),
+            ...(fetchMiddlewares<RequestHandler>(MusicController.prototype.deletePlaylist)),
+
+            async function MusicController_deletePlaylist(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsMusicController_deletePlaylist, request, response });
+
+                const controller = new MusicController();
+
+              await templateService.apiHandler({
+                methodName: 'deletePlaylist',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsMusicController_addPlaylistSongs: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"dataType":"nestedObjectLiteral","nestedProperties":{"songIds":{"dataType":"array","array":{"dataType":"string"},"required":true}}},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.post('/api/music/playlists/:id/songs',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(MusicController)),
+            ...(fetchMiddlewares<RequestHandler>(MusicController.prototype.addPlaylistSongs)),
+
+            async function MusicController_addPlaylistSongs(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsMusicController_addPlaylistSongs, request, response });
+
+                const controller = new MusicController();
+
+              await templateService.apiHandler({
+                methodName: 'addPlaylistSongs',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsMusicController_removePlaylistSong: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                songId: {"in":"path","name":"songId","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.delete('/api/music/playlists/:id/songs/:songId',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(MusicController)),
+            ...(fetchMiddlewares<RequestHandler>(MusicController.prototype.removePlaylistSong)),
+
+            async function MusicController_removePlaylistSong(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsMusicController_removePlaylistSong, request, response });
+
+                const controller = new MusicController();
+
+              await templateService.apiHandler({
+                methodName: 'removePlaylistSong',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsMusicController_reorderPlaylist: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"dataType":"nestedObjectLiteral","nestedProperties":{"orderedSongIds":{"dataType":"array","array":{"dataType":"string"},"required":true}}},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.patch('/api/music/playlists/:id/order',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(MusicController)),
+            ...(fetchMiddlewares<RequestHandler>(MusicController.prototype.reorderPlaylist)),
+
+            async function MusicController_reorderPlaylist(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsMusicController_reorderPlaylist, request, response });
+
+                const controller = new MusicController();
+
+              await templateService.apiHandler({
+                methodName: 'reorderPlaylist',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsMusicController_recordPlays: Record<string, TsoaRoute.ParameterSchema> = {
+                body: {"in":"body","name":"body","required":true,"dataType":"nestedObjectLiteral","nestedProperties":{"events":{"dataType":"array","array":{"dataType":"refObject","ref":"PlayEventInput"},"required":true}}},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.post('/api/music/plays',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(MusicController)),
+            ...(fetchMiddlewares<RequestHandler>(MusicController.prototype.recordPlays)),
+
+            async function MusicController_recordPlays(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsMusicController_recordPlays, request, response });
+
+                const controller = new MusicController();
+
+              await templateService.apiHandler({
+                methodName: 'recordPlays',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsMusicController_getRecentlyPlayed: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+                limit: {"in":"query","name":"limit","dataType":"double"},
+        };
+        app.get('/api/music/recently-played',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(MusicController)),
+            ...(fetchMiddlewares<RequestHandler>(MusicController.prototype.getRecentlyPlayed)),
+
+            async function MusicController_getRecentlyPlayed(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsMusicController_getRecentlyPlayed, request, response });
+
+                const controller = new MusicController();
+
+              await templateService.apiHandler({
+                methodName: 'getRecentlyPlayed',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsMusicController_clearHistory: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.delete('/api/music/plays',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(MusicController)),
+            ...(fetchMiddlewares<RequestHandler>(MusicController.prototype.clearHistory)),
+
+            async function MusicController_clearHistory(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsMusicController_clearHistory, request, response });
+
+                const controller = new MusicController();
+
+              await templateService.apiHandler({
+                methodName: 'clearHistory',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsMusicController_getSongStream: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"ref":"MusicStreamRequest"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.post('/api/music/songs/:id/stream',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(MusicController)),
+            ...(fetchMiddlewares<RequestHandler>(MusicController.prototype.getSongStream)),
+
+            async function MusicController_getSongStream(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsMusicController_getSongStream, request, response });
+
+                const controller = new MusicController();
+
+              await templateService.apiHandler({
+                methodName: 'getSongStream',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsMusicController_getSongDownload: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"ref":"MusicStreamRequest"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.post('/api/music/songs/:id/download',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(MusicController)),
+            ...(fetchMiddlewares<RequestHandler>(MusicController.prototype.getSongDownload)),
+
+            async function MusicController_getSongDownload(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsMusicController_getSongDownload, request, response });
+
+                const controller = new MusicController();
+
+              await templateService.apiHandler({
+                methodName: 'getSongDownload',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsMusicDownloadsController_list: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.get('/api/music/downloads',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(MusicDownloadsController)),
+            ...(fetchMiddlewares<RequestHandler>(MusicDownloadsController.prototype.list)),
+
+            async function MusicDownloadsController_list(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsMusicDownloadsController_list, request, response });
+
+                const controller = new MusicDownloadsController();
+
+              await templateService.apiHandler({
+                methodName: 'list',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsMusicDownloadsController_add: Record<string, TsoaRoute.ParameterSchema> = {
+                body: {"in":"body","name":"body","required":true,"ref":"AddToLibraryBody"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.post('/api/music/downloads',
+            authenticateMiddleware([{"adminAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(MusicDownloadsController)),
+            ...(fetchMiddlewares<RequestHandler>(MusicDownloadsController.prototype.add)),
+
+            async function MusicDownloadsController_add(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsMusicDownloadsController_add, request, response });
+
+                const controller = new MusicDownloadsController();
+
+              await templateService.apiHandler({
+                methodName: 'add',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsMusicDownloadsController_cancel: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.delete('/api/music/downloads/:id',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(MusicDownloadsController)),
+            ...(fetchMiddlewares<RequestHandler>(MusicDownloadsController.prototype.cancel)),
+
+            async function MusicDownloadsController_cancel(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsMusicDownloadsController_cancel, request, response });
+
+                const controller = new MusicDownloadsController();
+
+              await templateService.apiHandler({
+                methodName: 'cancel',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsMusicDownloadsController_retry: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.post('/api/music/downloads/:id/retry',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(MusicDownloadsController)),
+            ...(fetchMiddlewares<RequestHandler>(MusicDownloadsController.prototype.retry)),
+
+            async function MusicDownloadsController_retry(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsMusicDownloadsController_retry, request, response });
+
+                const controller = new MusicDownloadsController();
+
+              await templateService.apiHandler({
+                methodName: 'retry',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsCatalogController_search: Record<string, TsoaRoute.ParameterSchema> = {
+                q: {"in":"query","name":"q","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.get('/api/catalog/search',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController)),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController.prototype.search)),
+
+            async function CatalogController_search(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsCatalogController_search, request, response });
+
+                const controller = new CatalogController();
+
+              await templateService.apiHandler({
+                methodName: 'search',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsCatalogController_home: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+                refresh: {"in":"query","name":"refresh","dataType":"boolean"},
+        };
+        app.get('/api/catalog/home',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController)),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController.prototype.home)),
+
+            async function CatalogController_home(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsCatalogController_home, request, response });
+
+                const controller = new CatalogController();
+
+              await templateService.apiHandler({
+                methodName: 'home',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsCatalogController_getTrack: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.get('/api/catalog/tracks/:id',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController)),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController.prototype.getTrack)),
+
+            async function CatalogController_getTrack(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsCatalogController_getTrack, request, response });
+
+                const controller = new CatalogController();
+
+              await templateService.apiHandler({
+                methodName: 'getTrack',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsCatalogController_getAlbum: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.get('/api/catalog/albums/:id',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController)),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController.prototype.getAlbum)),
+
+            async function CatalogController_getAlbum(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsCatalogController_getAlbum, request, response });
+
+                const controller = new CatalogController();
+
+              await templateService.apiHandler({
+                methodName: 'getAlbum',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsCatalogController_getArtist: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.get('/api/catalog/artists/:id',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController)),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController.prototype.getArtist)),
+
+            async function CatalogController_getArtist(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsCatalogController_getArtist, request, response });
+
+                const controller = new CatalogController();
+
+              await templateService.apiHandler({
+                methodName: 'getArtist',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsCatalogController_radio: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+                artistName: {"in":"query","name":"artistName","dataType":"string"},
+                artistId: {"in":"query","name":"artistId","dataType":"string"},
+        };
+        app.get('/api/catalog/radio',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController)),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController.prototype.radio)),
+
+            async function CatalogController_radio(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsCatalogController_radio, request, response });
+
+                const controller = new CatalogController();
+
+              await templateService.apiHandler({
+                methodName: 'radio',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsCatalogController_getLyrics: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+        };
+        app.get('/api/catalog/tracks/:id/lyrics',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController)),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController.prototype.getLyrics)),
+
+            async function CatalogController_getLyrics(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsCatalogController_getLyrics, request, response });
+
+                const controller = new CatalogController();
+
+              await templateService.apiHandler({
+                methodName: 'getLyrics',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsCatalogController_getStream: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"ref":"MusicStreamRequest"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.post('/api/catalog/tracks/:id/stream',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController)),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController.prototype.getStream)),
+
+            async function CatalogController_getStream(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsCatalogController_getStream, request, response });
+
+                const controller = new CatalogController();
+
+              await templateService.apiHandler({
+                methodName: 'getStream',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsCatalogController_prefetch: Record<string, TsoaRoute.ParameterSchema> = {
+                body: {"in":"body","name":"body","required":true,"dataType":"nestedObjectLiteral","nestedProperties":{"trackIds":{"dataType":"array","array":{"dataType":"string"},"required":true}}},
+        };
+        app.post('/api/catalog/prefetch',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController)),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController.prototype.prefetch)),
+
+            async function CatalogController_prefetch(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsCatalogController_prefetch, request, response });
+
+                const controller = new CatalogController();
+
+              await templateService.apiHandler({
+                methodName: 'prefetch',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsCatalogController_getSources: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+        };
+        app.get('/api/catalog/tracks/:id/sources',
+            authenticateMiddleware([{"adminAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController)),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController.prototype.getSources)),
+
+            async function CatalogController_getSources(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsCatalogController_getSources, request, response });
+
+                const controller = new CatalogController();
+
+              await templateService.apiHandler({
+                methodName: 'getSources',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsCatalogController_setSource: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"dataType":"nestedObjectLiteral","nestedProperties":{"videoId":{"dataType":"string","required":true}}},
+        };
+        app.put('/api/catalog/tracks/:id/source',
+            authenticateMiddleware([{"adminAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController)),
+            ...(fetchMiddlewares<RequestHandler>(CatalogController.prototype.setSource)),
+
+            async function CatalogController_setSource(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsCatalogController_setSource, request, response });
+
+                const controller = new CatalogController();
+
+              await templateService.apiHandler({
+                methodName: 'setSource',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsServersController_getPublicInfo: Record<string, TsoaRoute.ParameterSchema> = {
+        };
+        app.get('/api/servers/public',
+            authenticateMiddleware([{"public":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(ServersController)),
+            ...(fetchMiddlewares<RequestHandler>(ServersController.prototype.getPublicInfo)),
+
+            async function ServersController_getPublicInfo(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsServersController_getPublicInfo, request, response });
+
+                const controller = new ServersController();
+
+              await templateService.apiHandler({
+                methodName: 'getPublicInfo',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsServersController_getServerStatus: Record<string, TsoaRoute.ParameterSchema> = {
         };
         app.get('/api/servers',
+            authenticateMiddleware([{"cookieAuth":[]}]),
             ...(fetchMiddlewares<RequestHandler>(ServersController)),
             ...(fetchMiddlewares<RequestHandler>(ServersController.prototype.getServerStatus)),
 
@@ -5389,38 +7658,6 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
 
               await templateService.apiHandler({
                 methodName: 'getServerStatus',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: undefined,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsServersController_update: Record<string, TsoaRoute.ParameterSchema> = {
-                id: {"in":"path","name":"id","required":true,"dataType":"string"},
-                body: {"in":"body","name":"body","required":true,"ref":"UpdateServerDTO"},
-        };
-        app.patch('/api/servers/:id',
-            authenticateMiddleware([{"adminAuth":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(ServersController)),
-            ...(fetchMiddlewares<RequestHandler>(ServersController.prototype.update)),
-
-            async function ServersController_update(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsServersController_update, request, response });
-
-                const controller = new ServersController();
-
-              await templateService.apiHandler({
-                methodName: 'update',
                 controller,
                 response,
                 next,
@@ -5513,6 +7750,38 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
 
               await templateService.apiHandler({
                 methodName: 'updateServerConfig',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsServersController_update: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"ref":"UpdateServerDTO"},
+        };
+        app.patch('/api/servers/:id',
+            authenticateMiddleware([{"adminAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(ServersController)),
+            ...(fetchMiddlewares<RequestHandler>(ServersController.prototype.update)),
+
+            async function ServersController_update(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsServersController_update, request, response });
+
+                const controller = new ServersController();
+
+              await templateService.apiHandler({
+                methodName: 'update',
                 controller,
                 response,
                 next,

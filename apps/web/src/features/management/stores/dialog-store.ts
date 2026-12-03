@@ -1,4 +1,5 @@
 import { createWithEqualityFn } from 'zustand/traditional';
+import { refreshChangedImages } from './images-changed';
 
 export type DialogPayloads = {
   // Libraries
@@ -24,11 +25,13 @@ export type DialogPayloads = {
   deleteEpisode: { id: string };
   deleteAlbum: { id: string };
   deleteSong: { id: string };
+  deletePlaylist: { id: string };
   deleteCollection: { id: string };
 
   // Feature dialogs
   identification: { seriesId?: string; movieId?: string };
   episodesGroup: { seriesId: string };
+  mediaInfo: { movieId: string };
   downloadMedia: {
     type: 'music' | 'video';
     seriesId?: string;
@@ -50,5 +53,8 @@ export const useDialogStore = createWithEqualityFn<DialogState>((set) => ({
   open: null,
   payload: null,
   openDialog: (name, payload) => set({ open: name, payload }),
-  closeDialog: () => set({ open: null, payload: null }),
+  closeDialog: () => {
+    set({ open: null, payload: null });
+    refreshChangedImages();
+  },
 }));

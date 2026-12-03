@@ -46,14 +46,14 @@
 						"type": "boolean"
 					},
 					"userId": {
-						"type": "string"
+						"type": "string",
+						"deprecated": true
 					}
 				},
 				"required": [
 					"videoId",
 					"timeWatched",
-					"watched",
-					"userId"
+					"watched"
 				],
 				"type": "object",
 				"additionalProperties": false
@@ -263,6 +263,9 @@
 					"filePath": {
 						"type": "string"
 					},
+					"localId": {
+						"type": "string"
+					},
 					"start": {
 						"type": "number",
 						"format": "double"
@@ -329,6 +332,20 @@
 					},
 					"localId": {
 						"type": "string"
+					},
+					"collectionId": {
+						"type": "string",
+						"description": "Music collection the file belongs to (its extras). Lets users stream extras that are not library videos."
+					},
+					"start": {
+						"type": "number",
+						"format": "double",
+						"description": "Accepted for parity with the shared client request type; direct streaming ignores it."
+					},
+					"audio": {
+						"type": "number",
+						"format": "double",
+						"description": "Accepted for parity with the shared client request type; direct streaming ignores it."
 					},
 					"expiresIn": {
 						"anyOf": [
@@ -526,6 +543,17 @@
 						"type": "number",
 						"format": "double"
 					},
+					"metadataSeason": {
+						"type": "number",
+						"format": "double",
+						"nullable": true,
+						"description": "TMDb episode the metadata come from, when its numbers are not the ones of this episode"
+					},
+					"metadataEpisode": {
+						"type": "number",
+						"format": "double",
+						"nullable": true
+					},
 					"video": {
 						"$ref": "#/components/schemas/Video"
 					}
@@ -612,6 +640,11 @@
 					},
 					"libraryId": {
 						"type": "string"
+					},
+					"collectionId": {
+						"type": "string",
+						"nullable": true,
+						"description": "Collection the item belongs to, if any"
 					},
 					"imdbId": {
 						"type": "string"
@@ -907,6 +940,11 @@
 					"libraryId": {
 						"type": "string"
 					},
+					"collectionId": {
+						"type": "string",
+						"nullable": true,
+						"description": "Collection the item belongs to, if any"
+					},
 					"themdbId": {
 						"type": "number",
 						"format": "double"
@@ -1186,6 +1224,22 @@
 					},
 					"colorRange": {
 						"type": "string"
+					},
+					"colorTransfer": {
+						"type": "string",
+						"description": "Transfer characteristic reported by ffprobe (smpte2084 = PQ/HDR10, arib-std-b67 = HLG)."
+					},
+					"hdrFormat": {
+						"type": "string",
+						"description": "HDR flavour deduced from the color information: 'HDR10', 'HLG' or empty for SDR."
+					},
+					"hasDolbyVision": {
+						"type": "boolean",
+						"description": "True when the picture carries a Dolby Vision configuration record."
+					},
+					"hasHdr10Plus": {
+						"type": "boolean",
+						"description": "True when the picture carries HDR10+ dynamic metadata (SMPTE 2094-40)."
 					}
 				},
 				"required": [
@@ -1234,6 +1288,10 @@
 					},
 					"title": {
 						"type": "string"
+					},
+					"forced": {
+						"type": "boolean",
+						"description": "True when the track only translates the foreign parts of the audio."
 					}
 				},
 				"required": [
@@ -1290,6 +1348,14 @@
 					},
 					"samplingRate": {
 						"type": "string"
+					},
+					"hasDolbyAtmos": {
+						"type": "boolean",
+						"description": "True when this track carries Dolby Atmos (E-AC-3 JOC or TrueHD Atmos)."
+					},
+					"hasDtsX": {
+						"type": "boolean",
+						"description": "True when this DTS-HD MA track carries the DTS:X object layer."
 					}
 				},
 				"required": [
@@ -1483,6 +1549,22 @@
 				"type": "object",
 				"additionalProperties": false
 			},
+			"SetVideoTrackSelectionDTO": {
+				"properties": {
+					"selectedAudioTrack": {
+						"type": "number",
+						"format": "double",
+						"description": "Index of the audio track."
+					},
+					"selectedSubtitleTrack": {
+						"type": "number",
+						"format": "double",
+						"description": "Index of the subtitle track, or -1 for no subtitles."
+					}
+				},
+				"type": "object",
+				"additionalProperties": false
+			},
 			"UpdateVideoDTO": {
 				"properties": {
 					"title": {
@@ -1531,12 +1613,12 @@
 						"type": "boolean"
 					},
 					"userId": {
-						"type": "string"
+						"type": "string",
+						"deprecated": true
 					}
 				},
 				"required": [
-					"watched",
-					"userId"
+					"watched"
 				],
 				"type": "object",
 				"additionalProperties": false
@@ -1603,6 +1685,18 @@
 					"maxSessions": {
 						"type": "number",
 						"format": "double"
+					},
+					"libraryIds": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"playlistIds": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
 					}
 				},
 				"required": [
@@ -1696,6 +1790,20 @@
 					"maxSessions": {
 						"type": "number",
 						"format": "double"
+					},
+					"libraryIds": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"description": "Libraries (read-only) the user can access. Ignored for admins, who access everything."
+					},
+					"playlistIds": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"description": "Non folder-based playlists (read-only) the user can access."
 					}
 				},
 				"required": [
@@ -1767,6 +1875,20 @@
 					"maxSessions": {
 						"type": "number",
 						"format": "double"
+					},
+					"libraryIds": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"description": "Replaces the libraries the user can access."
+					},
+					"playlistIds": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"description": "Replaces the playlists the user can access."
 					}
 				},
 				"type": "object",
@@ -1876,7 +1998,9 @@
 						"type": "string"
 					},
 					"albumId": {
-						"type": "string"
+						"type": "string",
+						"nullable": true,
+						"description": "Empty for songs that only belong to a folder-based playlist."
 					},
 					"title": {
 						"type": "string"
@@ -1885,7 +2009,8 @@
 						"type": "string"
 					},
 					"hasDolbyAtmos": {
-						"type": "boolean"
+						"type": "boolean",
+						"description": "True when the song is Dolby Atmos, either the original file or its `.atmos` companion file."
 					},
 					"trackNumber": {
 						"type": "number",
@@ -1913,10 +2038,30 @@
 					},
 					"fileSrc": {
 						"type": "string"
+					},
+					"atmosFileSrc": {
+						"type": "string",
+						"nullable": true,
+						"description": "Dolby Atmos version of a song whose original file is not Atmos (`name.atmos.ext`).\r\nNull when the original is already Atmos or there is no valid Atmos companion file."
+					},
+					"vocalsFileSrc": {
+						"type": "string",
+						"nullable": true,
+						"description": "Vocals stem (`name.vocals.ext`) used for the karaoke mix."
+					},
+					"instrumentalFileSrc": {
+						"type": "string",
+						"nullable": true,
+						"description": "Instrumental stem (`name.inst.ext`) used for the karaoke mix."
+					},
+					"fileModifiedAt": {
+						"type": "number",
+						"format": "double",
+						"nullable": true,
+						"description": "Modification time (ms) of the original file when it was last analyzed."
 					}
 				},
 				"required": [
-					"albumId",
 					"title",
 					"codec",
 					"hasDolbyAtmos",
@@ -1971,6 +2116,18 @@
 					"hasDolbyAtmos": {
 						"type": "boolean"
 					},
+					"atmosFileSrc": {
+						"type": "string",
+						"nullable": true
+					},
+					"vocalsFileSrc": {
+						"type": "string",
+						"nullable": true
+					},
+					"instrumentalFileSrc": {
+						"type": "string",
+						"nullable": true
+					},
 					"trackNumber": {
 						"type": "number",
 						"format": "double"
@@ -1999,82 +2156,6 @@
 						"type": "string"
 					}
 				},
-				"type": "object",
-				"additionalProperties": false
-			},
-			"SeparateSongStemsResponseDTO": {
-				"properties": {
-					"jobId": {
-						"type": "string"
-					},
-					"songId": {
-						"type": "string"
-					},
-					"inputPath": {
-						"type": "string"
-					},
-					"instrumentalPath": {
-						"type": "string"
-					},
-					"vocalsPath": {
-						"type": "string"
-					},
-					"status": {
-						"type": "string",
-						"enum": [
-							"queued",
-							"started",
-							"processing",
-							"completed",
-							"error"
-						]
-					},
-					"message": {
-						"type": "string"
-					},
-					"progress": {
-						"type": "number",
-						"format": "double"
-					}
-				},
-				"required": [
-					"jobId",
-					"songId",
-					"inputPath",
-					"instrumentalPath",
-					"vocalsPath",
-					"status"
-				],
-				"type": "object",
-				"additionalProperties": false
-			},
-			"ApiResponse_SeparateSongStemsResponseDTO_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
-				"properties": {
-					"success": {
-						"type": "boolean"
-					},
-					"message": {
-						"type": "string"
-					},
-					"data": {
-						"allOf": [
-							{
-								"$ref": "#/components/schemas/SeparateSongStemsResponseDTO"
-							}
-						],
-						"nullable": true
-					},
-					"timestamp": {
-						"type": "string"
-					}
-				},
-				"required": [
-					"success",
-					"message",
-					"data",
-					"timestamp"
-				],
 				"type": "object",
 				"additionalProperties": false
 			},
@@ -2320,6 +2401,25 @@
 					"currentSeasonNumber": {
 						"type": "number",
 						"format": "double"
+					},
+					"details": {
+						"$ref": "#/components/schemas/DetailsData",
+						"description": "Same data the library grid hands to the details pages, so they render complete at once"
+					},
+					"collectionId": {
+						"type": "string"
+					},
+					"numberOfItems": {
+						"type": "number",
+						"format": "double",
+						"description": "Episodes of the current season (series)"
+					},
+					"collageImages": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"description": "Collage of a collection without its own poster"
 					}
 				},
 				"required": [
@@ -2588,17 +2688,22 @@
 					"url": {
 						"type": "string"
 					},
-					"downloadFolder": {
-						"type": "string"
+					"owner": {
+						"type": "string",
+						"enum": [
+							"movie",
+							"series",
+							"season"
+						]
 					},
-					"fileName": {
+					"id": {
 						"type": "string"
 					}
 				},
 				"required": [
 					"url",
-					"downloadFolder",
-					"fileName"
+					"owner",
+					"id"
 				],
 				"type": "object",
 				"additionalProperties": false
@@ -2608,17 +2713,22 @@
 					"url": {
 						"type": "string"
 					},
-					"downloadFolder": {
-						"type": "string"
+					"owner": {
+						"type": "string",
+						"enum": [
+							"movie",
+							"series",
+							"season"
+						]
 					},
-					"fileName": {
+					"id": {
 						"type": "string"
 					}
 				},
 				"required": [
 					"url",
-					"downloadFolder",
-					"fileName"
+					"owner",
+					"id"
 				],
 				"type": "object",
 				"additionalProperties": false
@@ -2639,6 +2749,82 @@
 					"url",
 					"downloadFolder",
 					"fileName"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse___91_field-string_93__58_string__": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"properties": {},
+						"additionalProperties": {
+							"type": "string"
+						},
+						"type": "object",
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse__path-string__": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"properties": {
+							"path": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"path"
+						],
+						"type": "object",
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ArtworkAddressDTO": {
+				"properties": {
+					"url": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"url"
 				],
 				"type": "object",
 				"additionalProperties": false
@@ -2708,6 +2894,11 @@
 					},
 					"libraryId": {
 						"type": "string"
+					},
+					"collectionId": {
+						"type": "string",
+						"nullable": true,
+						"description": "Collection the item belongs to, if any"
 					},
 					"title": {
 						"type": "string"
@@ -3021,6 +3212,12 @@
 							"$ref": "#/components/schemas/Album"
 						},
 						"type": "array"
+					},
+					"songs": {
+						"items": {
+							"$ref": "#/components/schemas/Song"
+						},
+						"type": "array"
 					}
 				},
 				"required": [
@@ -3155,7 +3352,8 @@
 					"series",
 					"movie",
 					"album",
-					"collection"
+					"collection",
+					"playlist"
 				]
 			},
 			"LibraryItem": {
@@ -3457,24 +3655,55 @@
 			},
 			"UpdateEpisodeDTO": {
 				"properties": {
-					"title": {
+					"name": {
 						"type": "string"
 					},
-					"episodeNumber": {
-						"type": "number",
-						"format": "double"
+					"nameLock": {
+						"type": "boolean"
 					},
-					"description": {
+					"year": {
 						"type": "string"
 					},
-					"airDate": {
+					"yearLock": {
+						"type": "boolean"
+					},
+					"overview": {
 						"type": "string"
 					},
-					"duration": {
-						"type": "number",
-						"format": "double"
+					"overviewLock": {
+						"type": "boolean"
+					},
+					"directedBy": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"directedByLock": {
+						"type": "boolean"
+					},
+					"writtenBy": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"writtenByLock": {
+						"type": "boolean"
 					}
 				},
+				"required": [
+					"name",
+					"nameLock",
+					"year",
+					"yearLock",
+					"overview",
+					"overviewLock",
+					"directedBy",
+					"directedByLock",
+					"writtenBy",
+					"writtenByLock"
+				],
 				"type": "object",
 				"additionalProperties": false
 			},
@@ -3498,16 +3727,14 @@
 					"Music"
 				]
 			},
-			"Record_string.string_": {
-				"properties": {},
-				"additionalProperties": {
-					"type": "string"
-				},
-				"type": "object",
-				"description": "Construct a type with a set of properties K of type T"
-			},
-			"Library": {
+			"Pick_Library.Exclude_keyofLibrary.analyzedFiles-or-analyzedFolders__": {
 				"properties": {
+					"series": {
+						"items": {
+							"$ref": "#/components/schemas/Series"
+						},
+						"type": "array"
+					},
 					"id": {
 						"type": "string"
 					},
@@ -3542,20 +3769,8 @@
 					"subsMode": {
 						"type": "string"
 					},
-					"analyzedFiles": {
-						"$ref": "#/components/schemas/Record_string.string_"
-					},
-					"analyzedFolders": {
-						"$ref": "#/components/schemas/Record_string.string_"
-					},
 					"backgroundSrc": {
 						"type": "string"
-					},
-					"series": {
-						"items": {
-							"$ref": "#/components/schemas/Series"
-						},
-						"type": "array"
 					},
 					"movies": {
 						"items": {
@@ -3577,6 +3792,7 @@
 					}
 				},
 				"required": [
+					"series",
 					"id",
 					"name",
 					"language",
@@ -3584,18 +3800,23 @@
 					"order",
 					"hidden",
 					"folders",
-					"analyzedFiles",
-					"analyzedFolders",
 					"backgroundSrc",
-					"series",
 					"movies",
 					"albums",
 					"collections"
 				],
 				"type": "object",
-				"additionalProperties": false
+				"description": "From T, pick a set of properties whose keys are in the union K"
 			},
-			"ApiResponse_Library-Array_": {
+			"Omit_Library.analyzedFiles-or-analyzedFolders_": {
+				"$ref": "#/components/schemas/Pick_Library.Exclude_keyofLibrary.analyzedFiles-or-analyzedFolders__",
+				"description": "Construct a type with the properties of T except for those in type K."
+			},
+			"LibrarySummary": {
+				"$ref": "#/components/schemas/Omit_Library.analyzedFiles-or-analyzedFolders_",
+				"description": "Library as returned by the list/detail endpoints: the (potentially huge) scan bookkeeping\r\n(`analyzedFiles`, `analyzedFolders`) is not sent to clients."
+			},
+			"ApiResponse_LibrarySummary-Array_": {
 				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
@@ -3606,7 +3827,7 @@
 					},
 					"data": {
 						"items": {
-							"$ref": "#/components/schemas/Library"
+							"$ref": "#/components/schemas/LibrarySummary"
 						},
 						"type": "array",
 						"nullable": true
@@ -3624,7 +3845,96 @@
 				"type": "object",
 				"additionalProperties": false
 			},
-			"ApiResponse_Library_": {
+			"ScanProgress": {
+				"description": "Progress of the library scan that is running right now.",
+				"properties": {
+					"libraryId": {
+						"type": "string"
+					},
+					"libraryName": {
+						"type": "string"
+					},
+					"processed": {
+						"type": "number",
+						"format": "double",
+						"description": "Files analysed so far."
+					},
+					"total": {
+						"type": "number",
+						"format": "double",
+						"description": "Files to analyse in this library."
+					}
+				},
+				"required": [
+					"libraryId",
+					"libraryName",
+					"processed",
+					"total"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"MusicDownloadProgress": {
+				"description": "Progress of the background music (themes) download of a library.",
+				"properties": {
+					"libraryId": {
+						"type": "string"
+					},
+					"libraryName": {
+						"type": "string"
+					},
+					"completed": {
+						"type": "number",
+						"format": "double"
+					},
+					"total": {
+						"type": "number",
+						"format": "double"
+					}
+				},
+				"required": [
+					"libraryId",
+					"libraryName",
+					"completed",
+					"total"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ScanActivity": {
+				"description": "What the server is doing in the background: scans and music downloads.",
+				"properties": {
+					"scan": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/ScanProgress"
+							}
+						],
+						"nullable": true
+					},
+					"music": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/MusicDownloadProgress"
+							}
+						],
+						"nullable": true
+					},
+					"queued": {
+						"type": "number",
+						"format": "double",
+						"description": "Scans waiting for the current one to finish."
+					}
+				},
+				"required": [
+					"scan",
+					"music",
+					"queued"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse_ScanActivity_": {
 				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
@@ -3636,7 +3946,37 @@
 					"data": {
 						"allOf": [
 							{
-								"$ref": "#/components/schemas/Library"
+								"$ref": "#/components/schemas/ScanActivity"
+							}
+						],
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse_LibrarySummary_": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/LibrarySummary"
 							}
 						],
 						"nullable": true
@@ -3719,46 +4059,6 @@
 				"type": "object",
 				"additionalProperties": false
 			},
-			"UpdateLibraryDTO": {
-				"properties": {
-					"name": {
-						"type": "string"
-					},
-					"language": {
-						"type": "string"
-					},
-					"type": {
-						"$ref": "#/components/schemas/LibraryType"
-					},
-					"order": {
-						"type": "number",
-						"format": "double"
-					},
-					"hidden": {
-						"type": "boolean"
-					},
-					"folders": {
-						"items": {
-							"type": "string"
-						},
-						"type": "array"
-					},
-					"preferAudioLan": {
-						"type": "string"
-					},
-					"preferSubLan": {
-						"type": "string"
-					},
-					"subsMode": {
-						"type": "string"
-					},
-					"backgroundSrc": {
-						"type": "string"
-					}
-				},
-				"type": "object",
-				"additionalProperties": false
-			},
 			"ApiResponse_boolean_": {
 				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
@@ -3797,6 +4097,46 @@
 				"required": [
 					"orderedLibraryIds"
 				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"UpdateLibraryDTO": {
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"language": {
+						"type": "string"
+					},
+					"type": {
+						"$ref": "#/components/schemas/LibraryType"
+					},
+					"order": {
+						"type": "number",
+						"format": "double"
+					},
+					"hidden": {
+						"type": "boolean"
+					},
+					"folders": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"preferAudioLan": {
+						"type": "string"
+					},
+					"preferSubLan": {
+						"type": "string"
+					},
+					"subsMode": {
+						"type": "string"
+					},
+					"backgroundSrc": {
+						"type": "string"
+					}
+				},
 				"type": "object",
 				"additionalProperties": false
 			},
@@ -3872,14 +4212,116 @@
 			},
 			"UpdateMovieDTO": {
 				"properties": {
-					"title": {
+					"name": {
 						"type": "string"
 					},
-					"releaseDate": {
-						"type": "string"
+					"nameLock": {
+						"type": "boolean"
 					},
 					"overview": {
 						"type": "string"
+					},
+					"overviewLock": {
+						"type": "boolean"
+					},
+					"year": {
+						"type": "string"
+					},
+					"yearLock": {
+						"type": "boolean"
+					},
+					"tagline": {
+						"type": "string"
+					},
+					"taglineLock": {
+						"type": "boolean"
+					},
+					"genres": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"genresLock": {
+						"type": "boolean"
+					},
+					"productionStudios": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"productionStudiosLock": {
+						"type": "boolean"
+					},
+					"directedBy": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"directedByLock": {
+						"type": "boolean"
+					},
+					"writtenBy": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"writtenByLock": {
+						"type": "boolean"
+					},
+					"creator": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"creatorLock": {
+						"type": "boolean"
+					},
+					"musicComposer": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"musicComposerLock": {
+						"type": "boolean"
+					},
+					"videoSrc": {
+						"type": "string"
+					},
+					"musicSrc": {
+						"type": "string"
+					},
+					"logoSrc": {
+						"type": "string"
+					},
+					"logosUrls": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"backgroundSrc": {
+						"type": "string"
+					},
+					"backgroundsUrls": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"coverSrc": {
+						"type": "string"
+					},
+					"coversUrls": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
 					}
 				},
 				"type": "object",
@@ -4024,11 +4466,47 @@
 					"id": {
 						"type": "string"
 					},
+					"userId": {
+						"type": "string",
+						"nullable": true,
+						"description": "Empty for playlists created from a library folder (shared by all users)."
+					},
+					"libraryId": {
+						"type": "string",
+						"nullable": true,
+						"description": "Set only for playlists created from a folder inside the library \"Playlists\" folder."
+					},
+					"folder": {
+						"type": "string",
+						"nullable": true,
+						"description": "Source folder of a folder-based playlist."
+					},
 					"title": {
 						"type": "string"
 					},
 					"description": {
 						"type": "string"
+					},
+					"coverSrc": {
+						"type": "string"
+					},
+					"customOrder": {
+						"type": "boolean",
+						"description": "False: songs are listed alphabetically. True: the admin reordered them manually."
+					},
+					"images": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"description": "Up to 4 album covers of its songs (for the playlist card). Only present with the songs."
+					},
+					"songs": {
+						"items": {
+							"$ref": "#/components/schemas/Song"
+						},
+						"type": "array",
+						"description": "Songs of the playlist (local and referenced). Only present when the playlist is fetched with its songs."
 					}
 				},
 				"required": [
@@ -4136,6 +4614,22 @@
 				"type": "object",
 				"additionalProperties": false
 			},
+			"ReorderPlayListSongsDTO": {
+				"properties": {
+					"orderedSongIds": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"description": "Song ids in the desired order. Songs not listed keep their order after the listed ones."
+					}
+				},
+				"required": [
+					"orderedSongIds"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
 			"ApiResponse_Season_": {
 				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
@@ -4223,12 +4717,12 @@
 						"type": "boolean"
 					},
 					"userId": {
-						"type": "string"
+						"type": "string",
+						"deprecated": true
 					}
 				},
 				"required": [
-					"watched",
-					"userId"
+					"watched"
 				],
 				"type": "object",
 				"additionalProperties": false
@@ -4426,12 +4920,12 @@
 						"type": "boolean"
 					},
 					"userId": {
-						"type": "string"
+						"type": "string",
+						"deprecated": true
 					}
 				},
 				"required": [
-					"watched",
-					"userId"
+					"watched"
 				],
 				"type": "object",
 				"additionalProperties": false
@@ -4619,6 +5113,1804 @@
 				"type": "object",
 				"additionalProperties": false
 			},
+			"MusicArtistRef": {
+				"description": "Music-only read models served by the `/music` endpoints.\nThey flatten the library structure (all the music libraries a user can read) and carry\neverything a list row or card needs, so clients do not have to join albums, songs and artists.",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"name"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"MusicAlbumSummary": {
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"libraryId": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"year": {
+						"type": "string"
+					},
+					"genres": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"coverSrc": {
+						"type": "string",
+						"nullable": true
+					},
+					"artists": {
+						"items": {
+							"$ref": "#/components/schemas/MusicArtistRef"
+						},
+						"type": "array"
+					},
+					"songCount": {
+						"type": "number",
+						"format": "double"
+					},
+					"hasDolbyAtmos": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"id",
+					"libraryId",
+					"title",
+					"year",
+					"genres",
+					"coverSrc",
+					"artists",
+					"songCount",
+					"hasDolbyAtmos"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse_MusicAlbumSummary-Array_": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"items": {
+							"$ref": "#/components/schemas/MusicAlbumSummary"
+						},
+						"type": "array",
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"MusicTrack": {
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"artists": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"description": "Performing artists of the track (from the file tags)"
+					},
+					"albumId": {
+						"type": "string",
+						"nullable": true
+					},
+					"albumTitle": {
+						"type": "string",
+						"nullable": true
+					},
+					"albumArtists": {
+						"items": {
+							"$ref": "#/components/schemas/MusicArtistRef"
+						},
+						"type": "array",
+						"description": "Artists of the album the track belongs to"
+					},
+					"coverSrc": {
+						"type": "string",
+						"nullable": true,
+						"description": "Server path or remote URL of the album cover"
+					},
+					"duration": {
+						"type": "number",
+						"format": "double",
+						"description": "Seconds"
+					},
+					"trackNumber": {
+						"type": "number",
+						"format": "double"
+					},
+					"discNumber": {
+						"type": "number",
+						"format": "double"
+					},
+					"codec": {
+						"type": "string"
+					},
+					"hasDolbyAtmos": {
+						"type": "boolean"
+					},
+					"isLossless": {
+						"type": "boolean"
+					},
+					"hasLyrics": {
+						"type": "boolean"
+					},
+					"source": {
+						"type": "string",
+						"enum": [
+							"library",
+							"catalog"
+						],
+						"description": "Where the track comes from: the user library (default) or the public catalog"
+					},
+					"catalogId": {
+						"type": "string",
+						"description": "Catalog id, for catalog tracks"
+					},
+					"catalogAlbumId": {
+						"type": "string",
+						"nullable": true,
+						"description": "Catalog album and main artist, to open their pages from a catalog track"
+					},
+					"catalogArtistId": {
+						"type": "string",
+						"nullable": true
+					},
+					"explicit": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"id",
+					"title",
+					"artists",
+					"albumId",
+					"albumTitle",
+					"albumArtists",
+					"coverSrc",
+					"duration",
+					"trackNumber",
+					"discNumber",
+					"codec",
+					"hasDolbyAtmos",
+					"isLossless"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"MusicAlbumDetail": {
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"libraryId": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"year": {
+						"type": "string"
+					},
+					"genres": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"coverSrc": {
+						"type": "string",
+						"nullable": true
+					},
+					"artists": {
+						"items": {
+							"$ref": "#/components/schemas/MusicArtistRef"
+						},
+						"type": "array"
+					},
+					"songCount": {
+						"type": "number",
+						"format": "double"
+					},
+					"hasDolbyAtmos": {
+						"type": "boolean"
+					},
+					"description": {
+						"type": "string"
+					},
+					"folder": {
+						"type": "string",
+						"description": "Album folder on the server (used for the animated artwork)"
+					},
+					"hasAnimatedArtwork": {
+						"type": "boolean",
+						"description": "The folder has a `square_animated_artwork.mp4`"
+					},
+					"totalDuration": {
+						"type": "number",
+						"format": "double",
+						"description": "Seconds"
+					},
+					"isLossless": {
+						"type": "boolean"
+					},
+					"tracks": {
+						"items": {
+							"$ref": "#/components/schemas/MusicTrack"
+						},
+						"type": "array"
+					}
+				},
+				"required": [
+					"id",
+					"libraryId",
+					"title",
+					"year",
+					"genres",
+					"coverSrc",
+					"artists",
+					"songCount",
+					"hasDolbyAtmos",
+					"description",
+					"folder",
+					"hasAnimatedArtwork",
+					"totalDuration",
+					"isLossless",
+					"tracks"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse_MusicAlbumDetail_": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/MusicAlbumDetail"
+							}
+						],
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"MusicArtistSummary": {
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"albumCount": {
+						"type": "number",
+						"format": "double"
+					},
+					"imageSrc": {
+						"type": "string",
+						"nullable": true,
+						"description": "Cover of one of the artist albums, used until artists have their own pictures"
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"albumCount",
+					"imageSrc"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse_MusicArtistSummary-Array_": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"items": {
+							"$ref": "#/components/schemas/MusicArtistSummary"
+						},
+						"type": "array",
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"MusicArtistDetail": {
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"albumCount": {
+						"type": "number",
+						"format": "double"
+					},
+					"imageSrc": {
+						"type": "string",
+						"nullable": true,
+						"description": "Cover of one of the artist albums, used until artists have their own pictures"
+					},
+					"albums": {
+						"items": {
+							"$ref": "#/components/schemas/MusicAlbumSummary"
+						},
+						"type": "array"
+					},
+					"tracks": {
+						"items": {
+							"$ref": "#/components/schemas/MusicTrack"
+						},
+						"type": "array",
+						"description": "Tracks of the artist (album tracks and tracks where the artist is credited)"
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"albumCount",
+					"imageSrc",
+					"albums",
+					"tracks"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse_MusicArtistDetail_": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/MusicArtistDetail"
+							}
+						],
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"MusicPage_MusicTrack_": {
+				"properties": {
+					"items": {
+						"items": {
+							"$ref": "#/components/schemas/MusicTrack"
+						},
+						"type": "array"
+					},
+					"total": {
+						"type": "number",
+						"format": "double"
+					},
+					"offset": {
+						"type": "number",
+						"format": "double"
+					},
+					"limit": {
+						"type": "number",
+						"format": "double"
+					}
+				},
+				"required": [
+					"items",
+					"total",
+					"offset",
+					"limit"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse_MusicPage_MusicTrack__": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/MusicPage_MusicTrack_"
+							}
+						],
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"MusicPlaylistSummary": {
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"description": {
+						"type": "string"
+					},
+					"coverSrc": {
+						"type": "string",
+						"nullable": true
+					},
+					"images": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"description": "Up to 4 album covers, for collage cards"
+					},
+					"songCount": {
+						"type": "number",
+						"format": "double"
+					},
+					"isFolderPlaylist": {
+						"type": "boolean"
+					},
+					"canEdit": {
+						"type": "boolean",
+						"description": "The user can rename it, delete it and change its songs"
+					}
+				},
+				"required": [
+					"id",
+					"title",
+					"description",
+					"coverSrc",
+					"images",
+					"songCount",
+					"isFolderPlaylist",
+					"canEdit"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse_MusicPlaylistSummary-Array_": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"items": {
+							"$ref": "#/components/schemas/MusicPlaylistSummary"
+						},
+						"type": "array",
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"MusicPlaylistDetail": {
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"description": {
+						"type": "string"
+					},
+					"coverSrc": {
+						"type": "string",
+						"nullable": true
+					},
+					"images": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"description": "Up to 4 album covers, for collage cards"
+					},
+					"songCount": {
+						"type": "number",
+						"format": "double"
+					},
+					"isFolderPlaylist": {
+						"type": "boolean"
+					},
+					"canEdit": {
+						"type": "boolean",
+						"description": "The user can rename it, delete it and change its songs"
+					},
+					"tracks": {
+						"items": {
+							"$ref": "#/components/schemas/MusicTrack"
+						},
+						"type": "array"
+					}
+				},
+				"required": [
+					"id",
+					"title",
+					"description",
+					"coverSrc",
+					"images",
+					"songCount",
+					"isFolderPlaylist",
+					"canEdit",
+					"tracks"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse_MusicPlaylistDetail_": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/MusicPlaylistDetail"
+							}
+						],
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse_MusicPlaylistSummary_": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/MusicPlaylistSummary"
+							}
+						],
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"CreatePlaylistRequest": {
+				"properties": {
+					"title": {
+						"type": "string"
+					},
+					"description": {
+						"type": "string"
+					},
+					"songIds": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"description": "Songs to start with"
+					}
+				},
+				"required": [
+					"title"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"UpdatePlaylistRequest": {
+				"properties": {
+					"title": {
+						"type": "string"
+					},
+					"description": {
+						"type": "string"
+					}
+				},
+				"type": "object",
+				"additionalProperties": false
+			},
+			"PlayContextType": {
+				"type": "string",
+				"enum": [
+					"album",
+					"playlist",
+					"artist",
+					"catalog-album",
+					"catalog-artist",
+					"catalog-playlist"
+				]
+			},
+			"PlayContext": {
+				"description": "What a song was played from, as shown in \"Recently played\"",
+				"properties": {
+					"type": {
+						"$ref": "#/components/schemas/PlayContextType"
+					},
+					"id": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"subtitle": {
+						"type": "string"
+					},
+					"imageSrc": {
+						"type": "string",
+						"nullable": true
+					}
+				},
+				"required": [
+					"type",
+					"id",
+					"title"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"PlayEventInput": {
+				"properties": {
+					"songId": {
+						"type": "string",
+						"description": "Library song, or `catalogTrackId` for catalog tracks"
+					},
+					"catalogTrackId": {
+						"type": "string"
+					},
+					"playedAt": {
+						"type": "number",
+						"format": "double",
+						"description": "ms since epoch"
+					},
+					"playedMs": {
+						"type": "number",
+						"format": "double",
+						"description": "How long it was listened to"
+					},
+					"completed": {
+						"type": "boolean"
+					},
+					"artists": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"description": "Artist names of the song (used to learn the favourite artists)"
+					},
+					"context": {
+						"$ref": "#/components/schemas/PlayContext"
+					}
+				},
+				"required": [
+					"playedAt",
+					"playedMs",
+					"completed"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"RecentlyPlayedItem": {
+				"properties": {
+					"type": {
+						"$ref": "#/components/schemas/PlayContextType"
+					},
+					"id": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"subtitle": {
+						"type": "string"
+					},
+					"imageSrc": {
+						"type": "string",
+						"nullable": true
+					},
+					"playedAt": {
+						"type": "number",
+						"format": "double"
+					}
+				},
+				"required": [
+					"type",
+					"id",
+					"title",
+					"playedAt"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse_RecentlyPlayedItem-Array_": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"items": {
+							"$ref": "#/components/schemas/RecentlyPlayedItem"
+						},
+						"type": "array",
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"MusicStreamMode": {
+				"type": "string",
+				"enum": [
+					"passthrough",
+					"remux",
+					"transcode"
+				],
+				"description": "How the server delivers the audio:\n- passthrough: the original file, untouched (required for Dolby Atmos spatial audio on iOS)\n- remux: same audio, different container (e.g. E-AC-3 from .mka into .m4a)\n- transcode: converted to a codec the client can decode"
+			},
+			"MusicStreamDescriptor": {
+				"properties": {
+					"url": {
+						"type": "string",
+						"description": "Path relative to the API base, e.g. `/songs/stream?token=...`"
+					},
+					"mode": {
+						"$ref": "#/components/schemas/MusicStreamMode"
+					},
+					"variant": {
+						"type": "string",
+						"enum": [
+							"original",
+							"atmos"
+						]
+					},
+					"codec": {
+						"type": "string"
+					},
+					"container": {
+						"type": "string"
+					},
+					"channels": {
+						"type": "number",
+						"format": "double"
+					},
+					"isAtmos": {
+						"type": "boolean"
+					},
+					"isLossless": {
+						"type": "boolean"
+					},
+					"mimeType": {
+						"type": "string",
+						"description": "Content type of the stream, for players that cannot guess it from the URL"
+					},
+					"expiresAt": {
+						"type": "string",
+						"description": "ISO date when the URL stops working; ask for a new one after that"
+					}
+				},
+				"required": [
+					"url",
+					"mode",
+					"variant",
+					"codec",
+					"container",
+					"channels",
+					"isAtmos",
+					"isLossless",
+					"mimeType",
+					"expiresAt"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse_MusicStreamDescriptor_": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/MusicStreamDescriptor"
+							}
+						],
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"MusicStreamVariant": {
+				"type": "string",
+				"enum": [
+					"auto",
+					"original",
+					"atmos"
+				],
+				"description": "Which file of a song to play"
+			},
+			"MusicClientProfile": {
+				"type": "string",
+				"enum": [
+					"ios",
+					"android"
+				],
+				"description": "Playback capabilities of the client asking for a stream"
+			},
+			"MusicStreamRequest": {
+				"properties": {
+					"variant": {
+						"$ref": "#/components/schemas/MusicStreamVariant"
+					},
+					"profile": {
+						"$ref": "#/components/schemas/MusicClientProfile"
+					},
+					"preferAtmos": {
+						"type": "boolean",
+						"description": "When `variant` is `auto`, whether the client wants the Dolby Atmos version if there is one"
+					}
+				},
+				"type": "object",
+				"additionalProperties": false
+			},
+			"MusicDownloadState": {
+				"type": "string",
+				"enum": [
+					"queued",
+					"downloading",
+					"tagging",
+					"importing",
+					"done",
+					"failed"
+				]
+			},
+			"MusicDownloadJob": {
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"catalogTrackId": {
+						"type": "string"
+					},
+					"catalogAlbumId": {
+						"type": "string",
+						"nullable": true
+					},
+					"title": {
+						"type": "string"
+					},
+					"artist": {
+						"type": "string"
+					},
+					"album": {
+						"type": "string"
+					},
+					"coverUrl": {
+						"type": "string",
+						"nullable": true
+					},
+					"state": {
+						"$ref": "#/components/schemas/MusicDownloadState"
+					},
+					"error": {
+						"type": "string",
+						"nullable": true
+					},
+					"songId": {
+						"type": "string",
+						"nullable": true,
+						"description": "Song created in the library, once imported"
+					},
+					"createdAt": {
+						"type": "number",
+						"format": "double"
+					},
+					"updatedAt": {
+						"type": "number",
+						"format": "double"
+					}
+				},
+				"required": [
+					"id",
+					"catalogTrackId",
+					"catalogAlbumId",
+					"title",
+					"artist",
+					"album",
+					"coverUrl",
+					"state",
+					"error",
+					"songId",
+					"createdAt",
+					"updatedAt"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse_MusicDownloadJob-Array_": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"items": {
+							"$ref": "#/components/schemas/MusicDownloadJob"
+						},
+						"type": "array",
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"AddToLibraryBody": {
+				"properties": {
+					"type": {
+						"type": "string",
+						"enum": [
+							"track",
+							"album"
+						]
+					},
+					"catalogId": {
+						"type": "string"
+					},
+					"libraryId": {
+						"type": "string",
+						"description": "Destination music library; the first one when omitted"
+					},
+					"addToPlaylistId": {
+						"type": "string",
+						"description": "Playlist to add the songs to once they are in the library"
+					}
+				},
+				"required": [
+					"type",
+					"catalogId"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"CatalogArtistRef": {
+				"description": "Public music catalog (Deezer behind the server `/catalog` endpoints) and the jobs that add its\ncontent to a Seerial library (downloaded by the server with yt-dlp).",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"name"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"LibraryMatch": {
+				"description": "Same content in the user library, when there is one",
+				"properties": {
+					"songId": {
+						"type": "string"
+					},
+					"albumId": {
+						"type": "string"
+					},
+					"artistId": {
+						"type": "string"
+					}
+				},
+				"type": "object",
+				"additionalProperties": false
+			},
+			"CatalogTrack": {
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"artists": {
+						"items": {
+							"$ref": "#/components/schemas/CatalogArtistRef"
+						},
+						"type": "array"
+					},
+					"albumId": {
+						"type": "string",
+						"nullable": true
+					},
+					"albumTitle": {
+						"type": "string",
+						"nullable": true
+					},
+					"coverUrl": {
+						"type": "string",
+						"nullable": true
+					},
+					"duration": {
+						"type": "number",
+						"format": "double",
+						"description": "Seconds"
+					},
+					"trackNumber": {
+						"type": "number",
+						"format": "double"
+					},
+					"discNumber": {
+						"type": "number",
+						"format": "double"
+					},
+					"explicit": {
+						"type": "boolean"
+					},
+					"isrc": {
+						"type": "string"
+					},
+					"releaseDate": {
+						"type": "string"
+					},
+					"libraryMatch": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/LibraryMatch"
+							}
+						],
+						"nullable": true
+					},
+					"downloadState": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/MusicDownloadState"
+							}
+						],
+						"nullable": true,
+						"description": "State of the job adding it to the library, if any"
+					}
+				},
+				"required": [
+					"id",
+					"title",
+					"artists",
+					"albumId",
+					"albumTitle",
+					"coverUrl",
+					"duration",
+					"trackNumber",
+					"discNumber",
+					"explicit",
+					"libraryMatch"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"CatalogRecordType": {
+				"type": "string",
+				"enum": [
+					"album",
+					"single",
+					"ep",
+					"compile"
+				]
+			},
+			"CatalogAlbum": {
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"artist": {
+						"$ref": "#/components/schemas/CatalogArtistRef"
+					},
+					"coverUrl": {
+						"type": "string",
+						"nullable": true
+					},
+					"releaseDate": {
+						"type": "string"
+					},
+					"recordType": {
+						"$ref": "#/components/schemas/CatalogRecordType"
+					},
+					"trackCount": {
+						"type": "number",
+						"format": "double"
+					},
+					"explicit": {
+						"type": "boolean"
+					},
+					"libraryMatch": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/LibraryMatch"
+							}
+						],
+						"nullable": true
+					}
+				},
+				"required": [
+					"id",
+					"title",
+					"artist",
+					"coverUrl",
+					"releaseDate",
+					"recordType",
+					"trackCount",
+					"explicit",
+					"libraryMatch"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"CatalogArtist": {
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"pictureUrl": {
+						"type": "string",
+						"nullable": true
+					},
+					"fans": {
+						"type": "number",
+						"format": "double"
+					},
+					"libraryMatch": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/LibraryMatch"
+							}
+						],
+						"nullable": true
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"pictureUrl",
+					"fans",
+					"libraryMatch"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"CatalogSearchResult": {
+				"properties": {
+					"tracks": {
+						"items": {
+							"$ref": "#/components/schemas/CatalogTrack"
+						},
+						"type": "array"
+					},
+					"albums": {
+						"items": {
+							"$ref": "#/components/schemas/CatalogAlbum"
+						},
+						"type": "array"
+					},
+					"artists": {
+						"items": {
+							"$ref": "#/components/schemas/CatalogArtist"
+						},
+						"type": "array"
+					}
+				},
+				"required": [
+					"tracks",
+					"albums",
+					"artists"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse_CatalogSearchResult_": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/CatalogSearchResult"
+							}
+						],
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"CatalogShelf": {
+				"description": "A row of the Home page",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"subtitle": {
+						"type": "string"
+					},
+					"tracks": {
+						"items": {
+							"$ref": "#/components/schemas/CatalogTrack"
+						},
+						"type": "array"
+					},
+					"albums": {
+						"items": {
+							"$ref": "#/components/schemas/CatalogAlbum"
+						},
+						"type": "array"
+					},
+					"artists": {
+						"items": {
+							"$ref": "#/components/schemas/CatalogArtist"
+						},
+						"type": "array"
+					}
+				},
+				"required": [
+					"id",
+					"title"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"CatalogHome": {
+				"properties": {
+					"shelves": {
+						"items": {
+							"$ref": "#/components/schemas/CatalogShelf"
+						},
+						"type": "array"
+					}
+				},
+				"required": [
+					"shelves"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse_CatalogHome_": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/CatalogHome"
+							}
+						],
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse_CatalogTrack_": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/CatalogTrack"
+							}
+						],
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"CatalogAlbumDetail": {
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"artist": {
+						"$ref": "#/components/schemas/CatalogArtistRef"
+					},
+					"coverUrl": {
+						"type": "string",
+						"nullable": true
+					},
+					"releaseDate": {
+						"type": "string"
+					},
+					"recordType": {
+						"$ref": "#/components/schemas/CatalogRecordType"
+					},
+					"trackCount": {
+						"type": "number",
+						"format": "double"
+					},
+					"explicit": {
+						"type": "boolean"
+					},
+					"libraryMatch": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/LibraryMatch"
+							}
+						],
+						"nullable": true
+					},
+					"genres": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"label": {
+						"type": "string"
+					},
+					"duration": {
+						"type": "number",
+						"format": "double",
+						"description": "Seconds"
+					},
+					"tracks": {
+						"items": {
+							"$ref": "#/components/schemas/CatalogTrack"
+						},
+						"type": "array"
+					}
+				},
+				"required": [
+					"id",
+					"title",
+					"artist",
+					"coverUrl",
+					"releaseDate",
+					"recordType",
+					"trackCount",
+					"explicit",
+					"libraryMatch",
+					"genres",
+					"label",
+					"duration",
+					"tracks"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse_CatalogAlbumDetail_": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/CatalogAlbumDetail"
+							}
+						],
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"CatalogArtistDetail": {
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"pictureUrl": {
+						"type": "string",
+						"nullable": true
+					},
+					"fans": {
+						"type": "number",
+						"format": "double"
+					},
+					"libraryMatch": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/LibraryMatch"
+							}
+						],
+						"nullable": true
+					},
+					"topTracks": {
+						"items": {
+							"$ref": "#/components/schemas/CatalogTrack"
+						},
+						"type": "array"
+					},
+					"albums": {
+						"items": {
+							"$ref": "#/components/schemas/CatalogAlbum"
+						},
+						"type": "array"
+					},
+					"singles": {
+						"items": {
+							"$ref": "#/components/schemas/CatalogAlbum"
+						},
+						"type": "array"
+					},
+					"related": {
+						"items": {
+							"$ref": "#/components/schemas/CatalogArtist"
+						},
+						"type": "array"
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"pictureUrl",
+					"fans",
+					"libraryMatch",
+					"topTracks",
+					"albums",
+					"singles",
+					"related"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse_CatalogArtistDetail_": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/CatalogArtistDetail"
+							}
+						],
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse_CatalogTrack-Array_": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"items": {
+							"$ref": "#/components/schemas/CatalogTrack"
+						},
+						"type": "array",
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"SourceCandidateDTO": {
+				"properties": {
+					"videoId": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"channel": {
+						"type": "string"
+					},
+					"duration": {
+						"type": "number",
+						"format": "double"
+					},
+					"score": {
+						"type": "number",
+						"format": "double"
+					},
+					"isCurrent": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"videoId",
+					"title",
+					"channel",
+					"duration",
+					"score",
+					"isCurrent"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse_SourceCandidateDTO-Array_": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"items": {
+							"$ref": "#/components/schemas/SourceCandidateDTO"
+						},
+						"type": "array",
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
 			"ServerUserDTO": {
 				"description": "Minimal user info returned by the public server-status endpoint",
 				"properties": {
@@ -4635,6 +6927,60 @@
 				"required": [
 					"id",
 					"username"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ServerPublicInfoResponse": {
+				"description": "What an unauthenticated client may learn about a server (discovery + profile picker)",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"users": {
+						"items": {
+							"$ref": "#/components/schemas/ServerUserDTO"
+						},
+						"type": "array"
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"users"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse_ServerPublicInfoResponse_": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/ServerPublicInfoResponse"
+							}
+						],
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
 				],
 				"type": "object",
 				"additionalProperties": false
@@ -4693,6 +7039,178 @@
 					"data",
 					"timestamp"
 				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ServerConfigResponse": {
+				"properties": {
+					"key": {
+						"type": "string"
+					},
+					"value": {}
+				},
+				"type": "object",
+				"additionalProperties": {}
+			},
+			"ApiResponse_ServerConfigResponse_": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/ServerConfigResponse"
+							}
+						],
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ServerConfigDTO": {
+				"properties": {
+					"smartScan": {
+						"type": "boolean"
+					},
+					"smartScanPeriod": {
+						"type": "string"
+					},
+					"generateChapters": {
+						"type": "string"
+					},
+					"autoSelectTracks": {
+						"type": "boolean"
+					},
+					"preferAudioLan": {
+						"type": "string"
+					},
+					"preferSubsLan": {
+						"type": "string"
+					},
+					"subsMode": {
+						"type": "string"
+					},
+					"tempTranscodeFolder": {
+						"type": "string"
+					},
+					"transcodeBuffer": {
+						"type": "number",
+						"format": "double"
+					},
+					"transcodePreset": {
+						"type": "string"
+					},
+					"maxTranscodeProcesses": {
+						"type": "number",
+						"format": "double"
+					},
+					"automaticUpdates": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"smartScan",
+					"smartScanPeriod",
+					"generateChapters",
+					"autoSelectTracks",
+					"preferAudioLan",
+					"preferSubsLan",
+					"subsMode",
+					"tempTranscodeFolder",
+					"transcodeBuffer",
+					"transcodePreset",
+					"maxTranscodeProcesses",
+					"automaticUpdates"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse_ServerConfigDTO_": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/ServerConfigDTO"
+							}
+						],
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"UpdateServerConfigDTO": {
+				"properties": {
+					"smartScan": {
+						"type": "boolean"
+					},
+					"smartScanPeriod": {
+						"type": "string"
+					},
+					"generateChapters": {
+						"type": "string"
+					},
+					"autoSelectTracks": {
+						"type": "boolean"
+					},
+					"preferAudioLan": {
+						"type": "string"
+					},
+					"preferSubsLan": {
+						"type": "string"
+					},
+					"subsMode": {
+						"type": "string"
+					},
+					"tempTranscodeFolder": {
+						"type": "string"
+					},
+					"transcodeBuffer": {
+						"type": "number",
+						"format": "double"
+					},
+					"transcodePreset": {
+						"type": "string"
+					},
+					"maxTranscodeProcesses": {
+						"type": "number",
+						"format": "double"
+					},
+					"automaticUpdates": {
+						"type": "boolean"
+					}
+				},
 				"type": "object",
 				"additionalProperties": false
 			},
@@ -4870,178 +7388,6 @@
 				},
 				"type": "object",
 				"additionalProperties": false
-			},
-			"ServerConfigResponse": {
-				"properties": {
-					"key": {
-						"type": "string"
-					},
-					"value": {}
-				},
-				"type": "object",
-				"additionalProperties": {}
-			},
-			"ApiResponse_ServerConfigResponse_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
-				"properties": {
-					"success": {
-						"type": "boolean"
-					},
-					"message": {
-						"type": "string"
-					},
-					"data": {
-						"allOf": [
-							{
-								"$ref": "#/components/schemas/ServerConfigResponse"
-							}
-						],
-						"nullable": true
-					},
-					"timestamp": {
-						"type": "string"
-					}
-				},
-				"required": [
-					"success",
-					"message",
-					"data",
-					"timestamp"
-				],
-				"type": "object",
-				"additionalProperties": false
-			},
-			"ServerConfigDTO": {
-				"properties": {
-					"autoScan": {
-						"type": "boolean"
-					},
-					"autoScanPeriod": {
-						"type": "string"
-					},
-					"generateChapters": {
-						"type": "string"
-					},
-					"autoSelectTracks": {
-						"type": "boolean"
-					},
-					"preferAudioLan": {
-						"type": "string"
-					},
-					"preferSubsLan": {
-						"type": "string"
-					},
-					"subsMode": {
-						"type": "string"
-					},
-					"tempTranscodeFolder": {
-						"type": "string"
-					},
-					"transcodeBuffer": {
-						"type": "number",
-						"format": "double"
-					},
-					"transcodePreset": {
-						"type": "string"
-					},
-					"maxTranscodeProcesses": {
-						"type": "number",
-						"format": "double"
-					},
-					"automaticUpdates": {
-						"type": "boolean"
-					}
-				},
-				"required": [
-					"autoScan",
-					"autoScanPeriod",
-					"generateChapters",
-					"autoSelectTracks",
-					"preferAudioLan",
-					"preferSubsLan",
-					"subsMode",
-					"tempTranscodeFolder",
-					"transcodeBuffer",
-					"transcodePreset",
-					"maxTranscodeProcesses",
-					"automaticUpdates"
-				],
-				"type": "object",
-				"additionalProperties": false
-			},
-			"ApiResponse_ServerConfigDTO_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
-				"properties": {
-					"success": {
-						"type": "boolean"
-					},
-					"message": {
-						"type": "string"
-					},
-					"data": {
-						"allOf": [
-							{
-								"$ref": "#/components/schemas/ServerConfigDTO"
-							}
-						],
-						"nullable": true
-					},
-					"timestamp": {
-						"type": "string"
-					}
-				},
-				"required": [
-					"success",
-					"message",
-					"data",
-					"timestamp"
-				],
-				"type": "object",
-				"additionalProperties": false
-			},
-			"UpdateServerConfigDTO": {
-				"properties": {
-					"autoScan": {
-						"type": "boolean"
-					},
-					"autoScanPeriod": {
-						"type": "string"
-					},
-					"generateChapters": {
-						"type": "string"
-					},
-					"autoSelectTracks": {
-						"type": "boolean"
-					},
-					"preferAudioLan": {
-						"type": "string"
-					},
-					"preferSubsLan": {
-						"type": "string"
-					},
-					"subsMode": {
-						"type": "string"
-					},
-					"tempTranscodeFolder": {
-						"type": "string"
-					},
-					"transcodeBuffer": {
-						"type": "number",
-						"format": "double"
-					},
-					"transcodePreset": {
-						"type": "string"
-					},
-					"maxTranscodeProcesses": {
-						"type": "number",
-						"format": "double"
-					},
-					"automaticUpdates": {
-						"type": "boolean"
-					}
-				},
-				"type": "object",
-				"additionalProperties": false
 			}
 		},
 		"securitySchemes": {
@@ -5068,6 +7414,12 @@
 				"in": "cookie",
 				"name": "jwt",
 				"description": "Management access for local or admin users"
+			},
+			"userManagementAuth": {
+				"type": "apiKey",
+				"in": "cookie",
+				"name": "jwt",
+				"description": "Administrator access; the very first user can be created without a session while no user exists"
 			},
 			"public": {
 				"type": "apiKey",
@@ -5258,6 +7610,90 @@
 				"parameters": []
 			}
 		},
+		"/videos/thumbnail": {
+			"get": {
+				"operationId": "GetVideoThumbnail",
+				"responses": {
+					"204": {
+						"description": "No content"
+					}
+				},
+				"description": "Extract video thumbnail",
+				"tags": [
+					"Videos"
+				],
+				"security": [
+					{
+						"adminAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "query",
+						"name": "url",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"in": "query",
+						"name": "time",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
+		"/videos/subtitles": {
+			"get": {
+				"operationId": "GetSubsFromVideo",
+				"responses": {
+					"204": {
+						"description": "No content"
+					}
+				},
+				"description": "Extract subtitle track from video",
+				"tags": [
+					"Videos"
+				],
+				"security": [
+					{
+						"adminAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "query",
+						"name": "videoPathParam",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"in": "query",
+						"name": "trackId",
+						"required": true,
+						"schema": {
+							"format": "double",
+							"type": "number"
+						}
+					},
+					{
+						"in": "query",
+						"name": "startTime",
+						"required": false,
+						"schema": {
+							"format": "double",
+							"type": "number"
+						}
+					}
+				]
+			}
+		},
 		"/videos/{id}": {
 			"get": {
 				"operationId": "Get",
@@ -5444,6 +7880,52 @@
 				]
 			}
 		},
+		"/videos/{id}/track-selection": {
+			"patch": {
+				"operationId": "SetTrackSelection",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_null_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Save the audio/subtitle track the current user picked for a video.\nOnly affects that user; the default selection of the video is not changed.\nFor an episode the choice is also applied to the rest of the episodes of its series.",
+				"tags": [
+					"Videos"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SetVideoTrackSelectionDTO"
+							}
+						}
+					}
+				}
+			}
+		},
 		"/videos/{id}/media-info": {
 			"get": {
 				"operationId": "UpdateMediaInfo",
@@ -5465,7 +7947,7 @@
 				],
 				"security": [
 					{
-						"adminAuth": []
+						"cookieAuth": []
 					}
 				],
 				"parameters": [
@@ -5526,90 +8008,6 @@
 				}
 			}
 		},
-		"/videos/thumbnail": {
-			"get": {
-				"operationId": "GetVideoThumbnail",
-				"responses": {
-					"204": {
-						"description": "No content"
-					}
-				},
-				"description": "Extract video thumbnail",
-				"tags": [
-					"Videos"
-				],
-				"security": [
-					{
-						"adminAuth": []
-					}
-				],
-				"parameters": [
-					{
-						"in": "query",
-						"name": "url",
-						"required": true,
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"in": "query",
-						"name": "time",
-						"required": false,
-						"schema": {
-							"type": "string"
-						}
-					}
-				]
-			}
-		},
-		"/videos/subtitles": {
-			"get": {
-				"operationId": "GetSubsFromVideo",
-				"responses": {
-					"204": {
-						"description": "No content"
-					}
-				},
-				"description": "Extract subtitle track from video",
-				"tags": [
-					"Videos"
-				],
-				"security": [
-					{
-						"adminAuth": []
-					}
-				],
-				"parameters": [
-					{
-						"in": "query",
-						"name": "videoPathParam",
-						"required": true,
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"in": "query",
-						"name": "trackId",
-						"required": true,
-						"schema": {
-							"format": "double",
-							"type": "number"
-						}
-					},
-					{
-						"in": "query",
-						"name": "startTime",
-						"required": false,
-						"schema": {
-							"format": "double",
-							"type": "number"
-						}
-					}
-				]
-			}
-		},
 		"/videos/{id}/chapter-thumbnails": {
 			"get": {
 				"operationId": "GetChapterThumbnails",
@@ -5667,7 +8065,7 @@
 				],
 				"security": [
 					{
-						"managementAuth": []
+						"userManagementAuth": []
 					}
 				],
 				"parameters": [],
@@ -5681,6 +8079,31 @@
 						}
 					}
 				}
+			},
+			"get": {
+				"operationId": "FindAllWithAccess",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_UserDTO-Array_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Get all users with the libraries/playlists each one can access (management)",
+				"tags": [
+					"Users"
+				],
+				"security": [
+					{
+						"userManagementAuth": []
+					}
+				],
+				"parameters": []
 			}
 		},
 		"/users/{id}": {
@@ -5704,7 +8127,7 @@
 				],
 				"security": [
 					{
-						"managementAuth": []
+						"userManagementAuth": []
 					}
 				],
 				"parameters": [
@@ -5748,7 +8171,43 @@
 				],
 				"security": [
 					{
-						"managementAuth": []
+						"userManagementAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
+		"/users/{id}/revoke-sessions": {
+			"post": {
+				"operationId": "RevokeSessions",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_null_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Invalidate every session (token) of a user, forcing a new login on all devices",
+				"tags": [
+					"Users"
+				],
+				"security": [
+					{
+						"userManagementAuth": []
 					}
 				],
 				"parameters": [
@@ -5934,42 +8393,6 @@
 				]
 			}
 		},
-		"/songs/{id}/separate-stems": {
-			"post": {
-				"operationId": "SeparateStems",
-				"responses": {
-					"202": {
-						"description": "Accepted",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ApiResponse_SeparateSongStemsResponseDTO_"
-								}
-							}
-						}
-					}
-				},
-				"description": "Start asynchronous stem separation for a song.",
-				"tags": [
-					"Songs"
-				],
-				"security": [
-					{
-						"adminAuth": []
-					}
-				],
-				"parameters": [
-					{
-						"in": "path",
-						"name": "id",
-						"required": true,
-						"schema": {
-							"type": "string"
-						}
-					}
-				]
-			}
-		},
 		"/songs/{id}/lyrics": {
 			"get": {
 				"operationId": "GetSongsLyrics",
@@ -5991,7 +8414,7 @@
 				],
 				"security": [
 					{
-						"adminAuth": []
+						"cookieAuth": []
 					}
 				],
 				"parameters": [
@@ -6114,7 +8537,7 @@
 				],
 				"security": [
 					{
-						"cookieAuth": []
+						"adminAuth": []
 					}
 				],
 				"parameters": [
@@ -6375,7 +8798,7 @@
 						}
 					}
 				},
-				"description": "Download video file",
+				"description": "Download the background video of a movie, series or season",
 				"tags": [
 					"Downloads"
 				],
@@ -6412,7 +8835,7 @@
 						}
 					}
 				},
-				"description": "Download music file",
+				"description": "Download the theme song of a movie, series or season",
 				"tags": [
 					"Downloads"
 				],
@@ -6465,6 +8888,179 @@
 						"application/json": {
 							"schema": {
 								"$ref": "#/components/schemas/DownloadImageDTO"
+							}
+						}
+					}
+				}
+			}
+		},
+		"/artwork/{owner}/{id}": {
+			"get": {
+				"operationId": "GetImages",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse___91_field-string_93__58_string__"
+								}
+							}
+						}
+					}
+				},
+				"description": "Paths of the local images of a content, by field",
+				"tags": [
+					"Artwork"
+				],
+				"security": [
+					{
+						"adminAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "owner",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
+		"/artwork/{owner}/{id}/upload": {
+			"post": {
+				"operationId": "Upload",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse__path-string__"
+								}
+							}
+						}
+					}
+				},
+				"description": "Upload an image file for a field",
+				"tags": [
+					"Artwork"
+				],
+				"security": [
+					{
+						"adminAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "owner",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"multipart/form-data": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"field": {
+										"type": "string"
+									},
+									"image": {
+										"type": "string",
+										"format": "binary"
+									}
+								},
+								"required": [
+									"field",
+									"image"
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		"/artwork/{owner}/{id}/{field}": {
+			"post": {
+				"operationId": "Download",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse__path-string__"
+								}
+							}
+						}
+					}
+				},
+				"description": "Download the image of an address for a field",
+				"tags": [
+					"Artwork"
+				],
+				"security": [
+					{
+						"adminAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "owner",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"in": "path",
+						"name": "field",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ArtworkAddressDTO"
 							}
 						}
 					}
@@ -6643,7 +9239,7 @@
 				],
 				"security": [
 					{
-						"adminAuth": []
+						"cookieAuth": []
 					}
 				],
 				"parameters": [
@@ -6723,7 +9319,7 @@
 				],
 				"security": [
 					{
-						"adminAuth": []
+						"cookieAuth": []
 					}
 				],
 				"parameters": []
@@ -6785,7 +9381,7 @@
 				],
 				"security": [
 					{
-						"adminAuth": []
+						"cookieAuth": []
 					}
 				],
 				"parameters": [
@@ -6821,7 +9417,7 @@
 				],
 				"security": [
 					{
-						"adminAuth": []
+						"cookieAuth": []
 					}
 				],
 				"parameters": [
@@ -7445,7 +10041,7 @@
 				],
 				"security": [
 					{
-						"cookieAuthFast": []
+						"adminAuth": []
 					}
 				],
 				"parameters": [],
@@ -7786,19 +10382,19 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/ApiResponse_Library-Array_"
+									"$ref": "#/components/schemas/ApiResponse_LibrarySummary-Array_"
 								}
 							}
 						}
 					}
 				},
-				"description": "Get all libraries",
+				"description": "Get the libraries the current user can read (all of them for admins)",
 				"tags": [
 					"Libraries"
 				],
 				"security": [
 					{
-						"adminAuth": []
+						"cookieAuth": []
 					}
 				],
 				"parameters": []
@@ -7811,7 +10407,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/ApiResponse_Library_"
+									"$ref": "#/components/schemas/ApiResponse_LibrarySummary_"
 								}
 							}
 						}
@@ -7839,6 +10435,33 @@
 				}
 			}
 		},
+		"/libraries/scan-activity": {
+			"get": {
+				"operationId": "GetScanActivity",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_ScanActivity_"
+								}
+							}
+						}
+					}
+				},
+				"description": "What the server is scanning or downloading in the background right now.\r\nDeclared before the `{id}` routes so it is not captured as an id.",
+				"tags": [
+					"Libraries"
+				],
+				"security": [
+					{
+						"adminAuth": []
+					}
+				],
+				"parameters": []
+			}
+		},
 		"/libraries/{id}": {
 			"get": {
 				"operationId": "GetById",
@@ -7848,7 +10471,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/ApiResponse_Library_"
+									"$ref": "#/components/schemas/ApiResponse_LibrarySummary_"
 								}
 							}
 						}
@@ -7860,7 +10483,7 @@
 				],
 				"security": [
 					{
-						"adminAuth": []
+						"cookieAuth": []
 					}
 				],
 				"parameters": [
@@ -7882,7 +10505,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/ApiResponse_Library_"
+									"$ref": "#/components/schemas/ApiResponse_LibrarySummary_"
 								}
 							}
 						}
@@ -7974,7 +10597,7 @@
 				],
 				"security": [
 					{
-						"adminAuth": []
+						"cookieAuth": []
 					}
 				],
 				"parameters": [
@@ -7998,7 +10621,7 @@
 			}
 		},
 		"/libraries/{id}/scan": {
-			"get": {
+			"post": {
 				"operationId": "StartScan",
 				"responses": {
 					"200": {
@@ -8006,7 +10629,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/ApiResponse_Library_"
+									"$ref": "#/components/schemas/ApiResponse_LibrarySummary_"
 								}
 							}
 						}
@@ -8034,7 +10657,7 @@
 			}
 		},
 		"/libraries/order": {
-			"post": {
+			"patch": {
 				"operationId": "Reorder",
 				"responses": {
 					"200": {
@@ -8048,7 +10671,7 @@
 						}
 					}
 				},
-				"description": "Reorder libraries",
+				"description": "Reorder libraries.\r\nDeclared before the `{id}` PATCH route so `/order` is not captured as an id.",
 				"tags": [
 					"Libraries"
 				],
@@ -8071,7 +10694,7 @@
 			}
 		},
 		"/libraries/{id}/order": {
-			"post": {
+			"patch": {
 				"operationId": "ReorderItems",
 				"responses": {
 					"200": {
@@ -8398,6 +11021,14 @@
 						"schema": {
 							"type": "string"
 						}
+					},
+					{
+						"in": "query",
+						"name": "language",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
 					}
 				]
 			}
@@ -8459,7 +11090,7 @@
 				],
 				"security": [
 					{
-						"adminAuth": []
+						"cookieAuth": []
 					}
 				],
 				"parameters": [
@@ -8489,13 +11120,13 @@
 						}
 					}
 				},
-				"description": "Get all playlists",
+				"description": "Get the playlists the current user can read.\nAdmins get all of them; other users get the playlists of the libraries they can access\nplus the playlists an admin granted them.",
 				"tags": [
 					"Playlists"
 				],
 				"security": [
 					{
-						"adminAuth": []
+						"cookieAuth": []
 					}
 				],
 				"parameters": []
@@ -8557,7 +11188,7 @@
 				],
 				"security": [
 					{
-						"adminAuth": []
+						"cookieAuth": []
 					}
 				],
 				"parameters": [
@@ -8690,6 +11321,52 @@
 						"application/json": {
 							"schema": {
 								"$ref": "#/components/schemas/AddSongToPlaylistDTO"
+							}
+						}
+					}
+				}
+			}
+		},
+		"/playlists/{id}/order": {
+			"patch": {
+				"operationId": "ReorderSongs",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_boolean_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Reorder the songs of a playlist (switches it from alphabetical to manual order)",
+				"tags": [
+					"Playlists"
+				],
+				"security": [
+					{
+						"adminAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ReorderPlayListSongsDTO"
 							}
 						}
 					}
@@ -9238,6 +11915,14 @@
 						"schema": {
 							"type": "string"
 						}
+					},
+					{
+						"in": "query",
+						"name": "language",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
 					}
 				]
 			}
@@ -9299,6 +11984,1280 @@
 				],
 				"security": [
 					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
+		"/music/albums": {
+			"get": {
+				"operationId": "GetAlbums",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_MusicAlbumSummary-Array_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Albums of every music library the user can read, sorted by title",
+				"tags": [
+					"Music"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": []
+			}
+		},
+		"/music/recently-added": {
+			"get": {
+				"operationId": "GetRecentlyAdded",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_MusicAlbumSummary-Array_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Albums whose files were added or changed most recently",
+				"tags": [
+					"Music"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "query",
+						"name": "limit",
+						"required": false,
+						"schema": {
+							"format": "double",
+							"type": "number"
+						}
+					}
+				]
+			}
+		},
+		"/music/albums/{id}": {
+			"get": {
+				"operationId": "GetAlbum",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_MusicAlbumDetail_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Album with its tracks sorted by disc and track number",
+				"tags": [
+					"Music"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
+		"/music/artists": {
+			"get": {
+				"operationId": "GetArtists",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_MusicArtistSummary-Array_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Artists with at least one album in a music library the user can read",
+				"tags": [
+					"Music"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": []
+			}
+		},
+		"/music/artists/{id}": {
+			"get": {
+				"operationId": "GetArtist",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_MusicArtistDetail_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Artist with its albums (newest first) and tracks",
+				"tags": [
+					"Music"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
+		"/music/songs": {
+			"get": {
+				"operationId": "GetSongs",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_MusicPage_MusicTrack__"
+								}
+							}
+						}
+					}
+				},
+				"description": "Songs of every music library the user can read, sorted by title (paginated).\n`q` keeps the songs whose title or artists contain it.",
+				"tags": [
+					"Music"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "query",
+						"name": "offset",
+						"required": false,
+						"schema": {
+							"format": "double",
+							"type": "number"
+						}
+					},
+					{
+						"in": "query",
+						"name": "limit",
+						"required": false,
+						"schema": {
+							"format": "double",
+							"type": "number"
+						}
+					},
+					{
+						"in": "query",
+						"name": "q",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
+		"/music/playlists": {
+			"get": {
+				"operationId": "GetPlaylists",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_MusicPlaylistSummary-Array_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Playlists the user can read (same rules as `GET /playlists`, plus the user's own ones)",
+				"tags": [
+					"Music"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": []
+			},
+			"post": {
+				"operationId": "CreatePlaylist",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_MusicPlaylistSummary_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Creates a playlist owned by the user (any user, not only admins)",
+				"tags": [
+					"Music"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreatePlaylistRequest"
+							}
+						}
+					}
+				}
+			}
+		},
+		"/music/playlists/{id}": {
+			"get": {
+				"operationId": "GetPlaylist",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_MusicPlaylistDetail_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Playlist with its tracks, in playlist order",
+				"tags": [
+					"Music"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			},
+			"patch": {
+				"operationId": "UpdatePlaylist",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_null_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Renames a playlist or changes its description (owner or admin)",
+				"tags": [
+					"Music"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdatePlaylistRequest"
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"operationId": "DeletePlaylist",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_null_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Deletes a playlist (owner or admin). Its songs stay in the library.",
+				"tags": [
+					"Music"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
+		"/music/playlists/{id}/songs": {
+			"post": {
+				"operationId": "AddPlaylistSongs",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_null_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Adds library songs to a playlist (owner or admin)",
+				"tags": [
+					"Music"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"properties": {
+									"songIds": {
+										"items": {
+											"type": "string"
+										},
+										"type": "array"
+									}
+								},
+								"required": [
+									"songIds"
+								],
+								"type": "object"
+							}
+						}
+					}
+				}
+			}
+		},
+		"/music/playlists/{id}/songs/{songId}": {
+			"delete": {
+				"operationId": "RemovePlaylistSong",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_null_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Removes a song from a playlist (owner or admin)",
+				"tags": [
+					"Music"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"in": "path",
+						"name": "songId",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
+		"/music/playlists/{id}/order": {
+			"patch": {
+				"operationId": "ReorderPlaylist",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_boolean_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Reorders the songs of a playlist (owner or admin)",
+				"tags": [
+					"Music"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"properties": {
+									"orderedSongIds": {
+										"items": {
+											"type": "string"
+										},
+										"type": "array"
+									}
+								},
+								"required": [
+									"orderedSongIds"
+								],
+								"type": "object"
+							}
+						}
+					}
+				}
+			}
+		},
+		"/music/plays": {
+			"post": {
+				"operationId": "RecordPlays",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_number_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Stores plays sent by the client (batched; also the ones queued while offline)",
+				"tags": [
+					"Music"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"properties": {
+									"events": {
+										"items": {
+											"$ref": "#/components/schemas/PlayEventInput"
+										},
+										"type": "array"
+									}
+								},
+								"required": [
+									"events"
+								],
+								"type": "object"
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"operationId": "ClearHistory",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_null_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Deletes the play history of the user",
+				"tags": [
+					"Music"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": []
+			}
+		},
+		"/music/recently-played": {
+			"get": {
+				"operationId": "GetRecentlyPlayed",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_RecentlyPlayedItem-Array_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Albums, playlists and artists the user played from, newest first",
+				"tags": [
+					"Music"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "query",
+						"name": "limit",
+						"required": false,
+						"schema": {
+							"format": "double",
+							"type": "number"
+						}
+					}
+				]
+			}
+		},
+		"/music/songs/{id}/stream": {
+			"post": {
+				"operationId": "GetSongStream",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_MusicStreamDescriptor_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Signed stream URL of a song for a mobile client.\n\nThe audio is sent untouched when the device can decode it (Dolby Atmos E-AC-3 in M4A/MP4 is\nalways sent untouched, so iOS can play it with spatial audio and head tracking). Otherwise it\nis remuxed or transcoded once and cached. The URL lasts 12 hours.",
+				"tags": [
+					"Music"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/MusicStreamRequest"
+							}
+						}
+					}
+				}
+			}
+		},
+		"/music/songs/{id}/download": {
+			"post": {
+				"operationId": "GetSongDownload",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_MusicStreamDescriptor_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Same as the stream URL, for saving the song on the device (offline). Requires the\n\"allow downloads\" permission of the user.",
+				"tags": [
+					"Music"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/MusicStreamRequest"
+							}
+						}
+					}
+				}
+			}
+		},
+		"/music/downloads": {
+			"get": {
+				"operationId": "List",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_MusicDownloadJob-Array_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Jobs of the user (active ones and the last two weeks)",
+				"tags": [
+					"Music"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": []
+			},
+			"post": {
+				"operationId": "Add",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_MusicDownloadJob-Array_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Adds a catalog track or a whole album to a music library",
+				"tags": [
+					"Music"
+				],
+				"security": [
+					{
+						"adminAuth": []
+					}
+				],
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AddToLibraryBody"
+							}
+						}
+					}
+				}
+			}
+		},
+		"/music/downloads/{id}": {
+			"delete": {
+				"operationId": "Cancel",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_null_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Removes a job that has not started, has failed or has finished",
+				"tags": [
+					"Music"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
+		"/music/downloads/{id}/retry": {
+			"post": {
+				"operationId": "Retry",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_null_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Tries a failed job again",
+				"tags": [
+					"Music"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
+		"/catalog/search": {
+			"get": {
+				"operationId": "Search",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_CatalogSearchResult_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Search tracks, albums and artists",
+				"tags": [
+					"Catalog"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "query",
+						"name": "q",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
+		"/catalog/home": {
+			"get": {
+				"operationId": "Home",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_CatalogHome_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Home page rows: recommendations based on the history and the library, new releases, charts",
+				"tags": [
+					"Catalog"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "query",
+						"name": "refresh",
+						"required": false,
+						"schema": {
+							"type": "boolean"
+						}
+					}
+				]
+			}
+		},
+		"/catalog/tracks/{id}": {
+			"get": {
+				"operationId": "GetTrack",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_CatalogTrack_"
+								}
+							}
+						}
+					}
+				},
+				"tags": [
+					"Catalog"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
+		"/catalog/albums/{id}": {
+			"get": {
+				"operationId": "GetAlbum",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_CatalogAlbumDetail_"
+								}
+							}
+						}
+					}
+				},
+				"tags": [
+					"Catalog"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
+		"/catalog/artists/{id}": {
+			"get": {
+				"operationId": "GetArtist",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_CatalogArtistDetail_"
+								}
+							}
+						}
+					}
+				},
+				"tags": [
+					"Catalog"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
+		"/catalog/radio": {
+			"get": {
+				"operationId": "Radio",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_CatalogTrack-Array_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Songs similar to an artist, to keep playing when the queue ends (autoplay)",
+				"tags": [
+					"Catalog"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "query",
+						"name": "artistName",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"in": "query",
+						"name": "artistId",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
+		"/catalog/tracks/{id}/lyrics": {
+			"get": {
+				"operationId": "GetLyrics",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_LyricsLine-Array_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Lyrics of a catalog track: the library ones if the user has the song, LRCLIB otherwise",
+				"tags": [
+					"Catalog"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
+		"/catalog/tracks/{id}/stream": {
+			"post": {
+				"operationId": "GetStream",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_MusicStreamDescriptor_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Signed stream of a catalog track (12 hours). The first time, the server downloads the audio\n(a few seconds); the next times it comes from the cache.",
+				"tags": [
+					"Catalog"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/MusicStreamRequest"
+							}
+						}
+					}
+				}
+			}
+		},
+		"/catalog/prefetch": {
+			"post": {
+				"operationId": "Prefetch",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_null_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Gets the next catalog tracks of the queue ready in the background",
+				"tags": [
+					"Catalog"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"properties": {
+									"trackIds": {
+										"items": {
+											"type": "string"
+										},
+										"type": "array"
+									}
+								},
+								"required": [
+									"trackIds"
+								],
+								"type": "object"
+							}
+						}
+					}
+				}
+			}
+		},
+		"/catalog/tracks/{id}/sources": {
+			"get": {
+				"operationId": "GetSources",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_SourceCandidateDTO-Array_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Possible YouTube sources of a track (\"wrong source\"), best first",
+				"tags": [
+					"Catalog"
+				],
+				"security": [
+					{
 						"adminAuth": []
 					}
 				],
@@ -9314,47 +13273,24 @@
 				]
 			}
 		},
-		"/servers": {
-			"get": {
-				"operationId": "GetServerStatus",
+		"/catalog/tracks/{id}/source": {
+			"put": {
+				"operationId": "SetSource",
 				"responses": {
 					"200": {
 						"description": "Ok",
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/ApiResponse_ServerStatusResponse_"
+									"$ref": "#/components/schemas/ApiResponse_null_"
 								}
 							}
 						}
 					}
 				},
-				"description": "Get server status",
+				"description": "Uses another YouTube video as the audio of a track, for every user",
 				"tags": [
-					"Servers"
-				],
-				"security": [],
-				"parameters": []
-			}
-		},
-		"/servers/{id}": {
-			"patch": {
-				"operationId": "Update",
-				"responses": {
-					"200": {
-						"description": "Ok",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ApiResponse_Server_"
-								}
-							}
-						}
-					}
-				},
-				"description": "Update server configuration",
-				"tags": [
-					"Servers"
+					"Catalog"
 				],
 				"security": [
 					{
@@ -9376,11 +13312,73 @@
 					"content": {
 						"application/json": {
 							"schema": {
-								"$ref": "#/components/schemas/UpdateServerDTO"
+								"properties": {
+									"videoId": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"videoId"
+								],
+								"type": "object"
 							}
 						}
 					}
 				}
+			}
+		},
+		"/servers/public": {
+			"get": {
+				"operationId": "GetPublicInfo",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_ServerPublicInfoResponse_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Minimal public server info, used by clients before login to detect the server and show the\r\nprofile picker. Deliberately exposes nothing else (no API key status, no config).",
+				"tags": [
+					"Servers"
+				],
+				"security": [
+					{
+						"public": []
+					}
+				],
+				"parameters": []
+			}
+		},
+		"/servers": {
+			"get": {
+				"operationId": "GetServerStatus",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_ServerStatusResponse_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Get server status",
+				"tags": [
+					"Servers"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": []
 			}
 		},
 		"/servers/config/{key}": {
@@ -9475,6 +13473,52 @@
 						"application/json": {
 							"schema": {
 								"$ref": "#/components/schemas/UpdateServerConfigDTO"
+							}
+						}
+					}
+				}
+			}
+		},
+		"/servers/{id}": {
+			"patch": {
+				"operationId": "Update",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_Server_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Update server configuration.\r\nDeclared after the static `config` routes: otherwise `PATCH /servers/config` would be\r\ncaptured by this `{id}` route.",
+				"tags": [
+					"Servers"
+				],
+				"security": [
+					{
+						"adminAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateServerDTO"
 							}
 						}
 					}

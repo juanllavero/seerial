@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { Suspense } from 'react';
 import { type DialogType, dialogRegistry } from './dialog-registry';
 
 interface DynamicDialogProps {
@@ -7,14 +7,16 @@ interface DynamicDialogProps {
 }
 
 function DynamicDialog({ type, isOpen }: DynamicDialogProps) {
-  const DialogComponent = useMemo(() => {
-    if (isOpen) return dialogRegistry[type];
-    return null;
-  }, [type, isOpen]);
+  const DialogComponent = isOpen ? dialogRegistry[type] : null;
 
   if (!isOpen || !DialogComponent) return null;
 
-  return <DialogComponent />;
+  // The lazy ones suspend while they download: without a boundary React keeps waiting silently
+  return (
+    <Suspense fallback={null}>
+      <DialogComponent />
+    </Suspense>
+  );
 }
 
 export default DynamicDialog;

@@ -1,7 +1,8 @@
-import { formatDate, type PlayBackInfo, type Video } from '@seerial/domain';
+import { formatDate, localizeSeasonName, type PlayBackInfo, type Video } from '@seerial/domain';
 import { BaseRepository } from '@/api/v1/base-repository/BaseRepository';
 import { useCases } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { getMediaInfo } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/mediaInfo';
+import { ExternalSubtitlesService } from '@/api/v1/shared/infrastructure/services/ExternalSubtitlesService';
 import { NotFoundException } from '@/api/v1/shared/infrastructure/web/exceptions/HTTPExceptions';
 import { messages } from '@/config/messages';
 import { GenericRepositoryHelper } from '@/helpers/GenericRepositoryHelper';
@@ -37,7 +38,8 @@ export class VideosRepositoryImpl extends BaseRepository implements VideoReposit
 
   async findById(id: string): Promise<Video | null> {
     const validatedId = this.validateId(id, 'Video ID');
-    return this.helper.findById(validatedId);
+    // Players resume from the progress stored here (the API only sends the caller's own entry)
+    return this.helper.findById(validatedId, { relations: ['watchLists'] });
   }
 
   async create(video: Video): Promise<Video> {
@@ -101,6 +103,10 @@ export class VideosRepositoryImpl extends BaseRepository implements VideoReposit
     if (!mediaInfo) {
       throw new NotFoundException(messages.errors.notFound.mediaInfo);
     }
+
+    // Subtitle files may have been added or removed next to the video since it was scanned: the
+    // stored list is what the clients choose the track from, so it follows the files
+    await ExternalSubtitlesService.sync(video);
 
     return {
       ...playbackContext.videoInfo,
@@ -169,16 +175,19 @@ export class VideosRepositoryImpl extends BaseRepository implements VideoReposit
       throw new NotFoundException(messages.errors.notFound.series);
     }
 
+    // A series without its own preferences follows the ones of its library
+    const library = await useCases.getLibrary().execute(series.libraryId);
+
     return {
       videoInfo: {
         title: episode.name,
-        subtitle: `${series.name} • ${season.name}`,
+        subtitle: `${series.name} • ${localizeSeasonName(season.name, season.seasonNumber, library?.language)}`,
         info: `S${season.seasonNumber}E${episode.episodeNumber} • (${formatDate(episode.year)})`,
       },
       playBackConfig: {
-        preferAudioLan: series.preferAudioLan || '',
-        preferSubLan: series.preferSubLan || '',
-        subsMode: series.subsMode || 'autoSubs',
+        preferAudioLan: series.preferAudioLan || library?.preferAudioLan || '',
+        preferSubLan: series.preferSubLan || library?.preferSubLan || '',
+        subsMode: series.subsMode || library?.subsMode || 'autoSubs',
       },
     };
   }

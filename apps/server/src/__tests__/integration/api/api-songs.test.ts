@@ -20,7 +20,6 @@ jest.mock('@/api/v1/shared/infrastructure/adapters/di/container', () => ({
     updateSong: jest.fn(),
     deleteSong: jest.fn(),
     getSongById: jest.fn(),
-    startSongStemSeparation: jest.fn(),
   },
   fileSystemService: {
     getExternalPath: jest.fn().mockReturnValue('/test'),
@@ -84,16 +83,6 @@ beforeEach(async () => {
   mockContainer.useCases.getSongById.mockReturnValue({
     execute: jest.fn().mockResolvedValue(mockSong),
   });
-  mockContainer.useCases.startSongStemSeparation.mockReturnValue({
-    execute: jest.fn().mockResolvedValue({
-      jobId: 'job-1',
-      songId: mockSong.id,
-      inputPath: mockSong.fileSrc,
-      instrumentalPath: '/music/test-song.inst.flac',
-      vocalsPath: '/music/test-song.vocals.flac',
-      status: 'queued',
-    }),
-  });
 });
 
 describe('Songs API', () => {
@@ -126,25 +115,5 @@ describe('Songs API', () => {
     expect(res.body.success).toBe(true);
     expect(typeof res.body.data).toBe('string');
     expect(res.body.data).toContain('/songs/stream?token=');
-  });
-
-  it('POST /api/songs/lyrics returns 200 for admin', async () => {
-    const res = await request(app)
-      .post('/api/songs/lyrics')
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({ songId: 'song-1', language: 'en', content: 'Hello world' });
-
-    expect(res.status).toBe(200);
-    expect(res.body.success).toBe(true);
-  });
-
-  it('POST /api/songs/:id/separate-stems returns 202 for admin', async () => {
-    const res = await request(app)
-      .post('/api/songs/song-1/separate-stems')
-      .set('Authorization', `Bearer ${adminToken}`);
-
-    expect(res.status).toBe(202);
-    expect(res.body.success).toBe(true);
-    expect(res.body.data.jobId).toBe('job-1');
   });
 });

@@ -1,11 +1,12 @@
+import { artworkService } from '@/api/v1/shared/infrastructure/services/artwork/ArtworkService';
 import * as fsPromises from 'node:fs/promises';
 import path from 'node:path';
 import { type LibraryType, LibraryTypes } from '@seerial/domain';
 import type { CollectionModel } from '@/api/v1/collections/infrastructure/persistence/models/CollectionModel';
 import {
-    fileSystemService,
-    librariesRepo,
-    useCases,
+  fileSystemService,
+  librariesRepo,
+  useCases,
 } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { clearLibrary } from '@/api/v1/shared/infrastructure/services/FileSearchService';
 import { NotFoundException } from '@/api/v1/shared/infrastructure/web/exceptions/HTTPExceptions';
@@ -54,7 +55,13 @@ export const getCollectionImages = async (
   const backgroundSrc = collection.backgroundSrc !== '' ? collection.backgroundSrc : '';
 
   const items = getCollectionItemsByType(collection, type);
-  const { posterPath, backgroundPath } = await findCollectionImagesInCollectionRoot(items);
+  // The files of the collection, in its own folder or in the application, win
+  const local = await artworkService.find('collection', {
+    id: collection.id,
+    kind: type === LibraryTypes.MUSIC ? 'music' : 'video',
+  });
+  const posterPath = local.posterSrc ?? null;
+  const backgroundPath = local.backgroundSrc ?? null;
 
   const validatedCoverSrc =
     coverSrc !== '' && (await localFileExists(coverSrc)) ? coverSrc : '';
@@ -73,7 +80,11 @@ export const getCollectionImages = async (
 const localFileExists = async (relativePath: string): Promise<boolean> => {
   if (relativePath.startsWith('http')) return true;
   try {
-    await fsPromises.access(fileSystemService.getExternalPath(relativePath));
+    await fsPromises.access(
+      path.isAbsolute(relativePath)
+        ? relativePath
+        : fileSystemService.getExternalPath(relativePath),
+    );
     return true;
   } catch {
     return false;
@@ -104,18 +115,15 @@ const getCollectionItemsByType = (
   }
 };
 
-const findCollectionImagesInCollectionRoot = async (
-  items: CollectionImageSourceItem[],
+export const findImagesInFolder = async (
+  folderPath: string | undefined | null,
 ): Promise<{ posterPath: string | null; backgroundPath: string | null }> => {
-  const itemFolder = items.find((item) => Boolean(item.folder))?.folder;
-  const collectionRootFolder = itemFolder ? path.dirname(itemFolder) : null;
-
-  if (!collectionRootFolder) {
+  if (!folderPath) {
     return { posterPath: null, backgroundPath: null };
   }
 
   try {
-    const filesInFolder = await fsPromises.readdir(collectionRootFolder);
+    const filesInFolder = await fsPromises.readdir(folderPath);
     let posterPath: string | null = null;
     let backgroundPath: string | null = null;
 
@@ -125,16 +133,16 @@ const findCollectionImagesInCollectionRoot = async (
 
       const fileNameWithoutExt = path.parse(file).name.toLowerCase();
       if (fileNameWithoutExt === 'poster') {
-        posterPath = path.join(collectionRootFolder, file);
+        posterPath = path.join(folderPath, file);
       } else if (fileNameWithoutExt === 'background') {
-        backgroundPath = path.join(collectionRootFolder, file);
+        backgroundPath = path.join(folderPath, file);
       }
     }
 
     return { posterPath, backgroundPath };
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-      libraryManagerLogger.error(error, `Error reading folder ${collectionRootFolder}`);
+    if (!['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) {
+      libraryManagerLogger.error(error, `Error reading folder ${folderPath}`);
     }
     return { posterPath: null, backgroundPath: null };
   }

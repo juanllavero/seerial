@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import nodePath from 'node:path';
 import type { Request as ExpressRequest, Response } from 'express';
 import {
@@ -16,6 +15,7 @@ import {
 import {
   fileSystemService,
   imageProcessingService,
+  useCases,
 } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import {
   getSystemAllowedPaths,
@@ -35,6 +35,80 @@ import { messages } from '@/config/messages';
 @Route('images')
 @Tags('Images')
 export class ImagesController extends Controller {
+  private getAllowedImageUploadMimes(): string[] {
+    return ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'];
+  }
+
+  private getAllowedImageUploadExtensions(): string[] {
+    return ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.avif'];
+  }
+
+  private detectImageMime(buffer: Buffer): string | null {
+    if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+      return 'image/jpeg';
+    }
+
+    if (
+      buffer.length >= 8 &&
+      buffer[0] === 0x89 &&
+      buffer[1] === 0x50 &&
+      buffer[2] === 0x4e &&
+      buffer[3] === 0x47 &&
+      buffer[4] === 0x0d &&
+      buffer[5] === 0x0a &&
+      buffer[6] === 0x1a &&
+      buffer[7] === 0x0a
+    ) {
+      return 'image/png';
+    }
+
+    if (
+      buffer.length >= 4 &&
+      buffer[0] === 0x47 &&
+      buffer[1] === 0x49 &&
+      buffer[2] === 0x46 &&
+      buffer[3] === 0x38
+    ) {
+      return 'image/gif';
+    }
+
+    if (
+      buffer.length >= 12 &&
+      buffer[0] === 0x52 &&
+      buffer[1] === 0x49 &&
+      buffer[2] === 0x46 &&
+      buffer[3] === 0x46 &&
+      buffer[8] === 0x57 &&
+      buffer[9] === 0x45 &&
+      buffer[10] === 0x42 &&
+      buffer[11] === 0x50
+    ) {
+      return 'image/webp';
+    }
+
+    if (
+      buffer.length >= 12 &&
+      buffer[4] === 0x66 &&
+      buffer[5] === 0x74 &&
+      buffer[6] === 0x79 &&
+      buffer[7] === 0x70 &&
+      ((buffer[8] === 0x61 && buffer[9] === 0x76 && buffer[10] === 0x69 && buffer[11] === 0x66) ||
+        (buffer[8] === 0x61 && buffer[9] === 0x76 && buffer[10] === 0x69 && buffer[11] === 0x73))
+    ) {
+      return 'image/avif';
+    }
+
+    return null;
+  }
+
+  private async getAllowedUploadPaths(): Promise<string[]> {
+    const resourcesRoot = fileSystemService.getExternalPath('resources');
+    const libraries = await useCases.getLibraries().execute();
+    const libraryRoots = libraries.flatMap((library) => library.folders ?? []).filter(Boolean);
+
+    return [resourcesRoot, ...libraryRoots];
+  }
+
   private getResponseFromRequest(req?: ExpressRequest): Response {
     if (req?.res) {
       return req.res;
@@ -68,13 +142,15 @@ export class ImagesController extends Controller {
    * Upload image file
    */
   @Post()
-  @Security('cookieAuthFast')
+  @Security('adminAuth')
   public async uploadImage(
     @FormField() destPath: string,
     @UploadedFile() image: Express.Multer.File,
   ): Promise<ApiResponse<null>> {
-    // Validate MIME type to prevent uploading executables or other unwanted file types
-    const allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'];
+    const allowedMimes = this.getAllowedImageUploadMimes();
+    const allowedExtensions = this.getAllowedImageUploadExtensions();
+
+    // Validate declared MIME type
     if (!allowedMimes.includes(image.mimetype)) {
       throw new BadRequestException();
     }
@@ -84,7 +160,25 @@ export class ImagesController extends Controller {
       throw new BadRequestException();
     }
 
-    const sanitizedDestPath = sanitizeDirectoryPath(destPath, getSystemAllowedPaths(), false);
+    const ext = nodePath.extname(image.originalname).toLowerCase();
+    if (!allowedExtensions.includes(ext)) {
+      throw new BadRequestException();
+    }
+
+    // Validate magic bytes to avoid trusting client-declared MIME type.
+    const detectedMime = this.detectImageMime(image.buffer);
+    if (!detectedMime || detectedMime !== image.mimetype) {
+      throw new BadRequestException();
+    }
+
+    // Resolve relative paths to LOCAL_DATA_PATH so callers can pass either absolute
+    // content-folder paths or LOCAL_DATA_PATH-relative paths (e.g. 'resources/collections/…')
+    const resolvedDestPath = nodePath.isAbsolute(destPath)
+      ? destPath
+      : fileSystemService.getExternalPath(destPath);
+
+    const allowedUploadPaths = await this.getAllowedUploadPaths();
+    const sanitizedDestPath = sanitizeDirectoryPath(resolvedDestPath, allowedUploadPaths, false);
 
     // Combine the paths
     const finalPath = safeJoinPath(sanitizedDestPath, image.originalname);
@@ -105,12 +199,20 @@ export class ImagesController extends Controller {
   @Security('cookieAuthFast')
   public async getDirectoryListing(@Query() path: string): Promise<ApiResponse<unknown>> {
     const imagesPath = path;
+    const decodedImagesPath = decodeURIComponent(imagesPath);
 
-    const sanitizedPath = sanitizeDirectoryPath(
-      decodeURIComponent(imagesPath),
-      getSystemAllowedPaths(),
-      true,
-    );
+    // Resolve relative paths to LOCAL_DATA_PATH (mirrors uploadImage and getLocalImage behaviour)
+    const resolvedImagesPath = nodePath.isAbsolute(decodedImagesPath)
+      ? decodedImagesPath
+      : fileSystemService.getExternalPath(decodedImagesPath);
+
+    const allowedPaths = getSystemAllowedPaths();
+    // A folder that does not exist yet (the media folder of a series is created with its first image)
+    // simply has no images
+    if (!fileSystemService.existsSync(sanitizeDirectoryPath(resolvedImagesPath, allowedPaths, false))) {
+      return ApiResponse.success([], messages.success.fetch);
+    }
+    const sanitizedPath = sanitizeDirectoryPath(resolvedImagesPath, allowedPaths, true);
 
     const images = await imageProcessingService.getDirectoryListing(sanitizedPath);
     return ApiResponse.success(images, messages.success.fetch);
@@ -129,17 +231,31 @@ export class ImagesController extends Controller {
   ): Promise<void> {
     const res = this.getResponseFromRequest(req);
 
-    const imagePath = nodePath.isAbsolute(path)
-      ? path
-      : fileSystemService.getExternalPath(
-          path.includes('resources/') ? path : fileSystemService.join('resources', path),
-        );
+    // Images selected from the media folder used to be stored as the address that serves them
+    const storedAddress = /^\/api\/images\/local\?path=([^&]+)/.exec(path);
+    const filePath = storedAddress ? decodeURIComponent(storedAddress[1]) : path;
 
-    const sanitizedPath = sanitizeImagePath(
-      imagePath,
-      getSystemAllowedPaths(),
-      true, // Must exist
-    );
+    // Relative paths built on Windows may come with backslashes
+    const relativePath = filePath.replace(/\\/g, '/');
+    const imagePath = nodePath.isAbsolute(filePath)
+      ? filePath
+      : fileSystemService.getExternalPath(
+        relativePath.includes('resources/')
+          ? relativePath
+          : fileSystemService.join('resources', relativePath),
+      );
+
+    // A missing or disallowed image is a client-visible 404, not a server error
+    let sanitizedPath: string;
+    try {
+      sanitizedPath = sanitizeImagePath(
+        imagePath,
+        getSystemAllowedPaths(),
+        true, // Must exist
+      );
+    } catch {
+      throw new NotFoundException();
+    }
 
     await imageProcessingService.streamLocalImage({
       filePath: sanitizedPath,
@@ -187,11 +303,11 @@ export class ImagesController extends Controller {
     }
 
     const imageSource = localPath
-      ? fileSystemService.getExternalPath(
-          localPath?.includes('resources/')
-            ? localPath
-            : fileSystemService.join('resources', localPath ?? ''),
-        )
+      ? await fileSystemService.isFile(localPath) ? localPath : fileSystemService.getExternalPath(
+        localPath?.includes('resources/')
+          ? localPath
+          : fileSystemService.join('resources', localPath ?? ''),
+      )
       : url;
 
     const options = {
@@ -261,22 +377,24 @@ export class ImagesController extends Controller {
     const folderPath = nodePath.isAbsolute(decodedLocalPath)
       ? decodedLocalPath
       : fileSystemService.getExternalPath(
-          decodedLocalPath.includes('resources/')
-            ? decodedLocalPath
-            : fileSystemService.join('resources', decodedLocalPath),
-        );
+        decodedLocalPath.includes('resources/')
+          ? decodedLocalPath
+          : fileSystemService.join('resources', decodedLocalPath),
+      );
 
     const sanitizedFolder = sanitizeDirectoryPath(folderPath, getSystemAllowedPaths(), true);
 
     const filePath = nodePath.join(sanitizedFolder, fileName);
 
-    try {
-      await fs.promises.access(filePath, fs.constants.F_OK);
-    } catch {
+    const exists = await fileSystemService.exists(filePath);
+    if (!exists) {
       throw new NotFoundException();
     }
 
-    const stat = await fs.promises.stat(filePath);
+    const stat = await fileSystemService.getFileStats(filePath);
+    if (!stat?.isFile()) {
+      throw new NotFoundException();
+    }
     const fileSize = stat.size;
     const range = (req as ExpressRequest | undefined)?.headers?.range;
 
@@ -293,14 +411,14 @@ export class ImagesController extends Controller {
         'Content-Type': 'video/mp4',
       });
 
-      fs.createReadStream(filePath, { start, end }).pipe(res);
+      fileSystemService.createReadStream(filePath, { start, end }).pipe(res);
     } else {
       res.writeHead(200, {
         'Content-Length': fileSize,
         'Content-Type': 'video/mp4',
       });
 
-      fs.createReadStream(filePath).pipe(res);
+      fileSystemService.createReadStream(filePath).pipe(res);
     }
   }
 }

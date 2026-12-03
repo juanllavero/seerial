@@ -1,5 +1,6 @@
+import { useGetAnimatedArtwork } from '@seerial/api';
 import { type Album, type DetailsData, formatDate, type LibraryType } from '@seerial/domain';
-import { useGradientStore, useMusicStore } from '@seerial/stores';
+import { useGradientStore, useMusicStore, useServerStore } from '@seerial/stores';
 import { Ellipsis, PlayIcon, Shuffle } from 'lucide-react';
 import { memo, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -24,6 +25,8 @@ interface AlbumDetailsProps {
   collectionId?: string;
   libraryType?: LibraryType;
   fallbackBackgroundSrc?: string;
+  /** Show the songs in the order the server sent them (playlists) instead of by disc/track. */
+  keepSongOrder?: boolean;
 }
 
 function AlbumDetails({
@@ -34,11 +37,12 @@ function AlbumDetails({
   collectionId,
   libraryType,
   fallbackBackgroundSrc,
+  keepSongOrder,
 }: AlbumDetailsProps) {
   const navigate = useNavigate();
   const setGradientImageSrc = useGradientStore((state) => state.setGradientImageSrc);
   const [isErrorDialogOpen, setIsErrorDialogOpen] = useState(false);
-  const [focusedSongId, setFocusedSongId] = useState<string | undefined>(initialFocusedSongId);
+  const [focusedSongId, setFocusedSongId] = useState<string | undefined>(undefined);
   const { cardRoundness } = useSettingsStore(
     (s) => ({
       cardRoundness: s.settings.cardRoundness,
@@ -85,6 +89,7 @@ function AlbumDetails({
         cardRoundness={cardRoundness}
         isErrorDialogOpen={isErrorDialogOpen}
         navigate={navigate}
+        keepSongOrder={keepSongOrder}
       />
     </DetailsWithRelatedContent>
   );
@@ -98,6 +103,7 @@ interface AlbumDetailsContentProps {
   cardRoundness: string;
   isErrorDialogOpen: boolean;
   navigate: ReturnType<typeof useNavigate>;
+  keepSongOrder?: boolean;
 }
 
 function AlbumDetailsContent({
@@ -108,20 +114,56 @@ function AlbumDetailsContent({
   cardRoundness,
   isErrorDialogOpen,
   navigate,
+  keepSongOrder,
 }: AlbumDetailsContentProps) {
   const { navigateToRelated, hasRelatedContent } = useRelatedContent();
   const miniPlayerActive = useMusicStore((state) => state.isShown && !state.isExpanded);
+  const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
+  const [videoBlobUrl, setVideoBlobUrl] = useState<string | null>(null);
+
+  // Playlists don't have a single album artwork
+  const albumFolderPath = keepSongOrder ? undefined : album?.folder;
+  const { data: animatedBlob } = useGetAnimatedArtwork({
+    enabled: !!albumFolderPath && !!serverUrl,
+    params: albumFolderPath ? { localPath: albumFolderPath, variant: 'square' } : undefined,
+    queryKey: ['images', 'animatedArtwork', 'square', serverUrl, albumFolderPath],
+  });
+
+  useEffect(() => {
+    if (!animatedBlob) return;
+
+    const url = URL.createObjectURL(animatedBlob);
+    setVideoBlobUrl(url);
+
+    return () => {
+      URL.revokeObjectURL(url);
+      setVideoBlobUrl(null);
+    };
+  }, [animatedBlob]);
 
   return (
     <Page padding="0" justify="end" fullScreen>
       <FlexBox padding="0" height={'100%'} width={'100%'} gap={2} className="z-10">
         <FlexBox height={'100%'} width={'40vw'} justify="end" padding="10dvh 0">
-          <Image
-            url={details?.coverSrc ?? album?.coverSrc ?? ''}
-            className={cardRoundness}
-            width="60vh"
-            height="60vh"
-          />
+          {videoBlobUrl ? (
+            <video
+              src={videoBlobUrl}
+              autoPlay
+              loop
+              muted
+              playsInline
+              className={`${cardRoundness} shrink-0 object-cover`}
+              // Inline: global.css forces `height: 100%` on every <video>
+              style={{ width: '60vh', height: '60vh', aspectRatio: '1 / 1' }}
+            />
+          ) : (
+            <Image
+              url={details?.coverSrc ?? album?.coverSrc ?? ''}
+              className={cardRoundness}
+              width="60vh"
+              height="60vh"
+            />
+          )}
         </FlexBox>
         <NavigationScrollView
           direction="vertical"
@@ -134,8 +176,13 @@ function AlbumDetailsContent({
         >
           <DetailsInfo
             details={details}
-            infoItems={[formatDate(details?.year ?? album?.year ?? '')]}
-            hideButtons
+            // No year (e.g. playlists, albums without tags): nothing to format
+            infoItems={
+              details?.year || album?.year ? [formatDate(details?.year ?? album?.year ?? '')] : []
+            }
+            displayOptions={{
+              hideButtons: true,
+            }}
           />
 
           <FlexBox gap={1} padding="0 4rem" className="pt-[3dvh]!">
@@ -173,6 +220,7 @@ function AlbumDetailsContent({
             <SongsList
               album={album}
               songs={album.songs ?? []}
+              keepOrder={keepSongOrder}
               focusedSongId={focusedSongId}
               onSongFocus={setFocusedSongId}
               onNavigateToRelated={hasRelatedContent ? navigateToRelated : undefined}

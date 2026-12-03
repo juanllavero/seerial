@@ -8,7 +8,7 @@ import {
   LibraryTypes,
 } from '@seerial/domain';
 import { useDataStore, useGradientStore } from '@seerial/stores';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { shallow } from 'zustand/shallow';
@@ -69,6 +69,28 @@ function splitCollectionAlbums(
   };
 }
 
+/** What the collection holds, e.g. "2 series" or "3 movies · 1 series". */
+function buildContentSummary(
+  t: (key: string, options?: Record<string, unknown>) => string,
+  content: CollectionContentData | undefined,
+): string {
+  const counts: [string, number][] = [
+    ['movieCount', content?.movies?.length ?? 0],
+    ['showCount', content?.series?.length ?? 0],
+    ['albumCount', content?.albums?.length ?? 0],
+  ];
+  return counts
+    .filter(([, count]) => count > 0)
+    .map(([key, count]) => t(key, { count }))
+    .join(' · ');
+}
+
+/** The years of the collection, when it has real ones (the server sends "-" or nothing otherwise). */
+function getCollectionYears(year: string | undefined): string | undefined {
+  const text = year?.trim();
+  return text && text !== '-' && text !== 'N/A' ? text : undefined;
+}
+
 function buildSectionsByKey(
   t: (key: string) => string,
   collectionContent: CollectionContentData | undefined,
@@ -106,9 +128,16 @@ function buildOrderedSections(
   singles: LibraryItem[],
   t: (key: string) => string,
 ): CollectionSection[] {
-  const orderedSections = getOrderedSectionKeys(libraryType)
-    .map((key) => sectionsByKey[key])
-    .filter((section) => section.items.length > 0);
+  const orderedSections = getOrderedSectionKeys(libraryType).reduce<CollectionSection[]>(
+    (acc, key) => {
+      const section = sectionsByKey[key];
+      if (section.items.length > 0) {
+        acc.push(section);
+      }
+      return acc;
+    },
+    [],
+  );
 
   if (libraryType !== LibraryTypes.MUSIC || singles.length === 0) {
     return orderedSections;
@@ -126,15 +155,22 @@ function buildOrderedSections(
   ];
 }
 
-function getFirstFocusedElementId(sections: CollectionSection[]): string | undefined {
+function getFirstFocusedElementId(
+  sections: CollectionSection[],
+  musicExtras?: MusicExtra[],
+): string | undefined {
   const firstSection = sections[0];
   const firstItem = firstSection?.items[0];
 
-  if (!firstSection || !firstItem) {
-    return undefined;
+  if (firstSection && firstItem) {
+    return `${firstSection.key}-${firstItem.id}`;
   }
 
-  return `${firstSection.key}-${firstItem.id}`;
+  if (musicExtras && musicExtras.length > 0) {
+    return 'extra-0';
+  }
+
+  return undefined;
 }
 
 function getOrderedSectionKeys(libraryType: LibraryType | undefined): CollectionSectionKey[] {
@@ -305,8 +341,8 @@ function CollectionDetailsContent({
   );
 
   const firstFocusedElementId = useMemo(
-    () => getFirstFocusedElementId(orderedSections),
-    [orderedSections],
+    () => getFirstFocusedElementId(orderedSections, musicExtras),
+    [orderedSections, musicExtras],
   );
 
   const allPageItemIds = useMemo(() => {
@@ -324,28 +360,64 @@ function CollectionDetailsContent({
 
   const isRestoringFocus = !!lastFocusedElementId && allPageItemIds.has(lastFocusedElementId);
 
-  const [isScrollRestoring, setIsScrollRestoring] = useState(() => isRestoringFocus);
-
   const hasFocusedRef = useRef(false);
+  const lastFocusTargetKeyRef = useRef<string | null>(null);
+
+  const isScrollRestoring = isRestoringFocus && !hasFocusedRef.current;
 
   useEffect(() => {
-    if (!firstFocusedElementId || hasFocusedRef.current) {
+    if (!firstFocusedElementId) {
       return;
     }
 
-    hasFocusedRef.current = true;
-
     const idToFocus =
       isRestoringFocus && lastFocusedElementId ? lastFocusedElementId : firstFocusedElementId;
+    const focusTargetKey = `${collectionId ?? ''}:${idToFocus}`;
 
-    const focusFrame = window.requestAnimationFrame(() => {
-      setLastFocusedElementId(idToFocus);
-      setFocus(idToFocus);
-      setIsScrollRestoring(false);
-    });
+    if (lastFocusTargetKeyRef.current !== focusTargetKey) {
+      lastFocusTargetKeyRef.current = focusTargetKey;
+      hasFocusedRef.current = false;
+    }
 
-    return () => window.cancelAnimationFrame(focusFrame);
-  }, [firstFocusedElementId, isRestoringFocus, lastFocusedElementId, setLastFocusedElementId]);
+    if (hasFocusedRef.current) {
+      return;
+    }
+
+    setLastFocusedElementId(idToFocus);
+
+    let focusRetryTimer: number | null = null;
+    let focusAttempts = 0;
+    const maxFocusAttempts = 12;
+
+    const focusWhenReady = () => {
+      const focusableTarget = document.querySelector(`[data-focus-key="${idToFocus}"]`);
+      if (focusableTarget) {
+        hasFocusedRef.current = true;
+        setFocus(idToFocus);
+        return;
+      }
+
+      focusAttempts += 1;
+      if (focusAttempts < maxFocusAttempts) {
+        focusRetryTimer = window.setTimeout(focusWhenReady, 40);
+      }
+    };
+
+    const focusFrame = window.requestAnimationFrame(focusWhenReady);
+
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      if (focusRetryTimer !== null) {
+        window.clearTimeout(focusRetryTimer);
+      }
+    };
+  }, [
+    collectionId,
+    firstFocusedElementId,
+    isRestoringFocus,
+    lastFocusedElementId,
+    setLastFocusedElementId,
+  ]);
 
   const imageWidth = libraryType === LibraryTypes.MUSIC ? '45vh' : '45vh';
   const imageHeight = libraryType === LibraryTypes.MUSIC ? '45vh' : '68vh';
@@ -377,7 +449,7 @@ function CollectionDetailsContent({
         justify="center"
         padding="2dvh 1dvh"
         gap={2}
-        width={'30dvw'}
+        width={'35dvw'}
         height={'100%'}
         className="z-50"
       >
@@ -394,13 +466,17 @@ function CollectionDetailsContent({
           <Subtitle className="line-clamp-2 max-h-[8vh] leading-none text-center">
             {details?.title ?? collection?.title ?? ''}
           </Subtitle>
-          <Tertiary>{details?.year ?? 'N/A'}</Tertiary>
+          <Tertiary>
+            {[getCollectionYears(details?.year), buildContentSummary(t, collectionContent)]
+              .filter(Boolean)
+              .join(' · ')}
+          </Tertiary>
         </FlexBox>
       </FlexBox>
 
       <NavigationScrollView
         direction="vertical"
-        className="w-[70dvw] gap-6 max-h-screen pt-[10dvh] pb-[5dvh] z-50"
+        className="w-[65dvw] gap-6 max-h-screen pt-[10dvh] pb-[5dvh] z-50"
         scrollMode="center"
         focusedElementId={lastFocusedElementId}
         isRestoringFocus={isScrollRestoring}
@@ -491,6 +567,7 @@ function CollectionDetailsContent({
                     key={`extra-${extra.src}`}
                     customKey={`extra-${index}`}
                     src={extra.src}
+                    collectionId={collectionId}
                     title={extra.title}
                     subtitle={extra.type}
                     width="30vh"
@@ -508,7 +585,7 @@ function CollectionDetailsContent({
                     }
                     action={() =>
                       navigate(
-                        `/video-player/file?path=${encodeURIComponent(extra.src)}&title=${encodeURIComponent(`${collection?.title ? `${collection.title} - ` : ''}${extra.title}`)}`,
+                        `/video-player/file?path=${encodeURIComponent(extra.src)}&collectionId=${encodeURIComponent(collectionId ?? '')}&title=${encodeURIComponent(`${collection?.title ? `${collection.title} - ` : ''}${extra.title}`)}`,
                       )
                     }
                   />

@@ -1,7 +1,10 @@
+import os from 'node:os';
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import ffmpegPath from 'ffmpeg-static';
 import ffprobePath from 'ffprobe-static';
+import { FileSystemServiceImpl } from '../filesystem/FileSystemServiceImpl';
+
+const fileSystemService = new FileSystemServiceImpl();
 
 export const ffmpegPathFinal = ffmpegPath ?? '';
 export const ffprobePathFinal = ffprobePath.path ?? '';
@@ -46,7 +49,7 @@ const findSystemFfmpegPath = (): string => {
     .map((line) => line.trim())
     .find(Boolean);
 
-  return candidatePath && existsSync(candidatePath) ? candidatePath : '';
+  return candidatePath && fileSystemService.existsSync(candidatePath) ? candidatePath : '';
 };
 
 export interface ResolvedFfmpegPath {
@@ -58,7 +61,7 @@ export interface ResolvedFfmpegPath {
 
 export const resolveFfmpegPath = (): ResolvedFfmpegPath => {
   const packagedPath = getFfmpegPath();
-  const packagedExists = !!packagedPath && existsSync(packagedPath);
+  const packagedExists = !!packagedPath && fileSystemService.existsSync(packagedPath);
   const systemPath = packagedExists ? '' : findSystemFfmpegPath();
   const resolvedPath = packagedExists ? packagedPath : systemPath;
 
@@ -93,10 +96,23 @@ export interface StreamingProcess {
   stderr: string;
 }
 
+/** Background work must not compete with streaming or transcoding. */
+function lowerPriority(pid: number | undefined): void {
+  if (pid === undefined) return;
+  try {
+    os.setPriority(pid, os.constants.priority.PRIORITY_BELOW_NORMAL);
+  } catch {
+    // The process may have already finished
+  }
+}
+
 /**
  * Execute ffmpeg command with given arguments
  */
-export function executeFfmpeg(args: string[]): Promise<void> {
+export function executeFfmpeg(
+  args: string[],
+  options: { lowPriority?: boolean } = {},
+): Promise<void> {
   return new Promise((resolve, reject) => {
     let ffmpegProcess: ChildProcess | null = null;
     let stderr = '';
@@ -127,6 +143,7 @@ export function executeFfmpeg(args: string[]): Promise<void> {
       ffmpegProcess = spawn(getFfmpegExecutableForSpawn(), args, {
         stdio: ['pipe', 'pipe', 'pipe'],
       });
+      if (options.lowPriority) lowerPriority(ffmpegProcess.pid);
 
       ffmpegProcess.stderr?.on('data', (data) => {
         const chunk = data.toString('utf8');
@@ -456,6 +473,48 @@ export function executeFfprobeRaw(args: string[], timeoutMs: number = 10000): Pr
       cleanup();
       reject(err);
     }
+  });
+}
+
+/**
+ * Runs `ffmpeg -i <file>` without output and returns the stream summary ffmpeg prints on stderr.
+ * ffmpeg exits with an error code in this mode by design, so the exit code is ignored.
+ */
+export function readFfmpegStreamSummary(
+  filePath: string,
+  timeoutMs: number = 10000,
+): Promise<string> {
+  return readFfmpegLog(['-hide_banner', '-nostdin', '-i', filePath], timeoutMs);
+}
+
+/** Runs ffmpeg and returns what it prints on stderr, whatever its exit code */
+export function readFfmpegLog(args: string[], timeoutMs: number = 10000): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let stderr = '';
+
+    const ffmpegProcess = spawn(getFfmpegExecutableForSpawn(), args, {
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+
+    const timeout = setTimeout(() => {
+      ffmpegProcess.kill('SIGKILL');
+      reject(new Error('ffmpeg timed out'));
+    }, timeoutMs);
+    timeout.unref?.();
+
+    ffmpegProcess.stderr?.on('data', (data) => {
+      if (stderr.length < MAX_BUFFER_SIZE) stderr += data.toString('utf8');
+    });
+
+    ffmpegProcess.on('close', () => {
+      clearTimeout(timeout);
+      resolve(stderr);
+    });
+
+    ffmpegProcess.on('error', (err) => {
+      clearTimeout(timeout);
+      reject(new Error(`ffmpeg spawn error: ${err.message}`));
+    });
   });
 }
 

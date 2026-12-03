@@ -1,5 +1,5 @@
 import { API, useGet } from '@seerial/api';
-import type { Series } from '@seerial/domain';
+import type { Series, UpdateSeriesDTO } from '@seerial/domain';
 import { shallow } from 'zustand/shallow';
 import useEditDialog from '@/features/management/hooks/use-edit-dialog';
 import { ImageType } from '@/shared/lib/constants';
@@ -12,10 +12,8 @@ import MediaTab from '../media-tab';
 
 interface SeriesImageState {
   logos: string[];
-  localLogoFolder: string;
   selectedLogo: string;
   posters: string[];
-  localPosterFolder: string;
   selectedPoster: string;
 }
 
@@ -32,16 +30,15 @@ function SeriesDialog() {
 
   const { control, images, selectedTab, setSelectedTab, handleUpdate, t } = useEditDialog<
     Series,
-    SeriesImageState
+    SeriesImageState,
+    UpdateSeriesDTO
   >({
     entity: series,
     configs: [seriesInfoConfig, seriesTagsConfig],
     initialImages: {
       logos: [],
-      localLogoFolder: '',
       selectedLogo: '',
       posters: [],
-      localPosterFolder: '',
       selectedPoster: '',
     },
     getImagesFromEntity: (s) => ({
@@ -49,8 +46,6 @@ function SeriesDialog() {
       posters: s.coversUrls || [],
       selectedLogo: s.logoSrc || '',
       selectedPoster: s.coverSrc || '',
-      localLogoFolder: `img/logos/${s.id}`,
-      localPosterFolder: `img/posters/${s.id}`,
     }),
     getExtraSubmitData: (imgs, s) => ({
       logoSrc: imgs.selectedLogo ?? s.logoSrc,
@@ -58,6 +53,35 @@ function SeriesDialog() {
     }),
     apiUpdateUrl: series ? API.series.update(series.id) : '',
     errorMessage: 'Error updating series',
+    dtoKeys: [
+      'name',
+      'nameLock',
+      'overview',
+      'overviewLock',
+      'year',
+      'yearLock',
+      'score',
+      'tagline',
+      'taglineLock',
+      'logoSrc',
+      'logosUrls',
+      'coverSrc',
+      'coversUrls',
+      'productionStudios',
+      'productionStudiosLock',
+      'creator',
+      'creatorLock',
+      'musicComposer',
+      'musicComposerLock',
+      'genres',
+      'genresLock',
+      'preferAudioLan',
+      'preferSubLan',
+      'subsMode',
+      'folder',
+      'episodeGroupId',
+      'analyzingFiles',
+    ],
   });
 
   if (!series) return null;
@@ -81,7 +105,7 @@ function SeriesDialog() {
             <ImageListTab
               imagesList={images.logos}
               type={ImageType.LOGO}
-              localFolder={images.localLogoFolder}
+              artwork={{ owner: 'series', id: series.id, field: 'logoSrc' }}
               selectImage={images.setSelectedLogo}
               selectedImage={images.selectedLogo}
             />
@@ -92,7 +116,7 @@ function SeriesDialog() {
           content: (
             <ImageListTab
               imagesList={images.posters}
-              localFolder={images.localPosterFolder}
+              artwork={{ owner: 'series', id: series.id, field: 'coverSrc' }}
               selectImage={images.setSelectedPoster}
               selectedImage={images.selectedPoster}
               type={ImageType.POSTER}

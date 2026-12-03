@@ -2,14 +2,15 @@ import { getCurrentFocusKey, setFocus } from '@noriginmedia/norigin-spatial-navi
 import { useGetLibraries } from '@seerial/api';
 import { type Library, LibraryTypes } from '@seerial/domain';
 import { useServerStore } from '@seerial/stores';
-import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronUp, Settings } from 'lucide-react';
+import { AnimatePresence, domAnimation, LazyMotion, m } from 'framer-motion';
+import { ChevronUp, Search, Settings } from 'lucide-react';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
 import { SettingsPanel } from '@/features/settings';
 import { NavigationButton, NavigationContainer } from '@/shared/components/navigation';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
-import LibrariesList from './libraries-list';
+import LibrariesList, { type TopBarSubmenuItem } from './libraries-list';
 
 const AUTO_OPEN_DELAY_MS = 1000;
 
@@ -19,19 +20,28 @@ const LIBRARY_TYPE_BUTTONS = {
   [LibraryTypes.MUSIC]: NavigationFocusKeys.topBar.music,
 } as const;
 
+const MUSIC_PATHS = ['/albums', '/playlists', '/details/playlist/', '/details/album/'];
+
+function isMusicPath(pathname: string): boolean {
+  return (
+    pathname.split('/').pop() === LibraryTypes.MUSIC ||
+    MUSIC_PATHS.some((path) => pathname.startsWith(path))
+  );
+}
+
 function getActiveButtonKeyForPath(pathname: string): string {
   const segment = pathname.split('/').pop();
 
   if (segment === LibraryTypes.MOVIES) return NavigationFocusKeys.topBar.movies;
   if (segment === LibraryTypes.SHOWS) return NavigationFocusKeys.topBar.shows;
-  if (segment === LibraryTypes.MUSIC) return NavigationFocusKeys.topBar.music;
+  if (isMusicPath(pathname)) return NavigationFocusKeys.topBar.music;
   if (pathname === '/search') return NavigationFocusKeys.topBar.search;
-  if (pathname === '/see') return NavigationFocusKeys.topBar.toSee;
 
   return NavigationFocusKeys.topBar.home;
 }
 
 function TopBar() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [showLibraries, setShowLibraries] = useState(false);
@@ -64,16 +74,26 @@ function TopBar() {
     return libraries?.filter((library) => library.type === type) ?? [];
   }
 
-  function getSingleLibraryByType(type: LibraryTypes) {
-    const librariesForType = getLibrariesByType(type);
+  /** What is shown under a section: its libraries, or the two views of the music. */
+  function getSubmenuItems(type: LibraryTypes): TopBarSubmenuItem[] {
+    if (type === LibraryTypes.MUSIC) {
+      return [
+        { id: 'music-albums', label: t('albums'), path: '/albums' },
+        { id: 'music-playlists', label: 'Playlists', path: '/playlists' },
+      ];
+    }
 
-    return librariesForType.length === 1 ? librariesForType[0] : null;
+    return getLibrariesByType(type).map((library) => ({
+      id: library.id,
+      label: library.name,
+      path: `/library/${library.id}/${type}`,
+    }));
   }
 
   const moviesLibraries = getLibrariesByType(LibraryTypes.MOVIES);
   const seriesLibraries = getLibrariesByType(LibraryTypes.SHOWS);
   const albumsLibraries = getLibrariesByType(LibraryTypes.MUSIC);
-  const selectedLibraries = getLibrariesByType(libraryType);
+  const submenuItems = getSubmenuItems(libraryType);
 
   const showMovies = moviesLibraries && moviesLibraries.length > 0;
   const showSeries = seriesLibraries && seriesLibraries.length > 0;
@@ -87,9 +107,7 @@ function TopBar() {
   }
 
   function openLibraries(nextType: LibraryTypes) {
-    const nextLibraries = getLibrariesByType(nextType);
-
-    if (nextLibraries.length === 0) {
+    if (getSubmenuItems(nextType).length === 0) {
       return;
     }
 
@@ -100,9 +118,7 @@ function TopBar() {
 
   function scheduleLibraryAutoOpen(nextType: LibraryTypes) {
     clearAutoOpenTimeout();
-    const nextLibraries = getLibrariesByType(nextType);
-
-    if (nextLibraries.length <= 1) {
+    if (getSubmenuItems(nextType).length <= 1) {
       return;
     }
 
@@ -137,11 +153,11 @@ function TopBar() {
   function handleLibraryTypePress(nextType: LibraryTypes) {
     setActiveLibraryButtonKey(LIBRARY_TYPE_BUTTONS[nextType]);
 
-    const singleLibrary = getSingleLibraryByType(nextType);
+    const items = getSubmenuItems(nextType);
 
-    if (singleLibrary) {
+    if (items.length === 1) {
       clearAutoOpenTimeout();
-      navigate(`/library/${singleLibrary.id}/${nextType}`);
+      navigate(items[0].path);
       return;
     }
 
@@ -175,12 +191,7 @@ function TopBar() {
     isInsideTopBarRef.current = false;
   }, []);
 
-  const initialPathnameRef = useRef(pathname);
-
-  useEffect(() => {
-    setFocus(getActiveButtonKeyForPath(initialPathnameRef.current));
-  }, []);
-
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the items are rebuilt on every render
   useEffect(() => {
     if (!showLibraries) {
       if (focusToRestoreRef.current) {
@@ -198,16 +209,25 @@ function TopBar() {
       return;
     }
 
-    if (selectedLibraries.length === 0) {
+    // The view being shown, or the first one
+    const target = submenuItems.find((item) => item.path === pathname) ?? submenuItems[0];
+
+    if (!target) {
       return;
     }
 
     const focusFrame = window.requestAnimationFrame(() => {
-      setFocus(selectedLibraries[0].id);
+      setFocus(target.id);
     });
 
     return () => window.cancelAnimationFrame(focusFrame);
-  }, [selectedLibraries, showLibraries]);
+  }, [submenuItems[0]?.id, showLibraries]);
+
+  // Going back to the home (Escape/Backspace) must not leave the submenu covering the top bar
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the route change matters
+  useEffect(() => {
+    if (pathname === '/home') hideLibrariesWithoutFocusRestore();
+  }, [pathname]);
 
   useEffect(() => {
     return () => {
@@ -219,115 +239,109 @@ function TopBar() {
   }, []);
 
   return (
-    <NavigationContainer
-      customFocusKey={NavigationFocusKeys.topBar.container}
-      className="relative flex justify-between items-center w-screen h-[8dvh] min-h-[8dvh] z-50"
-      onFocus={handleContainerFocus}
-      onBlur={handleContainerBlur}
-    >
-      <img src="/Seerial_logo.svg" alt="Logo" className="w-[5dvh] ml-10" />
-      <div className="flex flex-1 justify-center">
-        <AnimatePresence initial={false} mode="wait">
-          {!showLibraries && (
-            <motion.div
-              key="top-bar-actions"
-              initial={{ opacity: 0, y: 24 }}
+    <LazyMotion features={domAnimation}>
+      <NavigationContainer
+        customFocusKey={NavigationFocusKeys.topBar.container}
+        className="relative flex justify-between items-center w-screen h-[8dvh] min-h-[8dvh] z-50"
+        onFocus={handleContainerFocus}
+        onBlur={handleContainerBlur}
+      >
+        <img src="/Seerial_logo.svg" alt="Logo" className="w-[5dvh] ml-10" />
+        <div className="flex flex-1 justify-center">
+          <AnimatePresence initial={false} mode="wait">
+            {!showLibraries && (
+              <m.div
+                key="top-bar-actions"
+                initial={{ opacity: 0, y: 24 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -40 }}
+                transition={{ duration: 0.2, ease: 'easeInOut' }}
+                className="flex gap-6"
+              >
+                <NavigationButton
+                  customKey={NavigationFocusKeys.topBar.home}
+                  text={t('home')}
+                  selected={pathname === '/home'}
+                  onFocus={handleNonLibraryFocus}
+                  onClick={() => navigate('/home')}
+                  variant="ghost"
+                />
+                <NavigationButton
+                  customKey={LIBRARY_TYPE_BUTTONS[LibraryTypes.MOVIES]}
+                  disabled={!showMovies}
+                  selected={pathname.split('/').pop() === LibraryTypes.MOVIES}
+                  onFocus={() => handleLibraryTypeFocus(LibraryTypes.MOVIES)}
+                  onClick={() => handleLibraryTypePress(LibraryTypes.MOVIES)}
+                  text={t('movies')}
+                  variant="ghost"
+                />
+                <NavigationButton
+                  customKey={LIBRARY_TYPE_BUTTONS[LibraryTypes.SHOWS]}
+                  disabled={!showSeries}
+                  selected={pathname.split('/').pop() === LibraryTypes.SHOWS}
+                  onFocus={() => handleLibraryTypeFocus(LibraryTypes.SHOWS)}
+                  onClick={() => handleLibraryTypePress(LibraryTypes.SHOWS)}
+                  text={t('shows')}
+                  variant="ghost"
+                />
+                <NavigationButton
+                  customKey={LIBRARY_TYPE_BUTTONS[LibraryTypes.MUSIC]}
+                  disabled={!showMusic}
+                  selected={isMusicPath(pathname)}
+                  onFocus={() => handleLibraryTypeFocus(LibraryTypes.MUSIC)}
+                  onClick={() => handleLibraryTypePress(LibraryTypes.MUSIC)}
+                  text={t('music')}
+                  variant="ghost"
+                />
+                <NavigationButton
+                  customKey={NavigationFocusKeys.topBar.search}
+                  selected={pathname === '/search'}
+                  onFocus={handleNonLibraryFocus}
+                  onClick={() => navigate('/search')}
+                  variant="ghost"
+                >
+                  <Search size={'3dvh'} />
+                </NavigationButton>
+              </m.div>
+            )}
+          </AnimatePresence>
+        </div>
+        <div>
+          <NavigationButton
+            customKey={NavigationFocusKeys.topBar.settings}
+            onFocus={handleNonLibraryFocus}
+            onClick={() => setShowSettings(true)}
+            className="mr-10"
+            variant="ghost"
+          >
+            <Settings size={'3dvh'} />
+          </NavigationButton>
+        </div>
+
+        <SettingsPanel open={showSettings} onClose={closeSettings} />
+
+        <AnimatePresence>
+          {showLibraries && (
+            <m.div
+              initial={{ opacity: 0, y: -12 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -40 }}
+              exit={{ opacity: 0, y: -12 }}
               transition={{ duration: 0.2, ease: 'easeInOut' }}
-              className="flex gap-6"
+              className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2"
             >
-              <NavigationButton
-                customKey={NavigationFocusKeys.topBar.home}
-                text="Home"
-                selected={pathname === '/home'}
-                onFocus={handleNonLibraryFocus}
-                onClick={() => navigate('/home')}
-                variant="ghost"
-              />
-              <NavigationButton
-                customKey={LIBRARY_TYPE_BUTTONS[LibraryTypes.MOVIES]}
-                disabled={!showMovies}
-                selected={pathname.split('/').pop() === LibraryTypes.MOVIES}
-                onFocus={() => handleLibraryTypeFocus(LibraryTypes.MOVIES)}
-                onClick={() => handleLibraryTypePress(LibraryTypes.MOVIES)}
-                text="Movies"
-                variant="ghost"
-              />
-              <NavigationButton
-                customKey={LIBRARY_TYPE_BUTTONS[LibraryTypes.SHOWS]}
-                disabled={!showSeries}
-                selected={pathname.split('/').pop() === LibraryTypes.SHOWS}
-                onFocus={() => handleLibraryTypeFocus(LibraryTypes.SHOWS)}
-                onClick={() => handleLibraryTypePress(LibraryTypes.SHOWS)}
-                text="Shows"
-                variant="ghost"
-              />
-              <NavigationButton
-                customKey={LIBRARY_TYPE_BUTTONS[LibraryTypes.MUSIC]}
-                disabled={!showMusic}
-                selected={pathname.split('/').pop() === LibraryTypes.MUSIC}
-                onFocus={() => handleLibraryTypeFocus(LibraryTypes.MUSIC)}
-                onClick={() => handleLibraryTypePress(LibraryTypes.MUSIC)}
-                text="Music"
-                variant="ghost"
-              />
-              <NavigationButton
-                customKey={NavigationFocusKeys.topBar.search}
-                selected={pathname === '/search'}
-                onFocus={handleNonLibraryFocus}
-                onClick={() => navigate('/search')}
-                text="Search"
-                variant="ghost"
-              />
-              <NavigationButton
-                customKey={NavigationFocusKeys.topBar.toSee}
-                selected={pathname === '/see'}
-                onFocus={handleNonLibraryFocus}
-                onClick={() => navigate('/see')}
-                text="To See"
-                variant="ghost"
-              />
-            </motion.div>
+              <ChevronUp className="text-white/80" size={'2.5dvh'} />
+            </m.div>
           )}
         </AnimatePresence>
-      </div>
-      <div>
-        <NavigationButton
-          customKey={NavigationFocusKeys.topBar.settings}
-          onFocus={handleNonLibraryFocus}
-          onClick={() => setShowSettings(true)}
-          className="mr-10"
-          variant="ghost"
-        >
-          <Settings size={'3dvh'} />
-        </NavigationButton>
-      </div>
 
-      <SettingsPanel open={showSettings} onClose={closeSettings} />
-
-      <AnimatePresence>
-        {showLibraries && (
-          <motion.div
-            initial={{ opacity: 0, y: -12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
-            transition={{ duration: 0.2, ease: 'easeInOut' }}
-            className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2"
-          >
-            <ChevronUp className="text-white/80" size={'2.5dvh'} />
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <LibrariesList
-        type={libraryType}
-        libraries={selectedLibraries}
-        show={showLibraries}
-        hide={hideLibraries}
-        hideWithoutFocusRestore={hideLibrariesWithoutFocusRestore}
-      />
-    </NavigationContainer>
+        <LibrariesList
+          items={submenuItems}
+          show={showLibraries}
+          hide={hideLibraries}
+          hideWithoutFocusRestore={hideLibrariesWithoutFocusRestore}
+        />
+      </NavigationContainer>
+    </LazyMotion>
   );
 }
 

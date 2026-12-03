@@ -1,11 +1,17 @@
 import { getSignedSongStreamUrl } from '@seerial/api';
+import { getSongMatchGainDb, getSongPlaybackFilePath, RepeateMode } from '@seerial/domain';
 import { useMusicStore, useServerStore } from '@seerial/stores';
 import { invoke } from '@tauri-apps/api/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { shallow } from 'zustand/shallow';
+import { useSettingsStore } from '@/shared/stores';
+import { isGenuineEnd } from '@/shared/utils/playback-end';
 
 const READY_POLL_INTERVAL_MS = 250;
 const LOAD_TIMEOUT_MS = 5000;
+/** Songs that end before their real end this many times in a row stop the queue instead of skipping on. */
+const MAX_CONSECUTIVE_PREMATURE_ENDS = 3;
+const SONG_STARTED_SECONDS = 3;
 const KARAOKE_MIX_MIN = -10;
 const KARAOKE_MIX_MAX = 10;
 
@@ -33,6 +39,11 @@ interface KaraokeStemUrls {
   vocals: string;
 }
 
+interface PlaybackResumeState {
+  position: number;
+  shouldPlay: boolean;
+}
+
 interface UseMusicPlayerMpvOptions {
   onKaraokeUnavailable?: () => void;
 }
@@ -44,22 +55,15 @@ export interface UseMusicPlayerMpvResult {
   isKaraokeReady: boolean;
   shouldShowKaraokeButton: boolean;
   karaokeMix: number;
+  isAtmosActive: boolean;
+  isAtmosAvailable: boolean;
   togglePlayPause: () => Promise<void>;
   stopPlayback: () => void;
   handleKaraokeMixChange: (value: number) => Promise<void>;
+  toggleAtmos: () => Promise<void>;
   getActivePlaybackPosition: () => Promise<number>;
   getActivePlaybackDuration: () => Promise<number>;
   setActivePlaybackPosition: (position: number) => Promise<void>;
-}
-
-function replaceSongExtension(filePath: string, suffix: string): string {
-  const lastDotIndex = filePath.lastIndexOf('.');
-
-  if (lastDotIndex === -1) {
-    return `${filePath}${suffix}`;
-  }
-
-  return `${filePath.slice(0, lastDotIndex)}${suffix}`;
 }
 
 function clampKaraokeMix(value: number): number {
@@ -83,7 +87,11 @@ function getKaraokeMixVolumes(mixValue: number): { instrumental: number; vocals:
 async function waitForAudioReady(timeoutMs: number): Promise<boolean> {
   const startedAt = Date.now();
 
-  while (Date.now() - startedAt < timeoutMs) {
+  const pollUntilReady = async (): Promise<boolean> => {
+    if (Date.now() - startedAt >= timeoutMs) {
+      return false;
+    }
+
     try {
       const duration = await invoke<number>('get_duration');
       if (Number.isFinite(duration) && duration > 0) {
@@ -94,13 +102,15 @@ async function waitForAudioReady(timeoutMs: number): Promise<boolean> {
     }
 
     await new Promise<void>((resolve) => setTimeout(resolve, READY_POLL_INTERVAL_MS));
-  }
+    return pollUntilReady();
+  };
 
-  return false;
+  return pollUntilReady();
 }
 
 function useKaraokeAvailability(
-  songFileSrc: string | undefined,
+  instrumentalFileSrc: string | null | undefined,
+  vocalsFileSrc: string | null | undefined,
   serverUrl: string,
   isShown: boolean,
   onUnavailable?: () => void,
@@ -126,8 +136,8 @@ function useKaraokeAvailability(
     [onUnavailable],
   );
 
-  const resolveKaraokeStems = useCallback(async () => {
-    if (!songFileSrc || !serverUrl || !isShown) {
+  const resolveKaraokeStems = useCallback(() => {
+    if (!instrumentalFileSrc || !vocalsFileSrc || !serverUrl || !isShown) {
       setKaraokeStemUrls(null);
       setIsKaraokePreparing(false);
       setIsKaraokeReady(false);
@@ -135,38 +145,47 @@ function useKaraokeAvailability(
     }
 
     const currentAttempt = ++karaokeAvailabilityAttemptRef.current;
-    const instrumentalPath = replaceSongExtension(songFileSrc, '.inst.flac');
-    const vocalsPath = replaceSongExtension(songFileSrc, '.vocals.flac');
 
-    const [instrumentalResult, vocalsResult] = await Promise.allSettled([
-      getSignedSongStreamUrl({ filePath: instrumentalPath, expiresIn: '10m', isDesktop: true }),
-      getSignedSongStreamUrl({ filePath: vocalsPath, expiresIn: '10m', isDesktop: true }),
-    ]);
+    void Promise.allSettled([
+      getSignedSongStreamUrl({ filePath: instrumentalFileSrc, expiresIn: '10m', isDesktop: true }),
+      getSignedSongStreamUrl({ filePath: vocalsFileSrc, expiresIn: '10m', isDesktop: true }),
+    ])
+      .then(([instrumentalResult, vocalsResult]) => {
+        if (currentAttempt !== karaokeAvailabilityAttemptRef.current) {
+          return;
+        }
 
-    if (currentAttempt !== karaokeAvailabilityAttemptRef.current) {
-      return;
-    }
+        if (
+          instrumentalResult.status !== 'fulfilled' ||
+          vocalsResult.status !== 'fulfilled' ||
+          !instrumentalResult.value ||
+          !vocalsResult.value
+        ) {
+          setKaraokeStemUrls(null);
+          setIsKaraokePreparing(false);
+          setIsKaraokeReady(false);
+          onUnavailable?.();
+          return;
+        }
 
-    if (
-      instrumentalResult.status !== 'fulfilled' ||
-      vocalsResult.status !== 'fulfilled' ||
-      !instrumentalResult.value ||
-      !vocalsResult.value
-    ) {
-      setKaraokeStemUrls(null);
-      setIsKaraokePreparing(false);
-      setIsKaraokeReady(false);
-      onUnavailable?.();
-      return;
-    }
+        setKaraokeStemUrls({
+          instrumental: `${serverUrl}${instrumentalResult.value}`,
+          vocals: `${serverUrl}${vocalsResult.value}`,
+        });
+        setIsKaraokePreparing(true);
+        setIsKaraokeReady(false);
+      })
+      .catch(() => {
+        if (currentAttempt !== karaokeAvailabilityAttemptRef.current) {
+          return;
+        }
 
-    setKaraokeStemUrls({
-      instrumental: `${serverUrl}${instrumentalResult.value}`,
-      vocals: `${serverUrl}${vocalsResult.value}`,
-    });
-    setIsKaraokePreparing(true);
-    setIsKaraokeReady(false);
-  }, [isShown, onUnavailable, serverUrl, songFileSrc]);
+        setKaraokeStemUrls(null);
+        setIsKaraokePreparing(false);
+        setIsKaraokeReady(false);
+        onUnavailable?.();
+      });
+  }, [instrumentalFileSrc, isShown, onUnavailable, serverUrl, vocalsFileSrc]);
 
   const handlePolledPreloadStatus = useCallback(
     (status: KaraokePreloadStatus): boolean => {
@@ -298,11 +317,13 @@ export function useMusicPlayerMpv({
     duration,
     isShown,
     playbackVersion,
+    isAtmosEnabled,
     setIsPlaying,
     setIsLoading,
     setCurrentTime,
     setDuration,
     setProgress,
+    setIsAtmosEnabled,
     resetPlayerState,
     handleNext,
   } = useMusicStore(
@@ -312,11 +333,13 @@ export function useMusicPlayerMpv({
       duration: state.duration,
       isShown: state.isShown,
       playbackVersion: state.playbackVersion,
+      isAtmosEnabled: state.isAtmosEnabled,
       setIsPlaying: state.setIsPlaying,
       setIsLoading: state.setIsLoading,
       setCurrentTime: state.setCurrentTime,
       setDuration: state.setDuration,
       setProgress: state.setProgress,
+      setIsAtmosEnabled: state.setIsAtmosEnabled,
       resetPlayerState: state.resetPlayerState,
       handleNext: state.handleNext,
     }),
@@ -325,6 +348,10 @@ export function useMusicPlayerMpv({
 
   const loadAttemptRef = useRef(0);
   const eofGuardRef = useRef(false);
+  // Last position seen while the song was really playing, and how many songs in a row ended early
+  const lastPlayingPositionRef = useRef(0);
+  const prematureEndsRef = useRef(0);
+  const pendingResumeRef = useRef<PlaybackResumeState | null>(null);
   const [playbackBackend, setPlaybackBackend] = useState<PlaybackBackend>('mpv');
   const [karaokeMix, setKaraokeMix] = useState(0);
 
@@ -334,7 +361,13 @@ export function useMusicPlayerMpv({
     isKaraokeReady,
     shouldShowKaraokeButton,
     resetKaraokeAvailability,
-  } = useKaraokeAvailability(currentSong?.fileSrc, serverUrl, isShown, onKaraokeUnavailable);
+  } = useKaraokeAvailability(
+    currentSong?.instrumentalFileSrc,
+    currentSong?.vocalsFileSrc,
+    serverUrl,
+    isShown,
+    onKaraokeUnavailable,
+  );
 
   const getActivePlaybackStatus = useCallback(async (): Promise<PlaybackStatus> => {
     if (playbackBackend === 'karaoke') {
@@ -391,27 +424,128 @@ export function useMusicPlayerMpv({
     [currentSong?.duration, duration, setCurrentTime, setProgress],
   );
 
+  /** Moves on after EOF, unless the source keeps failing before its real end. */
+  const handleSongEnded = useCallback(
+    (songDuration: number | undefined) => {
+      eofGuardRef.current = true;
+      window.setTimeout(() => {
+        eofGuardRef.current = false;
+      }, 200);
+
+      // EOF far from the end means the source failed (no audio device, cut stream, bad file)
+      if (!isGenuineEnd(lastPlayingPositionRef.current, songDuration ?? duration)) {
+        prematureEndsRef.current += 1;
+
+        if (prematureEndsRef.current >= MAX_CONSECUTIVE_PREMATURE_ENDS) {
+          // Skipping through the whole queue in silence helps nobody: stay here, paused
+          setIsPlaying(false);
+          return;
+        }
+      }
+
+      if (useMusicStore.getState().repeateMode === RepeateMode.REPEAT_ONE) {
+        // mpv sits at EOF (keep-open): rewind and play the same song again
+        lastPlayingPositionRef.current = 0;
+        void invoke('set_position', { position: 0 })
+          .then(() => invoke('play'))
+          .catch(console.error);
+        return;
+      }
+
+      lastPlayingPositionRef.current = 0;
+      handleNext();
+    },
+    [duration, handleNext, setIsPlaying],
+  );
+
+  const trackSongPosition = useCallback(
+    (status: PlaybackStatus) => {
+      if (typeof status.position !== 'number' || !Number.isFinite(status.position)) {
+        return;
+      }
+
+      updatePlaybackProgress(status.position);
+
+      if (status.eofReached) {
+        return;
+      }
+
+      lastPlayingPositionRef.current = status.position;
+      if (status.position > SONG_STARTED_SECONDS) {
+        prematureEndsRef.current = 0;
+      }
+    },
+    [updatePlaybackProgress],
+  );
+
   const processPlaybackStatus = useCallback(
     (status: PlaybackStatus) => {
-      if (typeof status.position === 'number' && Number.isFinite(status.position)) {
-        updatePlaybackProgress(status.position);
+      // While a source is loading the status still belongs to the previous one (possibly at EOF)
+      if (useMusicStore.getState().isLoading) {
+        return;
       }
+
+      trackSongPosition(status);
 
       if (typeof status.duration === 'number' && Number.isFinite(status.duration)) {
         setDuration(status.duration);
       }
 
-      if (!status.eofReached || eofGuardRef.current) {
-        return;
+      if (status.eofReached && !eofGuardRef.current) {
+        handleSongEnded(status.duration);
+      }
+    },
+    [handleSongEnded, setDuration, trackSongPosition],
+  );
+
+  const loadMpvSource = useCallback(
+    async (
+      filePath: string,
+      attempt: number,
+      resume?: PlaybackResumeState,
+      gainDb = 0,
+    ): Promise<boolean> => {
+      const signedUrl = await getSignedSongStreamUrl({
+        filePath,
+        expiresIn: '10m',
+        isDesktop: true,
+      });
+
+      if (!signedUrl || attempt !== loadAttemptRef.current) {
+        return false;
       }
 
-      eofGuardRef.current = true;
-      handleNext();
-      window.setTimeout(() => {
-        eofGuardRef.current = false;
-      }, 200);
+      if (resume && !resume.shouldPlay) {
+        await invoke('pause');
+      }
+
+      // Only the video pages apply the audio settings: without this, music started before any
+      // video is decoded to PCM and the receiver never gets the Atmos stream
+      const { exclusiveAudio } = useSettingsStore.getState().settings;
+      await invoke('set_audio_exclusive', { enabled: exclusiveAudio }).catch(console.error);
+
+      await invoke('load_url', { url: `${serverUrl}${signedUrl}`, gainDb });
+
+      const ready = await waitForAudioReady(LOAD_TIMEOUT_MS);
+      if (!ready || attempt !== loadAttemptRef.current) {
+        return false;
+      }
+
+      if (resume) {
+        await invoke('set_position', { position: resume.position });
+        setCurrentTime(resume.position);
+      }
+
+      if (resume && !resume.shouldPlay) {
+        setIsPlaying(false);
+        return true;
+      }
+
+      await invoke('play');
+      setIsPlaying(true);
+      return true;
     },
-    [handleNext, setDuration, updatePlaybackProgress],
+    [serverUrl, setCurrentTime, setIsPlaying],
   );
 
   const loadCurrentSong = useCallback(async () => {
@@ -420,28 +554,19 @@ export function useMusicPlayerMpv({
     }
 
     const currentAttempt = ++loadAttemptRef.current;
+    const resume = pendingResumeRef.current ?? undefined;
+    pendingResumeRef.current = null;
+    // Read the preference from the store so toggling it never reloads the song on its own.
+    const filePath = getSongPlaybackFilePath(currentSong, useMusicStore.getState().isAtmosEnabled);
     setIsLoading(true);
 
     try {
-      const signedUrl = await getSignedSongStreamUrl({
-        filePath: currentSong.fileSrc,
-        expiresIn: '10m',
-        isDesktop: true,
-      });
-
-      if (!signedUrl || currentAttempt !== loadAttemptRef.current) {
-        return;
-      }
-
-      await invoke('load_url', { url: `${serverUrl}${signedUrl}` });
-
-      const ready = await waitForAudioReady(LOAD_TIMEOUT_MS);
-      if (!ready || currentAttempt !== loadAttemptRef.current) {
-        return;
-      }
-
-      await invoke('play');
-      setIsPlaying(true);
+      await loadMpvSource(
+        filePath,
+        currentAttempt,
+        resume,
+        getSongMatchGainDb(currentSong, useMusicStore.getState().isAtmosEnabled),
+      );
     } catch (error) {
       console.error(error);
       setIsPlaying(false);
@@ -450,7 +575,7 @@ export function useMusicPlayerMpv({
         setIsLoading(false);
       }
     }
-  }, [currentSong, isShown, playbackBackend, serverUrl, setIsLoading, setIsPlaying]);
+  }, [currentSong, isShown, loadMpvSource, playbackBackend, serverUrl, setIsLoading, setIsPlaying]);
 
   const activateKaraokePlayback = useCallback(
     async (nextMix: number) => {
@@ -511,6 +636,74 @@ export function useMusicPlayerMpv({
     [activateKaraokePlayback, playbackBackend],
   );
 
+  const toggleAtmos = useCallback(async () => {
+    if (!currentSong?.atmosFileSrc || !serverUrl || !isShown) {
+      return;
+    }
+
+    const isKaraokePlayback = playbackBackend === 'karaoke';
+    const nextEnabled = isKaraokePlayback || !isAtmosEnabled;
+    const currentAttempt = ++loadAttemptRef.current;
+    setIsLoading(true);
+
+    try {
+      const resume: PlaybackResumeState = {
+        position: await getActivePlaybackPosition(),
+        shouldPlay: isPlaying,
+      };
+      setIsAtmosEnabled(nextEnabled);
+
+      if (isKaraokePlayback) {
+        // Returning to the mpv backend reloads the song through loadCurrentSong, which resumes from here.
+        await invoke('stop_karaoke').catch(() => undefined);
+        pendingResumeRef.current = resume;
+        setKaraokeMix(0);
+        setPlaybackBackend('mpv');
+        return;
+      }
+
+      const loaded = await loadMpvSource(
+        getSongPlaybackFilePath(currentSong, nextEnabled),
+        currentAttempt,
+        resume,
+        getSongMatchGainDb(currentSong, nextEnabled),
+      ).catch((error) => {
+        console.error(error);
+        return false;
+      });
+
+      if (loaded || currentAttempt !== loadAttemptRef.current) {
+        return;
+      }
+
+      // The new source failed to load: restore the previous one at the same position.
+      setIsAtmosEnabled(!nextEnabled);
+      await loadMpvSource(
+        getSongPlaybackFilePath(currentSong, !nextEnabled),
+        currentAttempt,
+        resume,
+        getSongMatchGainDb(currentSong, !nextEnabled),
+      );
+    } catch (error) {
+      console.error(error);
+    } finally {
+      if (currentAttempt === loadAttemptRef.current) {
+        setIsLoading(false);
+      }
+    }
+  }, [
+    currentSong,
+    getActivePlaybackPosition,
+    isAtmosEnabled,
+    isPlaying,
+    isShown,
+    loadMpvSource,
+    playbackBackend,
+    serverUrl,
+    setIsAtmosEnabled,
+    setIsLoading,
+  ]);
+
   const togglePlayPause = useCallback(async () => {
     try {
       if (isPlaying) {
@@ -562,6 +755,8 @@ export function useMusicPlayerMpv({
 
     setPlaybackBackend('mpv');
     setKaraokeMix(0);
+    pendingResumeRef.current = null;
+    lastPlayingPositionRef.current = 0;
     resetKaraokeAvailability();
     void invoke('stop_karaoke').catch(() => undefined);
   }, [currentSong?.id, resetKaraokeAvailability]);
@@ -600,9 +795,12 @@ export function useMusicPlayerMpv({
     isKaraokeReady,
     shouldShowKaraokeButton,
     karaokeMix,
+    isAtmosActive: isAtmosEnabled && !!currentSong?.atmosFileSrc && playbackBackend === 'mpv',
+    isAtmosAvailable: !!currentSong?.atmosFileSrc,
     togglePlayPause,
     stopPlayback,
     handleKaraokeMixChange,
+    toggleAtmos,
     getActivePlaybackPosition,
     getActivePlaybackDuration,
     setActivePlaybackPosition,

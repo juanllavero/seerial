@@ -2,12 +2,16 @@ import { realpath } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import pLimit from 'p-limit';
+import { isPlaylistsFolderName } from '@/api/v1/playlists/domain/PlayListFolder';
 import type { FileSystemServicePort } from '@/api/v1/shared/application/ports/FileSystemServicePort';
 import {
   notificationService,
   useCases,
 } from '@/api/v1/shared/infrastructure/adapters/di/container';
+import { TrackSelectionService } from '@/api/v1/shared/infrastructure/services/TrackSelectionService';
+import { scanActivity } from '@/api/v1/shared/infrastructure/services/ScanActivityTracker';
 import logger from '@/utils/logger';
+import { scanQueue } from '../services/ScanQueue';
 import type { Library } from '../../domain/Library';
 import type { LibrariesRepositoryPort } from '../ports/LibrariesRepositoryPort';
 
@@ -47,20 +51,29 @@ export class ScanLibraryUseCase {
       return undefined;
     }
 
-    // Send SCAN_STARTED immediately
-    const message = {
-      header: 'SCAN_STARTED',
-      body: library.id,
-    };
-    notificationService.broadcast(JSON.stringify(message));
-    notificationService.mutateLibrary(library.id);
-
-    // Fire and forget - processing continues in background
-    this.executeScan(library, addNewLibrary).catch((error) => {
-      logger.error({ libraryId: library.id, error }, 'Scan execution failed');
-    });
+    // Scans never run in parallel (a second one would create duplicated albums, series and
+    // movies): this one waits for its turn in the queue, and the caller does not wait for it.
+    scanQueue.enqueue(library.id, () => this.runQueuedScan(library, addNewLibrary));
 
     return library;
+  }
+
+  private async runQueuedScan(library: Library, addNewLibrary: boolean): Promise<void> {
+    scanActivity.startScan(library.id, library.name);
+    notificationService.broadcast(JSON.stringify({ header: 'SCAN_STARTED', body: library.id }));
+    notificationService.mutateLibrary(library.id);
+
+    try {
+      await this.executeScan(library, addNewLibrary);
+    } catch (error) {
+      logger.error({ libraryId: library.id, error }, 'Scan execution failed');
+      // Clients are waiting for this to stop showing the library as scanning
+      notificationService.broadcast(
+        JSON.stringify({ header: 'SCAN_COMPLETE', body: { libraryId: library.id } }),
+      );
+    } finally {
+      scanActivity.finishScan();
+    }
   }
 
   private async executeScan(library: Library, addNewLibrary: boolean): Promise<void> {
@@ -73,7 +86,7 @@ export class ScanLibraryUseCase {
 
     const foldersToScan = await this.resolveAccessibleFolders(library, addNewLibrary);
 
-    const tasks: Promise<void>[] = [];
+    const files: { filePath: string; isPlaylistsFolder: boolean }[] = [];
 
     for (const rootFolder of foldersToScan) {
       logger.info(
@@ -87,38 +100,57 @@ export class ScanLibraryUseCase {
       const filesInFolder = await this.filesManager.getFilesInFolder(rootFolder);
 
       for (const file of filesInFolder) {
-        const filePath = path.join(file.parentPath, file.name);
-
-        const task = limit(async () => {
-          try {
-            if (library.type === 'Shows') {
-              await useCases.scanSeries().execute(library, filePath);
-            } else if (library.type === 'Movies') {
-              await useCases.scanMovie().execute(library, filePath);
-            } else {
-              await useCases.scanMusic().execute(library, filePath);
-            }
-          } catch (error) {
-            logger.error(
-              {
-                libraryId: library.id,
-                filePath,
-                libraryType: library.type,
-                error: error instanceof Error ? error.message : String(error),
-              },
-              'Failed to process file',
-            );
-          }
+        files.push({
+          filePath: path.join(file.parentPath, file.name),
+          isPlaylistsFolder: file.isDirectory() && isPlaylistsFolderName(file.name),
         });
-        tasks.push(task);
       }
     }
+
+    scanActivity.setScanTotal(files.length);
+
+    const tasks = files.map(({ filePath, isPlaylistsFolder }) =>
+      limit(async () => {
+        try {
+          if (library.type === 'Shows') {
+            await useCases.scanSeries().execute(library, filePath);
+          } else if (library.type === 'Movies') {
+            await useCases.scanMovie().execute(library, filePath);
+          } else if (isPlaylistsFolder) {
+            await useCases.scanPlayListFolders().execute(library, filePath);
+          } else {
+            await useCases.scanMusic().execute(library, filePath);
+          }
+        } catch (error) {
+          logger.error(
+            {
+              libraryId: library.id,
+              filePath,
+              libraryType: library.type,
+              error: error instanceof Error ? error.message : String(error),
+            },
+            'Failed to process file',
+          );
+        } finally {
+          scanActivity.advanceScan();
+        }
+      }),
+    );
 
     // Wait for all tasks to complete
     await Promise.all(tasks);
 
     if (library.type === 'Shows') {
       await this.cleanupNamelessSeries(library.id);
+    }
+
+    // Audio and subtitles of the new videos, following the preferences of the library
+    if (library.type === 'Shows' || library.type === 'Movies') {
+      try {
+        await TrackSelectionService.applyToLibrary(library.id);
+      } catch (error) {
+        logger.error({ libraryId: library.id, error }, 'Failed to select the default tracks');
+      }
     }
 
     // Update Library
@@ -185,12 +217,22 @@ export class ScanLibraryUseCase {
 
     const updatedLibrary = await this.librariesRepo.getById(library.id);
     const currentAnalyzedFiles = updatedLibrary?.analyzedFiles ?? library.analyzedFiles;
-    await this.cleanupMissingFiles(library.id, library.type, currentAnalyzedFiles, accessibleRoots);
+    await this.cleanupMissingFiles(library, currentAnalyzedFiles, accessibleRoots);
 
     if (library.type === 'Music') {
-      await this.cleanupEmptyAlbums(library.id, accessibleRoots);
-      await this.cleanupEmptyCollections(library.id);
+      await this.cleanupMissingPlaylistFolders(library, accessibleRoots);
     }
+
+    // Cleanup empty albums/series/movies/collections after removing missing content, to avoid leaving orphaned entries in the DB
+    if (library.type === 'Music') {
+      await this.cleanupEmptyAlbums(library, accessibleRoots);
+    } else if (library.type === 'Shows') {
+      await this.cleanupEmptySeries(library, accessibleRoots);
+    } else if (library.type === 'Movies') {
+      await this.cleanupEmptyMovies(library, accessibleRoots);
+    }
+    // Last: the cleanups above can leave a collection without content
+    await this.cleanupEmptyCollections(library.id);
 
     logger.info({ libraryId: library.id }, 'Cleanup scan for missing content completed');
   }
@@ -200,7 +242,7 @@ export class ScanLibraryUseCase {
     accessibleRoots: string[],
   ): Promise<void> {
     for (const [folderPath, contentId] of Object.entries(library.analyzedFolders)) {
-      if (!accessibleRoots.some((root) => folderPath.startsWith(root))) continue;
+      if (!this.isAccessibleRoot(folderPath, accessibleRoots)) continue;
 
       const missing = await this.isFolderMissing(folderPath);
       if (missing) {
@@ -208,7 +250,7 @@ export class ScanLibraryUseCase {
           { folderPath, contentId, libraryType: library.type },
           'Analyzed folder no longer exists or was renamed, removing content from DB',
         );
-        await this.deleteFolderContent(library.type, library.id, folderPath, contentId);
+        await this.deleteFolderContent(library, folderPath, contentId);
       }
     }
   }
@@ -248,13 +290,12 @@ export class ScanLibraryUseCase {
   }
 
   private async deleteFolderContent(
-    libraryType: Library['type'],
-    libraryId: string,
+    library: Library,
     folderPath: string,
     contentId: string,
   ): Promise<void> {
     try {
-      if (libraryType === 'Shows') {
+      if (library.type === 'Shows') {
         await useCases.deleteSeries().execute(contentId);
       } else {
         await useCases.deleteMovie().execute(contentId);
@@ -270,7 +311,8 @@ export class ScanLibraryUseCase {
       );
     }
     try {
-      await this.librariesRepo.removeAnalyzedFolder(libraryId, folderPath);
+      await this.librariesRepo.removeAnalyzedFolder(library.id, folderPath);
+      delete library.analyzedFolders[folderPath];
     } catch (error) {
       logger.error(
         { folderPath, err: error instanceof Error ? error.message : String(error) },
@@ -280,38 +322,36 @@ export class ScanLibraryUseCase {
   }
 
   private async cleanupMissingFiles(
-    libraryId: string,
-    libraryType: Library['type'],
+    library: Library,
     analyzedFiles: Record<string, string>,
     accessibleRoots: string[],
   ): Promise<void> {
     for (const [filePath, contentId] of Object.entries(analyzedFiles)) {
-      if (!accessibleRoots.some((root) => filePath.startsWith(root))) continue;
+      if (!this.isAccessibleRoot(filePath, accessibleRoots)) continue;
 
       const missing = await this.isFileMissing(filePath);
       if (missing) {
         logger.info(
-          { filePath, contentId, libraryType },
+          { filePath, contentId, libraryType: library.type },
           'Analyzed file no longer exists or was renamed, removing content from DB',
         );
-        await this.deleteFileContent(libraryId, libraryType, filePath, contentId);
+        await this.deleteFileContent(library, filePath, contentId);
       }
     }
   }
 
   private async deleteFileContent(
-    libraryId: string,
-    libraryType: Library['type'],
+    library: Library,
     filePath: string,
     contentId: string,
   ): Promise<void> {
     try {
-      if (libraryType === 'Shows') {
+      if (library.type === 'Shows') {
         await useCases.deleteEpisode().execute(contentId);
-      } else if (libraryType === 'Movies') {
+      } else if (library.type === 'Movies') {
         await useCases.deleteVideo().execute(contentId);
       } else {
-        await useCases.deleteSong().execute(contentId);
+        await useCases.deleteSong().execute(contentId, { force: true });
       }
     } catch (error) {
       logger.error(
@@ -324,19 +364,130 @@ export class ScanLibraryUseCase {
       );
     }
     try {
-      await this.librariesRepo.removeAnalyzedFile(libraryId, filePath);
+      await this.librariesRepo.removeAnalyzedFile(library.id, filePath);
+      delete library.analyzedFiles[filePath];
     } catch (error) {
       logger.error({ filePath, error }, 'Failed to remove analyzed file entry');
     }
   }
 
-  private async cleanupEmptyAlbums(libraryId: string, accessibleRoots: string[]): Promise<void> {
-    const albums = await useCases.getAlbums().execute(libraryId);
+  private async cleanupMissingPlaylistFolders(
+    library: Library,
+    accessibleRoots: string[],
+  ): Promise<void> {
+    const playlists = await useCases.getPlayListsByLibrary().execute(library.id);
+
+    for (const playlist of playlists) {
+      if (!playlist.folder || !this.isAccessibleRoot(playlist.folder, accessibleRoots)) continue;
+      if (!(await this.isFolderMissing(playlist.folder))) continue;
+
+      logger.info(
+        { playlistId: playlist.id, folder: playlist.folder },
+        'Playlist folder no longer exists, removing playlist from DB',
+      );
+
+      try {
+        await useCases.removeFolderPlayList().execute(playlist);
+      } catch (error) {
+        logger.error(
+          { playlistId: playlist.id, err: error instanceof Error ? error.message : String(error) },
+          'Failed to remove playlist for missing folder',
+        );
+      }
+    }
+  }
+
+  private async cleanupEmptySeries(library: Library, accessibleRoots: string[]): Promise<void> {
+    const seriesList = await useCases.getSeries().execute(library.id, 'all');
+
+    for (const series of seriesList) {
+      if (!series.id) continue;
+
+      const episodes = series.seasons.flatMap(season => season.episodes);
+
+      const hasNoLiveEpisodes = await this.hasNoLiveFiles(episodes.map(e => ({
+        fileSrc: e.video.fileSrc,
+      })), accessibleRoots);
+      if (!hasNoLiveEpisodes) continue;
+
+      logger.info({ seriesId: series.id, name: series.name }, 'Series has no live episodes on disk, removing from DB');
+
+      // Clean up analyzedFiles entries for this series' episodes
+      for (const episode of episodes) {
+        try {
+          await this.librariesRepo.removeAnalyzedFile(library.id, episode.video.fileSrc);
+          delete library.analyzedFiles[episode.video.fileSrc];
+        } catch (_) { }
+      }
+
+      // Delete the Series
+      try {
+        await useCases.deleteSeries().execute(series.id);
+
+        // 3. Clean up analyzedFolders entries for this series
+        for (const [folderPath, contentId] of Object.entries(library.analyzedFolders)) {
+          if (contentId === series.id) {
+            await this.librariesRepo.removeAnalyzedFolder(library.id, folderPath);
+            delete library.analyzedFolders[folderPath];
+          }
+        }
+      } catch (error) {
+        logger.error(
+          { seriesId: series.id, err: error instanceof Error ? error.message : String(error) },
+          'Failed to delete empty series'
+        );
+      }
+    }
+  }
+
+  private async cleanupEmptyMovies(library: Library, accessibleRoots: string[]): Promise<void> {
+    const movies = await useCases.getMovies().execute(library.id);
+
+    for (const movie of movies) {
+      if (!movie.id) continue;
+
+      const videos = await useCases.getVideoByMovieId().execute(movie.id);
+
+      // If the movie has no videos, it means it was scanned but all its files are missing. We can safely delete it without checking analyzedFiles, to avoid leaving orphaned entries in the DB.
+      const hasNoLiveVideos = await this.hasNoLiveFiles(videos, accessibleRoots);
+      if (!hasNoLiveVideos) continue;
+
+
+      // Clean up analyzedFiles entries for this movie's videos
+      for (const video of videos) {
+        try {
+          await this.librariesRepo.removeAnalyzedFile(library.id, video.fileSrc);
+          delete library.analyzedFiles[video.fileSrc];
+        } catch (_) { }
+      }
+
+      // Delete the Movie
+      try {
+        await useCases.deleteMovie().execute(movie.id);
+
+        // Clean up analyzedFolders entries for this movie
+        for (const [folderPath, contentId] of Object.entries(library.analyzedFolders)) {
+          if (contentId === movie.id) {
+            await this.librariesRepo.removeAnalyzedFolder(library.id, folderPath);
+            delete library.analyzedFolders[folderPath];
+          }
+        }
+      } catch (error) {
+        logger.error(
+          { movieId: movie.id, err: error instanceof Error ? error.message : String(error) },
+          'Failed to delete empty movie'
+        );
+      }
+    }
+  }
+
+  private async cleanupEmptyAlbums(library: Library, accessibleRoots: string[]): Promise<void> {
+    const albums = await useCases.getAlbums().execute(library.id);
     for (const album of albums) {
       if (!album.id) continue;
       const songs = await useCases.getSongsByAlbum().execute(album.id);
 
-      const hasNoLiveSongs = await this.albumHasNoLiveSongs(songs, accessibleRoots);
+      const hasNoLiveSongs = await this.hasNoLiveFiles(songs, accessibleRoots);
       if (!hasNoLiveSongs) continue;
 
       logger.info({ albumId: album.id, title: album.title }, 'Album has no live songs on disk, removing from DB');
@@ -344,7 +495,7 @@ export class ScanLibraryUseCase {
       // Clean up analyzedFiles entries for this album's songs
       for (const song of songs) {
         try {
-          await this.librariesRepo.removeAnalyzedFile(libraryId, song.fileSrc);
+          await this.librariesRepo.removeAnalyzedFile(library.id, song.fileSrc);
         } catch (_) {
           // Entry may have already been removed by cleanupMissingFiles
         }
@@ -361,22 +512,29 @@ export class ScanLibraryUseCase {
     }
   }
 
-  private async albumHasNoLiveSongs(
-    songs: Array<{ fileSrc: string }>,
+  private async hasNoLiveFiles(
+    files: Array<{ fileSrc: string }>,
     accessibleRoots: string[],
   ): Promise<boolean> {
-    if (songs.length === 0) return true;
+    if (files.length === 0) return true;
 
-    const accessibleSongs = songs.filter((song) =>
-      accessibleRoots.some((root) => song.fileSrc.startsWith(root)),
+    const accessibleFiles = files.filter((file) =>
+      accessibleRoots.some((root) => {
+        const normRoot = root.replace(/[/\\]/g, '/').toLowerCase();
+        const normPath = file.fileSrc.replace(/[/\\]/g, '/').toLowerCase();
+        return normPath.startsWith(normRoot);
+      }),
     );
 
-    // If none of the songs fall under accessible roots, skip deletion (drive may be disconnected)
-    if (accessibleSongs.length === 0) return false;
+    // If none of the files are in the accessible roots, the disk might be disconnected.
+    // Return false to avoid accidental deletion.
+    if (!this.isAccessibleRoot(files[0].fileSrc, accessibleRoots)) return false;
 
-    for (const song of accessibleSongs) {
-      if (!(await this.isFileMissing(song.fileSrc))) return false;
+    for (const file of accessibleFiles) {
+      // If at least one file exists, the content (Movie/Series) is still alive
+      if (!(await this.isFileMissing(file.fileSrc))) return false;
     }
+
     return true;
   }
 
@@ -384,8 +542,10 @@ export class ScanLibraryUseCase {
     const collections = await useCases.getAllCollectionsInLibrary().execute(libraryId);
     for (const collection of collections) {
       const full = await useCases.getCollectionById().execute(collection.id);
-      if (!full || full.albums.length > 0) continue;
-      logger.info({ collectionId: collection.id }, 'Collection has no albums, removing from DB');
+      // Only without any content: deleting it loses its position, the order of its items and,
+      // for the ones created by the user, the collection itself
+      if (!full || full.movies.length + full.shows.length + full.albums.length > 0) continue;
+      logger.info({ collectionId: collection.id }, 'Collection is empty, removing from DB');
       try {
         await useCases.deleteCollection().execute(collection.id);
       } catch (error) {
@@ -447,5 +607,14 @@ export class ScanLibraryUseCase {
         'Failed to remove analyzed folder entry during cleanup',
       );
     }
+  }
+
+  private isAccessibleRoot(folderPath: string, accessibleRoots: string[]): boolean {
+    return accessibleRoots.some((root) => {
+      // Normalize paths to compare in a case-insensitive way and handle different separators
+      const normRoot = root.replace(/[/\\]/g, '/').toLowerCase();
+      const normPath = folderPath.replace(/[/\\]/g, '/').toLowerCase();
+      return normPath.startsWith(normRoot);
+    });
   }
 }

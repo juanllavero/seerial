@@ -1,6 +1,5 @@
-import { monitorForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
-import { useEffect } from 'react';
 import HorizontalList from './horizontal-list';
+import { SortableProvider } from './sortable-grid';
 import { SortableItem } from './sortable-item';
 
 interface SortableEntity {
@@ -14,38 +13,26 @@ interface SortableHorizontalListProps<T extends SortableEntity> {
   renderItem: (item: T) => React.ReactNode;
 }
 
+/**
+ * Horizontal list whose items can be reordered by dragging. It shares the drag engine of
+ * SortableGrid. Each item is its own slide, so with the mouse dragging reorders and the list is
+ * moved with its buttons; with touch, swiping moves the list.
+ */
 export function SortableHorizontalList<T extends SortableEntity>({
   title,
   items,
   onDragEnd,
   renderItem,
 }: SortableHorizontalListProps<T>) {
-  useEffect(() => {
-    return monitorForElements({
-      onDrop: ({ source, location }) => {
-        const target = location.current.dropTargets[0];
-        if (!target) return;
-
-        const sourceData = source.data as { id: string; index: number };
-        const targetData = target.data as { id: string; index: number };
-
-        if (sourceData.id === targetData.id) return;
-
-        const sourceIndex = sourceData.index;
-        const destinationIndex = targetData.index;
-
-        onDragEnd(sourceIndex, destinationIndex);
-      },
-    });
-  }, [onDragEnd]);
-
   return (
-    <HorizontalList title={title}>
-      {items.map((item, index) => (
-        <SortableItem key={item.id} id={item.id} index={index}>
-          {renderItem(item)}
-        </SortableItem>
-      ))}
-    </HorizontalList>
+    <SortableProvider items={items} onDragEnd={onDragEnd} renderItem={renderItem}>
+      <HorizontalList title={title} disableMouseDrag>
+        {items.map((item, index) => (
+          <SortableItem key={item.id} id={item.id} index={index} ignoreTouch>
+            {renderItem(item)}
+          </SortableItem>
+        ))}
+      </HorizontalList>
+    </SortableProvider>
   );
 }

@@ -1,10 +1,18 @@
 import { useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import { formatTime } from '@seerial/domain';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from 'react';
 import { Tertiary } from '@/shared/components/text';
 import FlexBox from '@/shared/components/ui/flex-box';
 import { useKeyboardShortcut } from '@/shared/hooks/use-keyboard-shortcut';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
+import { useAcceleratedSeek } from '../../hooks/use-accelerated-seek';
 import { useMpvPlayer } from '../../hooks/use-mpv-player';
 import SeekIndicator from './seek-indicator';
 
@@ -13,6 +21,7 @@ interface TimelineSliderProps {
   setPosition: (pos: number) => void;
   duration: number;
   setDuration: (dur: number) => void;
+  onSeekCommitted?: (position: number) => void;
   keyboardShortcutEnabled?: boolean;
   onFocusChange?: (focused: boolean) => void;
   togglePlayPause?: () => void;
@@ -28,12 +37,15 @@ function TimelineSlider({
   setPosition,
   duration,
   setDuration,
+  onSeekCommitted,
   keyboardShortcutEnabled,
   onFocusChange,
   togglePlayPause,
   playbackControls,
 }: TimelineSliderProps) {
   const seeking = useRef<boolean>(false);
+  const seekQueueRef = useRef(Promise.resolve());
+  const pendingSeekCountRef = useRef(0);
   const sliderRef = useRef<HTMLInputElement>(null);
   const [seekDirection, setSeekDirection] = useState<'left' | 'right' | null>(null);
   const mpv = useMpvPlayer();
@@ -93,57 +105,72 @@ function TimelineSlider({
   };
 
   const handleSeekEnd = async (value: number) => {
-    seeking.current = false;
+    pendingSeekCountRef.current += 1;
     try {
       const currentDur = await getPlaybackDuration();
       const clamped = Math.max(0, Math.min(currentDur, value));
-      await setPlaybackPosition(clamped);
+      const nextSeek = seekQueueRef.current.then(() => setPlaybackPosition(clamped));
+      seekQueueRef.current = nextSeek.catch(() => undefined);
+      await nextSeek;
       setPosition(clamped);
       setDuration(currentDur);
+      onSeekCommitted?.(clamped);
     } catch (error) {
       console.error('Seek set failed:', error);
+    } finally {
+      pendingSeekCountRef.current = Math.max(0, pendingSeekCountRef.current - 1);
+      seeking.current = pendingSeekCountRef.current > 0;
     }
   };
 
-  const seekRelative = useCallback(
-    async (delta: number) => {
-      // Show visual indicator
-      setSeekDirection(delta < 0 ? 'left' : 'right');
+  const commitSeek = useCallback(
+    async (target: number) => {
+      pendingSeekCountRef.current += 1;
+      seeking.current = true;
 
       try {
-        const currentPos = await getPlaybackPosition();
-        const currentDur = await getPlaybackDuration();
-
-        const newPos = Math.max(0, Math.min(currentDur, currentPos + delta));
-        await setPlaybackPosition(newPos);
-        setPosition(newPos);
-        setDuration(currentDur);
+        const nextSeek = seekQueueRef.current.then(() => setPlaybackPosition(target));
+        seekQueueRef.current = nextSeek.catch(() => undefined);
+        await nextSeek;
+        setPosition(target);
+        onSeekCommitted?.(target);
       } catch (error) {
         console.error('Seek failed:', error);
+      } finally {
+        pendingSeekCountRef.current = Math.max(0, pendingSeekCountRef.current - 1);
+        seeking.current = pendingSeekCountRef.current > 0;
       }
     },
-    [getPlaybackDuration, getPlaybackPosition, setPlaybackPosition, setPosition, setDuration],
+    [onSeekCommitted, setPlaybackPosition, setPosition],
   );
 
-  // Calculate knob position as a percentage
-  const getKnobPosition = () => {
-    if (duration === 0) return 0;
-    const percentage = (position / duration) * 100;
-    return percentage;
-  };
+  const getPlaybackState = useCallback(async () => {
+    const [currentPosition, currentDuration] = await Promise.all([
+      getPlaybackPosition(),
+      getPlaybackDuration(),
+    ]);
+    return { position: currentPosition, duration: currentDuration };
+  }, [getPlaybackPosition, getPlaybackDuration]);
 
-  // Seek only when the timeline is focused
-  useKeyboardShortcut({
-    key: ['ArrowLeft', 'ArrowRight'],
+  const previewSeek = useCallback(
+    (target: number, currentDuration: number) => {
+      setPosition(target);
+      setDuration(currentDuration);
+    },
+    [setPosition, setDuration],
+  );
+
+  // Seek only when the timeline is focused: a tap jumps 10 s, holding scrubs faster and faster
+  const { isHolding } = useAcceleratedSeek({
     enabled: shortcutsEnabled,
-    onKeyDown: useCallback(
-      (e: KeyboardEvent) => {
-        e.preventDefault();
-        seekRelative(e.key === 'ArrowLeft' ? -10 : 10);
-      },
-      [seekRelative],
-    ),
+    getPlaybackState,
+    onPreview: previewSeek,
+    onCommit: commitSeek,
+    onStart: (direction) => setSeekDirection(direction < 0 ? 'left' : 'right'),
   });
+
+  // Watched part of the bar, also used for the knob label
+  const fillPercent = duration > 0 ? Math.min(100, Math.max(0, (position / duration) * 100)) : 0;
 
   useKeyboardShortcut({
     key: [' ', 'Enter', 'Spacebar'],
@@ -157,28 +184,21 @@ function TimelineSlider({
     ),
   });
 
-  // Update position every 500ms if not seeking
+  const syncPlaybackPosition = useEffectEvent(() => {
+    if (!seeking.current && !isHolding()) {
+      getPlaybackPosition().then(setPosition).catch(console.error);
+    }
+  });
+
+  // Update position every 500ms if not seeking; right away when the controls appear, so the
+  // bar never shows where playback was the last time they were on screen
   useEffect(() => {
+    syncPlaybackPosition();
     const interval = setInterval(() => {
-      if (!seeking.current) {
-        getPlaybackPosition().then(setPosition).catch(console.error);
-      }
+      syncPlaybackPosition();
     }, 500);
     return () => clearInterval(interval);
-  }, [getPlaybackPosition, setPosition]);
-
-  // Update slider color on position change
-  useEffect(() => {
-    if (position && sliderRef.current) {
-      const min = Number(sliderRef.current.min);
-      const max = Number(sliderRef.current.max);
-      const value = Number(sliderRef.current.value);
-
-      const percentage = ((value - min) / (max - min)) * 100;
-
-      sliderRef.current.style.setProperty('--value-percent', `${percentage}%`);
-    }
-  }, [position]);
+  }, []);
 
   return (
     <FlexBox direction="column" width={'100%'} gap={0.5}>
@@ -191,6 +211,7 @@ function TimelineSlider({
           max={duration}
           step={0.1}
           value={position}
+          style={{ '--value-percent': `${fillPercent}%` } as CSSProperties}
           onMouseDown={handleSeekStart}
           onChange={(e) => handleSeekChange(parseFloat(e.target.value))}
           onMouseUp={(e) => handleSeekEnd(parseFloat((e.target as HTMLInputElement).value))}
@@ -199,11 +220,11 @@ function TimelineSlider({
           className={`
           w-full h-3 rounded-lg appearance-none cursor-pointer outline-none ring-0
           bg-stone-600/40
-          ${focused ? 'bg-[linear-gradient(to_right,var(--app-color)_0%,var(--app-color)_var(--value-percent),var(--color-stone-600)_var(--value-percent),var(--color-stone-600)_100%)]' : ''}
+          ${focused ? 'bg-[linear-gradient(to_right,var(--app-color)_0%,var(--app-color)_var(--value-percent),transparent_var(--value-percent),transparent_100%)]' : ''}
           transition-all duration-200
 
           [&::-webkit-slider-thumb]:appearance-none
-          [&::-webkit-slider-thumb]:w-1 
+          [&::-webkit-slider-thumb]:w-0.75 
           [&::-webkit-slider-thumb]:h-3  
           [&::-webkit-slider-thumb]:bg-white
           [&::-webkit-slider-thumb]:shadow-md
@@ -224,18 +245,7 @@ function TimelineSlider({
         />
 
         {/* Current time indicator */}
-        <div
-          style={{
-            position: 'absolute',
-            left: `${getKnobPosition()}%`,
-            transform: 'translateX(-35%)',
-            top: '100%',
-            whiteSpace: 'nowrap',
-            fontSize: '1.8vh',
-            fontWeight: '500',
-            pointerEvents: 'none',
-          }}
-        >
+        <div className="timeline-slider-label" style={{ left: `${fillPercent}%` }}>
           {formatTime(position)}
         </div>
       </div>

@@ -33,6 +33,7 @@ export interface AudioInfo {
     title: string;
     codec: string;
     duration: number;
+    hasDolbyAtmos: boolean;
 }
 
 export interface MediaInfo {
@@ -67,6 +68,14 @@ export interface VideoTrack {
     profile: string;
     refFrames: string;
     colorRange: string;
+    /** Transfer characteristic reported by ffprobe (smpte2084 = PQ/HDR10, arib-std-b67 = HLG). */
+    colorTransfer?: string;
+    /** HDR flavour deduced from the color information: 'HDR10', 'HLG' or empty for SDR. */
+    hdrFormat?: string;
+    /** True when the picture carries a Dolby Vision configuration record. */
+    hasDolbyVision?: boolean;
+    /** True when the picture carries HDR10+ dynamic metadata (SMPTE 2094-40). */
+    hasHdr10Plus?: boolean;
 }
 
 export interface AudioTrack {
@@ -83,6 +92,10 @@ export interface AudioTrack {
     bitDepth: string;
     profile: string;
     samplingRate: string;
+    /** True when this track carries Dolby Atmos (E-AC-3 JOC or TrueHD Atmos). */
+    hasDolbyAtmos?: boolean;
+    /** True when this DTS-HD MA track carries the DTS:X object layer. */
+    hasDtsX?: boolean;
 }
 
 export interface SubtitleTrack {
@@ -94,4 +107,15 @@ export interface SubtitleTrack {
     codec: string;
     codecExt: string;
     title: string;
+    /** True when the track only translates the foreign parts of the audio. */
+    forced?: boolean;
+    /**
+     * Name of the subtitle file next to the video when the track is not inside it (e.g.
+     * "Movie (2001).es.srt"). Its `id` is then not a stream of the video but
+     * {@link EXTERNAL_SUBTITLE_ID_BASE} plus its position among the files.
+     */
+    externalFile?: string;
 }
+
+/** First id of the subtitle files next to a video, far from any stream index of the file. */
+export const EXTERNAL_SUBTITLE_ID_BASE = 10000;

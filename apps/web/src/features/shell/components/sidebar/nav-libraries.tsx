@@ -14,10 +14,10 @@ import {
   Trash2,
   TvMinimal,
 } from 'lucide-react';
-import React, { memo, useMemo } from 'react';
+import type React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { shallow } from 'zustand/shallow';
-import { useDialogStore } from '@/features/management';
+import { type DialogName, type DialogPayloads, useDialogStore } from '@/features/management';
 import { LibraryTypes } from '@/shared/data/enums/library-types';
 import {
   DropdownMenu,
@@ -49,20 +49,18 @@ interface Item {
 interface NavLibraryItemProps {
   item: Item;
   activeItem: Item | null;
-  setActiveItem: (item: Item) => void;
   analyzingLibraryId: string | null;
   analyzing: boolean;
   isAdmin: boolean;
   isMobile: boolean;
   libraries: Library[];
-  openDialog: ReturnType<typeof useDialogStore>['openDialog'];
+  openDialog: <T extends DialogName>(name: T, payload: DialogPayloads[T]) => void;
   searchFiles: (id: string) => void;
 }
 
 function NavLibraryItem({
   item,
   activeItem,
-  setActiveItem,
   analyzingLibraryId,
   analyzing,
   isAdmin,
@@ -80,7 +78,6 @@ function NavLibraryItem({
           className={`flex items-center gap-2 ${isActive ? 'bg-transparent' : ''}`}
           onClick={(e) => {
             e.preventDefault();
-            setActiveItem(item);
             item.action();
           }}
           style={{ color: isActive ? 'var(--app-color)' : '' }}
@@ -132,6 +129,7 @@ function NavLibraryItem({
 const NavLibraries = () => {
   const { isMobile } = useSidebar();
   const connectWS = useWebSocketStore((state) => state.connectWS);
+  const setAnalyzing = useWebSocketStore((state) => state.setAnalyzing);
   const { analyzing, analyzingLibraryId } = useWebSocketStore(
     (state) => ({
       analyzing: state.analyzing,
@@ -170,41 +168,35 @@ const NavLibraries = () => {
 
   const libraries = data ? data : [];
 
-  const librariesItems = useMemo(() => {
-    return libraries && libraries.length > 0
-      ? [
-          ...libraries.map((library) => ({
-            id: library.id,
-            name: library.name,
-            type: library.type,
-            logo:
-              library.type === LibraryTypes.SHOWS
-                ? TvMinimal
-                : library.type === LibraryTypes.MOVIES
-                  ? Film
-                  : Music,
-            action: () => {
-              selectLibrary(library.id);
-              navigate(`/library/${library.id}/${library.type}`);
-            },
-          })),
-        ]
-      : [];
-  }, [libraries, navigate, selectLibrary]);
+  const librariesItems = libraries.map((library) => ({
+    id: library.id,
+    name: library.name,
+    type: library.type,
+    logo:
+      library.type === LibraryTypes.SHOWS
+        ? TvMinimal
+        : library.type === LibraryTypes.MOVIES
+          ? Film
+          : Music,
+    action: () => {
+      selectLibrary(library.id);
+      navigate(`/library/${library.id}/${library.type}`);
+    },
+  }));
 
   const searchFiles = async (libraryId: string) => {
-    await connectWS();
+    if (analyzing) return;
 
-    await createRequest(API.libraries.scan(libraryId), undefined);
+    await connectWS();
+    setAnalyzing(true, libraryId);
+
+    const started = await createRequest(API.libraries.scan(libraryId), undefined);
+    if (!started) {
+      setAnalyzing(false, '');
+    }
   };
 
-  const [activeItem, setActiveItem] = React.useState<Item | null>(null);
-
-  React.useEffect(() => {
-    if (librariesItems) {
-      setActiveItem(librariesItems.find((item) => item.id === selectedLibraryId) || null);
-    }
-  }, [selectedLibraryId, librariesItems]);
+  const activeItem = librariesItems.find((item) => item.id === selectedLibraryId) || null;
 
   return (
     <>
@@ -222,7 +214,6 @@ const NavLibraries = () => {
                   key={item.id}
                   item={item}
                   activeItem={activeItem}
-                  setActiveItem={setActiveItem}
                   analyzingLibraryId={analyzingLibraryId}
                   analyzing={analyzing}
                   isAdmin={isAdmin}
@@ -299,4 +290,4 @@ const NavLibraries = () => {
   );
 };
 
-export default memo(NavLibraries);
+export default NavLibraries;

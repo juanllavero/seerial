@@ -1,8 +1,7 @@
 import { API, useCreate } from '@seerial/api';
 import type { Episode } from '@seerial/domain';
-import { useServerStore } from '@seerial/stores';
 import { t } from 'i18next';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { shallow } from 'zustand/shallow';
 import { useDialogStore } from '@/features/management';
 import FlexBox from '@/shared/ui/flex-box';
@@ -19,20 +18,13 @@ interface EpisodesListProps {
 
 function EpisodesList({ episodes, distribution, seriesId, seasonId, mutate }: EpisodesListProps) {
   const navigate = useNavigate();
-  const { user } = useServerStore((state) => ({ user: state.currentUser }), shallow);
+  const { libraryId } = useParams();
   const { openDialog } = useDialogStore((state) => ({ openDialog: state.openDialog }), shallow);
   const { create } = useCreate<unknown>();
 
   const goToEpisodePage = (episode: Episode) => {
-    navigate(`/episode/${episode.id}`);
-  };
-
-  const playEpisode = async (episodeToPlay: Episode) => {
-    if (!episodeToPlay.video?.id) {
-      return;
-    }
-
-    navigate(`/video-player/${episodeToPlay.video.id}`);
+    // The episode route lives under its library: `/episode/:id` matches no route
+    navigate(`/library/${libraryId}/episode/${episode.id}`);
   };
 
   const getEpisodeMenu = (episode: Episode) => {
@@ -51,11 +43,7 @@ function EpisodesList({ episodes, distribution, seriesId, seasonId, mutate }: Ep
             {
               title: t('markWatched'),
               action: async () => {
-                await create(API.episodes.setWatchState(episode.id), {
-                  episodeId: episode.id,
-                  watched: true,
-                  userId: user?.id,
-                });
+                await create(API.episodes.setWatchState(episode.id), { state: true });
 
                 mutate((key: string) => key.startsWith(API.series.get(seriesId || '')));
                 mutate((key: string) => key.startsWith(API.seasons.get(seasonId || '')));
@@ -64,11 +52,7 @@ function EpisodesList({ episodes, distribution, seriesId, seasonId, mutate }: Ep
             {
               title: t('markUnwatched'),
               action: async () => {
-                await create(API.episodes.setWatchState(episode.id), {
-                  episodeId: episode.id,
-                  watched: false,
-                  userId: user?.id,
-                });
+                await create(API.episodes.setWatchState(episode.id), { state: false });
 
                 mutate((key: string) => key.startsWith(API.series.get(seriesId || '')));
                 mutate((key: string) => key.startsWith(API.seasons.get(seasonId || '')));
@@ -90,7 +74,6 @@ function EpisodesList({ episodes, distribution, seriesId, seasonId, mutate }: Ep
               <EpisodeCard
                 key={'Episode card' + episode.id}
                 episode={episode}
-                playEpisode={playEpisode}
                 goToDetails={goToEpisodePage}
                 getEpisodeMenu={getEpisodeMenu}
                 editEpisode={() => openDialog('episode', { id: episode.id })}
@@ -105,7 +88,6 @@ function EpisodesList({ episodes, distribution, seriesId, seasonId, mutate }: Ep
               <EpisodeCardDetails
                 key={'Episode details' + episode.id}
                 episode={episode}
-                playEpisode={playEpisode}
                 goToDetails={goToEpisodePage}
                 getEpisodeMenu={getEpisodeMenu}
                 editEpisode={() => openDialog('episode', { id: episode.id })}

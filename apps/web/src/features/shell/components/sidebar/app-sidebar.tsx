@@ -1,5 +1,4 @@
 import { useMusicStore } from '@seerial/stores';
-import { memo, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader } from '@/shared/ui/sidebar';
 import NavHomeButton from './nav-home-button';
@@ -9,7 +8,8 @@ import NavSettings from './settings/nav-settings';
 
 function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const location = useLocation();
-  const inSettings = useMemo(() => location.pathname.includes('/settings'), [location.pathname]);
+  const { pathname } = location;
+  const inSettings = pathname.includes('/settings');
   const hasSong = useMusicStore((state) => Boolean(state.currentSong));
 
   return (
@@ -28,4 +28,4 @@ function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   );
 }
 
-export default memo(AppSidebar);
+export default AppSidebar;

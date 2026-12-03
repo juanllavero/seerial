@@ -1,12 +1,17 @@
+import { artworkService } from '@/api/v1/shared/infrastructure/services/artwork/ArtworkService';
+import {
+  findContent,
+  saveContentFields,
+} from '@/api/v1/shared/infrastructure/services/artwork/contentArtwork';
 import * as path from 'node:path';
 import { parse } from 'node:path';
-import { existsSync } from 'fs-extra';
 import { AlbumModel } from '@/api/v1/albums/infrastructure/persistence/models/AlbumModel';
 import { MovieModel } from '@/api/v1/movies/infrastructure/persistence/models/MovieModel';
 import { SeriesModel } from '@/api/v1/series/infrastructure/persistence/models/SeriesModel';
 import {
-  notificationService,
-  useCases,
+    fileSystemService,
+    notificationService,
+    useCases,
 } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import logger from '@/utils/logger';
 
@@ -35,7 +40,7 @@ export async function clearLibrary(libraryId: string) {
 
   for (const [filePath, rootFolder] of Object.entries(fileToRootFolder)) {
     if (!isRootConnected(rootFolder, rootConnectivity)) continue;
-    if (existsSync(filePath)) continue;
+    if (fileSystemService.existsSync(filePath)) continue;
 
     await removeMissingFileFromLibrary(library.type, filePath);
   }
@@ -71,7 +76,7 @@ function isRootConnected(rootFolder: string, rootConnectivity: Map<string, boole
   const cached = rootConnectivity.get(resolvedRoot);
   if (cached !== undefined) return cached;
 
-  if (existsSync(resolvedRoot)) {
+  if (fileSystemService.existsSync(resolvedRoot)) {
     rootConnectivity.set(resolvedRoot, true);
     return true;
   }
@@ -118,7 +123,8 @@ async function removeMissingMusicFile(filePath: string): Promise<void> {
   if (!song) return;
 
   const albumId = song.albumId;
-  await useCases.deleteSong().execute(song.id ?? '');
+  await useCases.deleteSong().execute(song.id ?? '', { force: true });
+  if (!albumId) return;
 
   const album = await useCases.getAlbumById().execute(albumId);
   const songs = await useCases.getSongsByAlbum().execute(albumId);
@@ -197,48 +203,63 @@ export function extractNameAndYear(source: string) {
   return [name, year];
 }
 
+/** Fields the user can lock: another title brings all of its own data */
+const unlockedFields = (content: object) =>
+  Object.fromEntries(
+    Object.keys(content)
+      .filter((key) => key.endsWith('Lock'))
+      .map((key) => [key, false]),
+  );
+
+/** Tells the clients that data and images of a content changed, so they load them again */
+function notifyContentReplaced() {
+  notificationService.broadcast(JSON.stringify({ header: 'CONTENT_REPLACED' }));
+}
+
 export async function changeIdentificationShow(
   showId: string,
   newTheMovieDBID: number,
   newepisodeGroupId?: string,
 ) {
   const show = await useCases.getSeriesById().execute(showId);
-
   if (!show) return;
 
-  // Delete previous data
-  await useCases.deleteSeriesData().execute(show.id);
-
   const library = await useCases.getLibrary().execute(show.libraryId);
-
   if (!library) return;
 
-  // Restore folder stored in library
-  await useCases.addAnalyzedFolder().execute(library.id, show.folder, show.id);
-
-  // Clear season list
-  show.seasons = [];
-
-  // Update TheMovieDB ID
-  show.themdbId = newTheMovieDBID;
-
-  // Update EpisodeGroup ID if param is passed
-  if (newepisodeGroupId) {
-    show.episodeGroupId = newepisodeGroupId;
+  // Its seasons are deleted to be read again: without the files they would be lost
+  if (!fileSystemService.existsSync(show.folder)) {
+    logger.warn({ folder: show.folder }, 'The folder of the series is not available');
+    return;
   }
 
-  // Set element loading to show in client
-  show.analyzingFiles = true;
+  const isAnotherTitle = show.themdbId !== newTheMovieDBID;
 
-  // Save changes in DB
-  useCases.updateSeries().execute(show.id, show);
+  // Seasons and episodes are the ones of the previous identification. The series stays
+  await useCases.deleteSeries().execute(show.id, { keepSeries: true });
 
-  notificationService.mutateSeries(show);
-  notificationService.mutateSeason();
+  await useCases.updateSeries().execute(show.id, {
+    ...(isAnotherTitle ? { ...unlockedFields(show), episodeGroupId: '' } : {}),
+    ...(newepisodeGroupId ? { episodeGroupId: newepisodeGroupId } : {}),
+    themdbId: newTheMovieDBID,
+    // Set element loading to show in client
+    analyzingFiles: true,
+  });
+
   notificationService.mutateLibrary(library.id);
+  notifyContentReplaced();
 
-  // Get new data
-  await useCases.scanSeries().execute(library, show.folder);
+  try {
+    // Read again: the files of the series are no longer analyzed
+    const updated = await useCases.getLibrary().execute(library.id);
+    if (updated) await useCases.scanSeries().execute(updated, show.folder);
+
+    if (isAnotherTitle) await replaceSeriesImages(show.id);
+  } finally {
+    await useCases.updateSeries().execute(show.id, { analyzingFiles: false });
+    notificationService.mutateLibrary(library.id);
+    notifyContentReplaced();
+  }
 }
 
 export async function changeIdentificationMovie(movieId: string, newTheMovieDBID: number) {
@@ -250,7 +271,10 @@ export async function changeIdentificationMovie(movieId: string, newTheMovieDBID
 
   if (!library) return;
 
+  const isAnotherTitle = movie.themdbId !== newTheMovieDBID;
+
   // Update TheMovieDB ID and save to DB
+  if (isAnotherTitle) Object.assign(movie, unlockedFields(movie));
   movie.themdbId = newTheMovieDBID;
   await useCases.updateMovie().execute(movie.id, movie);
 
@@ -260,4 +284,29 @@ export async function changeIdentificationMovie(movieId: string, newTheMovieDBID
 
   // Fetch and apply new metadata using the updated TMDB ID
   await useCases.refreshMovieMetadata().execute(movie.id);
+
+  if (isAnotherTitle) await replaceImagesWithRemote('movie', movie.id);
+
+  notificationService.mutateLibrary(library.id);
+  notifyContentReplaced();
+}
+
+/** The first image in internet of each kind, which is the one metadata assign by default */
+async function replaceImagesWithRemote(owner: 'movie' | 'series' | 'season', id: string) {
+  const content = await findContent(owner, id);
+  const first = (field: string) => (content[field] as string[] | undefined)?.[0];
+  const changes = await artworkService.replaceWithRemote(owner, content, {
+    coverSrc: first('coversUrls'),
+    logoSrc: first('logosUrls'),
+    backgroundSrc: first('backgroundsUrls'),
+  });
+  await saveContentFields(owner, id, changes);
+}
+
+async function replaceSeriesImages(seriesId: string) {
+  await replaceImagesWithRemote('series', seriesId);
+  const series = await useCases.getSeriesById().execute(seriesId, 'few');
+  for (const season of series?.seasons ?? []) {
+    await replaceImagesWithRemote('season', season.id);
+  }
 }

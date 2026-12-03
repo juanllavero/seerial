@@ -10,14 +10,22 @@ import type { Season } from '@/api/v1/seasons/domain/Season';
 jest.mock('@/api/v1/shared/infrastructure/adapters/di/container', () => ({
   useCases: {
     deleteEpisode: jest.fn(),
-    deleteSeasonData: jest.fn(),
+  },
+  seriesRepo: {
+    findById: jest.fn(),
+  },
+  contentCleanupService: {
   },
 }));
 
 const mockContainer = jest.requireMock('@/api/v1/shared/infrastructure/adapters/di/container') as {
   useCases: {
     deleteEpisode: jest.Mock;
-    deleteSeasonData: jest.Mock;
+  };
+  seriesRepo: {
+    findById: jest.Mock;
+  };
+  contentCleanupService: {
   };
 };
 
@@ -49,9 +57,7 @@ describe('Season use cases', () => {
     mockContainer.useCases.deleteEpisode.mockReturnValue({
       execute: jest.fn().mockResolvedValue(undefined),
     });
-    mockContainer.useCases.deleteSeasonData.mockReturnValue({
-      execute: jest.fn().mockResolvedValue(undefined),
-    });
+    mockContainer.seriesRepo.findById.mockResolvedValue({ id: 'series-1', folder: '/shows/series-1' });
   });
 
   it('creates a season through the repository', async () => {
@@ -121,14 +127,10 @@ describe('Season use cases', () => {
     });
   });
 
-  it('deletes child episodes, season data, and the season row', async () => {
+  it('deletes child episodes and the season row, keeping the images of the user', async () => {
     const deleteEpisodeExecute = jest.fn().mockResolvedValue(undefined);
-    const deleteSeasonDataExecute = jest.fn().mockResolvedValue(undefined);
     mockContainer.useCases.deleteEpisode.mockReturnValue({
       execute: deleteEpisodeExecute,
-    });
-    mockContainer.useCases.deleteSeasonData.mockReturnValue({
-      execute: deleteSeasonDataExecute,
     });
 
     const repo = buildSeasonRepo({
@@ -139,7 +141,7 @@ describe('Season use cases', () => {
     await new DeleteSeasonUseCase(repo).execute('season-1');
 
     expect(deleteEpisodeExecute).toHaveBeenCalledTimes(2);
-    expect(deleteSeasonDataExecute).toHaveBeenCalledWith('season-1');
     expect(repo.delete).toHaveBeenCalledWith('season-1');
   });
+
 });

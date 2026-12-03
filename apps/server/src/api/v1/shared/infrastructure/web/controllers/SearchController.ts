@@ -1,7 +1,13 @@
 import type { LibrarySearchItem, MediaSearchResult } from '@seerial/domain';
-import { Get, Query, Route, Security, Tags } from 'tsoa';
+import type { Request as ExpressRequest } from 'express';
+import { Get, Query, Request, Route, Security, Tags } from 'tsoa';
 import { messages } from '@/config/messages';
-import { externalSearchService, localLibrarySearchService } from '../../adapters/di/container';
+import {
+  externalSearchService,
+  localLibrarySearchService,
+  searchNavigationDetailsService,
+} from '../../adapters/di/container';
+import { AccessControlService } from '../../services/AccessControlService';
 import { ApiResponse } from '../http/APIResponse';
 
 @Route('search')
@@ -11,7 +17,7 @@ export class SearchController {
    * Search downloadable media in YouTube
    */
   @Get('media')
-  @Security('cookieAuth')
+  @Security('adminAuth')
   public async searchDownloadableMedia(
     @Query() query: string,
   ): Promise<ApiResponse<MediaSearchResult[]>> {
@@ -28,10 +34,31 @@ export class SearchController {
   @Security('cookieAuth')
   public async searchLibraryContent(
     @Query() query: string,
+    @Request() req: ExpressRequest,
     @Query() limit?: number,
   ): Promise<ApiResponse<LibrarySearchItem[]>> {
+    const user = AccessControlService.requireUser(req);
+    const results = await localLibrarySearchService.search(query, limit);
+
+    if (AccessControlService.isAdmin(user)) {
+      return ApiResponse.success(
+        await searchNavigationDetailsService.attach(results, user.id),
+        messages.success.fetch,
+      );
+    }
+
+    // Normal users only see results from libraries (or playlists) they can read
+    const visible: LibrarySearchItem[] = [];
+    for (const item of results) {
+      if (
+        item.type === 'artist' ||
+        (await AccessControlService.canAccess(user, item.type, item.id))
+      ) {
+        visible.push(item);
+      }
+    }
     return ApiResponse.success(
-      await localLibrarySearchService.search(query, limit),
+      await searchNavigationDetailsService.attach(visible, user.id),
       messages.success.fetch,
     );
   }

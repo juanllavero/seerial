@@ -32,20 +32,32 @@ export function enqueueMpvCommand<T>(task: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/**
+ * Resolves once every queued theme music command ran. Leaving a details page fades its music
+ * out and then stops mpv: a video loaded before that stop was killed by it.
+ */
+export function waitForMpvCommands(): Promise<void> {
+  return mpvCommandQueue;
+}
+
+/**
+ * mpv volume (100 = the file as is) of the theme music. It plays under the interface, so even the
+ * highest level stays below full volume. (The old 100-150 were all full volume: mpv caps at 130.)
+ */
 export function getBackgroundPlaybackVolume(volume: ThemeMusicVolume): number {
   switch (volume) {
     case 'off':
       return 0;
     case 'low':
-      return 100;
+      return 40;
     case 'medium':
-      return 120;
+      return 55;
     case 'high':
-      return 140;
+      return 75;
     case 'veryHigh':
-      return 150;
+      return 90;
     default:
-      return 100;
+      return 55;
   }
 }
 
@@ -55,8 +67,8 @@ export async function waitForMediaReady(
 ): Promise<boolean> {
   const startedAt = Date.now();
 
-  while (Date.now() - startedAt < timeoutMs) {
-    if (isCancelled()) {
+  const pollUntilReady = async (): Promise<boolean> => {
+    if (Date.now() - startedAt >= timeoutMs || isCancelled()) {
       return false;
     }
 
@@ -70,9 +82,10 @@ export async function waitForMediaReady(
     }
 
     await sleep(READY_POLL_INTERVAL_MS);
-  }
+    return pollUntilReady();
+  };
 
-  return false;
+  return pollUntilReady();
 }
 
 export async function fadeOutAndStopMpv(
@@ -90,19 +103,24 @@ export async function fadeOutAndStopMpv(
   const safeCurrentVolume = Number.isFinite(currentVolume) ? Math.max(0, currentVolume) : 0;
   const stepDelayMs = Math.max(1, Math.floor(FADE_OUT_DURATION_MS / FADE_OUT_STEPS));
 
-  for (let step = FADE_OUT_STEPS - 1; step >= 0; step -= 1) {
-    if (isCancelled()) {
-      break;
+  const fadeStep = async (step: number): Promise<void> => {
+    if (step < 0 || isCancelled()) {
+      return;
     }
 
     const nextVolume = safeCurrentVolume * (step / FADE_OUT_STEPS);
     await invoke('set_volume', { volume: nextVolume }).catch(() => undefined);
     await sleep(stepDelayMs);
-  }
+    await fadeStep(step - 1);
+  };
 
-  await invoke('stop').catch(() => undefined);
-  await invoke('embed_mpv').catch(() => undefined);
-  await invoke('set_volume', { volume: restoreVolume }).catch(() => undefined);
+  await fadeStep(FADE_OUT_STEPS - 1);
+
+  await Promise.all([
+    invoke('stop').catch(() => undefined),
+    invoke('embed_mpv').catch(() => undefined),
+    invoke('set_volume', { volume: restoreVolume }).catch(() => undefined),
+  ]);
 }
 
 export function setAppShellBackground(mode: AppShellBackgroundMode): void {

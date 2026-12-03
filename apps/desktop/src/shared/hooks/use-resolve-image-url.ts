@@ -1,15 +1,20 @@
 import { useGetLocalImage } from '@seerial/api';
 import { useServerStore } from '@seerial/stores';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export const useResolveImageUrl = (url?: string, isInView: boolean = true) => {
   const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
+  const objectUrlRef = useRef<string | null>(null);
 
   const isRemoteUrl = !!url?.startsWith('http');
-  const localImagePath = url && !isRemoteUrl ? url : undefined;
+  // Assets bundled with the client (e.g. /img/fileNotFound.jpg) are not server files
+  const isPublicAsset = !!url?.startsWith('/img/');
+  const localImagePath = url && !isRemoteUrl && !isPublicAsset ? url : undefined;
 
   // Initialize with the URL if it's remote, otherwise undefined until we get the blob
-  const [resolvedUrl, setResolvedUrl] = useState<string | undefined>(isRemoteUrl ? url : undefined);
+  const [resolvedUrl, setResolvedUrl] = useState<string | undefined>(
+    isRemoteUrl || isPublicAsset ? url : undefined,
+  );
 
   const { data: localImageBlob, error: localImageError } = useGetLocalImage({
     enabled: isInView && !!localImagePath && !!serverUrl,
@@ -18,31 +23,34 @@ export const useResolveImageUrl = (url?: string, isInView: boolean = true) => {
   });
 
   useEffect(() => {
-    // If the URL is remote or there is no URL, update and exit
-    if (isRemoteUrl || !url) {
-      setResolvedUrl(isRemoteUrl ? url : undefined);
-      return;
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+      objectUrlRef.current = null;
     }
 
-    // If the URL is local but we don't have the blob yet, clear the URL
-    if (!localImageBlob) {
-      setResolvedUrl(undefined);
-      return;
+    let nextResolvedUrl: string | undefined;
+
+    if (isRemoteUrl || isPublicAsset || !url) {
+      nextResolvedUrl = isRemoteUrl || isPublicAsset ? url : undefined;
+    } else if (localImageBlob) {
+      const objectUrl = URL.createObjectURL(localImageBlob);
+      objectUrlRef.current = objectUrl;
+      nextResolvedUrl = objectUrl;
     }
 
-    // Create the URL from the blob
-    const objectUrl = URL.createObjectURL(localImageBlob);
-    setResolvedUrl(objectUrl);
+    setResolvedUrl(nextResolvedUrl);
 
-    // Clean up the memory when the component unmounts or the blob changes
     return () => {
-      URL.revokeObjectURL(objectUrl);
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+        objectUrlRef.current = null;
+      }
     };
-  }, [localImageBlob, isRemoteUrl, url]);
+  }, [localImageBlob, isRemoteUrl, isPublicAsset, url]);
 
   return {
     resolvedUrl,
     localImageError,
-    isLocalImage: !isRemoteUrl && !!url,
+    isLocalImage: !isRemoteUrl && !isPublicAsset && !!url,
   };
 };

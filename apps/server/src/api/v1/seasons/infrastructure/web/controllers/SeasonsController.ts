@@ -1,3 +1,4 @@
+import { applyUserImages } from '@/api/v1/shared/infrastructure/services/artwork/contentArtwork';
 import type { Request as ExpressRequest } from 'express';
 import {
   Body,
@@ -13,6 +14,9 @@ import {
   Security,
   Tags,
 } from 'tsoa';
+import { ExternalSubtitlesService } from '@/api/v1/shared/infrastructure/services/ExternalSubtitlesService';
+import { UserVideoPreferencesService } from '@/api/v1/shared/infrastructure/services/UserVideoPreferencesService';
+import { AccessControlService } from '@/api/v1/shared/infrastructure/services/AccessControlService';
 import { useCases } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import {
   BadRequestException,
@@ -20,8 +24,9 @@ import {
 } from '@/api/v1/shared/infrastructure/web/exceptions/HTTPExceptions';
 import { ApiResponse } from '@/api/v1/shared/infrastructure/web/http/APIResponse';
 import { messages } from '@/config/messages';
+import { getUserId } from '@/utils/auth';
 import type { IncludeType } from '@/types/common';
-import type { SetSeasonWatchStateDTO, UpdateSeasonDTO } from '../../../application/dtos/SeasonDTOs';
+import type { SetSeasonWatchStateDTO, UpdateSeasonDTO } from '@seerial/domain';
 import type { Season } from '../../../domain/Season';
 
 type AuthenticatedRequest = ExpressRequest & { user?: { id?: string } };
@@ -36,14 +41,19 @@ export class SeasonsController extends Controller {
   @Security('cookieAuth')
   public async get(
     @Path() id: string,
+    @Request() req: ExpressRequest,
     @Query() include?: IncludeType,
   ): Promise<ApiResponse<Season>> {
+    await AccessControlService.assertAccess(AccessControlService.requireUser(req), 'season', id);
     const result = await useCases.getSeasonById().execute(id, include);
 
     if (!result) {
       throw new NotFoundException(messages.errors.notFound.season);
     }
 
+    // Subtitle files may have been added next to the videos since they were analysed
+    await ExternalSubtitlesService.refresh(result);
+    await UserVideoPreferencesService.overlay(getUserId(req), result);
     return ApiResponse.success(result, messages.success.fetch);
   }
 
@@ -56,7 +66,8 @@ export class SeasonsController extends Controller {
     @Path() id: string,
     @Body() body: UpdateSeasonDTO,
   ): Promise<ApiResponse<Season>> {
-    const result = await useCases.updateSeason().execute(id, body);
+    const data = await applyUserImages('season', id, body);
+    const result = await useCases.updateSeason().execute(id, data);
     return ApiResponse.success(result, messages.success.update);
   }
 
@@ -80,25 +91,17 @@ export class SeasonsController extends Controller {
     @Body() body: SetSeasonWatchStateDTO,
     @Request() req: ExpressRequest,
   ): Promise<ApiResponse<null>> {
-    const { watched, userId: bodyUserId } = body;
-    const userId = (req as AuthenticatedRequest).user?.id ?? bodyUserId;
+    const { watched } = body;
+    const userId = getUserId(req);
+    await AccessControlService.assertAccess(AccessControlService.requireUser(req), 'season', id);
 
-    if (!userId) {
-      throw new BadRequestException(messages.errors.validation.notEnoughParams);
-    }
-
-    const season = await useCases.getSeasonById().execute(id);
+    const season = await useCases.getSeasonById().execute(id, 'few');
 
     if (!season) {
       throw new NotFoundException(messages.errors.notFound.season);
     }
 
-    // Get first or last episode
-    const episodeIndex = watched === true ? season.episodes.length - 1 : 0;
-    const episode = season.episodes.sort((a, b) => a.episodeNumber - b.episodeNumber)[episodeIndex];
-
-    // Set episode watched state
-    await useCases.setEpisodeWatchState().execute(episode.id, userId, watched);
+    await useCases.setSeasonWatchState().execute(id, userId, watched);
 
     return ApiResponse.success(null, messages.success.update);
   }

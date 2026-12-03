@@ -37,9 +37,16 @@ export interface ServerStatusResponse {
   users: ServerUserDTO[];
 }
 
+/** What an unauthenticated client may learn about a server (discovery + profile picker) */
+export interface ServerPublicInfoResponse {
+  id: string;
+  name: string;
+  users: ServerUserDTO[];
+}
+
 export interface ServerConfigDTO {
-  autoScan: boolean;
-  autoScanPeriod: string;
+  smartScan: boolean;
+  smartScanPeriod: string;
   generateChapters: string;
   autoSelectTracks: boolean;
   preferAudioLan: string;
@@ -59,8 +66,8 @@ export interface ServerConfigResponse {
 }
 
 export interface UpdateServerConfigDTO {
-  autoScan?: boolean;
-  autoScanPeriod?: string;
+  smartScan?: boolean;
+  smartScanPeriod?: string;
   generateChapters?: string;
   autoSelectTracks?: boolean;
   preferAudioLan?: string;

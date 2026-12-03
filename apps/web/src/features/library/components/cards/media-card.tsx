@@ -1,7 +1,7 @@
-import type { DropdownContent, LibraryItem } from '@seerial/domain';
+import type { DropdownContent, LibraryItem, LibraryType } from '@seerial/domain';
+import { useIsAdmin } from '@seerial/hooks';
 import { useDataStore, useServerStore } from '@seerial/stores';
 import { Pencil } from 'lucide-react';
-import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { shallow } from 'zustand/shallow';
@@ -20,7 +20,7 @@ import Card from '@/shared/cards/card';
 
 interface MediaCardProps {
   item: LibraryItem;
-  libraryType: string;
+  libraryType: LibraryType;
   libraryId: string;
 }
 
@@ -29,9 +29,10 @@ function MediaCard({ item, libraryType, libraryId }: MediaCardProps) {
   const navigate = useNavigate();
   const { cardWidth } = useCardWidth();
   const isMobile = useIsMobile();
-  const width = isMobile ? '100%' : cardWidth * 1.2;
+  const width = isMobile ? '100%' : `${cardWidth * 1.2}px`;
 
   const { user } = useServerStore((state) => ({ user: state.currentUser }), shallow);
+  const isAdmin = useIsAdmin();
   const { selectSeries, selectMovie, selectAlbum, selectCollection } = useDataStore(
     (state) => ({
       selectSeries: state.selectSeries,
@@ -45,7 +46,7 @@ function MediaCard({ item, libraryType, libraryId }: MediaCardProps) {
   const { refreshMetadata, toggleMovieWatched, toggleSeriesWatched } = useMediaActions();
 
   const { id, title, years, watched } = item;
-  const { aspectRatio, errorSrc, imgSrc, cornerNumber } = getCardPresentation(item);
+  const { aspectRatio, errorSrc, imgSrc, cornerNumber } = getCardPresentation(item, libraryType);
 
   const action = createMediaCardAction(
     item,
@@ -64,6 +65,7 @@ function MediaCard({ item, libraryType, libraryId }: MediaCardProps) {
     item,
     t,
     userId: user?.id,
+    isAdmin,
     openDialog,
     actions: {
       refreshMetadata,
@@ -96,7 +98,7 @@ function MediaCard({ item, libraryType, libraryId }: MediaCardProps) {
             openMediaCardEditDialog(item, openDialog);
           }}
         >
-          <Pencil size={16} />
+          <Pencil size={16} fill="currentColor" />
         </Button>
       }
       errorSrc={errorSrc}
@@ -104,4 +106,4 @@ function MediaCard({ item, libraryType, libraryId }: MediaCardProps) {
   );
 }
 
-export default memo(MediaCard);
+export default MediaCard;

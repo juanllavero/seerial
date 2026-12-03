@@ -11,7 +11,10 @@
 		"preview": "vite preview",
 		"lint": "biome check . && tsc --noEmit",
 		"lint:fix": "biome check --write .",
-		"tauri": "tauri"
+		"tauri": "tauri",
+		"dev:app": "node scripts/tauri.mjs dev",
+		"build:app": "node scripts/tauri.mjs build",
+		"bundle:libmpv:mac": "node scripts/bundle-libmpv-macos.mjs"
 	},
 	"dependencies": {
 		"@noriginmedia/norigin-spatial-navigation": "^3.0.0",

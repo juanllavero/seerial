@@ -5,10 +5,11 @@ import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
 import { AlbumArtistModel } from '@/api/v1/albums/infrastructure/persistence/models/AlbumArtistModel';
 import { AlbumModel } from '@/api/v1/albums/infrastructure/persistence/models/AlbumModel';
 import { ArtistModel } from '@/api/v1/artists/infrastructure/persistence/models/ArtistModel';
-import { CollectionAlbumModel } from '@/api/v1/collections/infrastructure/persistence/models/CollectionAlbum';
+import { CatalogLinkModel } from '@/api/v1/catalog/infrastructure/persistence/models/CatalogLinkModel';
+import { ExternalSourceModel } from '@/api/v1/catalog/infrastructure/persistence/models/ExternalSourceModel';
+import { MusicDownloadJobModel } from '@/api/v1/catalog/infrastructure/persistence/models/MusicDownloadJobModel';
+import { PlayEventModel } from '@/api/v1/music/infrastructure/persistence/models/PlayEventModel';
 import { CollectionModel } from '@/api/v1/collections/infrastructure/persistence/models/CollectionModel';
-import { CollectionMovieModel } from '@/api/v1/collections/infrastructure/persistence/models/CollectionMovie';
-import { CollectionSeriesModel } from '@/api/v1/collections/infrastructure/persistence/models/CollectionSeries';
 import { EpisodeModel } from '@/api/v1/episodes/infrastructure/persistence/models/EpisodeModel';
 import { LibraryCollectionModel } from '@/api/v1/libraries/infrastructure/persistence/models/LibraryCollectionModel';
 import { LibraryModel } from '@/api/v1/libraries/infrastructure/persistence/models/LibraryModel';
@@ -20,6 +21,8 @@ import { SeriesModel } from '@/api/v1/series/infrastructure/persistence/models/S
 import { ServerModel } from '@/api/v1/servers/infrastructure/persistence/models/ServerModel';
 import { SongModel } from '@/api/v1/songs/infrastructure/persistence/models/SongModel';
 import { UserLibraryModel } from '@/api/v1/users/infrastructure/persistence/models/UserLibraryModel';
+import { UserPlayListModel } from '@/api/v1/users/infrastructure/persistence/models/UserPlayListModel';
+import { UserVideoPreferenceModel } from '@/api/v1/users/infrastructure/persistence/models/UserVideoPreferenceModel';
 import { UserModel } from '@/api/v1/users/infrastructure/persistence/models/UserModel';
 import { VideoModel } from '@/api/v1/videos/infrastructure/persistence/models/VideoModel';
 import { WatchListModel } from '@/api/v1/watch-lists/infrastructure/persistence/models/WatchListModel';
@@ -41,9 +44,6 @@ export async function getTestDataSource(): Promise<DataSource> {
     namingStrategy: new SnakeNamingStrategy(),
     entities: [
       CollectionModel,
-      CollectionAlbumModel,
-      CollectionMovieModel,
-      CollectionSeriesModel,
       LibraryCollectionModel,
       WatchListModel,
       EpisodeModel,
@@ -61,6 +61,12 @@ export async function getTestDataSource(): Promise<DataSource> {
       ServerModel,
       UserModel,
       UserLibraryModel,
+      UserPlayListModel,
+      PlayEventModel,
+      ExternalSourceModel,
+      CatalogLinkModel,
+      MusicDownloadJobModel,
+      UserVideoPreferenceModel,
     ],
     synchronize: true,
     logging: false,

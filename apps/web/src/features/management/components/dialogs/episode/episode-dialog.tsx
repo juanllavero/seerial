@@ -1,13 +1,13 @@
 import { API, useGet } from '@seerial/api';
-import type { Episode, Series } from '@seerial/domain';
+import type { Episode, Series, UpdateEpisodeDTO } from '@seerial/domain';
 import { shallow } from 'zustand/vanilla/shallow';
 import useEditDialog from '@/features/management/hooks/use-edit-dialog';
 import { ModalWrapper } from '../../../../../shared/ui/modal-wrapper';
 import { useDialogStore } from '../../../stores/dialog-store';
 import GenericFormTab from '../components/generic-form-tab';
 import ImageListTab from '../components/image-list-tab';
+import VideoMediaInfo from '../components/video-media-info';
 import { episodeInfoConfig } from '../forms-config';
-import EpisodeMediaInfoTab from './components/episode-media-info-tab';
 
 interface EpisodeImageState {
   images: string[];
@@ -31,7 +31,8 @@ function EpisodeDialog() {
 
   const { control, images, selectedTab, setSelectedTab, handleUpdate, t } = useEditDialog<
     Episode,
-    EpisodeImageState
+    EpisodeImageState,
+    UpdateEpisodeDTO
   >({
     entity: episode,
     configs: [episodeInfoConfig],
@@ -46,6 +47,18 @@ function EpisodeDialog() {
     }),
     apiUpdateUrl: episode ? API.episodes.update(episode.id) : '',
     errorMessage: 'Error updating episode',
+    dtoKeys: [
+      'name',
+      'nameLock',
+      'year',
+      'yearLock',
+      'overview',
+      'overviewLock',
+      'directedBy',
+      'directedByLock',
+      'writtenBy',
+      'writtenByLock',
+    ],
   });
 
   if (!episode || !series) return null;
@@ -73,7 +86,7 @@ function EpisodeDialog() {
         },
         {
           title: t('details'),
-          content: <EpisodeMediaInfoTab video={episode.video} />,
+          content: <VideoMediaInfo videoId={episode.video.id} />,
         },
       ]}
       isOpen={true}

@@ -1,5 +1,5 @@
 import { API, api, seerialQueryClient } from '@seerial/api';
-import { MessageType } from '@seerial/domain';
+import { MessageType, type ScanActivity, type ServerUpdateStatus } from '@seerial/domain';
 import { createWithEqualityFn } from 'zustand/traditional';
 
 function getBodyString(body: unknown, key: string): string | null {
@@ -22,9 +22,22 @@ type WebSocketSet = (
 ) => void;
 type WebSocketGet = () => WebSocketState;
 
+const IDLE_SCAN_ACTIVITY: ScanActivity = { scan: null, music: null, queued: 0 };
+
+function isServerUpdateStatus(body: unknown): body is ServerUpdateStatus {
+  return !!body && typeof body === 'object' && 'state' in body && 'currentVersion' in body;
+}
+
+function isScanActivity(body: unknown): body is ScanActivity {
+  return !!body && typeof body === 'object' && 'scan' in body && 'music' in body;
+}
+
 function handleScanComplete(body: unknown, set: WebSocketSet): void {
   set({ analyzing: false, analyzingLibraryId: null });
-  const scannedLibraryId = typeof body === 'string' ? body : null;
+  const scannedLibraryId =
+    typeof body === 'string'
+      ? body
+      : getBodyString(body, 'libraryId');
 
   void seerialQueryClient.invalidateQueries({ queryKey: ['libraries', 'getAll'] });
   if (!scannedLibraryId) {
@@ -192,6 +205,12 @@ function handleWebSocketMessage(
     case MessageType.SCAN_COMPLETE:
       handleScanComplete(message.body, set);
       break;
+    case MessageType.SCAN_ACTIVITY:
+      if (isScanActivity(message.body)) set({ scanActivity: message.body });
+      break;
+    case MessageType.SERVER_UPDATE:
+      if (isServerUpdateStatus(message.body)) set({ serverUpdate: message.body });
+      break;
     case MessageType.MUTATE_LIBRARIES:
       handleMutateLibraries(message.body);
       break;
@@ -212,6 +231,10 @@ function handleWebSocketMessage(
       break;
     case MessageType.MUTATE_MOVIE:
       handleMutateMovie(message.body);
+      break;
+    case MessageType.CONTENT_REPLACED:
+      // Data and images of a content changed, some in files with the same name: load all again
+      void seerialQueryClient.invalidateQueries();
       break;
     case MessageType.MUTATE_ALBUM:
       handleMutateAlbum(message.body);
@@ -234,6 +257,10 @@ interface WebSocketState {
   downloadPercentage: number;
   analyzing: boolean;
   analyzingLibraryId: string | null;
+  /** What the server is scanning / downloading in the background (reported by the server). */
+  scanActivity: ScanActivity;
+  /** Server self-update (admins): a new version downloaded and ready to install, etc. */
+  serverUpdate: ServerUpdateStatus | null;
   wsConnected: boolean;
   messageQueue: WebSocketMessage[];
   setDownloading: (value: boolean) => void;
@@ -241,17 +268,17 @@ interface WebSocketState {
   setDownloadPercentage: (value: number) => void;
   setAnalyzing: (value: boolean, libraryId: string) => void;
   connectWS: () => Promise<void>;
+  loadScanActivity: () => Promise<void>;
+  loadServerUpdate: () => Promise<void>;
   downloadAudio: (
     elementId: string,
     url: string,
-    libraryId: string,
-    fileName: string,
+    target: { owner: 'movie' | 'series' | 'season'; id: string },
   ) => Promise<void>;
   downloadVideo: (
     elementId: string,
     url: string,
-    libraryId: string,
-    fileName: string,
+    target: { owner: 'movie' | 'series' | 'season'; id: string },
   ) => Promise<void>;
   addMessageToQueue: (message: WebSocketMessage) => void;
   clearMessageQueue: () => void;
@@ -266,6 +293,8 @@ export const useWebSocketStore = createWithEqualityFn<WebSocketState>((set, get)
   downloaded: false,
   downloadingElementId: null,
   analyzingLibraryId: null,
+  scanActivity: IDLE_SCAN_ACTIVITY,
+  serverUpdate: null,
   errorDownloading: false,
   downloading: false,
   downloadPercentage: 0,
@@ -280,6 +309,22 @@ export const useWebSocketStore = createWithEqualityFn<WebSocketState>((set, get)
       messageQueue: [...state.messageQueue, message],
     })),
   clearMessageQueue: () => set({ messageQueue: [] }),
+
+  loadScanActivity: async () => {
+    try {
+      set({ scanActivity: await api.get<ScanActivity>(API.libraries.scanActivity) });
+    } catch {
+      // Only admins can read it; the indicator just stays hidden
+    }
+  },
+
+  loadServerUpdate: async () => {
+    try {
+      set({ serverUpdate: await api.get<ServerUpdateStatus>(API.updates.status) });
+    } catch {
+      // Only admins can read it (and older servers do not have it)
+    }
+  },
 
   connectWS: async () => {
     set({ downloaded: false });
@@ -315,6 +360,7 @@ export const useWebSocketStore = createWithEqualityFn<WebSocketState>((set, get)
             downloading: false,
             downloadingElementId: null,
             analyzing: false,
+            scanActivity: IDLE_SCAN_ACTIVITY,
           });
         };
 
@@ -331,7 +377,7 @@ export const useWebSocketStore = createWithEqualityFn<WebSocketState>((set, get)
     }
   },
 
-  downloadVideo: async (elementId, url, libraryId, fileName) => {
+  downloadVideo: async (elementId, url, target) => {
     set({
       downloadingElementId: elementId,
       downloadPercentage: 0,
@@ -344,10 +390,9 @@ export const useWebSocketStore = createWithEqualityFn<WebSocketState>((set, get)
     try {
       const response = await api.post<{ data?: unknown }>(API.downloads.video, {
         url,
-        downloadFolder: `resources/video/${libraryId}/`,
-        fileName,
+        ...target,
       });
-      if (!response || !response.data) {
+      if (!response?.data) {
         throw new Error();
       }
       const data = response.data;
@@ -357,7 +402,7 @@ export const useWebSocketStore = createWithEqualityFn<WebSocketState>((set, get)
     }
   },
 
-  downloadAudio: async (elementId, url, libraryId, fileName) => {
+  downloadAudio: async (elementId, url, target) => {
     set({
       downloadingElementId: elementId,
       downloadPercentage: 0,
@@ -370,10 +415,9 @@ export const useWebSocketStore = createWithEqualityFn<WebSocketState>((set, get)
     try {
       const response = await api.post<{ data?: unknown }>(API.downloads.music, {
         url,
-        downloadFolder: `resources/music/${libraryId}/`,
-        fileName,
+        ...target,
       });
-      if (!response || !response.data) {
+      if (!response?.data) {
         throw new Error();
       }
       const data = response.data;

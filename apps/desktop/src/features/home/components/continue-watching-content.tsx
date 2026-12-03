@@ -1,15 +1,35 @@
 import { getCurrentFocusKey } from '@noriginmedia/norigin-spatial-navigation';
 import { API, apiClient } from '@seerial/api';
 import type { ContinueWatchingVideoDTO } from '@seerial/domain';
-import { useServerStore } from '@seerial/stores';
+import { useDataStore, useServerStore } from '@seerial/stores';
 import { useQueryClient } from '@tanstack/react-query';
-import { memo, useCallback, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { NavigationScrollView } from '@/shared/components/navigation';
 import { ListTitle } from '@/shared/components/text';
 import CardContextMenu from '@/shared/components/ui/card-context-menu';
 import ContentCard from '@/shared/components/ui/content-card';
+import { preloadImages } from '@/shared/images/image-preload';
+import { getHeroSize, getImageSrc } from '@/shared/images/image-source';
+import { type PrefetchTarget, prefetchDetails, prefetchOnFocus } from '@/shared/prefetch/prefetch';
+
+/** Cards at each side of the selected one whose posters are loaded ahead of the scroll. */
+const PRELOAD_RADIUS = 12;
+/** Cards at each side of the selected one whose large image is loaded ahead. */
+const HERO_PRELOAD_RADIUS = 3;
+
+function toPrefetchTarget(element: ContinueWatchingVideoDTO): PrefetchTarget {
+  return {
+    type: element.seriesId ? 'series' : 'movie',
+    id: element.seriesId ?? element.movieId ?? '',
+    details: element.details && {
+      ...element.details,
+      backgroundSrc: element.backgroundImage || element.details.backgroundSrc,
+    },
+    seasonNumber: element.seasonNumber,
+  };
+}
 
 interface ContinueWatchingContentProps {
   continueWatching: ContinueWatchingVideoDTO[];
@@ -26,11 +46,53 @@ function ContinueWatchingContent({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const currentUser = useServerStore((state) => state.currentUser);
+  const setLastFocusedElementId = useDataStore((state) => state.setLastFocusedElementId);
 
   const [contextMenuElement, setContextMenuElement] = useState<ContinueWatchingVideoDTO | null>(
     null,
   );
   const [previousFocusKey, setPreviousFocusKey] = useState<string | undefined>(undefined);
+
+  const selectedIndex = Math.max(
+    0,
+    continueWatching.findIndex((element) => element.id === selectedElement?.id),
+  );
+
+  useEffect(() => {
+    preloadImages(
+      continueWatching
+        .slice(
+          Math.max(0, selectedIndex - HERO_PRELOAD_RADIUS),
+          selectedIndex + HERO_PRELOAD_RADIUS + 1,
+        )
+        .map((element) =>
+          getImageSrc(element.backgroundImage ?? element.posterImage, { tmdbSize: getHeroSize() }),
+        ),
+    );
+  }, [continueWatching, selectedIndex]);
+
+  const handleOpenDetails = useCallback(
+    (element: ContinueWatchingVideoDTO) => {
+      void prefetchDetails(toPrefetchTarget(element));
+      setLastFocusedElementId(element.id);
+      navigate(
+        `/details/${element.seriesId ? 'series' : 'movie'}/${element.seriesId ?? element.movieId}`,
+        {
+          state: {
+            // The details of a series fall back to its poster: the season of the episode is better
+            cachedDetails: element.details && {
+              ...element.details,
+              backgroundSrc: element.backgroundImage || element.details.backgroundSrc,
+            },
+            // Series: open on the season and episode the user is watching
+            focusEpisodeId: element.episodeId,
+            currentSeasonNumber: element.seasonNumber,
+          },
+        },
+      );
+    },
+    [navigate, setLastFocusedElementId],
+  );
 
   const handleLongPress = useCallback((element: ContinueWatchingVideoDTO) => {
     setPreviousFocusKey(getCurrentFocusKey() ?? element.id);
@@ -45,7 +107,6 @@ function ContinueWatchingContent({
           videoId: element.videoId,
           timeWatched: element.duration * 60,
           watched: true,
-          userId: currentUser.id,
         });
         await queryClient.invalidateQueries({ queryKey: ['continueWatching', 'getVideos'] });
       } catch {
@@ -66,21 +127,21 @@ function ContinueWatchingContent({
         isRestoringFocus={false}
         focusedElementId={selectedElement?.id}
       >
-        {continueWatching.map((element: ContinueWatchingVideoDTO) => (
+        {continueWatching.map((element: ContinueWatchingVideoDTO, index) => (
           <ContentCard
             key={element.id}
             imgSrc={element.posterImage ?? ''}
+            eagerImage={Math.abs(index - selectedIndex) <= PRELOAD_RADIUS}
             customKey={element.id}
             width={'28dvh'}
             noInfo
-            onFocus={() => setSelectedElement(element)}
+            onFocus={() => {
+              setSelectedElement(element);
+              setLastFocusedElementId(element.id);
+              prefetchOnFocus(toPrefetchTarget(element));
+            }}
             aspectRatio="2/3"
-            action={() =>
-              navigate(
-                `/details/${element.seriesId ? 'series' : 'movie'}/${element.seriesId ? element.seriesId : element.movieId}`,
-                { state: { cachedDetails: element.details } },
-              )
-            }
+            action={() => handleOpenDetails(element)}
             duration={element.duration}
             timeWatched={element.timeWatched}
             onLongPress={() => handleLongPress(element)}
@@ -100,11 +161,7 @@ function ContinueWatchingContent({
             },
             {
               label: t('goToContent'),
-              action: () =>
-                navigate(
-                  `/details/${contextMenuElement.seriesId ? 'series' : 'movie'}/${contextMenuElement.seriesId ? contextMenuElement.seriesId : contextMenuElement.movieId}`,
-                  { state: { cachedDetails: contextMenuElement.details } },
-                ),
+              action: () => handleOpenDetails(contextMenuElement),
             },
             {
               label: t('markAsWatched'),

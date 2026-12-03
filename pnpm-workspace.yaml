@@ -1,0 +1,57 @@
+packages:
+  - "apps/*"
+  - "libs/*"
+
+allowBuilds:
+  '@parcel/watcher': true
+  # Telemetry
+  '@scarf/scarf': false
+  bcrypt: true
+  better-sqlite3: true
+  electron: true
+  # Squirrel installer: the server uses NSIS
+  electron-winstaller: false
+  esbuild: true
+  # Downloads the ffmpeg binary shipped with the server
+  ffmpeg-static: true
+  lefthook: true
+  msgpackr-extract: true
+  ngrok: true
+  # Only used by electron-icon-builder (icons are already generated)
+  phantomjs-prebuilt: false
+  sharp: true
+  unrs-resolver: false
+
+ignoredBuiltDependencies:
+  - "@scarf/scarf"
+  - esbuild
+  - unrs-resolver
+
+minimumReleaseAge: 1440
+
+# The registry metadata of some React Native / Expo packages has no "time" field, which the
+# release age check needs (apps/mobile)
+minimumReleaseAgeExclude:
+  - "@react-native/*"
+  - "@expo/*"
+  - "expo"
+  - "expo-*"
+  - "react-native"
+  - "react-native-*"
+
+onlyBuiltDependencies:
+  - bcrypt
+  - better-sqlite3
+  - electron
+  - msgpackr-extract
+  - electron-winstaller
+  - ffmpeg-static
+  - lefthook
+  - ngrok
+  - phantomjs-prebuilt
+  - sharp
+  - sqlite3
+
+overrides:
+  body-parser@>=2.2.0 <2.2.1: ">=2.2.1"
+  form-data@<2.5.4: ">=2.5.4"

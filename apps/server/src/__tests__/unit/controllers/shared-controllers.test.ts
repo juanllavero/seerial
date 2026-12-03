@@ -11,29 +11,47 @@ import { SearchController } from '@/api/v1/shared/infrastructure/web/controllers
 import { ContinueWatchingController } from '@/api/v1/watch-lists/infrastructure/web/controllers/ContinueWatchingController';
 import { messages } from '@/config/messages';
 
-jest.mock('@/api/v1/shared/infrastructure/adapters/di/container', () => ({
-  fileSystemService: {
-    getExternalPath: jest.fn(),
-    isFolder: jest.fn(),
-    propertiesFilePath: '/tmp/app.properties',
-    resourcesPath: '/resources',
-  },
-  tmdbApiClient: {
-    THEMOVIEDB_API_TOKEN: 'token',
-    initialize: jest.fn(),
-    getAPIKeyStatus: jest.fn(),
-  },
-  downloaderService: {
-    downloadVideo: jest.fn(),
-    downloadAudio: jest.fn(),
-  },
-  externalSearchService: {
-    searchDownloadableMedia: jest.fn(),
-  },
-  useCases: {
-    getContinueWatchingVideos: jest.fn(),
-  },
+const adminReq = { user: { id: 'user-1', type: 'admin' } } as never;
+
+jest.mock('@/api/v1/shared/infrastructure/services/artwork/contentArtwork', () => ({
+  findContent: jest.fn(async (_owner: string, id: string) => ({ id })),
 }));
+jest.mock('@/api/v1/shared/infrastructure/services/artwork/themeMedia', () => ({
+  themeMediaSlot: jest.fn(async (_owner: string, _entity: object, kind: string) => ({
+    folder: '/content',
+    name: kind,
+  })),
+}));
+
+jest.mock('@/api/v1/shared/infrastructure/adapters/di/container', () => {
+  const nodeFs = jest.requireActual('node:fs');
+  return {
+    fileSystemService: {
+      getExternalPath: jest.fn(),
+      isFolder: jest.fn(),
+      existsSync: jest.fn((p: string) => nodeFs.existsSync(p)),
+      createFolder: jest.fn(),
+      getFilesInFolder: jest.fn(async (p: string) => nodeFs.readdirSync(p, { withFileTypes: true })),
+      getFoldersInFolderSync: jest.fn(() => []),
+      propertiesFilePath: '/tmp/app.properties',
+      resourcesPath: '/resources',
+    },
+    tmdbApiClient: {
+      THEMOVIEDB_API_TOKEN: 'token',
+      initialize: jest.fn(),
+      getAPIKeyStatus: jest.fn(),
+    },
+    downloaderService: {
+      downloadThemeMedia: jest.fn(),
+    },
+    externalSearchService: {
+      searchDownloadableMedia: jest.fn(),
+    },
+    useCases: {
+      getContinueWatchingVideos: jest.fn(),
+    },
+  };
+});
 
 jest.mock('@/utils/auth', () => ({
   getUserId: jest.fn(() => 'user-1'),
@@ -104,7 +122,11 @@ describe('Shared controllers', () => {
 
   describe('HealthController', () => {
     it('returns ok status when all checks pass', async () => {
-      jest.spyOn(childProcess, 'exec').mockImplementation(((_command, cb) => {
+      jest.spyOn(childProcess, 'execFile').mockImplementation(((
+        _file: string,
+        _args: string[],
+        cb?: (err: Error | null) => void,
+      ) => {
         cb?.(null);
         return {} as never;
       }) as never);
@@ -127,7 +149,11 @@ describe('Shared controllers', () => {
       });
       ServerModel.find.mockRejectedValue(new Error('db down'));
       container.tmdbApiClient.THEMOVIEDB_API_TOKEN = '';
-      jest.spyOn(childProcess, 'exec').mockImplementation(((_command, cb) => {
+      jest.spyOn(childProcess, 'execFile').mockImplementation(((
+        _file: string,
+        _args: string[],
+        cb?: (err: Error | null) => void,
+      ) => {
         cb?.(new Error('missing ffmpeg'));
         return {} as never;
       }) as never);
@@ -185,7 +211,9 @@ describe('Shared controllers', () => {
         apiKey: 'abc123',
       });
 
-      expect(propertiesReader).toHaveBeenCalledWith(container.fileSystemService.propertiesFilePath);
+      expect(propertiesReader).toHaveBeenCalledWith({
+        sourceFile: container.fileSystemService.propertiesFilePath,
+      });
       expect(container.tmdbApiClient.initialize).toHaveBeenCalled();
       expect(container.tmdbApiClient.THEMOVIEDB_API_TOKEN).toBe('abc123');
       expect(response.data).toEqual({ status: 'VALID_API_KEY' });
@@ -193,30 +221,17 @@ describe('Shared controllers', () => {
   });
 
   describe('DownloadController', () => {
-    it('delegates video and music downloads to downloader service', async () => {
+    it('downloads videos and themes into the place of their content', async () => {
       const controller = new DownloadController();
 
-      await controller.downloadVideo({
-        url: 'https://example.com/video',
-        downloadFolder: 'videos',
-        fileName: 'video.mp4',
-      });
-      await controller.downloadMusic({
-        url: 'https://example.com/audio',
-        downloadFolder: 'music',
-        fileName: 'song.mp3',
-      });
+      await controller.downloadVideo({ url: 'https://example.com/video', owner: 'movie', id: 'm' });
+      await controller.downloadMusic({ url: 'https://example.com/audio', owner: 'season', id: 's' });
 
-      expect(container.downloaderService.downloadVideo).toHaveBeenCalledWith(
-        'https://example.com/video',
-        'videos',
-        'video.mp4',
-      );
-      expect(container.downloaderService.downloadAudio).toHaveBeenCalledWith(
-        'https://example.com/audio',
-        'music',
-        'song.mp3',
-      );
+      const options = (name: string) => ({ overwrite: true, name });
+      expect(container.downloaderService.downloadThemeMedia.mock.calls).toEqual([
+        ['https://example.com/video', 'video', { folder: '/content', name: 'video' }, options('m')],
+        ['https://example.com/audio', 'theme', { folder: '/content', name: 'theme' }, options('s')],
+      ]);
     });
 
     it('validates and downloads image with extension fallback', async () => {
@@ -228,9 +243,10 @@ describe('Shared controllers', () => {
         fileName: 'cover',
       });
 
+      expect(container.fileSystemService.getExternalPath).toHaveBeenCalledWith('img');
       expect(utils.downloadImage).toHaveBeenCalledWith(
         'https://example.com/image',
-        path.join('/resources', 'img', 'cover.jpg'),
+        path.join('/resources', 'cover.jpg'),
       );
       expect(response.message).toBe(messages.success.download);
     });
@@ -252,8 +268,8 @@ describe('Shared controllers', () => {
     it('returns media details and media background for valid types', async () => {
       const controller = new MediaController();
 
-      const details = await controller.getDetails('movie', 'movie-1');
-      const background = await controller.getMediaBackground('movie', 'video', 'movie-1');
+      const details = await controller.getDetails('movie', 'movie-1', adminReq);
+      const background = await controller.getMediaBackground('movie', 'video', 'movie-1', adminReq);
 
       expect(details.success).toBe(true);
       expect(mediaDetailsService.getDetails).toHaveBeenCalledWith('movie', 'movie-1');
@@ -268,10 +284,10 @@ describe('Shared controllers', () => {
     it('throws when itemType or mediaType are invalid', async () => {
       const controller = new MediaController();
 
-      await expect(controller.getMediaBackground('album', 'video', 'id-1')).rejects.toMatchObject({
+      await expect(controller.getMediaBackground('album', 'video', 'id-1', adminReq)).rejects.toMatchObject({
         statusCode: 400,
       });
-      await expect(controller.getMediaBackground('movie', 'book', 'id-1')).rejects.toThrow(
+      await expect(controller.getMediaBackground('movie', 'book', 'id-1', adminReq)).rejects.toThrow(
         "Invalid mediaType. Must be 'video' or 'music'.",
       );
     });
@@ -279,7 +295,7 @@ describe('Shared controllers', () => {
 
   describe('ContinueWatchingController', () => {
     it('returns continue-watching videos for authenticated user', async () => {
-      const req = { user: { id: 'user-1' } };
+      const req = { user: { id: 'user-1', type: 'admin' } };
 
       const response = await new ContinueWatchingController().getVideos(req as never);
 

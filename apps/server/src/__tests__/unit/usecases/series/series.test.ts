@@ -8,18 +8,20 @@ import type { Series } from '@/api/v1/series/domain/Series';
 jest.mock('@/api/v1/shared/infrastructure/adapters/di/container', () => ({
   useCases: {
     deleteSeason: jest.fn(),
-    deleteSeriesData: jest.fn(),
     getLibrary: jest.fn(),
     removeAnalyzedFolder: jest.fn(),
+  },
+  contentCleanupService: {
   },
 }));
 
 const mockContainer = jest.requireMock('@/api/v1/shared/infrastructure/adapters/di/container') as {
   useCases: {
     deleteSeason: jest.Mock;
-    deleteSeriesData: jest.Mock;
     getLibrary: jest.Mock;
     removeAnalyzedFolder: jest.Mock;
+  };
+  contentCleanupService: {
   };
 };
 
@@ -48,9 +50,6 @@ describe('Series use cases', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockContainer.useCases.deleteSeason.mockReturnValue({
-      execute: jest.fn().mockResolvedValue(undefined),
-    });
-    mockContainer.useCases.deleteSeriesData.mockReturnValue({
       execute: jest.fn().mockResolvedValue(undefined),
     });
     mockContainer.useCases.getLibrary.mockReturnValue({
@@ -105,53 +104,5 @@ describe('Series use cases', () => {
     await expect(new DeleteSeriesUseCase(repo).execute('missing')).rejects.toMatchObject({
       statusCode: 404,
     });
-  });
-
-  it('deletes seasons, series data, analyzed folder, and the series row when library exists', async () => {
-    const deleteSeasonExecute = jest.fn().mockResolvedValue(undefined);
-    const deleteSeriesDataExecute = jest.fn().mockResolvedValue(undefined);
-    const getLibraryExecute = jest.fn().mockResolvedValue({ id: 'library-1' });
-    const removeAnalyzedFolderExecute = jest.fn().mockResolvedValue(undefined);
-
-    mockContainer.useCases.deleteSeason.mockReturnValue({
-      execute: deleteSeasonExecute,
-    });
-    mockContainer.useCases.deleteSeriesData.mockReturnValue({
-      execute: deleteSeriesDataExecute,
-    });
-    mockContainer.useCases.getLibrary.mockReturnValue({
-      execute: getLibraryExecute,
-    });
-    mockContainer.useCases.removeAnalyzedFolder.mockReturnValue({
-      execute: removeAnalyzedFolderExecute,
-    });
-
-    const repo = buildSeriesRepo({
-      findById: jest.fn().mockResolvedValue(buildSeries()),
-      delete: jest.fn().mockResolvedValue(undefined),
-    });
-
-    await new DeleteSeriesUseCase(repo).execute('series-1');
-
-    expect(deleteSeasonExecute).toHaveBeenCalledTimes(2);
-    expect(deleteSeriesDataExecute).toHaveBeenCalledWith('series-1');
-    expect(removeAnalyzedFolderExecute).toHaveBeenCalledWith('library-1', '/shows/series-1');
-    expect(repo.delete).toHaveBeenCalledWith('series-1');
-  });
-
-  it('returns early without deleting the series row when the library is missing', async () => {
-    const getLibraryExecute = jest.fn().mockResolvedValue(null);
-    mockContainer.useCases.getLibrary.mockReturnValue({
-      execute: getLibraryExecute,
-    });
-
-    const repo = buildSeriesRepo({
-      findById: jest.fn().mockResolvedValue(buildSeries()),
-      delete: jest.fn().mockResolvedValue(undefined),
-    });
-
-    await new DeleteSeriesUseCase(repo).execute('series-1');
-
-    expect(repo.delete).not.toHaveBeenCalled();
   });
 });

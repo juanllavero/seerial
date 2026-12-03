@@ -40,7 +40,7 @@ export const defaults = {
     maxSessions: 0,
   },
   AlbumModel: {
-    order: 0,
+    order: () => Date.now(),
     title: '',
     year: '',
     genres: [],
@@ -51,7 +51,6 @@ export const defaults = {
   },
   SongModel: {
     fileSrc: '',
-    albumId: '',
     title: '',
     duration: 0,
     trackNumber: 0,
@@ -63,7 +62,7 @@ export const defaults = {
   },
   SeriesModel: {
     themdbId: -1,
-    order: 0,
+    order: () => Date.now(),
     name: '',
     nameLock: false,
     overview: '',
@@ -128,7 +127,7 @@ export const defaults = {
     themdbId: -1,
     imdbScore: 0,
     score: 0,
-    order: 0,
+    order: () => Date.now(),
     name: '',
     nameLock: false,
     overview: '',

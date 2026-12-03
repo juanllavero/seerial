@@ -14,11 +14,6 @@ import { type DialogPayloads, useDialogStore } from '../../../stores/dialog-stor
 import DownloadMediaCard from './download-media-card';
 import DownloadMediaCardSkeleton from './download-media-card-skeleton';
 
-interface DownloadTarget {
-  libraryId: string;
-  mediaId: string;
-}
-
 function buildDefaultSearchText(
   type: 'music' | 'video',
   isShow: boolean,
@@ -36,33 +31,6 @@ function buildDefaultSearchText(
   if (baseText === '') return '';
 
   return baseText + (type === 'music' ? ' ost' : ' trailer');
-}
-
-function getDownloadTarget(
-  isMovie: boolean,
-  isSeason: boolean,
-  movie: Movie | null | undefined,
-  season: Season | null | undefined,
-  series: Series | null | undefined,
-): DownloadTarget {
-  if (isMovie) {
-    return {
-      libraryId: movie?.libraryId ?? '',
-      mediaId: movie?.id ?? '',
-    };
-  }
-
-  if (isSeason) {
-    return {
-      libraryId: series?.libraryId ?? '',
-      mediaId: season?.id ?? '',
-    };
-  }
-
-  return {
-    libraryId: series?.libraryId ?? '',
-    mediaId: series?.id ?? '',
-  };
 }
 
 function renderResults(
@@ -168,9 +136,11 @@ function DownloadMediaSearch() {
     setSubmittedSearchText(searchText);
 
     // Focus the search button when the dialog is opened
-    setTimeout(() => {
+    const timeout = setTimeout(() => {
       searchButtonRef.current?.focus();
     }, 0);
+
+    return () => clearTimeout(timeout);
   }, [
     movie?.name,
     movieId,
@@ -191,14 +161,19 @@ function DownloadMediaSearch() {
   }, [downloaded, closeDialog, setDownloaded]);
 
   const downloadMedia = async (media: MediaSearchResult) => {
-    const { libraryId, mediaId } = getDownloadTarget(isMovie, isSeason, movie, season, series);
+    // The server decides where the file goes and how it is named
+    const target = movieId
+      ? { owner: 'movie' as const, id: movieId }
+      : seasonId
+        ? { owner: 'season' as const, id: seasonId }
+        : { owner: 'series' as const, id: seriesId ?? '' };
 
     await connectWS();
 
     if (type === 'music') {
-      await downloadAudio(media.id, media.url, libraryId, mediaId);
+      await downloadAudio(media.id, media.url, target);
     } else {
-      await downloadVideo(media.id, media.url, libraryId, mediaId);
+      await downloadVideo(media.id, media.url, target);
     }
   };
 

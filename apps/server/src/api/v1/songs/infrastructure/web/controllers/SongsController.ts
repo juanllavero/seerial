@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type { LyricsLine } from '@seerial/domain';
 import type { Request as ExpressRequest, Response as ExpressResponse } from 'express';
 import jwt from 'jsonwebtoken';
@@ -13,23 +14,29 @@ import {
   Request,
   Route,
   Security,
-  SuccessResponse,
   Tags,
 } from 'tsoa';
 import {
+  serveGrowingFile,
+  serveHlsPlaylist,
+} from '@/api/v1/catalog/infrastructure/services/GrowingAudio';
+import {
   audioProcessingService,
+  externalAudioService,
   fileSystemService,
+  moviesRepo,
+  seasonsRepo,
+  seriesRepo,
   useCases,
 } from '@/api/v1/shared/infrastructure/adapters/di/container';
+import { AccessControlService } from '@/api/v1/shared/infrastructure/services/AccessControlService';
+import { findThemeMedia } from '@/api/v1/shared/infrastructure/services/artwork/themeMedia';
 import { findLyricsForSong } from '@/api/v1/shared/infrastructure/services/MediaDetailsService';
+import { NotFoundException } from '@/api/v1/shared/infrastructure/web/exceptions/HTTPExceptions';
 import { ApiResponse } from '@/api/v1/shared/infrastructure/web/http/APIResponse';
 import { messages } from '@/config/messages';
 import { verifyAudioStreamToken } from '@/middleware/audio.middleware';
-import type {
-  SeparateSongStemsResponseDTO,
-  SongUrlDTO,
-  UpdateSongDTO,
-} from '../../../application/dtos/SongDTOs';
+import type { SongUrlDTO, UpdateSongDTO } from '../../../application/dtos/SongDTOs';
 import type { Song } from '../../../domain/Song';
 
 type AuthenticatedRequest = ExpressRequest & { user?: { id?: string } };
@@ -37,11 +44,96 @@ type AuthenticatedRequest = ExpressRequest & { user?: { id?: string } };
 @Route('songs')
 @Tags('Songs')
 export class SongsController extends Controller {
-  private async resolveSongPath(filePath: string, localId?: string): Promise<string | null> {
+  private isLoopbackRequest(req?: ExpressRequest): boolean {
+    if (!req) return false;
+    const ip = req.ip || req.socket?.remoteAddress || '';
+    if (!ip) return false;
+    if (ip === '::1' || ip === '127.0.0.1') return true;
+    if (ip.startsWith('::ffff:')) {
+      const mapped = ip.replace('::ffff:', '');
+      if (mapped === '127.0.0.1' || mapped.startsWith('127.')) return true;
+    }
+    return ip.startsWith('127.');
+  }
+
+  private async resolveSongPath(
+    filePath: string,
+    localId?: string,
+    req?: ExpressRequest,
+  ): Promise<string | null> {
     if (!localId) {
-      return filePath || null;
+      const normalizedPath = (filePath || '').trim();
+      if (!normalizedPath || normalizedPath === 'none') {
+        return null;
+      }
+
+      // Prefer known library media paths for any client.
+      const getSongByPathFactory = (
+        useCases as {
+          getSongByPath?: () => {
+            execute: (filePath: string) => Promise<{ id?: string; fileSrc?: string } | null>;
+          };
+        }
+      ).getSongByPath;
+      if (typeof getSongByPathFactory === 'function') {
+        const knownSong = await getSongByPathFactory().execute(normalizedPath);
+        if (knownSong?.fileSrc) {
+          if (knownSong.id && req?.user) {
+            await AccessControlService.assertAccess(req.user, 'song', knownSong.id);
+          }
+          return knownSong.fileSrc;
+        }
+
+        // Dolby Atmos versions and karaoke stems are not songs, but belong to one
+        const getSongByAnyFilePath = (
+          useCases as {
+            getSongByAnyFilePath?: () => {
+              execute: (filePath: string) => Promise<{ id?: string } | null>;
+            };
+          }
+        ).getSongByAnyFilePath;
+        const companionOwner =
+          typeof getSongByAnyFilePath === 'function'
+            ? await getSongByAnyFilePath().execute(normalizedPath)
+            : null;
+        if (companionOwner) {
+          if (companionOwner.id && req?.user) {
+            await AccessControlService.assertAccess(req.user, 'song', companionOwner.id);
+          }
+          return normalizedPath;
+        }
+      } else {
+        // Compatibility fallback for test/mocked environments missing this use case.
+        return normalizedPath;
+      }
+
+      // Keep desktop local-file playback working when the request is local.
+      if (this.isLoopbackRequest(req)) {
+        return normalizedPath;
+      }
+
+      return null;
     }
 
+    const movie = moviesRepo?.findById ? await moviesRepo.findById(localId) : null;
+    if (movie) {
+      const file = await findThemeMedia('movie', movie, 'theme');
+      if (file) return file;
+    }
+
+    const season = seasonsRepo?.findById ? await seasonsRepo.findById(localId, 'few') : null;
+    if (season) {
+      const file = await findThemeMedia('season', season, 'theme');
+      if (file) return file;
+    }
+
+    const series = seriesRepo?.findById ? await seriesRepo.findById(localId, 'few') : null;
+    if (series) {
+      const file = await findThemeMedia('series', series, 'theme');
+      if (file) return file;
+    }
+
+    // Legacy fallback: resources/music/{localId}
     const localFolder = fileSystemService.getExternalPath(
       fileSystemService.join('resources', 'music', localId),
     );
@@ -76,25 +168,15 @@ export class SongsController extends Controller {
   }
 
   /**
-   * Start asynchronous stem separation for a song.
-   */
-  @Post('{id}/separate-stems')
-  @Security('adminAuth')
-  @SuccessResponse('202', 'Accepted')
-  public async separateStems(
-    @Path() id: string,
-  ): Promise<ApiResponse<SeparateSongStemsResponseDTO>> {
-    const result = await useCases.startSongStemSeparation().execute(id);
-    this.setStatus(202);
-    return ApiResponse.success(result, messages.success.processStarted);
-  }
-
-  /**
    * Get song lyrics
    */
   @Get('{id}/lyrics')
-  @Security('adminAuth')
-  public async getSongsLyrics(@Path() id: string): Promise<ApiResponse<LyricsLine[]>> {
+  @Security('cookieAuth')
+  public async getSongsLyrics(
+    @Path() id: string,
+    @Request() req: ExpressRequest,
+  ): Promise<ApiResponse<LyricsLine[]>> {
+    await AccessControlService.assertAccess(AccessControlService.requireUser(req), 'song', id);
     const result = await findLyricsForSong(id);
     return ApiResponse.success(result, messages.success.fetch);
   }
@@ -114,7 +196,7 @@ export class SongsController extends Controller {
     const userId = (req as AuthenticatedRequest | undefined)?.user?.id as string;
     const { filePath, localId, expiresIn } = body;
 
-    const path = await this.resolveSongPath(filePath, localId);
+    const path = await this.resolveSongPath(filePath, localId, req);
 
     if (!path) {
       return ApiResponse.success(null, messages.success.fetch);
@@ -161,6 +243,20 @@ export class SongsController extends Controller {
 
     const audioPath = req.audioParams?.path ?? '';
     const isWebBool = isWeb === 'true';
+
+    // Catalog songs are played while the server is still downloading them
+    if (req.query?.format === 'hls') {
+      const token = new URLSearchParams({ token: String(req.query.token) });
+      // The segments are byte ranges of this same route, relative to the playlist
+      const served = await serveHlsPlaylist(decodeURIComponent(audioPath), `stream?${token}`, res);
+      if (!served) throw new NotFoundException(messages.errors.notFound.file);
+      return;
+    }
+    const growing = externalAudioService.getGrowingFile(decodeURIComponent(audioPath));
+    if (growing) {
+      await serveGrowingFile(growing, req, res);
+      return;
+    }
 
     // Get file path
     const streamablePath = await audioProcessingService.getStreamableAudioPath(

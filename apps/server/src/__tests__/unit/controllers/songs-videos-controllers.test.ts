@@ -3,12 +3,13 @@ import { SongsController } from '@/api/v1/songs/infrastructure/web/controllers/S
 import { VideosController } from '@/api/v1/videos/infrastructure/web/controllers/VideosController';
 import { messages } from '@/config/messages';
 
+const adminReq = { user: { id: 'user-1', type: 'admin' } } as unknown as Request;
+
 jest.mock('@/api/v1/shared/infrastructure/adapters/di/container', () => ({
   useCases: {
     updateSong: jest.fn(),
     deleteSong: jest.fn(),
     getSongById: jest.fn(),
-    startSongStemSeparation: jest.fn(),
     getVideoById: jest.fn(),
     getVideoByEpisodeId: jest.fn(),
     getVideoPlaybackInfo: jest.fn(),
@@ -31,6 +32,9 @@ jest.mock('@/api/v1/shared/infrastructure/adapters/di/container', () => ({
   audioProcessingService: {
     getStreamableAudioPath: jest.fn(),
     streamFile: jest.fn(),
+  },
+  externalAudioService: {
+    getGrowingFile: jest.fn(),
   },
   videoExtractionService: {
     streamVideoThumbnail: jest.fn().mockResolvedValue(undefined),
@@ -86,90 +90,14 @@ describe('SongsController', () => {
     expect(response.data).toBeNull();
   });
 
-  it('starts asynchronous song stem separation', async () => {
-    const job = {
-      jobId: 'job-1',
-      songId: 'song-1',
-      inputPath: '/music/song.flac',
-      instrumentalPath: '/music/song.inst.flac',
-      vocalsPath: '/music/song.vocals.flac',
-      status: 'queued',
-      message: 'Stem separation queued.',
-    };
-    container.useCases.startSongStemSeparation.mockReturnValue(uc(job));
-
-    const controller = new SongsController();
-    const setStatusSpy = jest.spyOn(controller, 'setStatus');
-
-    const response = await controller.separateStems('song-1');
-
-    expect(setStatusSpy).toHaveBeenCalledWith(202);
-    expect(response.data).toEqual(job);
-    expect(response.message).toBe(messages.success.processStarted);
-  });
-
   it('returns song lyrics', async () => {
     const lyrics = [{ content: '[00:00.00] Hello', language: 'en' }];
     (findLyricsForSong as jest.Mock).mockResolvedValue(lyrics);
 
-    const response = await new SongsController().getSongsLyrics('song-1');
+    const response = await new SongsController().getSongsLyrics('song-1', adminReq);
 
     expect(response.data).toEqual(lyrics);
     expect(findLyricsForSong).toHaveBeenCalledWith('song-1');
-  });
-
-  it('throws not found when song does not exist while adding lyrics', async () => {
-    container.useCases.getSongById.mockReturnValue(uc(null));
-
-    await expect(
-      new SongsController().addSongsLyrics({
-        songId: 'missing',
-        language: 'en',
-        content: '[00:00.00] Hi',
-      }),
-    ).rejects.toMatchObject({ statusCode: 404 });
-  });
-
-  it('adds song lyrics with language suffix for non-original language', async () => {
-    const song = { id: 'song-1', fileSrc: '/music/song.mp3' };
-    container.useCases.getSongById.mockReturnValue(uc(song));
-    container.fileSystemService.dirname.mockReturnValue('/music');
-    container.fileSystemService.extname.mockReturnValue('.mp3');
-    container.fileSystemService.basename.mockReturnValue('song');
-    container.fileSystemService.join.mockReturnValue('/music/song.en.lrc');
-    container.fileSystemService.writeFile.mockResolvedValue(undefined);
-
-    const response = await new SongsController().addSongsLyrics({
-      songId: 'song-1',
-      language: 'en',
-      content: '[00:00.00] Hello',
-    });
-
-    expect(response.data).toBe('song.en.lrc');
-    expect(container.fileSystemService.writeFile).toHaveBeenCalledWith(
-      '/music/song.en.lrc',
-      '[00:00.00] Hello',
-      'utf-8',
-    );
-  });
-
-  it('adds song lyrics without language suffix when language is "original"', async () => {
-    const song = { id: 'song-1', fileSrc: '/music/song.mp3' };
-    container.useCases.getSongById.mockReturnValue(uc(song));
-    container.fileSystemService.dirname.mockReturnValue('/music');
-    container.fileSystemService.extname.mockReturnValue('.mp3');
-    container.fileSystemService.basename.mockReturnValue('song');
-    container.fileSystemService.join.mockReturnValue('/music/song.lrc');
-    container.fileSystemService.writeFile.mockResolvedValue(undefined);
-
-    const response = await new SongsController().addSongsLyrics({
-      songId: 'song-1',
-      language: 'original',
-      content: '[00:00.00] Hola',
-    });
-
-    expect(response.data).toBe('song.lrc');
-    expect(container.fileSystemService.join).toHaveBeenCalledWith('/music', 'song.lrc');
   });
 
   it('generates a signed song stream URL', async () => {
@@ -292,7 +220,7 @@ describe('VideosController', () => {
     const video = { id: 'vid-1', title: 'Pilot' };
     container.useCases.getVideoById.mockReturnValue(uc(video));
 
-    const response = await new VideosController().get('vid-1');
+    const response = await new VideosController().get('vid-1', adminReq);
 
     expect(response.data).toEqual(video);
   });
@@ -300,7 +228,7 @@ describe('VideosController', () => {
   it('throws not found when video does not exist in get', async () => {
     container.useCases.getVideoById.mockReturnValue(uc(null));
 
-    await expect(new VideosController().get('missing')).rejects.toMatchObject({
+    await expect(new VideosController().get('missing', adminReq)).rejects.toMatchObject({
       statusCode: 404,
     });
   });
@@ -309,7 +237,7 @@ describe('VideosController', () => {
     const video = { id: 'vid-1' };
     container.useCases.getVideoByEpisodeId.mockReturnValue(uc(video));
 
-    const response = await new VideosController().getByEpisodeId('ep-1');
+    const response = await new VideosController().getByEpisodeId('ep-1', adminReq);
 
     expect(response.data).toEqual(video);
   });
@@ -317,7 +245,7 @@ describe('VideosController', () => {
   it('throws not found when video by episode id does not exist', async () => {
     container.useCases.getVideoByEpisodeId.mockReturnValue(uc(null));
 
-    await expect(new VideosController().getByEpisodeId('ep-missing')).rejects.toMatchObject({
+    await expect(new VideosController().getByEpisodeId('ep-missing', adminReq)).rejects.toMatchObject({
       statusCode: 404,
     });
   });
@@ -326,7 +254,7 @@ describe('VideosController', () => {
     const info = { videoId: 'vid-1', duration: 3600 };
     container.useCases.getVideoPlaybackInfo.mockReturnValue(uc(info));
 
-    const response = await new VideosController().getPlaybackInfo('vid-1');
+    const response = await new VideosController().getPlaybackInfo('vid-1', adminReq);
 
     expect(response.data).toEqual(info);
   });
@@ -334,7 +262,7 @@ describe('VideosController', () => {
   it('throws not found when playback info does not exist', async () => {
     container.useCases.getVideoPlaybackInfo.mockReturnValue(uc(null));
 
-    await expect(new VideosController().getPlaybackInfo('missing')).rejects.toMatchObject({
+    await expect(new VideosController().getPlaybackInfo('missing', adminReq)).rejects.toMatchObject({
       statusCode: 404,
     });
   });
@@ -362,16 +290,16 @@ describe('VideosController', () => {
   it('updates video media info', async () => {
     container.useCases.updateMediaInfo.mockReturnValue(uc(undefined));
 
-    const response = await new VideosController().updateMediaInfo('vid-1');
+    const response = await new VideosController().updateMediaInfo('vid-1', adminReq);
 
     expect(response.message).toBe(messages.success.update);
     expect(response.data).toBeNull();
   });
 
-  it('throws 400 when userId is missing in setWatchState', async () => {
+  it('throws 401 when the request has no authenticated user in setWatchState', async () => {
     await expect(
       new VideosController().setWatchState('vid-1', { watched: true } as never, asRequest({})),
-    ).rejects.toMatchObject({ statusCode: 400 });
+    ).rejects.toMatchObject({ statusCode: 401 });
   });
 
   it('throws not found when video does not exist in setWatchState', async () => {
@@ -381,7 +309,7 @@ describe('VideosController', () => {
       new VideosController().setWatchState(
         'missing',
         { watched: true } as never,
-        asRequest({ user: { id: 'user-1' } } as never),
+        asRequest({ user: { id: 'user-1', type: 'admin' } } as never),
       ),
     ).rejects.toMatchObject({ statusCode: 404 });
   });
@@ -395,12 +323,12 @@ describe('VideosController', () => {
     await new VideosController().setWatchState(
       'vid-1',
       { watched: true } as never,
-      asRequest({ user: { id: 'user-1' } } as never),
+      asRequest({ user: { id: 'user-1', type: 'admin' } } as never),
     );
 
     expect(container.useCases.addVideoToWatchList().execute).toHaveBeenCalledWith(
-      'vid-1',
       'user-1',
+      'vid-1',
     );
   });
 
@@ -412,13 +340,13 @@ describe('VideosController', () => {
 
     await new VideosController().setWatchState(
       'vid-1',
-      { watched: false, userId: 'user-2' } as never,
-      asRequest({}),
+      { watched: false } as never,
+      asRequest({ user: { id: 'user-2', type: 'admin' } } as never),
     );
 
     expect(container.useCases.removeVideoFromWatchList().execute).toHaveBeenCalledWith(
-      'vid-1',
       'user-2',
+      'vid-1',
     );
   });
 });

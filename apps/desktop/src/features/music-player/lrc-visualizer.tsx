@@ -1,11 +1,13 @@
 import type { LyricsLine } from '@seerial/domain';
 import { useMusicStore } from '@seerial/stores';
-import type { CSSProperties, ReactNode, WheelEvent } from 'react';
+import type { CSSProperties, WheelEvent } from 'react';
 import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { shallow } from 'zustand/shallow';
 import {
+  type AlignedPair,
   buildLyricGroups,
+  groupAlignedPairsIntoWords,
   type LyricDisplayLine,
   type LyricGroup,
   type LyricSegment,
@@ -163,10 +165,10 @@ function getLineSizeClass(lineIndex: number) {
   }
 
   if (lineIndex === 1) {
-    return 'text-[4vh] font-semibold';
+    return 'text-[2.4vh] font-semibold';
   }
 
-  return 'text-[3vh] font-medium pt-4';
+  return 'text-[4vh] font-medium pt-4';
 }
 
 interface EnhancedSegmentProps {
@@ -213,14 +215,12 @@ const EnhancedSegment = memo(function EnhancedSegment({
     if (!el) return;
 
     if (isPastLine) {
-      el.style.transition = 'none';
-      el.style.width = '100%';
+      el.style.cssText = 'transition: none; width: 100%;';
       return;
     }
 
     if (!isCurrentLine || lineActivationAudioTime === null || lineActivationWallTime === null) {
-      el.style.transition = 'none';
-      el.style.width = '0%';
+      el.style.cssText = 'transition: none; width: 0%;';
       return;
     }
 
@@ -237,8 +237,7 @@ const EnhancedSegment = memo(function EnhancedSegment({
 
     if (audioNow >= (segment.endTime ?? segment.startTime + totalDurationSec)) {
       // Already past — snap to full instantly
-      el.style.transition = 'none';
-      el.style.width = '100%';
+      el.style.cssText = 'transition: none; width: 100%;';
       return;
     }
 
@@ -249,24 +248,20 @@ const EnhancedSegment = memo(function EnhancedSegment({
       const remainingMs = Math.max((1 - progress) * animationDurationMs, 150);
       const startPct = `${Math.round(progress * 1000) / 10}%`;
 
-      el.style.transition = 'none';
-      el.style.width = startPct;
+      el.style.cssText = `transition: none; width: ${startPct};`;
       requestAnimationFrame(() => {
-        el.style.transition = `width ${remainingMs}ms linear`;
-        el.style.width = '100%';
+        el.style.cssText = `transition: width ${remainingMs}ms linear; width: 100%;`;
       });
       return;
     }
 
     // Syllable hasn't started yet: reset and schedule
-    el.style.transition = 'none';
-    el.style.width = '0%';
+    el.style.cssText = 'transition: none; width: 0%;';
 
     const delayMs = Math.max((segment.startTime - audioNow) * 1000, 0);
     const timerId = setTimeout(() => {
       requestAnimationFrame(() => {
-        el.style.transition = `width ${animationDurationMs}ms linear`;
-        el.style.width = '100%';
+        el.style.cssText = `transition: width ${animationDurationMs}ms linear; width: 100%;`;
       });
     }, delayMs);
 
@@ -314,15 +309,23 @@ function renderEnhancedSegment(
   );
 }
 
-function renderAlignedPronunciationPair(
-  originalLine: LyricDisplayLine,
-  pronunciationLine: LyricDisplayLine,
-  isCurrentLine: boolean,
-  isPastLine: boolean,
-  lineActivationAudioTime: number | null,
-  lineActivationWallTime: number | null,
+const AlignedPronunciationPair = memo(function AlignedPronunciationPair({
+  originalLine,
+  pronunciationLine,
+  isCurrentLine,
+  isPastLine,
+  lineActivationAudioTime,
+  lineActivationWallTime,
   isV2 = false,
-) {
+}: {
+  originalLine: LyricDisplayLine;
+  pronunciationLine: LyricDisplayLine;
+  isCurrentLine: boolean;
+  isPastLine: boolean;
+  lineActivationAudioTime: number | null;
+  lineActivationWallTime: number | null;
+  isV2?: boolean;
+}) {
   // 1. Count how many synchronized blocks there are
   const maxIndex = Math.max(
     ...originalLine.segments.map((s) => s.alignmentTrackIndex ?? -1),
@@ -330,68 +333,115 @@ function renderAlignedPronunciationPair(
   );
 
   // 2. Pair each original segment with its corresponding romaji
-  const pairedSegments = [];
+  const originalSegmentsByIndex = new Map<number, LyricSegment>();
+  for (const segment of originalLine.segments) {
+    if (segment.alignmentTrackIndex !== undefined) {
+      originalSegmentsByIndex.set(segment.alignmentTrackIndex, segment);
+    }
+  }
+
+  const pronunciationSegmentsByIndex = new Map<number, LyricSegment>();
+  for (const segment of pronunciationLine.segments) {
+    if (segment.alignmentTrackIndex !== undefined) {
+      pronunciationSegmentsByIndex.set(segment.alignmentTrackIndex, segment);
+    }
+  }
+
+  const pairedSegments: AlignedPair[] = [];
   for (let i = 0; i <= maxIndex; i++) {
     pairedSegments.push({
-      orig: originalLine.segments.find((s) => s.alignmentTrackIndex === i),
-      pron: pronunciationLine.segments.find((s) => s.alignmentTrackIndex === i),
+      orig: originalSegmentsByIndex.get(i),
+      pron: pronunciationSegmentsByIndex.get(i),
     });
   }
 
   const origSizeClass = getLineSizeClass(0);
   const pronSizeClass = getLineSizeClass(1);
 
-  // 3. flex-wrap handles line breaks automatically when the screen is narrow
+  const renderSegment = (segment: LyricSegment, sizeClass: string) =>
+    renderEnhancedSegment(
+      segment,
+      sizeClass,
+      isCurrentLine,
+      isPastLine,
+      lineActivationAudioTime,
+      lineActivationWallTime,
+    );
+
+  // Each word is a column: its original text over its whole transliteration ("居る" over "iru"),
+  // so neither is split into syllables. flex-wrap breaks the line only between words.
   return (
     <div
       key={`paired-${originalLine.text}`}
-      className={`flex max-w-[56dvw] flex-wrap items-end gap-x-[1.2vh] gap-y-[1.5vh] ${isV2 ? 'justify-end' : 'justify-start'}`}
+      className={`flex max-w-[56dvw] flex-wrap items-end gap-x-[1.6vh] gap-y-[1.5vh] ${isV2 ? 'justify-end' : 'justify-start'}`}
     >
-      {pairedSegments.map((pair, index) => {
-        if (!pair.orig && !pair.pron) return null;
+      {groupAlignedPairsIntoWords(pairedSegments.filter((pair) => pair.orig || pair.pron)).map(
+        (word, index) => {
+          const origSegments = word.flatMap((pair) => (pair.orig ? [pair.orig] : []));
+          const pronSegments = word.flatMap((pair) => (pair.pron ? [pair.pron] : []));
+          const first = word[0];
 
-        return (
-          // Vertical column: forces original and romaji to NEVER be separated
-          <div
-            key={pair.orig?.startTime ?? pair.pron?.startTime ?? index}
-            className="flex flex-col items-center justify-end"
-          >
-            {/* Top: Original text */}
-            <div className="flex h-full items-end pb-[0.2vh]">
-              {pair.orig ? (
-                renderEnhancedSegment(
-                  pair.orig,
-                  origSizeClass,
-                  isCurrentLine,
-                  isPastLine,
-                  lineActivationAudioTime,
-                  lineActivationWallTime,
-                )
-              ) : (
-                <span className={origSizeClass}>&nbsp;</span>
-              )}
+          return (
+            <div
+              key={first.orig?.startTime ?? first.pron?.startTime ?? index}
+              className="flex flex-col items-center justify-end whitespace-nowrap"
+            >
+              <div className="flex items-end pb-[0.2vh]">
+                {origSegments.length > 0 ? (
+                  origSegments.map((segment) => renderSegment(segment, origSizeClass))
+                ) : (
+                  <span className={origSizeClass}>&nbsp;</span>
+                )}
+              </div>
+              <div className="flex items-start">
+                {pronSegments.length > 0 ? (
+                  pronSegments.map((segment) => renderSegment(segment, pronSizeClass))
+                ) : (
+                  <span className={pronSizeClass}>&nbsp;</span>
+                )}
+              </div>
             </div>
-
-            {/* Bottom: Pronunciation (Romaji) */}
-            <div className="flex items-start">
-              {pair.pron ? (
-                renderEnhancedSegment(
-                  pair.pron,
-                  pronSizeClass,
-                  isCurrentLine,
-                  isPastLine,
-                  lineActivationAudioTime,
-                  lineActivationWallTime,
-                )
-              ) : (
-                <span className={pronSizeClass}>&nbsp;</span>
-              )}
-            </div>
-          </div>
-        );
-      })}
+          );
+        },
+      )}
     </div>
   );
+});
+
+const UNBREAKABLE_SCRIPTS =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u;
+const WORD_CHAR = /[\p{L}\p{M}\p{N}'’]/u;
+
+/** True when two neighbour segments are syllables of the same word and must not be split by a wrap. */
+function continuesWord(previous: LyricSegment, next: LyricSegment): boolean {
+  const last = Array.from(previous.text).at(-1) ?? ' ';
+  const first = Array.from(next.text)[0] ?? ' ';
+
+  return (
+    WORD_CHAR.test(last) &&
+    WORD_CHAR.test(first) &&
+    // CJK and Thai have no spaces: every character is a place where the line may break
+    !UNBREAKABLE_SCRIPTS.test(last) &&
+    !UNBREAKABLE_SCRIPTS.test(first)
+  );
+}
+
+/** Groups the syllables of each word so the line wraps between words and never inside one. */
+function groupSegmentsIntoWords(segments: LyricSegment[]): LyricSegment[][] {
+  const words: LyricSegment[][] = [];
+
+  for (const segment of segments) {
+    const current = words.at(-1);
+    const previous = current?.at(-1);
+
+    if (current && previous && continuesWord(previous, segment)) {
+      current.push(segment);
+    } else {
+      words.push([segment]);
+    }
+  }
+
+  return words;
 }
 
 // For lines without pronunciation or simple translations
@@ -423,16 +473,23 @@ function renderLyricLine(
       key={`${line.text}-${lineIndex}`}
       className={`flex max-w-[56dvw] flex-wrap items-end ${isV2 ? 'justify-end' : 'justify-start'}`}
     >
-      {line.segments.map((segment) =>
-        renderEnhancedSegment(
-          segment,
-          lineSizeClass,
-          isCurrentLine,
-          isPastLine,
-          lineActivationAudioTime,
-          lineActivationWallTime,
-        ),
-      )}
+      {groupSegmentsIntoWords(line.segments).map((word) => (
+        <span
+          key={`${word[0].startTime}-${word[0].text}`}
+          className="inline-flex items-end whitespace-nowrap"
+        >
+          {word.map((segment) =>
+            renderEnhancedSegment(
+              segment,
+              lineSizeClass,
+              isCurrentLine,
+              isPastLine,
+              lineActivationAudioTime,
+              lineActivationWallTime,
+            ),
+          )}
+        </span>
+      ))}
     </div>
   );
 }
@@ -503,50 +560,68 @@ function getGroupRenderState(
   };
 }
 
-function renderGroupMainLines(group: LyricGroup, state: GroupRenderState): ReactNode {
+const GroupMainLines = memo(function GroupMainLines({
+  group,
+  state,
+}: {
+  group: LyricGroup;
+  state: GroupRenderState;
+}) {
   if (group.lines[0]?.alignmentTrackWidths && group.lines[1]?.alignmentTrackWidths) {
-    return [
-      renderAlignedPronunciationPair(
-        group.lines[0],
-        group.lines[1],
-        state.isCurrentLine,
-        state.isPastLine,
-        state.segActivationAudioTime,
-        state.segActivationWallTime,
-        state.isV2,
-      ),
-      ...group.lines
-        .slice(2)
-        .map((line, lineIndex) =>
-          renderLyricLine(
-            line,
-            lineIndex + 2,
-            state.textClass,
-            state.isCurrentLine,
-            state.isPastLine,
-            state.segActivationAudioTime,
-            state.segActivationWallTime,
-            state.isV2,
-          ),
-        ),
-    ];
+    return (
+      <>
+        <AlignedPronunciationPair
+          originalLine={group.lines[0]}
+          pronunciationLine={group.lines[1]}
+          isCurrentLine={state.isCurrentLine}
+          isPastLine={state.isPastLine}
+          lineActivationAudioTime={state.segActivationAudioTime}
+          lineActivationWallTime={state.segActivationWallTime}
+          isV2={state.isV2}
+        />
+        {group.lines
+          .slice(2)
+          .map((line, lineIndex) =>
+            renderLyricLine(
+              line,
+              lineIndex + 2,
+              state.textClass,
+              state.isCurrentLine,
+              state.isPastLine,
+              state.segActivationAudioTime,
+              state.segActivationWallTime,
+              state.isV2,
+            ),
+          )}
+      </>
+    );
   }
 
-  return group.lines.map((line, lineIndex) =>
-    renderLyricLine(
-      line,
-      lineIndex,
-      state.textClass,
-      state.isCurrentLine,
-      state.isPastLine,
-      state.segActivationAudioTime,
-      state.segActivationWallTime,
-      state.isV2,
-    ),
+  return (
+    <>
+      {group.lines.map((line, lineIndex) =>
+        renderLyricLine(
+          line,
+          lineIndex,
+          state.textClass,
+          state.isCurrentLine,
+          state.isPastLine,
+          state.segActivationAudioTime,
+          state.segActivationWallTime,
+          state.isV2,
+        ),
+      )}
+    </>
   );
-}
+});
 
-function renderGroupOptionalRows(group: LyricGroup, state: GroupRenderState): ReactNode {
+const GroupOptionalRows = memo(function GroupOptionalRows({
+  group,
+  state,
+}: {
+  group: LyricGroup;
+  state: GroupRenderState;
+}) {
   return (
     <>
       {!!group.backgroundVocals?.length &&
@@ -576,7 +651,7 @@ function renderGroupOptionalRows(group: LyricGroup, state: GroupRenderState): Re
       )}
     </>
   );
-}
+});
 
 function renderLyricGroupItem(
   group: LyricGroup,
@@ -605,8 +680,8 @@ function renderLyricGroupItem(
       <div
         className={`flex max-w-[56dvw] flex-col ${state.itemsClass} ${state.groupClass} ${state.containerAlignClass}`}
       >
-        {renderGroupMainLines(group, state)}
-        {renderGroupOptionalRows(group, state)}
+        <GroupMainLines group={group} state={state} />
+        <GroupOptionalRows group={group} state={state} />
       </div>
     </div>
   );

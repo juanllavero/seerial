@@ -1,81 +1,101 @@
-import { useGetLocalImage } from '@seerial/api';
-import { useServerStore } from '@seerial/stores';
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useReducer } from 'react';
+import { isImageLoaded, markImageLoaded } from '@/shared/images/image-preload';
+import { BACKDROP_SIZE, getImageSrc } from '@/shared/images/image-source';
+import './background-image.css';
 
 interface BackgroundImageProps {
   imageSrc: string | undefined;
   index?: number;
 }
 
+interface BackgroundImageState {
+  currentSrc: string | null;
+  nextSrc: string | null;
+  showNext: boolean;
+}
+
+type BackgroundImageAction =
+  | { type: 'source-changed'; resolvedSrc: string | undefined }
+  | { type: 'reveal-next' }
+  | { type: 'commit-next' }
+  | { type: 'reset' };
+
+const INITIAL_BACKGROUND_IMAGE_STATE: BackgroundImageState = {
+  currentSrc: null,
+  nextSrc: null,
+  showNext: false,
+};
+
+function backgroundImageReducer(
+  state: BackgroundImageState,
+  action: BackgroundImageAction,
+): BackgroundImageState {
+  switch (action.type) {
+    case 'source-changed':
+      if (!action.resolvedSrc) {
+        return INITIAL_BACKGROUND_IMAGE_STATE;
+      }
+
+      if (!state.currentSrc) {
+        return {
+          ...state,
+          nextSrc: action.resolvedSrc,
+        };
+      }
+
+      if (action.resolvedSrc !== (state.nextSrc ?? state.currentSrc)) {
+        return {
+          ...state,
+          showNext: false,
+          nextSrc: action.resolvedSrc,
+        };
+      }
+
+      return state;
+    case 'reveal-next':
+      return {
+        ...state,
+        showNext: true,
+      };
+    case 'commit-next':
+      return {
+        currentSrc: state.nextSrc,
+        nextSrc: null,
+        showNext: false,
+      };
+    case 'reset':
+      return INITIAL_BACKGROUND_IMAGE_STATE;
+    default:
+      return state;
+  }
+}
+
 function BackgroundImage({ imageSrc, index = 1 }: BackgroundImageProps) {
-  const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
-  const isRemoteUrl = !!imageSrc?.startsWith('http');
-  const localImagePath = imageSrc && !isRemoteUrl ? imageSrc : undefined;
+  const resolvedSrc = getImageSrc(imageSrc, { tmdbSize: BACKDROP_SIZE });
 
-  const { data: localImageBlob } = useGetLocalImage({
-    enabled: !!localImagePath && !!serverUrl,
-    params: localImagePath ? { path: localImagePath } : undefined,
-    queryKey: ['images', 'local', serverUrl, localImagePath],
-  });
-
-  const [resolvedSrc, setResolvedSrc] = useState<string | undefined>(
-    isRemoteUrl ? imageSrc : undefined,
+  // A preloaded background is there from the first frame, with no fade of its own
+  const [backgroundState, dispatchBackgroundState] = useReducer(
+    backgroundImageReducer,
+    resolvedSrc,
+    (src) =>
+      src && isImageLoaded(src)
+        ? { ...INITIAL_BACKGROUND_IMAGE_STATE, currentSrc: src }
+        : INITIAL_BACKGROUND_IMAGE_STATE,
   );
+  const { currentSrc, nextSrc, showNext } = backgroundState;
 
   useEffect(() => {
-    if (isRemoteUrl) {
-      setResolvedSrc(imageSrc);
-      return;
-    }
-    if (!imageSrc) {
-      setResolvedSrc(undefined);
-      return;
-    }
-    if (!localImageBlob) {
-      return;
-    }
-
-    const objectUrl = URL.createObjectURL(localImageBlob);
-    setResolvedSrc(objectUrl);
-
-    return () => {
-      URL.revokeObjectURL(objectUrl);
-    };
-  }, [imageSrc, isRemoteUrl, localImageBlob]);
-
-  const [currentSrc, setCurrentSrc] = useState<string | null>(null);
-  const [nextSrc, setNextSrc] = useState<string | null>(null);
-  const [showNext, setShowNext] = useState(false);
-  const nextImgRef = useRef<HTMLImageElement>(null);
-
-  useEffect(() => {
-    if (!resolvedSrc) {
-      setShowNext(false);
-      setCurrentSrc(null);
-      setNextSrc(null);
-      return;
-    }
-
-    if (!currentSrc) {
-      setNextSrc(resolvedSrc);
-      return;
-    }
-
-    if (resolvedSrc !== (nextSrc ?? currentSrc)) {
-      setShowNext(false);
-      setNextSrc(resolvedSrc);
-    }
-  }, [resolvedSrc, currentSrc, nextSrc]);
+    dispatchBackgroundState({ type: 'source-changed', resolvedSrc });
+  }, [resolvedSrc]);
 
   const handleNextLoaded = () => {
-    setShowNext(true);
+    if (nextSrc) markImageLoaded(nextSrc);
+    dispatchBackgroundState({ type: 'reveal-next' });
   };
 
   const handleFadeInComplete = (e: React.TransitionEvent) => {
     if (e.propertyName !== 'opacity' || !showNext) return;
-    setCurrentSrc(nextSrc);
-    setNextSrc(null);
-    setShowNext(false);
+    dispatchBackgroundState({ type: 'commit-next' });
   };
 
   const imgStyle: React.CSSProperties = {
@@ -101,7 +121,6 @@ function BackgroundImage({ imageSrc, index = 1 }: BackgroundImageProps) {
 
       {nextSrc && (
         <img
-          ref={nextImgRef}
           src={nextSrc}
           alt=""
           draggable={false}
@@ -112,10 +131,10 @@ function BackgroundImage({ imageSrc, index = 1 }: BackgroundImageProps) {
             ...imgStyle,
             opacity: showNext ? 1 : 0,
             transition: 'opacity 700ms ease-in-out',
-            willChange: 'opacity',
           }}
         />
       )}
+      <div className="noise" />
     </div>
   );
 }

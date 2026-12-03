@@ -20,8 +20,8 @@ export class SongModel extends BaseEntity {
   @Column({ type: 'varchar', nullable: false })
   fileSrc!: string;
 
-  @Column({ type: 'varchar', nullable: false })
-  albumId!: string;
+  @Column({ type: 'varchar', nullable: true })
+  albumId!: string | null;
 
   @Column({ type: 'varchar', nullable: false, default: '' })
   title!: string;
@@ -42,6 +42,29 @@ export class SongModel extends BaseEntity {
   @Column({ type: 'boolean', nullable: true })
   hasDolbyAtmos!: boolean;
 
+  // Picture embedded in the file, only for songs without album ('' when it has none)
+  @Column({ type: 'varchar', nullable: true })
+  coverSrc!: string | null;
+
+  // Dolby Atmos version of the song (name.atmos.ext), only when the original is not Atmos
+  @Column({ type: 'varchar', nullable: true })
+  atmosFileSrc!: string | null;
+
+  // dB (<= 0) to apply to the original so it is as loud as its Atmos version
+  @Column({ type: 'float', nullable: true })
+  atmosMatchGainDb!: number | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  vocalsFileSrc!: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  instrumentalFileSrc!: string | null;
+
+  // Modification time (ms) of the original file the last time it was analyzed.
+  // Null for songs scanned before it was tracked, which forces a re-analysis.
+  @Column({ type: 'integer', nullable: true })
+  fileModifiedAt!: number | null;
+
   @Column({ type: 'varchar', nullable: false, default: '' })
   codec!: string;
 
@@ -51,9 +74,9 @@ export class SongModel extends BaseEntity {
   @Column({ type: 'simple-json', nullable: false, default: '[]' })
   artists!: string[];
 
-  @ManyToOne(() => AlbumModel, { onDelete: 'CASCADE' })
+  @ManyToOne(() => AlbumModel, { nullable: true, onDelete: 'CASCADE' })
   @JoinColumn({ name: 'album_id' })
-  album!: AlbumModel;
+  album!: AlbumModel | null;
 
   @OneToMany(
     () => PlayListItemModel,

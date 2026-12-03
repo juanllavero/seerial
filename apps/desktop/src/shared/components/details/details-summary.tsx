@@ -1,17 +1,22 @@
-import type { DetailsData } from '@seerial/domain';
-import FlexBox from '@/shared/components/ui/flex-box';
+import type { DetailsData, MediaFormatBadge } from '@seerial/domain';
+import { useCallback, useState } from 'react';
+import { useRelatedContent } from '@/features/details';
 import { NavigationButton } from '@/shared/components/navigation';
+import FlexBox from '@/shared/components/ui/flex-box';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
-import { Tertiary } from '../text';
+import Tertiary from '../text/tertiary';
 import DetailsRating from './details-rating';
 import DetailsWatchProgressBadge from './details-watch-progress-badge';
+import MediaFormatLogos from './media-format-logos';
 
 interface DetailsSummaryProps {
   details: DetailsData | undefined;
   infoItems?: string[];
   durationInfo?: number;
   timeWatchedInfo?: number;
+  mediaFormatBadges?: MediaFormatBadge[];
   customDescription?: string;
+  clickableDescription?: boolean;
   onDescriptionClick?: () => void;
 }
 
@@ -20,28 +25,43 @@ function DetailsSummary({
   infoItems,
   durationInfo,
   timeWatchedInfo,
+  mediaFormatBadges,
   customDescription,
+  clickableDescription = false,
   onDescriptionClick,
 }: DetailsSummaryProps) {
+  const [descriptionFocused, setDescriptionFocused] = useState(false);
+  const { navigateToRelated, hasRelatedContent } = useRelatedContent();
+
+  // Nothing is above the description: "up" stays; "right" opens the related content like the
+  // last action button does (without these the focus jumped to hidden elements)
+  const handleDescriptionArrow = useCallback(
+    (direction: string) => {
+      if (direction === 'up') return false;
+      if (direction === 'right') {
+        if (hasRelatedContent) navigateToRelated();
+        return false;
+      }
+      return true;
+    },
+    [hasRelatedContent, navigateToRelated],
+  );
   const hasWatchProgress =
     durationInfo !== undefined && timeWatchedInfo !== undefined && durationInfo > 0;
 
   const descriptionText = customDescription || details?.description;
 
   return (
-    <FlexBox gap={0.8} direction="column">
+    <FlexBox gap={0.6} direction="column">
       {infoItems && infoItems.length > 0 ? (
-        <FlexBox className="flex-row" gap={0.8} align="center">
-          {infoItems.map((item, index) => (
-            <Tertiary
-              key={`Info item ${
-                // biome-ignore lint/suspicious/noArrayIndexKey: <This is just display info>
-                index
-              }`}
-            >
-              {item}
-            </Tertiary>
+        <FlexBox gap={1.5} align="center">
+          {[...new Set(infoItems.filter(Boolean))].map((item) => (
+            <Tertiary key={`info-item-${item}`}>{item}</Tertiary>
           ))}
+
+          {!!mediaFormatBadges && mediaFormatBadges.length > 0 && (
+            <MediaFormatLogos badges={mediaFormatBadges} className="py-[0.4dvh]" />
+          )}
 
           {hasWatchProgress && (
             <DetailsWatchProgressBadge
@@ -55,31 +75,50 @@ function DetailsSummary({
       <DetailsRating details={details} />
 
       {details?.genres && (
-        <Tertiary style={{ color: 'var(--text-secondary)' }}>{details.genres}</Tertiary>
+        <Tertiary className="text-[1.7vh]!" style={{ color: 'var(--text-secondary)' }}>
+          {details.genres}
+        </Tertiary>
       )}
 
       {descriptionText && (
         <FlexBox
           css={{
-            maxWidth: 1000,
-            height: '8dvh',
+            maxWidth: '50dvh',
+            height: '9dvh',
             paddingTop: 3,
+            paddingLeft: 5,
           }}
         >
-          <NavigationButton
-            customKey={NavigationFocusKeys.details.descriptionButton}
-            title={descriptionText}
-            onClick={onDescriptionClick}
-            variant="ghost"
-            className="h-full w-full max-h-none! justify-start! rounded-lg! p-0!"
-          >
+          {clickableDescription ? (
+            <NavigationButton
+              customKey={NavigationFocusKeys.details.descriptionButton}
+              title={descriptionText}
+              onClick={onDescriptionClick}
+              onFocus={() => setDescriptionFocused(true)}
+              onBlur={() => setDescriptionFocused(false)}
+              onArrowPress={handleDescriptionArrow}
+              variant="ghost"
+              className="h-[10dvh] w-full max-h-none! justify-start! items-start! rounded-lg! p-2! translate-x-[-1dvh] whitespace-normal!"
+            >
+              <div className="w-full overflow-hidden">
+                <Tertiary
+                  className="line-clamp-3! text-left"
+                  style={{
+                    color: descriptionFocused ? 'var(--text-primary)' : 'var(--text-secondary)',
+                  }}
+                >
+                  {descriptionText}
+                </Tertiary>
+              </div>
+            </NavigationButton>
+          ) : (
             <Tertiary
               className="line-clamp-3 ellipsis text-left"
               style={{ color: 'var(--text-secondary)' }}
             >
               {descriptionText}
             </Tertiary>
-          </NavigationButton>
+          )}
         </FlexBox>
       )}
     </FlexBox>

@@ -47,7 +47,7 @@ const Image: React.FC<ImageProps> = ({
         : url.startsWith('local')
           ? url.replace('local', '')
           : isAbsolutePath(url)
-            ? `/api/image?path=${encodeURIComponent(url)}`
+            ? `/api/images/local?path=${encodeURIComponent(url)}`
             : `/api/${url.replace('resources/img', 'img')}`
       : (src ?? fallbackSrc),
   );
@@ -57,12 +57,12 @@ const Image: React.FC<ImageProps> = ({
     setIsLoading(true);
     setHasError(false);
     const newSrc = url
-      ? url.startsWith('http2')
+      ? url.startsWith('http')
         ? url
         : url.startsWith('local')
           ? url.replace('local', '')
           : isAbsolutePath(url)
-            ? `/api/image?path=${encodeURIComponent(url)}`
+            ? `/api/images/local?path=${encodeURIComponent(url)}`
             : `/api/${url.replace('resources/img', 'img')}`
       : (src ?? fallbackSrc);
     setImageSrc(newSrc);
@@ -140,6 +140,8 @@ const Image: React.FC<ImageProps> = ({
   };
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: <Intended for clickable images without keyboard interaction>
+    // biome-ignore lint/a11y/useKeyWithClickEvents: <Intended for clickable images without keyboard interaction>
     <div
       ref={containerRef}
       className={`relative overflow-hidden ${containerClass} ${className} transition-all duration-500 ease-in-out`}

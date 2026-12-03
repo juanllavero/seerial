@@ -1,6 +1,7 @@
 import { API, useGet } from '@seerial/api';
-import type { Season, Series } from '@seerial/domain';
+import type { Season, Series, UpdateSeasonDTO } from '@seerial/domain';
 import { shallow } from 'zustand/shallow';
+import { useEffect } from 'react';
 import useEditDialog from '@/features/management/hooks/use-edit-dialog';
 import { ModalWrapper } from '@/shared/ui/modal-wrapper';
 import { useDialogStore } from '../../../stores/dialog-store';
@@ -11,7 +12,6 @@ import MediaTab from '../media-tab';
 
 interface SeasonImageState {
   backgrounds: string[];
-  localBackgroundFolder: string;
   selectedBackground: string;
 }
 
@@ -29,25 +29,37 @@ function SeasonDialog() {
 
   const { control, images, selectedTab, setSelectedTab, handleUpdate, t } = useEditDialog<
     Season,
-    SeasonImageState
+    SeasonImageState,
+    UpdateSeasonDTO
   >({
     entity: season,
     configs: [seasonInfoConfig],
     initialImages: {
       backgrounds: [],
-      localBackgroundFolder: '',
       selectedBackground: '',
     },
     getImagesFromEntity: (s) => ({
       backgrounds: s.backgroundsUrls || [],
       selectedBackground: s.backgroundSrc || '',
-      localBackgroundFolder: `img/backgrounds/${s.id}`,
     }),
     getExtraSubmitData: (imgs, s) => ({
       backgroundSrc: imgs.selectedBackground ?? s.backgroundSrc,
     }),
     apiUpdateUrl: season ? API.seasons.update(season.id) : '',
     errorMessage: 'Error updating season',
+    dtoKeys: [
+      'name',
+      'nameLock',
+      'year',
+      'yearLock',
+      'overview',
+      'overviewLock',
+      'seasonNumber',
+      'backgroundSrc',
+      'backgroundsUrls',
+      'videoSrc',
+      'musicSrc',
+    ],
   });
 
   if (!season) return null;
@@ -66,7 +78,7 @@ function SeasonDialog() {
           content: (
             <ImageListTab
               imagesList={images.backgrounds}
-              localFolder={images.localBackgroundFolder}
+              artwork={{ owner: 'season', id: season.id, field: 'backgroundSrc' }}
               selectImage={images.setSelectedBackground}
               selectedImage={images.selectedBackground}
             />

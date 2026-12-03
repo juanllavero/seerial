@@ -200,19 +200,20 @@ describe('CollectionsRepositoryImpl', () => {
     const orderedSeries = await SeriesModel.findOne({ where: { id: series.id } });
     const orderedMovie = await MovieModel.findOne({ where: { id: movie.id } });
 
-    expect(orderedSeries!.collectionOrder).toBe(0);
-    expect(orderedMovie!.collectionOrder).toBe(1);
+    // Positions start at 1: 0 is an item the user has not placed
+    expect(orderedSeries!.collectionOrder).toBe(1);
+    expect(orderedMovie!.collectionOrder).toBe(2);
 
     dataSourceSpy.mockRestore();
   });
 
   it('throws when reordering content without a database connection', async () => {
-    const dataSourceSpy = jest
-      .spyOn(DatabaseManager, 'getDataSource')
-      .mockReturnValue(null as never);
+    const dataSourceSpy = jest.spyOn(DatabaseManager, 'getDataSource').mockImplementation(() => {
+      throw new Error('DataSource has not been initialized');
+    });
 
     await expect(repo.reorderContent('collection-1', [])).rejects.toThrow(
-      'Database not initialized',
+      'DataSource has not been initialized',
     );
 
     dataSourceSpy.mockRestore();
@@ -241,5 +242,28 @@ describe('CollectionsRepositoryImpl', () => {
     expect(queryRunner.release).toHaveBeenCalled();
 
     dataSourceSpy.mockRestore();
+  });
+
+  it('shows a collection created by hand in the libraries of its items', async () => {
+    const movies = await createLibrary();
+    const shows = await createLibrary(LibraryTypes.SHOWS);
+    await MovieModel.save({ id: 'mov-link', libraryId: movies.id, name: 'Movie' });
+    await SeriesModel.save({ id: 'ser-link', libraryId: shows.id, name: 'Series' });
+    const collection = await repo.add({ title: 'By hand' });
+    const links = async () =>
+      (await LibraryCollectionModel.find()).map((link) => link.libraryId).sort();
+
+    await repo.addMovie(collection!.id, 'mov-link');
+    await repo.addSeries(collection!.id, 'ser-link');
+    expect(await links()).toEqual([movies.id, shows.id].sort());
+
+    // Collections created before are repaired, without touching the existing positions
+    await LibraryCollectionModel.delete({ libraryId: movies.id });
+    await LibraryCollectionModel.update({ libraryId: shows.id }, { customOrder: 7 });
+    await repo.linkCollectionLibraries();
+
+    expect(await links()).toEqual([movies.id, shows.id].sort());
+    const kept = await LibraryCollectionModel.findOne({ where: { libraryId: shows.id } });
+    expect(kept?.customOrder).toBe(7);
   });
 });

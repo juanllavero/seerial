@@ -1,3 +1,5 @@
+import { applyUserImages } from '@/api/v1/shared/infrastructure/services/artwork/contentArtwork';
+import path from 'node:path';
 import type { Request as ExpressRequest } from 'express';
 import type { MovieResult } from 'moviedb-promise';
 import {
@@ -18,6 +20,9 @@ import {
   externalSearchService,
   useCases,
 } from '@/api/v1/shared/infrastructure/adapters/di/container';
+import { ExternalSubtitlesService } from '@/api/v1/shared/infrastructure/services/ExternalSubtitlesService';
+import { UserVideoPreferencesService } from '@/api/v1/shared/infrastructure/services/UserVideoPreferencesService';
+import { AccessControlService } from '@/api/v1/shared/infrastructure/services/AccessControlService';
 import { MediaService } from '@/api/v1/shared/infrastructure/services/MediaService';
 import { NotFoundException } from '@/api/v1/shared/infrastructure/web/exceptions/HTTPExceptions';
 import { ApiResponse } from '@/api/v1/shared/infrastructure/web/http/APIResponse';
@@ -26,8 +31,9 @@ import type {
   ChangeIdentificationDTO,
   SetMovieWatchStateDTO,
   UpdateMovieDTO,
-} from '../../../application/dtos/MovieDTOs';
+} from '@seerial/domain';
 import type { Movie } from '../../../domain/Movie';
+import { findImagesInFolder } from '@/api/v1/libraries/application/services/LibraryManager';
 
 type AuthenticatedRequest = ExpressRequest & { user?: { id?: string } };
 
@@ -66,7 +72,8 @@ export class MoviesController extends Controller {
     @Path() id: string,
     @Body() body: UpdateMovieDTO,
   ): Promise<ApiResponse<Movie>> {
-    const result = await useCases.updateMovie().execute(id, body);
+    const data = await applyUserImages('movie', id, body);
+    const result = await useCases.updateMovie().execute(id, data);
     return ApiResponse.success(result, messages.success.update);
   }
 
@@ -91,6 +98,7 @@ export class MoviesController extends Controller {
     @Request() req: ExpressRequest,
   ): Promise<ApiResponse<null>> {
     const userId = (req as AuthenticatedRequest).user?.id as string;
+    await AccessControlService.assertAccess(AccessControlService.requireUser(req), 'movie', id);
     const { watched } = body;
 
     const movie = await useCases.getMoviebyId().execute(id);
@@ -100,9 +108,9 @@ export class MoviesController extends Controller {
     }
 
     if (watched) {
-      await useCases.addMovieToWatchList().execute(id, userId);
+      await useCases.addMovieToWatchList().execute(userId, id);
     } else {
-      await useCases.removeMovieFromWatchList().execute(id, userId);
+      await useCases.removeMovieFromWatchList().execute(userId, id);
     }
     await useCases.updateMovie().execute(movie.id, movie);
 
@@ -110,8 +118,8 @@ export class MoviesController extends Controller {
     for (const video of movie.videos) {
       if (
         watched === false &&
-        video.watchLists.filter((wl) => wl.id === userId).length > 0 &&
-        (video.watchLists.filter((wl) => wl.id === userId)[0]?.timeWatched ?? 0) > 0
+        video.watchLists.filter((wl) => wl.userId === userId).length > 0 &&
+        (video.watchLists.filter((wl) => wl.userId === userId)[0]?.timeWatched ?? 0) > 0
       ) {
         await useCases.addVideoToContinueWatching().execute(video.id, userId);
       } else if (watched === true) {
@@ -130,8 +138,9 @@ export class MoviesController extends Controller {
   public async searchMovies(
     @Query() name: string,
     @Query() year?: string,
+    @Query() language?: string,
   ): Promise<ApiResponse<MovieResult[]>> {
-    const result = await externalSearchService.searchMovies(name, year);
+    const result = await externalSearchService.searchMovies(name, year, language);
     return ApiResponse.success(result, messages.success.fetch);
   }
 
@@ -150,26 +159,42 @@ export class MoviesController extends Controller {
    */
   @Get('{id}')
   @Security('cookieAuth')
-  public async get(@Path() id: string): Promise<ApiResponse<Movie>> {
+  public async get(
+    @Path() id: string,
+    @Request() req: ExpressRequest,
+  ): Promise<ApiResponse<Movie>> {
+    await AccessControlService.assertAccess(AccessControlService.requireUser(req), 'movie', id);
     const movie = await useCases.getMoviebyId().execute(id);
 
     if (!movie) {
       throw new NotFoundException(messages.errors.notFound.movie);
     }
 
-    return ApiResponse.success(movie, messages.success.fetch);
+    const localImages = await findImagesInFolder(movie.folder);
+
+    const result = {
+      ...movie,
+      coverSrc: localImages.posterPath ?? movie.coverSrc,
+      backgroundSrc: localImages.backgroundPath ?? movie.backgroundSrc,
+    };
+    // Each user sees the audio/subtitle tracks they picked
+    // Subtitle files may have been added next to the videos since they were analysed
+    await ExternalSubtitlesService.refresh(result);
+    await UserVideoPreferencesService.overlay((req as AuthenticatedRequest).user?.id as string, result);
+    return ApiResponse.success(result, messages.success.fetch);
   }
 
   /**
    * Get remaining videos count for a movie
    */
   @Get('{id}/remaining-videos')
-  @Security('adminAuth')
+  @Security('cookieAuth')
   public async getRemainingVideos(
     @Path() id: string,
     @Request() req: ExpressRequest,
   ): Promise<ApiResponse<number>> {
     const userId = (req as AuthenticatedRequest).user?.id as string;
+    await AccessControlService.assertAccess(AccessControlService.requireUser(req), 'movie', id);
     const count = await MediaService.countRemainingVideos(id, userId);
 
     return ApiResponse.success(count, messages.success.fetch);

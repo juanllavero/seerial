@@ -1,7 +1,9 @@
+import path from 'node:path';
 import type { DetailsData } from '@seerial/domain';
-import { type ItemType, type LibraryItem, LibraryTypes } from '@seerial/domain';
+import { type ItemType, type LibraryItem, LibraryTypes, localizeSeasonName } from '@seerial/domain';
 import { In, Not } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
+import { sortCollectionItems } from '@/api/v1/collections/domain/sortCollectionItems';
 import { AlbumModel } from '@/api/v1/albums/infrastructure/persistence/models/AlbumModel';
 import { BaseRepository } from '@/api/v1/base-repository/BaseRepository';
 import type { CollectionContentDTO } from '@/api/v1/collections/application/dtos/CollectionDTOs';
@@ -18,7 +20,7 @@ import { messages } from '@/config/messages';
 import { GenericRepositoryHelper } from '@/helpers/GenericRepositoryHelper';
 import logger from '@/utils/logger';
 import type { LibrariesRepositoryPort } from '../../../application/ports/LibrariesRepositoryPort';
-import { resolveCollectionImages } from '../../../application/services/LibraryManager';
+import { findImagesInFolder, resolveCollectionImages } from '../../../application/services/LibraryManager';
 import type { Library } from '../../../domain/Library';
 import { LibraryCollectionModel } from '../models/LibraryCollectionModel';
 import { LibraryModel } from '../models/LibraryModel';
@@ -35,6 +37,8 @@ type TimingContext = Record<string, string | number | boolean | undefined>;
 type LibraryContentSource = {
   id: string;
   type: Library['type'];
+  /** Of the library (none for a collection): generic season names are shown in it */
+  language?: string;
   collectionId?: string;
   movies?: MovieModel[];
   series?: SeriesModel[];
@@ -88,7 +92,7 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
       () =>
         LibraryModel.findOne({
           where: { id: libraryId },
-          select: ['id', 'type'],
+          select: ['id', 'type', 'language'],
         }),
     );
 
@@ -168,6 +172,7 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
       () =>
         this.getStandaloneContent(libraryId, libraryHeader.type, standaloneRelations, excludeIds),
     );
+    standaloneContent.language = libraryHeader.language;
 
     const collections = this.measureSync(
       'getContent.extractCollections',
@@ -244,12 +249,11 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
   }
 
   async getCollectionContent(collectionId: string, userId: string): Promise<CollectionContentDTO> {
-    const [movies, series, albums] = await Promise.all([
+    const [foundMovies, foundSeries, foundAlbums] = await Promise.all([
       MovieModel.find({
         where: { collectionId },
         relations: ['watchLists', 'videos'],
         relationLoadStrategy: 'query',
-        order: { collectionOrder: 'ASC' },
       }),
       SeriesModel.find({
         where: { collectionId },
@@ -260,23 +264,18 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
           'seasons.episodes.watchLists',
         ],
         relationLoadStrategy: 'query',
-        order: { collectionOrder: 'ASC' },
       }),
       AlbumModel.find({
         where: { collectionId },
-        relations: ['songs'],
-        relationLoadStrategy: 'query',
-        order: { collectionOrder: 'ASC' },
+        // Only the number of songs is needed to list the albums: load their ids, not the songs
+        loadRelationIds: { relations: ['songs'] },
       }),
     ]);
 
-    const hasMovieCustomOrder = movies.some((m) => m.collectionOrder !== 0);
-    const hasSeriesCustomOrder = series.some((s) => s.collectionOrder !== 0);
-    const hasAlbumCustomOrder = albums.some((a) => a.collectionOrder !== 0);
-
-    const movieOrderMap = new Map(movies.map((m) => [m.id, m.collectionOrder]));
-    const seriesOrderMap = new Map(series.map((s) => [s.id, s.collectionOrder]));
-    const albumOrderMap = new Map(albums.map((a) => [a.id, a.collectionOrder]));
+    // The builders of the items keep the order they receive
+    const movies = sortCollectionItems(foundMovies);
+    const series = sortCollectionItems(foundSeries);
+    const albums = sortCollectionItems(foundAlbums);
 
     const emptySet = new Set<string>();
 
@@ -299,30 +298,7 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
       ),
     ]);
 
-    const sortByYear = (a: LibraryItem, b: LibraryItem, desc = false): number => {
-      const yearA = a.years === '-' ? null : (a.years ?? null);
-      const yearB = b.years === '-' ? null : (b.years ?? null);
-      if (yearA === null && yearB === null) return 0;
-      if (yearA === null) return 1;
-      if (yearB === null) return -1;
-      return desc ? yearB.localeCompare(yearA) : yearA.localeCompare(yearB);
-    };
-
-    const sortedMovies = hasMovieCustomOrder
-      ? movieItems.sort((a, b) => (movieOrderMap.get(a.id) ?? 0) - (movieOrderMap.get(b.id) ?? 0))
-      : movieItems.sort((a, b) => sortByYear(a, b));
-
-    const sortedSeries = hasSeriesCustomOrder
-      ? seriesItems.sort(
-        (a, b) => (seriesOrderMap.get(a.id) ?? 0) - (seriesOrderMap.get(b.id) ?? 0),
-      )
-      : seriesItems.sort((a, b) => sortByYear(a, b));
-
-    const sortedAlbums = hasAlbumCustomOrder
-      ? albumItems.sort((a, b) => (albumOrderMap.get(a.id) ?? 0) - (albumOrderMap.get(b.id) ?? 0))
-      : albumItems.sort((a, b) => sortByYear(a, b, true));
-
-    return { movies: sortedMovies, series: sortedSeries, albums: sortedAlbums };
+    return { movies: movieItems, series: seriesItems, albums: albumItems };
   }
 
   private getCollectionRelations(type: Library['type']): string[] {
@@ -341,7 +317,7 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
   private getStandaloneRelationsForLibraryType(type: Library['type']): string[] {
     switch (type) {
       case LibraryTypes.MOVIES:
-        return ['watchLists', 'videos'];
+        return ['watchLists', 'videos', 'videos.watchLists'];
       case LibraryTypes.SHOWS:
         return ['watchLists'];
       case LibraryTypes.MUSIC:
@@ -404,8 +380,8 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
           type,
           albums: await AlbumModel.find({
             where: albumWhere,
-            relations: ['songs'],
-            relationLoadStrategy: 'query',
+            // Only the number of songs is needed to list the albums: load their ids, not the songs
+            loadRelationIds: { relations: ['songs'] },
             order: { order: 'ASC' },
           }),
         };
@@ -708,19 +684,25 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
           () => this.generateItemDetails(movie, 'movie', userId),
         );
 
+        const localImages = await findImagesInFolder(movie.folder);
+
         const item = {
           id: movie.id,
           title: movie.name,
           years: movie.year ? movie.year.split('-')[0] : '-',
-          coverSrc: movie.coverSrc,
+          coverSrc: localImages.posterPath ?? movie.coverSrc,
           numberOfItems: movie.videos?.length || 0,
           order: movie.order,
           watched: movieWatched,
-          remainingItems: 0,
+          remainingItems: movieWatched ? 0 : this.countUnwatchedVideos(movie, userId),
           analyzingFiles: movie.analyzingFiles,
           type: 'movie' as const,
           collectionId: movie.collectionId ?? undefined,
-          details,
+          details: {
+            ...details,
+            coverSrc: localImages.posterPath ?? movie.coverSrc,
+            backgroundSrc: localImages.backgroundPath ?? movie.backgroundSrc,
+          } as DetailsData,
         };
 
         this.logTiming('buildMovieItems.movie.total', movieStartedAt, {
@@ -813,15 +795,24 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
         const details = await this.measureAsync(
           'buildSeriesItems.generateItemDetails',
           { libraryId: library.id, seriesId: series.id, userId },
-          () => this.generateItemDetails(series, 'series', userId, currentSeason ?? undefined),
+          () =>
+            this.generateItemDetails(
+              series,
+              'series',
+              userId,
+              currentSeason ?? undefined,
+              library.language,
+            ),
         );
+
+        const localImages = await findImagesInFolder(series.folder);
 
         const item = {
           id: series.id,
           title: series.name,
           years,
           order: series.order,
-          coverSrc: series.coverSrc,
+          coverSrc: localImages.posterPath ?? series.coverSrc,
           currentSeasonNumber: runtimeStats?.currentSeasonNumber,
           numberOfItems: runtimeStats?.currentSeasonEpisodeCount ?? 0,
           watched: seriesWatched,
@@ -829,7 +820,10 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
           analyzingFiles: series.analyzingFiles,
           type: 'series' as const,
           collectionId: series.collectionId ?? undefined,
-          details,
+          details: {
+            ...details,
+            coverSrc: localImages.posterPath ?? series.coverSrc,
+          } as DetailsData,
         };
 
         this.logTiming('buildSeriesItems.series.total', seriesStartedAt, {
@@ -1046,6 +1040,8 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
     type: ItemType,
     userId: string = '',
     currentSeason?: Pick<SeasonModel, 'name' | 'backgroundSrc'>,
+    /** Language of the library, for generic season names ("Season 2") */
+    language?: string,
   ): Promise<DetailsData | null> {
     const startedAt = this.startTiming();
     const itemId = 'id' in element ? element.id : undefined;
@@ -1056,7 +1052,7 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
           return element instanceof MovieModel ? this.buildMovieDetails(element, userId) : null;
         case 'series':
           return element instanceof SeriesModel
-            ? this.buildSeriesDetails(element, userId, currentSeason)
+            ? this.buildSeriesDetails(element, userId, currentSeason, language)
             : null;
         case 'album':
           return element instanceof AlbumModel ? this.buildAlbumDetails(element) : null;
@@ -1094,6 +1090,7 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
     element: SeriesModel,
     userId: string,
     currentSeason?: Pick<SeasonModel, 'name' | 'backgroundSrc'>,
+    language?: string,
   ): DetailsData {
     const resolvedCurrentSeason =
       currentSeason ?? this.resolveCurrentSeasonFromLoadedData(element, userId);
@@ -1107,7 +1104,10 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
       description: element.overview || '',
       createdBy: element.creator ? element.creator.join(', ') : '',
       watched: this.isSeriesWatched(element, userId),
-      subtitle: resolvedCurrentSeason?.name,
+      subtitle:
+        resolvedCurrentSeason?.name !== undefined
+          ? localizeSeasonName(resolvedCurrentSeason.name, undefined, language)
+          : undefined,
       tagline: element.tagline || '',
       coverSrc: element.coverSrc || '',
       logoSrc: element.logoSrc || '',
@@ -1155,7 +1155,7 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
     };
   }
 
-  private calculateYearsForCollection(collection: CollectionModel): string {
+  public calculateYearsForCollection(collection: CollectionModel): string {
     const movieYears = (collection.movies || [])
       .map((movie) => movie.year)
       .filter((year): year is string => Boolean(year))
@@ -1198,6 +1198,16 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
       movie.watchLists?.some((watchList) => watchList.userId === userId && watchList.watched) ??
       false
     );
+  }
+
+  /** Videos left to watch of a movie made of several. A single video has nothing to count. */
+  private countUnwatchedVideos(movie: MovieModel, userId: string): number {
+    const videos = movie.videos ?? [];
+    if (videos.length < 2) return 0;
+
+    return videos.filter(
+      (video) => !video.watchLists?.some((item) => item.userId === userId && item.watched),
+    ).length;
   }
 
   private isSeriesWatched(series: SeriesModel, userId: string): boolean {
@@ -1420,8 +1430,9 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
     await queryRunner.startTransaction();
 
     try {
-      // Reset all orders to temporary value
-      await queryRunner.manager.update(LibraryModel, {}, { order: 9999 });
+      // Reset all orders to temporary value.
+      // (`manager.update(Model, {}, ...)` is rejected by TypeORM: empty criteria are not allowed.)
+      await queryRunner.manager.createQueryBuilder().update(LibraryModel).set({ order: 9999 }).execute();
 
       // Update each library with new order
       for (const [index, libraryId] of orderedLibrariesIds.entries()) {
@@ -1432,7 +1443,8 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
 
       await queryRunner.commitTransaction();
       return true;
-    } catch (_error) {
+    } catch (error) {
+      libraryRepositoryLogger.error({ error }, 'Failed to reorder libraries');
       await queryRunner.rollbackTransaction();
       return false;
     } finally {
@@ -1444,6 +1456,7 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
     const dataSource = DatabaseManager.getDataSource();
 
     if (!dataSource) {
+      logger.error(`[reorderItems] No data source available.`);
       return false;
     }
 
@@ -1472,19 +1485,19 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
       );
 
       // Reset the order of the items based on library type
-      if (library.type === 'Movies') {
+      if (library.type === LibraryTypes.MOVIES) {
         await queryRunner.manager.update(
           MovieModel,
           { libraryId: libraryId },
           { order: tempOrder },
         );
-      } else if (library.type === 'Shows') {
+      } else if (library.type === LibraryTypes.SHOWS) {
         await queryRunner.manager.update(
           SeriesModel,
           { libraryId: libraryId },
           { order: tempOrder },
         );
-      } else if (library.type === 'Music') {
+      } else if (library.type === LibraryTypes.MUSIC) {
         await queryRunner.manager.update(
           AlbumModel,
           { libraryId: libraryId },
@@ -1503,19 +1516,19 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
             { libraryId: libraryId, collectionId: item.id },
             { customOrder: newOrder },
           );
-        } else if (item.type === 'movies') {
+        } else if (item.type === 'movie') {
           await queryRunner.manager.update(
             MovieModel,
             { libraryId: libraryId, id: item.id },
             { order: newOrder },
           );
-        } else if (item.type === 'shows') {
+        } else if (item.type === 'series') {
           await queryRunner.manager.update(
             SeriesModel,
             { libraryId: libraryId, id: item.id },
             { order: newOrder },
           );
-        } else if (item.type === 'albums') {
+        } else if (item.type === 'album') {
           await queryRunner.manager.update(
             AlbumModel,
             { libraryId: libraryId, id: item.id },
@@ -1526,7 +1539,10 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
 
       await queryRunner.commitTransaction();
       return true;
-    } catch (_error) {
+    } catch (error) {
+      if (error instanceof Error && error.stack) {
+        logger.error(error.stack);
+      }
       await queryRunner.rollbackTransaction();
       return false;
     } finally {
@@ -1543,9 +1559,18 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
     let attempts = 0;
     const maxAttempts = 3;
 
+    // New libraries (no explicit order) go after the existing ones instead of all sharing order 0
+    const lastLibrary = await LibraryModel.findOne({
+      where: {},
+      order: { order: 'DESC' },
+      select: { id: true, order: true },
+    });
+    const nextOrder = lastLibrary ? lastLibrary.order + 1 : 0;
+
     while (attempts < maxAttempts) {
       const libraryData = {
         ...library,
+        order: library.order ? library.order : nextOrder,
         id: uuidv4().split('-')[0],
       };
 

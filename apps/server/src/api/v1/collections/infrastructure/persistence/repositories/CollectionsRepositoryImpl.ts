@@ -1,4 +1,6 @@
 ﻿import type { Album, Movie, Series, Song } from '@seerial/domain';
+import { IsNull, Not } from 'typeorm';
+import { sortCollectionItems } from '@/api/v1/collections/domain/sortCollectionItems';
 import { AlbumModel } from '@/api/v1/albums/infrastructure/persistence/models/AlbumModel';
 import { BaseRepository } from '@/api/v1/base-repository/BaseRepository';
 import { LibraryCollectionModel } from '@/api/v1/libraries/infrastructure/persistence/models/LibraryCollectionModel';
@@ -16,6 +18,13 @@ import type {
 import type { CollectionsRepositoryPort } from '../../../application/ports/CollectionsRepositoryPort';
 import type { Collection } from '../../../domain/Collection';
 import { CollectionModel } from '../models/CollectionModel';
+
+/** What movies, series and albums share as items of a collection */
+type CollectionItem = { id: string; libraryId?: string | null; collectionId?: string | null };
+interface CollectionItemModel {
+  find(options: object): Promise<CollectionItem[]>;
+  findOne(options: object): Promise<CollectionItem | null>;
+}
 
 export class CollectionsRepositoryImpl extends BaseRepository implements CollectionsRepositoryPort {
   private readonly MAX_COLLECTION_SONGS = 10;
@@ -65,14 +74,17 @@ export class CollectionsRepositoryImpl extends BaseRepository implements Collect
     const collection = await CollectionModel.findOne({ where: { id: validatedId } });
     if (!collection) return null;
 
-    const [movies, series, albums] = await Promise.all([
-      MovieModel.find({ where: { collectionId: validatedId }, order: { collectionOrder: 'ASC' } }),
-      SeriesModel.find({
-        where: { collectionId: validatedId },
-        order: { collectionOrder: 'ASC' },
-      }),
-      AlbumModel.find({ where: { collectionId: validatedId }, order: { collectionOrder: 'ASC' } }),
-    ]);
+    const [movies, series, albums] = (
+      await Promise.all([
+        MovieModel.find({ where: { collectionId: validatedId } }),
+        SeriesModel.find({ where: { collectionId: validatedId } }),
+        AlbumModel.find({ where: { collectionId: validatedId } }),
+      ])
+    ).map((items) => sortCollectionItems<MovieModel | SeriesModel | AlbumModel>(items)) as [
+      MovieModel[],
+      SeriesModel[],
+      AlbumModel[],
+    ];
 
     const songs = await this.findPrioritizedCollectionSongs(validatedId, albums);
 
@@ -161,6 +173,7 @@ export class CollectionsRepositoryImpl extends BaseRepository implements Collect
 
     const queuedByAlbum = new Map<string, SongModel[]>();
     for (const song of recentSongs) {
+      if (!song.albumId) continue;
       const queue = queuedByAlbum.get(song.albumId) ?? [];
       queue.push(song);
       queuedByAlbum.set(song.albumId, queue);
@@ -277,6 +290,8 @@ export class CollectionsRepositoryImpl extends BaseRepository implements Collect
       .set({ collectionId: validated.collectionId })
       .where('id = :id', { id: validated.albumId })
       .execute();
+
+    await this.linkItemLibrary(AlbumModel as CollectionItemModel, validated.albumId, validated.collectionId);
   }
 
   async addMovie(collectionId: string, movieId: string): Promise<void> {
@@ -286,6 +301,8 @@ export class CollectionsRepositoryImpl extends BaseRepository implements Collect
       .set({ collectionId: validated.collectionId })
       .where('id = :id', { id: validated.movieId })
       .execute();
+
+    await this.linkItemLibrary(MovieModel as CollectionItemModel, validated.movieId, validated.collectionId);
   }
 
   async addSeries(collectionId: string, seriesId: string): Promise<void> {
@@ -295,6 +312,36 @@ export class CollectionsRepositoryImpl extends BaseRepository implements Collect
       .set({ collectionId: validated.collectionId })
       .where('id = :id', { id: validated.seriesId })
       .execute();
+
+    await this.linkItemLibrary(SeriesModel as CollectionItemModel, validated.seriesId, validated.collectionId);
+  }
+
+  /** A collection is only shown in the libraries it is linked to */
+  private async linkItemLibrary(
+    model: CollectionItemModel,
+    itemId: string,
+    collectionId: string,
+  ): Promise<void> {
+    const item = await model.findOne({
+      where: { id: itemId },
+      select: { id: true, libraryId: true },
+    });
+    if (item?.libraryId) await this.addLibrary(item.libraryId, collectionId);
+  }
+
+  /** Repairs collections whose items were added without linking their library */
+  async linkCollectionLibraries(): Promise<void> {
+    for (const model of [MovieModel, SeriesModel, AlbumModel] as CollectionItemModel[]) {
+      const items = await model.find({
+        where: { collectionId: Not(IsNull()) },
+        select: { id: true, libraryId: true, collectionId: true },
+      });
+      const pairs = new Map(items.map((item) => [`${item.libraryId} ${item.collectionId}`, item]));
+
+      for (const { libraryId, collectionId } of pairs.values()) {
+        if (libraryId && collectionId) await this.addLibrary(libraryId, collectionId);
+      }
+    }
   }
 
   async addLibrary(libraryId: string, collectionId: string): Promise<void> {
@@ -379,19 +426,19 @@ export class CollectionsRepositoryImpl extends BaseRepository implements Collect
           await queryRunner.manager.update(
             MovieModel,
             { id: item.id, collectionId: validatedId },
-            { collectionOrder: index },
+            { collectionOrder: index + 1 },
           );
         } else if (type === 'series' || type === 'show' || type === 'shows') {
           await queryRunner.manager.update(
             SeriesModel,
             { id: item.id, collectionId: validatedId },
-            { collectionOrder: index },
+            { collectionOrder: index + 1 },
           );
         } else if (type === 'album' || type === 'albums') {
           await queryRunner.manager.update(
             AlbumModel,
             { id: item.id, collectionId: validatedId },
-            { collectionOrder: index },
+            { collectionOrder: index + 1 },
           );
         }
       }

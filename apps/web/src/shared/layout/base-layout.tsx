@@ -1,4 +1,4 @@
-import { useGradientStore, useServerStore } from '@seerial/stores';
+import { useDataStore, useGradientStore, useServerStore } from '@seerial/stores';
 import type React from 'react';
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
@@ -15,6 +15,7 @@ import { useIsMobile } from '@/shared/hooks/use-mobile';
 import '../../styles/utils.css';
 import GradientBackground from './backgrounds/gradient-background';
 import './base-layout.css';
+import DetailsBackgroundLayers from './backgrounds/details-background-layers';
 
 export default function BaseLayout({ children }: { children: React.ReactNode }) {
   const { user } = useServerStore(
@@ -23,11 +24,22 @@ export default function BaseLayout({ children }: { children: React.ReactNode }) 
     }),
     shallow,
   );
+  const { currentBackground } = useDataStore(
+    (state) => ({
+      currentBackground: state.currentBackground,
+    }),
+    shallow,
+  );
   const selectedBackgroundForGradient = useGradientStore((state) => state.selectedBackground);
   const generateGradient = useGradientStore((state) => state.generateGradient);
   const isMobile = useIsMobile();
 
   const location = useLocation();
+  const inDetailsPage =
+    location.pathname.includes('/movie/') ||
+    location.pathname.includes('/series/') ||
+    location.pathname.includes('/album/') ||
+    location.pathname.includes('/collection/');
   const inMusicPage = location.pathname.includes('/album/');
 
   useEffect(() => {
@@ -39,6 +51,11 @@ export default function BaseLayout({ children }: { children: React.ReactNode }) 
   return (
     <div className="relative">
       <GradientBackground imageSrc={selectedBackgroundForGradient} showGradient={inMusicPage} />
+
+      {/* Albums have their own gradient: the image of the last movie or series must not cover it */}
+      {inDetailsPage && (
+        <DetailsBackgroundLayers imageSrc={currentBackground} isHidden={inMusicPage} />
+      )}
 
       {/* Toaster root */}
       <Toaster theme="dark" richColors />

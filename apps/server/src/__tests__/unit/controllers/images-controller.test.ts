@@ -5,6 +5,8 @@ jest.mock('@/api/v1/shared/infrastructure/adapters/di/container', () => ({
   fileSystemService: {
     createFolder: jest.fn(),
     writeImage: jest.fn(),
+    isFile: jest.fn(),
+    existsSync: jest.fn(),
     getExternalPath: jest.fn((p: string) => `/external/${p}`),
     join: jest.fn((...parts: string[]) => parts.join('/')),
   },
@@ -14,6 +16,9 @@ jest.mock('@/api/v1/shared/infrastructure/adapters/di/container', () => ({
     streamRemoteImage: jest.fn(),
     getImageColorPalette: jest.fn(),
     createTransparentImage: jest.fn(),
+  },
+  useCases: {
+    getLibraries: jest.fn(),
   },
 }));
 
@@ -33,6 +38,11 @@ const sanitization = jest.requireMock(
 describe('ImagesController', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    container.fileSystemService.isFile.mockResolvedValue(false);
+    container.fileSystemService.existsSync.mockReturnValue(true);
+    container.useCases.getLibraries.mockReturnValue({
+      execute: jest.fn().mockResolvedValue([]),
+    });
     container.imageProcessingService.getDirectoryListing.mockResolvedValue([{ name: 'a.jpg' }]);
     container.imageProcessingService.getImageColorPalette.mockResolvedValue({
       primary: '#000000',
@@ -44,7 +54,8 @@ describe('ImagesController', () => {
     const controller = new ImagesController();
     const image = {
       originalname: 'cover.jpg',
-      buffer: Buffer.from('data'),
+      mimetype: 'image/jpeg',
+      buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00]),
     };
 
     const response = await controller.uploadImage('/tmp/uploads', image as never);
@@ -63,9 +74,21 @@ describe('ImagesController', () => {
     await expect(
       new ImagesController().uploadImage('/tmp/uploads', {
         originalname: '../bad.jpg',
-        buffer: Buffer.from('data'),
+        mimetype: 'image/jpeg',
+        buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00]),
       } as never),
     ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it('rejects upload when the file content does not match the declared mime type', async () => {
+    await expect(
+      new ImagesController().uploadImage('/tmp/uploads', {
+        originalname: 'cover.jpg',
+        mimetype: 'image/jpeg',
+        buffer: Buffer.from('not an image'),
+      } as never),
+    ).rejects.toMatchObject({ statusCode: 400 });
+    expect(container.fileSystemService.writeImage).not.toHaveBeenCalled();
   });
 
   it('returns directory listing for sanitized path', async () => {
@@ -75,6 +98,26 @@ describe('ImagesController', () => {
       '/media/posters',
     );
     expect(response.success).toBe(true);
+  });
+
+  it('returns an empty listing for a folder that does not exist yet', async () => {
+    container.fileSystemService.existsSync.mockReturnValue(false);
+
+    const response = await new ImagesController().getDirectoryListing('/series/media');
+
+    expect(response.success).toBe(true);
+    expect(response.data).toEqual([]);
+    expect(container.imageProcessingService.getDirectoryListing).not.toHaveBeenCalled();
+  });
+
+  it('serves an image stored as the address of this endpoint (selected from the media folder)', async () => {
+    const stored = `/api/images/local?path=${encodeURIComponent('/series/Dragon Ball/media/cover.jpg')}`;
+
+    await new ImagesController().getLocalImage(stored, undefined, undefined, { res: {} } as never);
+
+    const [{ filePath }] = container.imageProcessingService.streamLocalImage.mock.calls[0];
+    expect(filePath.split('\\').join('/')).toContain('/series/Dragon Ball/media/cover.jpg');
+    expect(filePath).not.toContain('api');
   });
 
   it('streams local image with normalized dimensions', async () => {

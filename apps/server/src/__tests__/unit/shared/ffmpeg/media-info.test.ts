@@ -2,18 +2,21 @@ const mockLoggerError = jest.fn();
 const mockLoggerInfo = jest.fn();
 const mockExecuteFfprobe = jest.fn();
 const mockExecuteFfprobeRaw = jest.fn();
+const mockReadFfmpegStreamSummary = jest.fn();
 
 jest.mock('@/utils/logger', () => ({
   __esModule: true,
   default: {
     error: mockLoggerError,
     info: mockLoggerInfo,
+    warn: jest.fn(),
   },
 }));
 
 jest.mock('@/api/v1/shared/infrastructure/adapters/ffmpeg/nativeFfmpeg', () => ({
   executeFfprobe: (...args: unknown[]) => mockExecuteFfprobe(...args),
   executeFfprobeRaw: (...args: unknown[]) => mockExecuteFfprobeRaw(...args),
+  readFfmpegStreamSummary: (...args: unknown[]) => mockReadFfmpegStreamSummary(...args),
 }));
 
 import {
@@ -25,6 +28,7 @@ import {
 describe('mediaInfo adapter', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockReadFfmpegStreamSummary.mockResolvedValue('');
   });
 
   it('returns 0 from getOnlyRuntime when the path is invalid', async () => {
@@ -49,13 +53,23 @@ describe('mediaInfo adapter', () => {
     await expect(getOnlyRuntime('C:/videos/movie.mkv')).resolves.toBe(2.5);
   });
 
-  it('returns 0 when runtime data is missing or ffprobe fails', async () => {
+  it('returns 0 when runtime data is missing or ffprobe keeps failing', async () => {
     mockExecuteFfprobe
       .mockResolvedValueOnce({ format: {} })
+      .mockRejectedValueOnce(new Error('boom'))
       .mockRejectedValueOnce(new Error('boom'));
 
     await expect(getOnlyRuntime('C:/videos/no-duration.mkv')).resolves.toBe(0);
     await expect(getOnlyRuntime('C:/videos/error.mkv')).resolves.toBe(0);
+    expect(mockExecuteFfprobe).toHaveBeenCalledTimes(3);
+  });
+
+  it('retries once when ffprobe fails transiently', async () => {
+    mockExecuteFfprobe
+      .mockRejectedValueOnce(new Error('transient'))
+      .mockResolvedValueOnce({ format: { duration: 120 } });
+
+    await expect(getOnlyRuntime('C:/videos/flaky.mkv')).resolves.toBe(2);
   });
 
   it('returns undefined and logs when getMediaInfo receives an empty path', async () => {
@@ -131,7 +145,7 @@ describe('mediaInfo adapter', () => {
       streams: [],
     });
     mockExecuteFfprobeRaw.mockResolvedValue(
-      JSON.stringify({ chapters: [{ title: 'Intro', start_time: 15 }] }),
+      JSON.stringify({ chapters: [{ tags: { title: 'Intro' }, start_time: '15.000000' }] }),
     );
 
     const result = await getMediaInfo('C:/videos/chapters.mkv');
@@ -158,20 +172,23 @@ describe('mediaInfo adapter', () => {
   it('returns parsed chapters and logs when chapter metadata exists', async () => {
     mockExecuteFfprobeRaw.mockResolvedValue(
       JSON.stringify({
-        chapters: [{ start_time: 30 }, { title: 'Finale', start_time: 95 }],
+        chapters: [
+          { start_time: '30.000000' },
+          { tags: { title: 'Finale' }, start_time: '95.500000' },
+        ],
       }),
     );
 
     await expect(getChapters('C:/videos/chapters.mkv')).resolves.toEqual([
       {
-        title: 'Sin título',
+        title: '',
         time: 30,
         displayTime: '00:30',
         thumbnailSrc: '',
       },
       {
         title: 'Finale',
-        time: 95,
+        time: 95.5,
         displayTime: '01:35',
         thumbnailSrc: '',
       },

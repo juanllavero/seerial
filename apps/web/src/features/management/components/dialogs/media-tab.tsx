@@ -1,7 +1,6 @@
 import { useGetMediaBackground } from '@seerial/api';
 import type { Movie, Season, Series } from '@seerial/domain';
 import { Download, Trash2 } from 'lucide-react';
-import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useIsTablet } from '@/shared/hooks/use-tablet';
 import { Button } from '@/shared/ui/button';
@@ -141,17 +140,8 @@ function MediaTab({ series, season, movie }: MediaTabProps) {
             </Button>
           </div>
         </div>
-        <video
-          controls
-          className={`w-full ${isTablet ? 'h-48' : 'h-64'} rounded-lg`}
-          src={`/api/${video.url}`}
-          onError={(e) => {
-            console.error('Video loading error:', e);
-          }}
-        >
-          <track kind="captions" />
-          {t('videoNotSupported')}
-        </video>
+        {/* The web client does not play videos: only the file is listed */}
+        <p className="text-muted-foreground truncate text-sm">{video.url}</p>
       </div>
     );
   };
@@ -253,4 +243,4 @@ function MediaTab({ series, season, movie }: MediaTabProps) {
   );
 }
 
-export default memo(MediaTab);
+export default MediaTab;

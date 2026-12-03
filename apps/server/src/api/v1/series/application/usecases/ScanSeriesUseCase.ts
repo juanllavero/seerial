@@ -1,3 +1,5 @@
+import { simplifyOnlySeasonBackground } from '@/api/v1/shared/infrastructure/services/artwork/contentArtwork';
+import { localizeSeasonName } from '@seerial/domain';
 import path from 'node:path';
 import type { Video } from '@seerial/domain';
 import type {
@@ -13,15 +15,29 @@ import type { SeasonsRepositoryPort } from '@/api/v1/seasons/application/ports/S
 import type { Season } from '@/api/v1/seasons/domain/Season';
 import type { FileSystemServicePort } from '@/api/v1/shared/application/ports/FileSystemServicePort';
 import type { MetadataProviderPort } from '@/api/v1/shared/application/ports/MetadataProviderPort';
-import { getMediaInfo } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/mediaInfo';
+import { getMediaInfo, getOnlyRuntime } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/mediaInfo';
 import type { NotificationServicePort } from '@/api/v1/shared/application/ports/NotificationServicePort';
-import { downloaderService } from '@/api/v1/shared/infrastructure/adapters/di/container';
+import {
+  downloaderService,
+  videoExtractionService,
+} from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { WriteQueue } from '@/api/v1/shared/infrastructure/services/WriteQueue';
 import type { VideoRepositoryPort } from '@/api/v1/videos/application/ports/VideosRepositoryPort';
 import logger from '@/utils/logger';
 import type { Episode as EpisodeLocal } from '../../../episodes/domain/Episode';
 import type { Series } from '../../domain/Series';
 import type { SeriesRepositoryPort } from '../ports/SeriesRepositoryPort';
+import { findSeries, type SeriesQuery } from '../services/seriesMatching';
+import { matchSpecialEpisode } from '../utils/matchSpecialEpisode';
+
+/** Season and episode written in the file name: S02E00 */
+const EXPLICIT_SEASON_EPISODE = /s\d{1,4}(?:[.]|[\s-]+)?ep?\d{1,4}/i;
+
+/** Point of the video where the thumbnail of an episode without images is taken */
+const THUMBNAIL_POSITION = 0.25;
+
+/** Folders inside a series whose videos are not episodes */
+const EXTRAS_FOLDER = /^(extras?|featurettes|trailers|behind the scenes|deleted scenes|interviews|shorts)$/i;
 
 interface EpisodeResolution {
   videoSrc: string;
@@ -29,6 +45,8 @@ interface EpisodeResolution {
   episodeMetadata: Episode | null;
   realSeason?: number;
   realEpisode?: number;
+  /** Where the metadata come from when it is not the episode with the numbers of the file */
+  metadataSource?: 'special' | 'none';
 }
 
 interface EpisodeBatchUpdate {
@@ -114,14 +132,17 @@ export class ScanSeriesUseCase {
     }
 
     // Search and update metadata
-    const hasValidMetadata = await this.ensureSeriesMetadata(library, show, root);
+    const hasValidMetadata = await this.ensureSeriesMetadata(library, show, root, videoFiles);
     if (!hasValidMetadata) {
       await this.cleanupInvalidSeries(library, show, root);
       return;
     }
 
     // Download main theme in parallel
-    downloaderService.autoDownloadFirstAudioResult(`${show.name} main theme`, show.id);
+    downloaderService.autoDownloadFirstAudioResult(`${show.name} main theme`, 'series', show, {
+      id: library.id,
+      name: library.name,
+    });
 
     // Update series analyzing status
     await this.writeQueue.enqueue(async () => {
@@ -233,6 +254,8 @@ export class ScanSeriesUseCase {
       return;
     }
 
+    await this.writeQueue.enqueue(() => simplifyOnlySeasonBackground(show.id));
+
     // Update series analyzing status
     await this.writeQueue.enqueue(async () => {
       show.analyzingFiles = false;
@@ -293,6 +316,7 @@ export class ScanSeriesUseCase {
     library: Library,
     show: Series,
     root: string,
+    videoFiles: string[],
   ): Promise<boolean> {
     const parsed = this.extractSeriesNameAndYear(root);
 
@@ -308,9 +332,13 @@ export class ScanSeriesUseCase {
       );
 
       try {
-        const showsSearch = await this.metadataProvider.searchTVShows(parsed.name, parsed.year);
+        const found = await findSeries(
+          this.metadataProvider,
+          await this.buildSeriesQuery(parsed, videoFiles),
+          library.language,
+        );
 
-        if (!showsSearch || showsSearch.length === 0) {
+        if (!found) {
           logger.warn(
             {
               seriesId: show.id,
@@ -322,7 +350,7 @@ export class ScanSeriesUseCase {
           return false;
         }
 
-        show.themdbId = showsSearch[0].id ?? -1;
+        show.themdbId = found.id ?? -1;
       } catch (error) {
         logger.error(
           {
@@ -374,15 +402,63 @@ export class ScanSeriesUseCase {
   private extractSeriesNameAndYear(root: string): { name: string; year: string } {
     let name: string = root.split(/[/\\]/).pop() ?? '';
     const pattern = /^(.*?)(?:\s(\d{4}))?$/;
-    let year = '1';
+    let year = '';
     const matcher = name.replace(/[()]/g, '').match(pattern);
 
     if (matcher) {
       name = matcher[1];
-      year = matcher[2] ?? '1';
+      year = matcher[2] ?? '';
     }
 
     return { name, year };
+  }
+
+  /** What the files say about the series, to tell it apart from others with a similar name */
+  private async buildSeriesQuery(
+    parsed: { name: string; year: string },
+    videoFiles: string[],
+  ): Promise<SeriesQuery> {
+    const files = videoFiles
+      .filter((file) => !EXTRAS_FOLDER.test(path.basename(path.dirname(file))))
+      .sort();
+    const numbered = files.flatMap((file) => {
+      const [episode, season] = this.extractEpisodeSeason(path.parse(file).name);
+      return Number.isNaN(episode) ? [] : [{ file, season, episode }];
+    });
+
+    // The name written before the number of the episode: "[Group] Name - 01", "Name S01E01"
+    const fileName = path
+      .parse(numbered[0]?.file ?? videoFiles[0])
+      .name.replace(/\[[^\]]*\]|\([^)]*\)/g, ' ')
+      .replace(/[._]/g, ' ');
+    const nameInFiles = /^(.*?)(?:\bs\d{1,4}\s*ep?\d|\s-\s*\d)/i.exec(fileName)?.[1].replace(/[\s\-–—]+$/, '')
+      .trim();
+    const names = [parsed.name.trim()];
+    if (nameInFiles && nameInFiles.toLowerCase() !== names[0].toLowerCase()) {
+      names.push(nameInFiles);
+    }
+
+    return {
+      names,
+      year: parsed.year || undefined,
+      // Specials are often longer or shorter than the episodes
+      runtime: await this.getEpisodeRuntime(
+        numbered.filter(({ season }) => season !== 0).map(({ file }) => file),
+      ),
+      episodes: numbered.map(({ season, episode }) => ({ season, episode })),
+    };
+  }
+
+  /** Median of a few episodes: the first one is often longer than the rest */
+  private async getEpisodeRuntime(files: string[]): Promise<number | undefined> {
+    const samples = new Set([files[0], files[Math.floor(files.length / 2)], files.at(-1)]);
+    const runtimes = (
+      await Promise.all([...samples].map((file) => (file ? getOnlyRuntime(file) : 0)))
+    )
+      .filter((runtime) => runtime > 0)
+      .sort((a, b) => a - b);
+
+    return runtimes[Math.floor((runtimes.length - 1) / 2)];
   }
 
   private async cleanupInvalidSeries(library: Library, show: Series, root: string): Promise<void> {
@@ -460,7 +536,7 @@ export class ScanSeriesUseCase {
     let skippedFiles = 0;
     const batchUpdates: EpisodeBatchUpdate[] = [];
 
-    for (const resolution of resolutions) {
+    for (let resolution of resolutions) {
       const alreadyAnalyzed = library.analyzedFiles[resolution.videoSrc];
       const hasEpisode = alreadyAnalyzed
         ? await this.episodesRepo.findByVideoSrc(resolution.videoSrc)
@@ -469,6 +545,11 @@ export class ScanSeriesUseCase {
       if (alreadyAnalyzed && hasEpisode) {
         skippedFiles++;
         continue;
+      }
+
+      if (!resolution.seasonMetadata || !resolution.episodeMetadata) {
+        resolution =
+          (await this.resolveUnlistedEpisode(library, resolution, seasonsMetadata)) ?? resolution;
       }
 
       if (!resolution.seasonMetadata || !resolution.episodeMetadata) {
@@ -528,7 +609,7 @@ export class ScanSeriesUseCase {
     }
 
     // Post-processing: rename seasons
-    await this.postProcessSeasons(show, episodesGroup);
+    await this.postProcessSeasons(show, episodesGroup, library.language);
   }
 
   /**
@@ -540,7 +621,8 @@ export class ScanSeriesUseCase {
     show: Series,
     resolution: EpisodeResolution,
   ): Promise<EpisodeBatchUpdate | null> {
-    const { videoSrc, seasonMetadata, episodeMetadata, realSeason, realEpisode } = resolution;
+    const { videoSrc, seasonMetadata, episodeMetadata, realSeason, realEpisode, metadataSource } =
+      resolution;
 
     if (!seasonMetadata || !episodeMetadata) {
       logger.warn(
@@ -556,7 +638,13 @@ export class ScanSeriesUseCase {
     }
 
     // Ensure season exists
-    const season = await this.ensureSeason(show, seasonMetadata, realSeason, realEpisode);
+    const season = await this.ensureSeason(
+      show,
+      seasonMetadata,
+      realSeason,
+      realEpisode,
+      library.language,
+    );
     if (!season) {
       logger.error(
         {
@@ -576,6 +664,7 @@ export class ScanSeriesUseCase {
       realEpisode,
       library,
       videoSrc,
+      metadataSource === 'special' ? episodeMetadata : undefined,
     );
     if (!episode) {
       logger.error(
@@ -613,6 +702,15 @@ export class ScanSeriesUseCase {
 
     // Extract media info for new video (tracks, codec, runtime)
     await this.ensureMediaInfo(video, videoSrc);
+
+    // Without metadata there is nothing to download: only the thumbnail, taken from the video
+    if (metadataSource === 'none') {
+      await this.ensureFrameThumbnail(video, videoSrc);
+      return null;
+    }
+    if (metadataSource === 'special' && !episodeMetadata.still_path) {
+      await this.ensureFrameThumbnail(video, videoSrc);
+    }
 
     // Return data for batch update
     return {
@@ -660,6 +758,7 @@ export class ScanSeriesUseCase {
   private async postProcessSeasons(
     show: Series,
     episodesGroup: EpisodeGroupResponse | undefined,
+    language?: string,
   ): Promise<void> {
     const seasons = await this.seasonsRepo.findSeasonsBySeriesId(show.id);
     if (!seasons) {
@@ -685,7 +784,7 @@ export class ScanSeriesUseCase {
       // Apply default season numbering due to duplicate names
       for (const season of seasons) {
         if (season.seasonNumber !== 0) {
-          const newName = `Season ${season.seasonNumber}`;
+          const newName = localizeSeasonName('', season.seasonNumber, language);
           if (season.name !== newName) {
             season.name = newName;
             await this.seasonsRepo.update(season.id, season);
@@ -701,7 +800,7 @@ export class ScanSeriesUseCase {
     logger.info({ videoId: video.id, filePath }, 'Extracting media info for video');
 
     try {
-      const mediaInfo = await getMediaInfo(filePath, false);
+      const mediaInfo = await getMediaInfo(filePath);
       if (!mediaInfo) {
         logger.warn({ filePath }, 'getMediaInfo returned no data for episode video');
         return;
@@ -710,11 +809,25 @@ export class ScanSeriesUseCase {
       video.videoTracks = mediaInfo.videoTracks;
       video.subtitleTracks = mediaInfo.subtitleTracks;
       video.audioTracks = mediaInfo.audioTracks;
+      video.chapters = mediaInfo.chapters;
       video.runtime = mediaInfo.duration;
       await this.videoRepo.update(video.id, video);
     } catch (_e) {
       logger.warn({ filePath }, 'Failed to extract media info for episode video');
     }
+  }
+
+  private async ensureFrameThumbnail(video: Video, filePath: string): Promise<void> {
+    if (video.imgSrc?.startsWith('resources/img/thumbnails/')) return;
+
+    // The runtime of a video is stored in minutes
+    const time = Math.floor((video.runtime ?? 0) * 60 * THUMBNAIL_POSITION);
+    const thumbnail = await videoExtractionService.generateVideoThumbnail(video.id, filePath, time);
+    if (!thumbnail) return;
+
+    video.imgSrc = thumbnail;
+    video.imgUrls = [thumbnail];
+    await this.videoRepo.update(video.id, video);
   }
 
   //#endregion
@@ -729,23 +842,25 @@ export class ScanSeriesUseCase {
     seasonMetadata: TvSeasonResponse,
     realSeason?: number,
     realEpisode?: number,
+    /** Language of the library: generic names ("Season 2") are stored in it */
+    language?: string,
   ): Promise<Season | null> {
+    // The season written in the file name (S02E05), or the one of the metadata when the file only
+    // has an absolute number. The same number must be used to look for the season and to create it,
+    // otherwise every episode creates a new season.
+    const seasonNumber = realEpisode !== -1 ? (realSeason ?? seasonMetadata.season_number ?? 0) : (seasonMetadata.season_number ?? 0);
+
     const seasons = await this.seasonsRepo.findSeasonsBySeriesId(show.id);
-    let season: Season | null =
-      seasons?.find((s: Season) =>
-        realEpisode !== -1 && realSeason
-          ? s.seasonNumber === realSeason
-          : s.seasonNumber === seasonMetadata.season_number,
-      ) ?? null;
+    let season: Season | null = seasons?.find((s: Season) => s.seasonNumber === seasonNumber) ?? null;
 
     if (season) return season;
 
     season = await this.seasonsRepo.create({
       seriesId: show.id,
-      name: seasonMetadata.name ?? '',
+      name: localizeSeasonName(seasonMetadata.name, seasonNumber, language),
       year: seasonMetadata.episodes?.[0]?.air_date ?? '',
       overview: seasonMetadata.overview ?? show.overview,
-      seasonNumber: realEpisode !== -1 ? (realSeason ?? 0) : (seasonMetadata.season_number ?? 0),
+      seasonNumber,
     });
 
     if (!season) return null;
@@ -769,15 +884,18 @@ export class ScanSeriesUseCase {
     realEpisode: number | undefined,
     library: Library,
     videoSrc: string,
+    special?: Episode,
   ): Promise<EpisodeLocal | null> {
     const episodes = await this.episodesRepo.findAllBySeasonId(season.id);
 
+    // The number of the file wins over the one of the metadata. 0 is a valid number (S02E00)
+    const episodeNumber =
+      realEpisode !== undefined && realEpisode !== -1
+        ? realEpisode
+        : (episodeMetadata.episode_number ?? 0);
+
     let episode: EpisodeLocal | null =
-      episodes?.find((ep) =>
-        realEpisode && realEpisode !== -1
-          ? ep.episodeNumber === realEpisode
-          : ep.episodeNumber === episodeMetadata.episode_number,
-      ) ?? null;
+      episodes?.find((ep) => ep.episodeNumber === episodeNumber) ?? null;
 
     if (episode) return episode;
 
@@ -789,8 +907,11 @@ export class ScanSeriesUseCase {
       overview: episodeMetadata.overview ?? '',
       year: episodeMetadata.air_date ?? '',
       score: episodeMetadata.vote_average ? (episodeMetadata.vote_average * 10.0) / 10.0 : 0,
-      episodeNumber:
-        realEpisode && realEpisode !== -1 ? realEpisode : (episodeMetadata.episode_number ?? 0),
+      episodeNumber,
+      ...(special && {
+        metadataSeason: special.season_number,
+        metadataEpisode: special.episode_number,
+      }),
     });
 
     if (!episode) return null;
@@ -828,7 +949,8 @@ export class ScanSeriesUseCase {
   }> {
     let seasonMetadata: TvSeasonResponse | null = null;
     let episodeMetadata: Episode | null = null;
-    let realSeason: number | undefined = 0;
+    // Only set when the file name has the season (S00E05): season 0 (specials) is a real season
+    let realSeason: number | undefined;
     let realEpisode: number | undefined = -1;
 
     const fullName = path.parse(videoSrc).name;
@@ -847,7 +969,7 @@ export class ScanSeriesUseCase {
     }
 
     // Absolute number
-    if (!seasonEpisode[1]) {
+    if (seasonEpisode[1] === undefined) {
       const absoluteNumber = seasonEpisode[0];
       realEpisode = absoluteNumber;
 
@@ -910,6 +1032,51 @@ export class ScanSeriesUseCase {
     }
 
     return { seasonMetadata, episodeMetadata, realSeason, realEpisode };
+  }
+
+  /**
+   * Resolves a file whose season and episode are not in TMDb. The file is registered as it is
+   * numbered on disk, with the metadata of the special it corresponds to if there is a clear one.
+   */
+  private async resolveUnlistedEpisode(
+    library: Library,
+    resolution: EpisodeResolution,
+    seasonsMetadata: TvSeasonResponse[],
+  ): Promise<EpisodeResolution | null> {
+    const { videoSrc, realSeason, realEpisode } = resolution;
+    if (realSeason === undefined || realEpisode === undefined) return null;
+    // Only for explicit numbers: other names with two numbers are not a reliable season and episode
+    if (!EXPLICIT_SEASON_EPISODE.test(path.parse(videoSrc).name)) return null;
+
+    const seasonMetadata =
+      seasonsMetadata.find((s) => s.season_number === realSeason) ??
+      ({
+        season_number: realSeason,
+        name: localizeSeasonName('', realSeason, library.language),
+        episodes: [],
+      } as TvSeasonResponse);
+
+    const special = matchSpecialEpisode(
+      seasonsMetadata,
+      realSeason,
+      realEpisode,
+      await getOnlyRuntime(videoSrc),
+    );
+    if (special) {
+      return { ...resolution, seasonMetadata, episodeMetadata: special, metadataSource: 'special' };
+    }
+
+    const label = library.language.startsWith('es') ? 'Episodio' : 'Episode';
+    return {
+      ...resolution,
+      seasonMetadata,
+      episodeMetadata: {
+        name: `${label} ${realEpisode}`,
+        season_number: realSeason,
+        episode_number: realEpisode,
+      },
+      metadataSource: 'none',
+    };
   }
 
   /**
@@ -1032,7 +1199,7 @@ export class ScanSeriesUseCase {
           episode = parseInt(match[2] ?? match[1], 10);
           season = match[2] ? parseInt(match[1], 10) : undefined;
         }
-        return season ? [episode, season] : [episode];
+        return season !== undefined ? [episode, season] : [episode];
       }
     }
 
