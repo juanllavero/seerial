@@ -1,15 +1,3 @@
-import type { ArtworkEntity } from '@/api/v1/shared/infrastructure/services/artwork/ArtworkService';
-import type { ArtworkSlot } from '@/api/v1/shared/infrastructure/services/artwork/artworkFiles';
-import {
-  commitThemeMedia,
-  findInSlot,
-  findThemeMedia,
-  removeTemporaryFiles,
-  temporaryStem,
-  type ThemeKind,
-  type ThemeOwner,
-  themeMediaSlot,
-} from '@/api/v1/shared/infrastructure/services/artwork/themeMedia';
 import { spawn } from 'node:child_process';
 import fsPromises from 'node:fs/promises';
 import path from 'node:path';
@@ -20,8 +8,21 @@ import {
   notificationService,
 } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { resolveFfmpegPath } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/nativeFfmpeg';
+import type { ArtworkEntity } from '@/api/v1/shared/infrastructure/services/artwork/ArtworkService';
+import type { ArtworkSlot } from '@/api/v1/shared/infrastructure/services/artwork/artworkFiles';
+import {
+  commitThemeMedia,
+  findInSlot,
+  findThemeMedia,
+  removeTemporaryFiles,
+  type ThemeKind,
+  type ThemeOwner,
+  temporaryStem,
+  themeMediaSlot,
+} from '@/api/v1/shared/infrastructure/services/artwork/themeMedia';
 import { scanActivity } from '@/api/v1/shared/infrastructure/services/ScanActivityTracker';
 import { WriteQueue } from '@/api/v1/shared/infrastructure/services/WriteQueue';
+import { prepareBackgroundVideo } from '@/api/v1/videos/infrastructure/services/backgroundVideo';
 import type { MediaSearchResult } from '@/data/interfaces/SearchResults';
 import logger from '@/utils/logger';
 import type { DownloaderServicePort } from '../../../application/ports/DownloaderServicePort';
@@ -327,7 +328,7 @@ export class DownloaderServiceImpl implements DownloaderServicePort {
           // Clean partially downloaded file
           try {
             if (fileSystemService.existsSync(ytDlpPath)) fileSystemService.deleteFile(ytDlpPath);
-          } catch { }
+          } catch {}
           reject(err);
         });
     });
@@ -434,11 +435,25 @@ export class DownloaderServiceImpl implements DownloaderServicePort {
     fileSystemService.createFolder(slot.folder);
 
     const stem = temporaryStem(slot);
-    const [format, extension] =
-      kind === 'theme' ? ['bestaudio/best', 'opus'] : ['bestvideo*+bestaudio/best', 'webm'];
+    // Background videos are played by web views: H.264 and AAC in MP4 is what all of them decode
+    // (AV1 needs an optional extension on Windows, VP9 and WebM are not for every Mac), and a
+    // background does not need more than 1080p
+    const formatArgs =
+      kind === 'theme'
+        ? ['-f', 'bestaudio/best', '-o', `${stem}.opus`]
+        : [
+            '-f',
+            'bv*+ba/b',
+            '-S',
+            'res:1080,vcodec:h264,acodec:aac',
+            '--merge-output-format',
+            'mp4',
+            '-o',
+            `${stem}.%(ext)s`,
+          ];
 
     const command = downloaderService.getYtDlpPath();
-    const args = ['-f', format, '-o', `${stem}.${extension}`, url, '-q', '--progress'];
+    const args = [...formatArgs, url, '-q', '--progress'];
 
     if (ffmpegLocation) {
       args.push('--ffmpeg-location', ffmpegLocation);
@@ -447,7 +462,12 @@ export class DownloaderServiceImpl implements DownloaderServicePort {
     args.push(...YT_DLP_JS_RUNTIME_ARGS);
 
     const finished = this.downloadContent(command, args, notify ?? null, (succeeded) => {
-      if (succeeded) return commitThemeMedia(slot, kind, stem, { overwrite }) !== null;
+      if (succeeded) {
+        const file = commitThemeMedia(slot, kind, stem, { overwrite });
+        // Ready before a client asks for it, in case it has to be converted
+        if (file && kind === 'video') void prepareBackgroundVideo(file);
+        return file !== null;
+      }
       removeTemporaryFiles(stem);
       return false;
     });

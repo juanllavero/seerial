@@ -1,4 +1,9 @@
-import { getSignedSongStreamUrl, useGetMediaBackground, useGetSeries } from '@seerial/api';
+import {
+  getSignedSongStreamUrl,
+  getSignedVideoStreamUrlPassthrough,
+  useGetMediaBackground,
+  useGetSeries,
+} from '@seerial/api';
 import type { Movie, Season, Series } from '@seerial/domain';
 import { Download } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -25,14 +30,28 @@ interface ThemeMediaFile {
   inherited: boolean;
 }
 
-/** Plays the theme song of a content, streamed through a signed URL like the songs */
-function ThemeSongPlayer({ contentId, fileName }: { contentId: string; fileName: string }) {
+interface ThemeMediaPlayerProps {
+  kind: ThemeMediaKind;
+  contentId: string;
+  fileName: string;
+}
+
+/** Signed URL of the theme song or background video of a content */
+const signedThemeMediaUrl = (kind: ThemeMediaKind, localId: string) =>
+  kind === 'music'
+    ? getSignedSongStreamUrl({ filePath: 'none', localId, isWeb: true, expiresIn: '30m' })
+    : // The server may have to convert the video first: this can take a while the first time
+      getSignedVideoStreamUrlPassthrough({ filePath: 'none', localId, expiresIn: '30m' });
+
+/** Plays the theme song or background video of a content, streamed through a signed URL */
+function ThemeMediaPlayer({ kind, contentId, fileName }: ThemeMediaPlayerProps) {
   const [src, setSrc] = useState('');
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new file (another download) needs a new URL
   useEffect(() => {
     let cancelled = false;
-    getSignedSongStreamUrl({ filePath: 'none', localId: contentId, isWeb: true, expiresIn: '30m' })
+    setSrc('');
+    signedThemeMediaUrl(kind, contentId)
       .then((url) => {
         if (!cancelled) setSrc(url);
       })
@@ -43,7 +62,15 @@ function ThemeSongPlayer({ contentId, fileName }: { contentId: string; fileName:
     return () => {
       cancelled = true;
     };
-  }, [contentId, fileName]);
+  }, [kind, contentId, fileName]);
+
+  if (kind === 'video') {
+    if (!src) return <Skeleton className="aspect-video w-full rounded-lg" />;
+    return (
+      // biome-ignore lint/a11y/useMediaCaption: a background video has no captions
+      <video controls playsInline className="aspect-video w-full rounded-lg bg-black" src={src} />
+    );
+  }
 
   if (!src) return <Skeleton className="h-12 w-full" />;
 
@@ -97,12 +124,11 @@ function ThemeMediaSection({ kind, target, onDownload }: ThemeMediaSectionProps)
 
     return (
       <div className="w-full space-y-2">
-        {/* The web client does not play background videos: only the file is listed */}
+        <ThemeMediaPlayer kind={kind} contentId={target.id} fileName={data.fileName} />
         <p className="text-muted-foreground truncate text-sm">{data.fileName}</p>
         {data.inherited && (
           <p className="text-muted-foreground text-xs">{t('themeMediaFromSeries')}</p>
         )}
-        {kind === 'music' && <ThemeSongPlayer contentId={target.id} fileName={data.fileName} />}
       </div>
     );
   };
