@@ -42,6 +42,21 @@ modules/seerial-player/ Local Expo Module (Swift): audio engine + AirPlay and vo
   with spatial audio and head tracking. Downloaded songs play from the device.
 - **Offline**: `expo-sqlite` (metadata, lyrics, covers) + `expo-file-system` background downloads.
 
+## Installing it from GitHub (automatic updates)
+
+Every push to `main` that changes the app publishes an unsigned `.ipa` in the
+`mobile-v<version>` release (GitHub Actions, `.github/workflows/release.yml`). iOS cannot update a
+sideloaded app by itself, so the update channel is an **AltStore / SideStore source**:
+
+1. Install [AltStore](https://altstore.io) or [SideStore](https://sidestore.io) on the iPhone.
+2. Add this source (Browse › Sources › +):
+   `https://github.com/<owner>/<repo>/releases/download/mobile-channel/source.json`
+3. Install **Seerial Music** from it. New versions show up in the store, which signs and installs
+   them when it refreshes the apps (with a free Apple ID that also renews the 7-day signature).
+
+The `.ipa` can also be downloaded from the release and signed with any other tool (Sideloadly,
+Feather...).
+
 ## Running it on an iPhone (macOS)
 
 Requirements: macOS with **Xcode 26+**, CocoaPods (`brew install cocoapods`), Node 22+, pnpm,
