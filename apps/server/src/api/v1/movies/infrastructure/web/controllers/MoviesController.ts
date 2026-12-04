@@ -15,7 +15,7 @@ import {
   Route,
   Security,
   Tags,
-} from 'tsoa';
+} from '@tsoa/runtime';
 import {
   externalSearchService,
   useCases,

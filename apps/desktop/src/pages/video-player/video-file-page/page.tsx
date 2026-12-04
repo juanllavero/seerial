@@ -14,6 +14,7 @@ import {
 } from '@/shared/components/details/details-background-mpv';
 import Loading from '@/shared/components/loading';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
+import { playAfterDelay, preparePlaybackHold } from '@/shared/utils/playback-delay';
 import { useAppSettingsMpv } from '../../../features/video-player/hooks/use-app-settings-mpv';
 
 const LOAD_TIMEOUT_MS = 45000;
@@ -115,6 +116,7 @@ function VideoPlayerFilePage() {
         });
         // The server answers with an empty URL when the file is unknown or not accessible
         if (!url) throw new Error('The server did not provide a stream URL for this file');
+        await preparePlaybackHold();
         const [_, ready] = await Promise.all([
           mpv.loadUrl(`${serverUrl}${url}`),
           mpv.waitForReady(LOAD_TIMEOUT_MS),
@@ -128,7 +130,7 @@ function VideoPlayerFilePage() {
         }
 
         // A previous EOF/error leaves mpv paused (keep-open): a (re)load must always start playing
-        await mpv.play();
+        void playAfterDelay().catch(console.error);
 
         lastKnownPositionRef.current = resumeAt;
         dispatchPlayerViewState({
@@ -149,7 +151,7 @@ function VideoPlayerFilePage() {
         }
       }
     },
-    [filePath, collectionId, serverUrl, mpv.loadUrl, mpv.setPosition, mpv.waitForReady, mpv.play],
+    [filePath, collectionId, serverUrl, mpv.loadUrl, mpv.setPosition, mpv.waitForReady],
   );
 
   useEffect(() => {

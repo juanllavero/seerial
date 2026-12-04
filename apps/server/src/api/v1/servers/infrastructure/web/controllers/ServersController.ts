@@ -1,5 +1,5 @@
 import type { User } from '@seerial/domain';
-import { Body, Controller, Get, Patch, Path, Route, Security, Tags } from 'tsoa';
+import { Body, Controller, Get, Patch, Path, Route, Security, Tags } from '@tsoa/runtime';
 import {
   fileSystemService,
   tmdbApiClient,
@@ -133,6 +133,7 @@ export class ServersController extends Controller {
     @Body() body: UpdateServerDTO,
   ): Promise<ApiResponse<Server>> {
     const result = await useCases.updateServer().execute(id, body);
+    await ServerConfigService.refreshRemoteAccess();
     return ApiResponse.success(result, messages.success.update);
   }
 }

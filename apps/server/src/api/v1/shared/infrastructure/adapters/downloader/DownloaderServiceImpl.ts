@@ -71,6 +71,18 @@ const YT_DLP_UPDATE_TIMEOUT_MS = 180_000;
 // A real yt-dlp binary is ~18 MB: anything tiny is an error page or a cut download
 const MIN_YT_DLP_SIZE_BYTES = 1_000_000;
 
+/**
+ * Settles when the yt-dlp binary is in its place: its first download, or the swap of an update.
+ * yt-dlp is prepared in the background (see `prepareYoutubeDownloader`): what runs it waits for this
+ * instead of the startup of the server waiting for the network.
+ */
+let ytDlpInPlace: Promise<unknown> = Promise.resolve();
+
+/** Waits until yt-dlp can be run. Never throws: a failed download is noticed when running it */
+export async function whenYtDlpInPlace(): Promise<void> {
+  await ytDlpInPlace.catch(() => {});
+}
+
 function normalizeSearchQuery(input: string): string {
   return input.trim().replace(/\s+/g, ' ').slice(0, MAX_SEARCH_QUERY_LENGTH);
 }
@@ -178,6 +190,18 @@ export class DownloaderServiceImpl implements DownloaderServicePort {
    * is what the downloaded binary was reported as). The new release is downloaded next to the old
    * one and swapped in only when complete, so a failed update never leaves the server without it.
    */
+  /**
+   * Downloads yt-dlp when missing and then updates it, in the background: it does not hold the
+   * startup. What runs yt-dlp waits for it (`whenYtDlpInPlace`) only while it is not in its place.
+   */
+  prepareYoutubeDownloader(): void {
+    const download = this.downloadYoutubeDownloader();
+    ytDlpInPlace = download;
+    download
+      .catch((error) => downloaderLogger.error({ error }, 'Could not download yt-dlp'))
+      .then(() => this.updateYoutubeDownloader());
+  }
+
   async updateYoutubeDownloader(timeoutMs = YT_DLP_UPDATE_TIMEOUT_MS): Promise<void> {
     const ytDlpPath = this.getYtDlpPath();
     if (!fileSystemService.existsSync(ytDlpPath)) return;
@@ -220,17 +244,22 @@ export class DownloaderServiceImpl implements DownloaderServicePort {
     }
     if (process.platform !== 'win32') await fsPromises.chmod(downloaded, 0o755);
 
-    // A running executable cannot be overwritten on Windows, but it can be renamed
-    const previous = `${ytDlpPath}.old`;
-    await fsPromises.rm(previous, { force: true }).catch(() => {});
-    await fsPromises.rename(ytDlpPath, previous);
-    try {
-      await fsPromises.rename(downloaded, ytDlpPath);
-    } catch (error) {
-      await fsPromises.rename(previous, ytDlpPath); // Put the working one back
-      throw error;
-    }
-    await fsPromises.rm(previous, { force: true }).catch(() => {});
+    // A running executable cannot be overwritten on Windows, but it can be renamed. For a moment
+    // there is no binary: what runs yt-dlp waits for the swap
+    const swap = (async () => {
+      const previous = `${ytDlpPath}.old`;
+      await fsPromises.rm(previous, { force: true }).catch(() => {});
+      await fsPromises.rename(ytDlpPath, previous);
+      try {
+        await fsPromises.rename(downloaded, ytDlpPath);
+      } catch (error) {
+        await fsPromises.rename(previous, ytDlpPath); // Put the working one back
+        throw error;
+      }
+      await fsPromises.rm(previous, { force: true }).catch(() => {});
+    })();
+    ytDlpInPlace = swap;
+    await swap;
 
     downloaderLogger.info({ from: current, to: latest }, 'yt-dlp updated');
   }
@@ -340,6 +369,7 @@ export class DownloaderServiceImpl implements DownloaderServicePort {
       return [];
     }
 
+    await whenYtDlpInPlace();
     const ytDlpPath = downloaderService.getYtDlpPath();
     const searchArgs = [
       `ytsearch${numberOfResults > 0 ? numberOfResults : 1}:${safeQuery}`,
@@ -452,6 +482,7 @@ export class DownloaderServiceImpl implements DownloaderServicePort {
             `${stem}.%(ext)s`,
           ];
 
+    await whenYtDlpInPlace();
     const command = downloaderService.getYtDlpPath();
     const args = [...formatArgs, url, '-q', '--progress'];
 

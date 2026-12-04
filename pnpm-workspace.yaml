@@ -54,4 +54,7 @@ onlyBuiltDependencies:
 
 overrides:
   body-parser@>=2.2.0 <2.2.1: ">=2.2.1"
+  # tsoa 7.0.0-alpha.0 asks for "@tsoa/cli: ^7.0.0-alpha.0", which takes the rc: its generator
+  # does not match @tsoa/runtime alpha (@Query became the HTTP QUERY method) and breaks `tsoa routes`
+  "@tsoa/cli": 7.0.0-alpha.0
   form-data@<2.5.4: ">=2.5.4"

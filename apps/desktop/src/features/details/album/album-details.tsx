@@ -1,8 +1,9 @@
 import { useGetAnimatedArtwork } from '@seerial/api';
 import { type Album, type DetailsData, formatDate, type LibraryType } from '@seerial/domain';
 import { useGradientStore, useMusicStore, useServerStore } from '@seerial/stores';
-import { Ellipsis, PlayIcon, Shuffle } from 'lucide-react';
+import { PlayIcon, Shuffle } from 'lucide-react';
 import { memo, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { shallow } from 'zustand/shallow';
 import { DetailsWithRelatedContent, useRelatedContent } from '@/features/details';
@@ -15,7 +16,7 @@ import FlexBox from '@/shared/components/ui/flex-box';
 import Image from '@/shared/components/ui/image';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
 import { useSettingsStore } from '@/shared/stores';
-import SongsList from './components/songs-list';
+import SongsList, { getPlaybackQueue } from './components/songs-list';
 
 interface AlbumDetailsProps {
   album: Album | undefined;
@@ -120,6 +121,18 @@ function AlbumDetailsContent({
   const miniPlayerActive = useMusicStore((state) => state.isShown && !state.isExpanded);
   const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
   const [videoBlobUrl, setVideoBlobUrl] = useState<string | null>(null);
+  const { t } = useTranslation();
+
+  /** Plays the album from its first song, or from a random one with the queue shuffled. */
+  const playAlbum = (shuffle: boolean) => {
+    const queue = getPlaybackQueue(album?.songs ?? [], keepSongOrder);
+    const song = queue[shuffle ? Math.floor(Math.random() * queue.length) : 0];
+    if (!album || !song) return;
+
+    const { setIsShuffling, setPlaybackContext } = useMusicStore.getState();
+    setIsShuffling(shuffle);
+    setPlaybackContext(song, album, queue);
+  };
 
   // Playlists don't have a single album artwork
   const albumFolderPath = keepSongOrder ? undefined : album?.folder;
@@ -188,24 +201,17 @@ function AlbumDetailsContent({
           <FlexBox gap={1} padding="0 4rem" className="pt-[3dvh]!">
             <NavigationButton
               customKey={NavigationFocusKeys.details.playButton}
-              text={'Reproducir'}
+              text={t('playButton')}
               icon={<PlayIcon fill="currentColor" size={'3dvh'} />}
+              onClick={() => playAlbum(false)}
               hideText
               animateText
             />
             <NavigationButton
               customKey={NavigationFocusKeys.details.markWatchedButton}
-              text={'Marcar como visto'}
-              icon={<Shuffle size={'3vh'} />}
-              onClick={() => console.log('Mark as watched')}
-              hideText
-              animateText
-            />
-            <NavigationButton
-              customKey={NavigationFocusKeys.details.optionsButton}
-              icon={<Ellipsis size={'3dvh'} />}
-              hideText
-              animateText
+              text={t('shuffle')}
+              icon={<Shuffle size={'3dvh'} />}
+              onClick={() => playAlbum(true)}
               onArrowPress={(direction) => {
                 if (direction === 'right' && hasRelatedContent) {
                   navigateToRelated();
@@ -213,6 +219,8 @@ function AlbumDetailsContent({
                 }
                 return true;
               }}
+              hideText
+              animateText
             />
           </FlexBox>
 

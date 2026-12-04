@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Patch, Path, Route, Security, Tags } from 'tsoa';
+import { Body, Controller, Get, Patch, Path, Route, Security, Tags } from '@tsoa/runtime';
 import { useCases } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { NotFoundException } from '@/api/v1/shared/infrastructure/web/exceptions/HTTPExceptions';
 import { ApiResponse } from '@/api/v1/shared/infrastructure/web/http/APIResponse';

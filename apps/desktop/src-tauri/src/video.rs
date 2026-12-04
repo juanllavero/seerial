@@ -804,6 +804,39 @@ pub fn set_audio_exclusive(state: State<MpvState>, enabled: bool) -> Result<(), 
     state.with_mpv(|mpv| apply_audio_passthrough(mpv, enabled))
 }
 
+/// Keeps sending silence to the audio device while paused, so a receiver can lock onto the format
+/// during the pause that precedes playback.
+#[cfg_attr(not(target_os = "macos"), tauri::command)]
+#[cfg_attr(target_os = "macos", tauri::command(async))]
+pub fn set_audio_stream_silence(state: State<MpvState>, enabled: bool) -> Result<(), String> {
+    state.with_mpv(|mpv| mpv.set_property("audio-stream-silence", enabled))
+}
+
+#[cfg_attr(not(target_os = "macos"), tauri::command)]
+#[cfg_attr(target_os = "macos", tauri::command(async))]
+pub fn is_paused(state: State<MpvState>) -> Result<bool, String> {
+    state.with_mpv(|mpv| mpv.get_property("pause"))
+}
+
+/// mpv id of the audio track that is playing.
+#[cfg_attr(not(target_os = "macos"), tauri::command)]
+#[cfg_attr(target_os = "macos", tauri::command(async))]
+pub fn get_audio_track(state: State<MpvState>) -> Result<i64, String> {
+    state.with_mpv(|mpv| mpv.get_property("aid"))
+}
+
+/// What is sent to the audio device: format (e.g. "spdif-truehd"), sample rate and channels.
+#[cfg_attr(not(target_os = "macos"), tauri::command)]
+#[cfg_attr(target_os = "macos", tauri::command(async))]
+pub fn get_audio_output_format(state: State<MpvState>) -> Result<String, String> {
+    state.with_mpv(|mpv| {
+        let format: String = mpv.get_property("audio-out-params/format")?;
+        let rate: i64 = mpv.get_property("audio-out-params/samplerate")?;
+        let channels: i64 = mpv.get_property("audio-out-params/channel-count")?;
+        Ok(format!("{format}/{rate}/{channels}"))
+    })
+}
+
 /// Codecs sent bit-for-bit to the receiver. TrueHD carries Dolby Atmos (MAT), E-AC-3 carries
 /// Dolby Digital Plus/Atmos (JOC) and DTS-HD also covers DTS:X. `dts-hd` implies the DTS core.
 const PASSTHROUGH_CODECS: &str = "ac3,eac3,dts,dts-hd,truehd";

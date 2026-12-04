@@ -13,7 +13,7 @@ import {
   Route,
   Security,
   Tags,
-} from 'tsoa';
+} from '@tsoa/runtime';
 import { useCases } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { scanActivity } from '@/api/v1/shared/infrastructure/services/ScanActivityTracker';
 import { AccessControlService } from '@/api/v1/shared/infrastructure/services/AccessControlService';

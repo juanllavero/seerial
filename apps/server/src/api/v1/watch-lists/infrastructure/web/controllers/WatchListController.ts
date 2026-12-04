@@ -1,5 +1,5 @@
 import type { Request as ExpressRequest } from 'express';
-import { Body, Controller, Patch, Request, Route, Security, Tags } from 'tsoa';
+import { Body, Controller, Patch, Request, Route, Security, Tags } from '@tsoa/runtime';
 import { useCases } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { AccessControlService } from '@/api/v1/shared/infrastructure/services/AccessControlService';
 import { ApiResponse } from '@/api/v1/shared/infrastructure/web/http/APIResponse';

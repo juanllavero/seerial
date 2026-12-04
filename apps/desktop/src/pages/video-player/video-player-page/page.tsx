@@ -23,6 +23,7 @@ import {
 import Loading from '@/shared/components/loading';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
 import { useSettingsStore } from '@/shared/stores/settings.store';
+import { playAfterDelay, preparePlaybackHold } from '@/shared/utils/playback-delay';
 import { isGenuineEnd } from '@/shared/utils/playback-end';
 import { useAppSettingsMpv } from '../../../features/video-player/hooks/use-app-settings-mpv';
 
@@ -156,6 +157,7 @@ function useVideoPlayerPageController({
 
       try {
         const url = await getSignedStreamUrl(videoToPlay);
+        await preparePlaybackHold();
         const [_, ready] = await Promise.all([mpv.loadUrl(url), mpv.waitForReady(LOAD_TIMEOUT_MS)]);
         if (!ready) {
           throw new Error('Timed out waiting for video to become ready');
@@ -167,7 +169,7 @@ function useVideoPlayerPageController({
         }
 
         // A previous EOF/error leaves mpv paused (keep-open): a (re)load must always start playing
-        await mpv.play();
+        void playAfterDelay().catch(console.error);
 
         lastKnownPositionRef.current = resumeAt;
         lastPlayingPositionRef.current = resumeAt;
@@ -189,7 +191,7 @@ function useVideoPlayerPageController({
         }
       }
     },
-    [getSignedStreamUrl, mpv.loadUrl, mpv.waitForReady, mpv.seekToKeyframe, mpv.play],
+    [getSignedStreamUrl, mpv.loadUrl, mpv.waitForReady, mpv.seekToKeyframe],
   );
 
   useEffect(() => {

@@ -185,16 +185,6 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "SubtitleUrlDTO": {
-        "dataType": "refObject",
-        "properties": {
-            "videoId": {"dataType":"string","required":true},
-            "file": {"dataType":"string","required":true},
-            "expiresIn": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"string"}]},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "VideoUrlDTO": {
         "dataType": "refObject",
         "properties": {
@@ -203,6 +193,16 @@ const models: TsoaRoute.Models = {
             "collectionId": {"dataType":"string"},
             "start": {"dataType":"double"},
             "audio": {"dataType":"double"},
+            "expiresIn": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"string"}]},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "SubtitleUrlDTO": {
+        "dataType": "refObject",
+        "properties": {
+            "videoId": {"dataType":"string","required":true},
+            "file": {"dataType":"string","required":true},
             "expiresIn": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"string"}]},
         },
         "additionalProperties": false,
@@ -749,7 +749,10 @@ const models: TsoaRoute.Models = {
             "composers": {"dataType":"array","array":{"dataType":"string"},"required":true},
             "duration": {"dataType":"double","required":true},
             "fileSrc": {"dataType":"string","required":true},
+            "coverSrc": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "year": {"dataType":"string"},
             "atmosFileSrc": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "atmosMatchGainDb": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"enum","enums":[null]}]},
             "vocalsFileSrc": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "instrumentalFileSrc": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "fileModifiedAt": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"enum","enums":[null]}]},
@@ -775,6 +778,7 @@ const models: TsoaRoute.Models = {
             "codec": {"dataType":"string"},
             "hasDolbyAtmos": {"dataType":"boolean"},
             "atmosFileSrc": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "atmosMatchGainDb": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"enum","enums":[null]}]},
             "vocalsFileSrc": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "instrumentalFileSrc": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "trackNumber": {"dataType":"double"},
@@ -1682,6 +1686,14 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ReorderPlayListsDTO": {
+        "dataType": "refObject",
+        "properties": {
+            "orderedPlayListIds": {"dataType":"array","array":{"dataType":"string"},"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "ApiResponse_PlayList_": {
         "dataType": "refObject",
         "properties": {
@@ -1719,13 +1731,6 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "ReorderPlayListsDTO": {
-        "dataType": "refObject",
-        "properties": {
-            "orderedPlayListIds": {"dataType":"array","array":{"dataType":"string"},"required":true},
-        },
-        "additionalProperties": false,
-    },
     "ReorderPlayListSongsDTO": {
         "dataType": "refObject",
         "properties": {
@@ -5817,6 +5822,37 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
             }
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsPlayListController_reorderPlayLists: Record<string, TsoaRoute.ParameterSchema> = {
+                body: {"in":"body","name":"body","required":true,"ref":"ReorderPlayListsDTO"},
+        };
+        app.put('/api/playlists/order',
+            authenticateMiddleware([{"adminAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(PlayListController)),
+            ...(fetchMiddlewares<RequestHandler>(PlayListController.prototype.reorderPlayLists)),
+
+            async function PlayListController_reorderPlayLists(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsPlayListController_reorderPlayLists, request, response });
+
+                const controller = new PlayListController();
+
+              await templateService.apiHandler({
+                methodName: 'reorderPlayLists',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsPlayListController_getById: Record<string, TsoaRoute.ParameterSchema> = {
                 id: {"in":"path","name":"id","required":true,"dataType":"string"},
                 req: {"in":"request","name":"req","required":true,"dataType":"object"},
@@ -5997,37 +6033,6 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
 
               await templateService.apiHandler({
                 methodName: 'reorderSongs',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: undefined,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsPlayListController_reorderPlayLists: Record<string, TsoaRoute.ParameterSchema> = {
-                body: {"in":"body","name":"body","required":true,"ref":"ReorderPlayListsDTO"},
-        };
-        app.put('/api/playlists/order',
-            authenticateMiddleware([{"adminAuth":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(PlayListController)),
-            ...(fetchMiddlewares<RequestHandler>(PlayListController.prototype.reorderPlayLists)),
-
-            async function PlayListController_reorderPlayLists(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsPlayListController_reorderPlayLists, request, response });
-
-                const controller = new PlayListController();
-
-              await templateService.apiHandler({
-                methodName: 'reorderPlayLists',
                 controller,
                 response,
                 next,

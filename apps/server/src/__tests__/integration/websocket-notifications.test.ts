@@ -1,6 +1,9 @@
 import http from 'node:http';
 import WebSocket from 'ws';
-import { NotificationServiceImpl } from '@/api/v1/shared/infrastructure/adapters/notification/NotificationServiceImpl';
+import {
+  NotificationServiceImpl,
+  SOCKET_PROTOCOL,
+} from '@/api/v1/shared/infrastructure/adapters/notification/NotificationServiceImpl';
 
 // NotificationServiceImpl only uses 'ws' and Node.js http – no container needed.
 
@@ -207,5 +210,67 @@ describe('NotificationServiceImpl – WebSocket (Phase 2C)', () => {
 
       expect(clients.size).toBeGreaterThanOrEqual(0);
     });
+  });
+});
+
+describe('NotificationServiceImpl – WebSocket sessions', () => {
+  let server: http.Server;
+  let service: NotificationServiceImpl;
+  let port: number;
+
+  beforeAll(async () => {
+    server = http.createServer();
+    service = new NotificationServiceImpl();
+    // Stands for authenticateSocket: a session is the cookie or the token subprotocol
+    service.init(server, async (req) => {
+      const protocols = String(req.headers['sec-websocket-protocol'] ?? '');
+      return req.headers.cookie === 'token=valid' || protocols.includes('bearer.valid');
+    });
+    await new Promise<void>((resolve) => server.listen(0, () => resolve()));
+    const addr = server.address();
+    port = typeof addr === 'object' && addr ? addr.port : 0;
+  });
+
+  afterAll(async () => {
+    const wss = (service as unknown as { wss?: { close: (cb: () => void) => void } }).wss;
+    if (wss) await new Promise<void>((resolve) => wss.close(() => resolve()));
+    await new Promise<void>((resolve, reject) =>
+      server.close((err) => (err ? reject(err) : resolve())),
+    );
+  });
+
+  const connect = (options: { protocols?: string[]; cookie?: string }) =>
+    new Promise<WebSocket>((resolve, reject) => {
+      const ws = new WebSocket(
+        `ws://localhost:${port}`,
+        options.protocols,
+        options.cookie ? { headers: { cookie: options.cookie } } : {},
+      );
+      ws.once('open', () => resolve(ws));
+      ws.once('unexpected-response', (_req, res) => reject(new Error(String(res.statusCode))));
+      ws.once('error', reject);
+    });
+
+  it('refuses a connection without a session', async () => {
+    await expect(connect({})).rejects.toThrow('401');
+    await expect(connect({ cookie: 'token=forged' })).rejects.toThrow('401');
+  });
+
+  it('accepts the session cookie, as browsers send it', async () => {
+    const ws = await connect({ cookie: 'token=valid' });
+    expect(ws.protocol).toBe('');
+    await closeClient(ws);
+  });
+
+  it('accepts the token as a subprotocol and answers with the protocol, not the token', async () => {
+    const ws = await connect({ protocols: [SOCKET_PROTOCOL, 'bearer.valid'] });
+    expect(ws.protocol).toBe(SOCKET_PROTOCOL);
+
+    const message = waitForMessage(ws);
+    await new Promise((r) => setTimeout(r, 20));
+    service.broadcast('only for sessions');
+    expect(await message).toBe('only for sessions');
+
+    await closeClient(ws);
   });
 });

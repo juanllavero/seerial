@@ -21,7 +21,7 @@ import {
   Route,
   Security,
   Tags,
-} from 'tsoa';
+} from '@tsoa/runtime';
 import { signStreamDescriptor } from '@/api/v1/music/infrastructure/web/streamDescriptor';
 import {
   catalogBrowser,

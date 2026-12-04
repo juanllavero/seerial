@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
-import { ValidateError } from 'tsoa';
+import { ValidateError } from '@tsoa/runtime';
 import { messages } from '@/config/messages';
 import logger from '@/utils/logger';
 import { HTTPCodes } from '../../../domain/types/HTTPCodes';

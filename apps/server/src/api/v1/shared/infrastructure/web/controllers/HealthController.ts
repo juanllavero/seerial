@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { Controller, Get, Route, Security, Tags } from 'tsoa';
+import { Controller, Get, Route, Security, Tags } from '@tsoa/runtime';
 import { ServerModel } from '@/api/v1/servers/infrastructure/persistence/models/ServerModel';
 import { messages } from '@/config/messages';
 import { fileSystemService, tmdbApiClient } from '../../adapters/di/container';

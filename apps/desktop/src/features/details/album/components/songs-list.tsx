@@ -30,6 +30,18 @@ function getSafeTrackNumber(song: Song): number {
   return song.trackNumber > 0 ? song.trackNumber : Number.MAX_SAFE_INTEGER;
 }
 
+/** Order in which the songs are played: that of the playlist, or by disc and track. */
+export function getPlaybackQueue(songs: Song[], keepOrder?: boolean): Song[] {
+  return keepOrder
+    ? songs
+    : songs.toSorted(
+        (a, b) =>
+          getSafeDiscNumber(a) - getSafeDiscNumber(b) ||
+          getSafeTrackNumber(a) - getSafeTrackNumber(b) ||
+          a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }),
+      );
+}
+
 function SongsList({
   album,
   songs,
@@ -128,15 +140,7 @@ function SongsList({
   );
 
   const queue = useMemo(
-    () =>
-      keepOrder
-        ? localSongs
-        : songs.toSorted(
-            (a, b) =>
-              getSafeDiscNumber(a) - getSafeDiscNumber(b) ||
-              getSafeTrackNumber(a) - getSafeTrackNumber(b) ||
-              a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }),
-          ),
+    () => getPlaybackQueue(keepOrder ? localSongs : songs, keepOrder),
     [songs, localSongs, keepOrder],
   );
 

@@ -8,6 +8,8 @@ interface SettingCheckboxProps {
   focusKey: string;
   label: string;
   description?: string;
+  /** Shown dimmed and cannot be changed */
+  disabled?: boolean;
   checked: boolean;
   onChange: (value: boolean) => void;
 }
@@ -16,12 +18,15 @@ function SettingCheckbox({
   focusKey,
   label,
   description,
+  disabled = false,
   checked,
   onChange,
 }: SettingCheckboxProps) {
   const { ref, focused } = useFocusable({
     focusKey,
-    onEnterPress: () => onChange(!checked),
+    onEnterPress: () => {
+      if (!disabled) onChange(!checked);
+    },
   });
   useScrollIntoViewOnFocus(ref, focused);
 
@@ -29,8 +34,9 @@ function SettingCheckbox({
     <button
       ref={ref}
       type="button"
-      onClick={() => onChange(!checked)}
-      className={`mb-2 flex w-full cursor-pointer items-center gap-4 rounded-xl border px-5 py-4 text-left transition-colors ${
+      onClick={() => !disabled && onChange(!checked)}
+      aria-disabled={disabled}
+      className={`${disabled ? 'opacity-40' : ''} mb-2 flex w-full cursor-pointer items-center gap-4 rounded-xl border px-5 py-4 text-left transition-colors ${
         focused ? 'border-white/30 bg-white/15' : 'border-white/5 bg-white/5 hover:border-white/10'
       }`}
     >

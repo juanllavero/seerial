@@ -1,4 +1,4 @@
-import { API, api, seerialQueryClient } from '@seerial/api';
+import { API, api, getAuthToken, seerialQueryClient } from '@seerial/api';
 import { MessageType, type ScanActivity, type ServerUpdateStatus } from '@seerial/domain';
 import { createWithEqualityFn } from 'zustand/traditional';
 
@@ -388,7 +388,13 @@ export const useWebSocketStore = createWithEqualityFn<WebSocketState>((set, get)
         // Reconstruct the WebSocket URL
         const wsUrl = `${protocol}://${host}/api`;
 
-        const websocket = new WebSocket(wsUrl);
+        // The server only accepts clients with a session. The browser sends the session cookie;
+        // a client that keeps the token in its storage passes it as a subprotocol, since a
+        // WebSocket cannot carry an Authorization header
+        const token = getAuthToken();
+        const websocket = token
+          ? new WebSocket(wsUrl, ['seerial', `bearer.${token}`])
+          : new WebSocket(wsUrl);
 
         websocket.onopen = () => {
           set({

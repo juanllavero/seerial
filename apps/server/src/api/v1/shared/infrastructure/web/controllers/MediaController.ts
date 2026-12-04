@@ -1,5 +1,5 @@
 import type { Request as ExpressRequest } from 'express';
-import { Get, Path, Query, Request, Route, Security, Tags } from 'tsoa';
+import { Get, Path, Query, Request, Route, Security, Tags } from '@tsoa/runtime';
 import { messages } from '@/config/messages';
 import { AccessControlService, type AccessKind } from '../../services/AccessControlService';
 import { findMediaBackground, getDetails } from '../../services/MediaDetailsService';

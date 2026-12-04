@@ -1,6 +1,6 @@
 import os from 'node:os';
 import path from 'node:path';
-import { Get, Query, Route, Security, Tags } from 'tsoa';
+import { Get, Query, Route, Security, Tags } from '@tsoa/runtime';
 import { fileSystemService } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { messages } from '@/config/messages';
 import { getSystemAllowedPaths, sanitizeDirectoryPath } from '../../services/SanitizationService';

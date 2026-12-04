@@ -3,9 +3,11 @@ name: Release
 # On every push to main, builds and publishes the apps that changed since their last release:
 #   - server (+ web): Windows (NSIS), macOS arm64 (dmg + zip), Linux (AppImage)
 #   - HTPC (apps/desktop, Tauri): Windows (NSIS), macOS arm64 (app + dmg)
+#   - Seerial Music (apps/mobile, Expo): unsigned iPhone .ipa, installed and updated with AltStore /
+#     SideStore through the `mobile-channel` source (source.json)
 # Platforms built (comma separated: windows,macos,linux): repository variables SERVER_PLATFORMS
 # (default windows) and DESKTOP_PLATFORMS (default windows,macos). Installed apps update from the
-# `server-channel` / `desktop-channel` releases.
+# `server-channel` / `desktop-channel` / `mobile-channel` releases.
 # See .github/scripts/release-info.mjs (what/which version) and publish-release.mjs (where).
 
 on:
@@ -14,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: 'Release even without changes (comma separated: server,desktop)'
+        description: 'Release even without changes (comma separated: server,desktop,mobile)'
         required: false
         default: ''
       platforms:
@@ -39,6 +41,9 @@ jobs:
       desktop_changed: ${{ steps.info.outputs.desktop_changed }}
       desktop_version: ${{ steps.info.outputs.desktop_version }}
       desktop_matrix: ${{ steps.info.outputs.desktop_matrix }}
+      mobile_changed: ${{ steps.info.outputs.mobile_changed }}
+      mobile_version: ${{ steps.info.outputs.mobile_version }}
+      mobile_matrix: ${{ steps.info.outputs.mobile_matrix }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -211,6 +216,94 @@ jobs:
         run: |
           node .github/scripts/release-info.mjs > /dev/null
           node .github/scripts/publish-release.mjs desktop "${{ needs.detect.outputs.desktop_version }}" dist "$RUNNER_TEMP/desktop-notes.md"
+      - name: Refresh the download page
+        env:
+          LANDING_REVALIDATE_SECRET: ${{ secrets.LANDING_REVALIDATE_SECRET }}
+        run: node .github/scripts/refresh-landing.mjs
+
+  mobile:
+    needs: detect
+    if: needs.detect.outputs.mobile_changed == 'true'
+    name: music (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.detect.outputs.mobile_matrix) }}
+    runs-on: ${{ matrix.os }}
+    env:
+      MOBILE_VERSION: ${{ needs.detect.outputs.mobile_version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --filter "@seerial/mobile..."
+
+      - name: Set version
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("fs");
+            const p = "apps/mobile/app.json";
+            const c = JSON.parse(fs.readFileSync(p, "utf8"));
+            c.expo.version = process.env.MOBILE_VERSION;
+            // The build number always grows, so the stores see every build as newer
+            c.expo.ios.buildNumber = process.env.MOBILE_VERSION.split(".").at(-1);
+            fs.writeFileSync(p, JSON.stringify(c, null, 2) + "\n");
+          '
+      - name: Generate the iOS project
+        working-directory: apps/mobile
+        run: pnpm exec expo prebuild --platform ios
+      - name: Build (unsigned)
+        working-directory: apps/mobile/ios
+        run: |
+          xcodebuild archive \
+            -workspace SeerialMusic.xcworkspace \
+            -scheme SeerialMusic \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/SeerialMusic.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+      - name: Package .ipa
+        shell: bash
+        run: |
+          mkdir -p out "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/SeerialMusic.xcarchive/Products/Applications/SeerialMusic.app" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/out/seerial-music-$MOBILE_VERSION-ios-unsigned.ipa" Payload)
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobile-${{ matrix.name }}
+          if-no-files-found: error
+          retention-days: 7
+          path: out/*
+
+  publish-mobile:
+    needs: [detect, mobile]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mobile-*
+          merge-multiple: true
+          path: dist
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node .github/scripts/release-info.mjs > /dev/null
+          node .github/scripts/publish-release.mjs mobile "${{ needs.detect.outputs.mobile_version }}" dist "$RUNNER_TEMP/mobile-notes.md"
       - name: Refresh the download page
         env:
           LANDING_REVALIDATE_SECRET: ${{ secrets.LANDING_REVALIDATE_SECRET }}

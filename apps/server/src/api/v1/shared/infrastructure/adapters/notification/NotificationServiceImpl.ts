@@ -1,11 +1,14 @@
 import type http from 'node:http';
+import type { Duplex } from 'node:stream';
 import type WebSocket from 'ws';
 import { WebSocketServer } from 'ws';
 import type { Album } from '@/api/v1/albums/domain/Album';
 import type { Collection } from '@/api/v1/collections/domain/Collection';
 import type { Movie } from '@/api/v1/movies/domain/Movie';
 import type { Series } from '@/api/v1/series/domain/Series';
+import { logBlockedConnection } from '@/middleware/remote-access.middleware';
 import logger from '@/utils/logger';
+import { decideRemoteAccess } from '@/utils/remoteAccess';
 import type { NotificationServicePort } from '../../../application/ports/NotificationServicePort';
 
 const notificationLogger = logger.child({ category: 'Notification Service' });
@@ -14,6 +17,12 @@ interface Client {
   id: string;
   socket: WebSocket;
 }
+
+/**
+ * Subprotocol the clients ask for, next to the one with their session token (`bearer.<token>`,
+ * see `authenticateSocket`): it is the one the server answers with.
+ */
+export const SOCKET_PROTOCOL = 'seerial';
 
 /**
  * WebSocket implementation of the NotificationServicePort.
@@ -27,12 +36,41 @@ export class NotificationServiceImpl implements NotificationServicePort {
    * Initialize the WebSocket server
    * @param server - The HTTP server instance to attach WebSocket to
    */
-  public init(server: http.Server): void {
-    // Initialize WebSocketServer without specific port
-    this.wss = new WebSocketServer({ noServer: true });
+  public init(
+    server: http.Server,
+    authenticate?: (req: http.IncomingMessage) => Promise<boolean>,
+  ): void {
+    // Initialize WebSocketServer without specific port. Clients sending the token as a
+    // subprotocol also ask for SOCKET_PROTOCOL, which is the one answered (never the token)
+    this.wss = new WebSocketServer({
+      noServer: true,
+      handleProtocols: (protocols) => (protocols.has(SOCKET_PROTOCOL) ? SOCKET_PROTOCOL : false),
+    });
+
+    const refuse = (socket: Duplex, status: string) =>
+      socket.end([`HTTP/1.1 ${status}`, 'Connection: close', '', ''].join('\r\n'));
 
     // Handle WebSocket connection when HTTP server detects an upgrade
-    server.on('upgrade', (req, socket, head) => {
+    server.on('upgrade', async (req, socket, head) => {
+      // The client may leave while its session is checked
+      socket.on('error', () => socket.destroy());
+
+      // Upgrades do not go through the Express middlewares: the same access rule as the API
+      const ip = req.socket.remoteAddress ?? '';
+      const decision = decideRemoteAccess(ip);
+      if (decision !== 'local' && decision !== 'remote-allowed') {
+        logBlockedConnection(ip, decision);
+        refuse(socket, '403 Forbidden');
+        return;
+      }
+
+      // Only clients with a session: the messages tell what the server scans and downloads
+      if (authenticate && !(await authenticate(req).catch(() => false))) {
+        refuse(socket, '401 Unauthorized');
+        return;
+      }
+      if (socket.destroyed) return;
+
       this.wss?.handleUpgrade(req, socket, head, (ws) => {
         this.wss?.emit('connection', ws, req);
       });

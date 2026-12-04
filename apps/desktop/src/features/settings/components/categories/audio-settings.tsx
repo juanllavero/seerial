@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSettingsStore } from '@/shared/stores';
 import SettingCheckbox from '../controls/setting-checkbox';
+import SettingSlider from '../controls/setting-slider';
 
 function AudioSettings() {
   const { t } = useTranslation();
@@ -23,6 +24,25 @@ function AudioSettings() {
         description={t('exclusiveAudioDesc')}
         checked={settings.exclusiveAudio}
         onChange={(v) => updateSetting('exclusiveAudio', v)}
+      />
+      <SettingCheckbox
+        focusKey="settings-audio-startDelayEnabled"
+        label={t('audioStartDelay')}
+        description={t('audioStartDelayDesc')}
+        disabled={!settings.exclusiveAudio}
+        checked={settings.exclusiveAudio && settings.audioStartDelayEnabled}
+        onChange={(v) => updateSetting('audioStartDelayEnabled', v)}
+      />
+      <SettingSlider
+        focusKey="settings-audio-startDelay"
+        label={t('audioStartDelayDuration')}
+        disabled={!settings.exclusiveAudio || !settings.audioStartDelayEnabled}
+        value={settings.audioStartDelay}
+        min={0.5}
+        max={4}
+        step={0.5}
+        displayValue={`${settings.audioStartDelay} s`}
+        onChange={(v) => updateSetting('audioStartDelay', v)}
       />
     </div>
   );

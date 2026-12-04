@@ -15,12 +15,14 @@ import { usePlayerSettings } from '@/features/video-player/hooks/use-player-sett
 import type { TrackSelection } from '@/features/video-player/hooks/use-track-selection';
 import { useVolumeIndicator } from '@/features/video-player/hooks/use-volume-indicator';
 import { normalizeChapters } from '@/features/video-player/utils/chapters';
+import Loading from '@/shared/components/loading';
 import { NavigationContainer } from '@/shared/components/navigation';
 import FlexBox from '@/shared/components/ui/flex-box';
 import { useIdleCursor } from '@/shared/hooks/use-idle-cursor';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
 import { usePlayerControlsVisibility } from '@/shared/hooks/use-player-controls-visibility';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
+import { useIsWarmingUp } from '@/shared/utils/playback-delay';
 
 interface VideoPlayerProps {
   video: Video;
@@ -161,9 +163,16 @@ export default function VideoPlayer({
   }, []);
 
   const showChapters = chapters.length > 0 && isVisible;
+  const isWarmingUp = useIsWarmingUp();
 
   return (
     <NavigationContainer customFocusKey={NavigationFocusKeys.player.container}>
+      {/* Over the picture and under the controls, while the receiver switches audio format */}
+      {isWarmingUp && (
+        <div className="pointer-events-none fixed inset-0 flex items-center justify-center bg-black">
+          <Loading />
+        </div>
+      )}
       <VolumeIndicator volume={volume} visible={volumeVisible} />
       {!!nextEpisode && !!onPlayNext && (
         <NextEpisodeCard episode={nextEpisode} visible={showNextEpisode} onPlay={onPlayNext} />

@@ -9,7 +9,7 @@ jest.mock('@/utils/logger', () => ({
   },
 }));
 
-import { ValidateError } from 'tsoa';
+import { ValidateError } from '@tsoa/runtime';
 import { HTTPCodes } from '@/api/v1/shared/domain/types/HTTPCodes';
 import { globalErrorHandler } from '@/api/v1/shared/infrastructure/web/exceptions/GlobalErrorHandler';
 import { BadRequestException } from '@/api/v1/shared/infrastructure/web/exceptions/HTTPExceptions';
