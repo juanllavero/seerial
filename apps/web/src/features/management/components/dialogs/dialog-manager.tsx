@@ -23,7 +23,6 @@ function DialogManager() {
     'deleteSong',
     'deletePlaylist',
     'deleteCollection',
-    'downloadMedia',
     'identification',
     'episodesGroup',
     'mediaInfo',

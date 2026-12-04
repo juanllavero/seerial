@@ -1,31 +1,47 @@
 import { useTranslation } from 'react-i18next';
-import { shallow } from 'zustand/shallow';
 import { ModalWrapper } from '@/shared/ui/modal-wrapper';
-import { useDialogStore } from '../../../stores/dialog-store';
 import DownloadMediaSearch from './download-media-search';
 
-function DownloadMediaDialog() {
-  const { open, closeDialog } = useDialogStore(
-    (state) => ({
-      open: state.open,
-      closeDialog: state.closeDialog,
-    }),
-    shallow,
-  );
+export type ThemeMediaKind = 'video' | 'music';
+
+/** Content the downloaded file is for: the server decides where it goes and how it is named */
+export interface DownloadTarget {
+  owner: 'movie' | 'series' | 'season';
+  id: string;
+}
+
+interface DownloadMediaDialogProps {
+  /** What is being searched; null when closed */
+  type: ThemeMediaKind | null;
+  target: DownloadTarget;
+  /** Name of the content, the start of the search */
+  searchName: string;
+  close: () => void;
+}
+
+/** Search in YouTube of a background video or theme song, opened over the edit dialog */
+function DownloadMediaDialog({ type, target, searchName, close }: DownloadMediaDialogProps) {
   const { t } = useTranslation();
 
   return (
     <ModalWrapper
-      title={t('downloadButton')}
+      title={type ? `${t('downloadButton')}: ${t(type)}` : ''}
       tabs={[
         {
           title: t('generalButton'),
-          content: <DownloadMediaSearch />,
+          content: type && (
+            <DownloadMediaSearch
+              key={`${type}-${target.id}`}
+              type={type}
+              target={target}
+              searchName={searchName}
+              onDownloaded={close}
+            />
+          ),
         },
       ]}
-      width={'35rem'}
-      isOpen={open === 'downloadMedia'}
-      close={closeDialog}
+      isOpen={type !== null}
+      close={close}
       hideButtons
     />
   );

@@ -1,12 +1,16 @@
-import { useGetMediaBackground } from '@seerial/api';
+import { getSignedSongStreamUrl, useGetMediaBackground, useGetSeries } from '@seerial/api';
 import type { Movie, Season, Series } from '@seerial/domain';
-import { Download, Trash2 } from 'lucide-react';
+import { Download } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useIsTablet } from '@/shared/hooks/use-tablet';
 import { Button } from '@/shared/ui/button';
 import FlexBox from '@/shared/ui/flex-box';
 import { Skeleton } from '@/shared/ui/skeleton';
-import { useDialogStore } from '../../stores/dialog-store';
+import DownloadMediaDialog, {
+  type DownloadTarget,
+  type ThemeMediaKind,
+} from './download-media/download-media-dialog';
 
 interface MediaTabProps {
   series?: Series;
@@ -14,217 +18,134 @@ interface MediaTabProps {
   movie?: Movie;
 }
 
-interface MediaResource {
-  url: string;
+/** What the server has for a content (null: nothing) */
+interface ThemeMediaFile {
+  fileName: string;
+  /** A season playing the one of its series */
+  inherited: boolean;
+}
+
+/** Plays the theme song of a content, streamed through a signed URL like the songs */
+function ThemeSongPlayer({ contentId, fileName }: { contentId: string; fileName: string }) {
+  const [src, setSrc] = useState('');
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new file (another download) needs a new URL
+  useEffect(() => {
+    let cancelled = false;
+    getSignedSongStreamUrl({ filePath: 'none', localId: contentId, isWeb: true, expiresIn: '30m' })
+      .then((url) => {
+        if (!cancelled) setSrc(url);
+      })
+      .catch(() => {
+        if (!cancelled) setSrc('');
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [contentId, fileName]);
+
+  if (!src) return <Skeleton className="h-12 w-full" />;
+
+  return (
+    // biome-ignore lint/a11y/useMediaCaption: a theme song has no captions
+    <audio controls className="w-full" src={src} />
+  );
+}
+
+interface ThemeMediaSectionProps {
+  kind: ThemeMediaKind;
+  target: DownloadTarget;
+  onDownload: () => void;
+}
+
+function ThemeMediaSection({ kind, target, onDownload }: ThemeMediaSectionProps) {
+  const { t } = useTranslation();
+  const isTablet = useIsTablet();
+
+  // Refreshed when a download of this client ends (web-socket store)
+  const { data, isLoading, error } = useGetMediaBackground<ThemeMediaFile | null>(
+    target.owner,
+    kind,
+    {
+      enabled: Boolean(target.id),
+      params: { id: target.id },
+      retry: false,
+    },
+  );
+
+  const renderContent = () => {
+    if (isLoading) {
+      return (
+        <Skeleton
+          className={kind === 'video' ? `w-full ${isTablet ? 'h-16' : 'h-20'}` : 'h-12 w-full'}
+        />
+      );
+    }
+
+    if (error || !data) {
+      return (
+        <div className="bg-muted flex min-h-12 w-full items-center justify-center rounded-lg px-4 py-3">
+          <p className="text-muted-foreground text-center text-sm">
+            {error
+              ? t('themeMediaLoadError')
+              : t(kind === 'video' ? 'noVideoFound' : 'noMusicFound')}
+          </p>
+        </div>
+      );
+    }
+
+    return (
+      <div className="w-full space-y-2">
+        {/* The web client does not play background videos: only the file is listed */}
+        <p className="text-muted-foreground truncate text-sm">{data.fileName}</p>
+        {data.inherited && (
+          <p className="text-muted-foreground text-xs">{t('themeMediaFromSeries')}</p>
+        )}
+        {kind === 'music' && <ThemeSongPlayer contentId={target.id} fileName={data.fileName} />}
+      </div>
+    );
+  };
+
+  return (
+    <div className="w-full space-y-4">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-lg font-semibold">{t(kind)}</h3>
+        {/* Usable while it is still checking: searching does not depend on it */}
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onDownload}
+          className="flex items-center gap-2"
+        >
+          <Download className="h-4 w-4" />
+          {t('downloadButton')}
+        </Button>
+      </div>
+      {renderContent()}
+    </div>
+  );
 }
 
 function MediaTab({ series, season, movie }: MediaTabProps) {
-  const { t } = useTranslation();
   const isTablet = useIsTablet();
-  const openDialog = useDialogStore((state) => state.openDialog);
+  const [searching, setSearching] = useState<ThemeMediaKind | null>(null);
 
-  const type = series ? 'series' : season ? 'season' : 'movie';
-  const id = series ? series.id : season ? season.id : movie?.id;
+  const target: DownloadTarget = series
+    ? { owner: 'series', id: series.id }
+    : season
+      ? { owner: 'season', id: season.id }
+      : { owner: 'movie', id: movie?.id ?? '' };
 
-  // Background video
-  const {
-    data: video,
-    isLoading: loadingVideo,
-    error: videoError,
-  } = useGetMediaBackground<MediaResource>(type, 'video', {
-    enabled: Boolean(id),
-    params: { id },
-    refetchInterval: 1000,
+  // A season is searched with the name of its series
+  const { data: parentSeries } = useGetSeries<Series>(season?.seriesId ?? '', {
+    enabled: Boolean(season?.seriesId),
   });
-
-  // Background music
-  const {
-    data: music,
-    isLoading: loadingMusic,
-    error: musicError,
-  } = useGetMediaBackground<MediaResource>(type, 'music', {
-    enabled: Boolean(id),
-    params: { id },
-    refetchInterval: 1000,
-  });
-
-  const openDownloadDialog = (type: 'music' | 'video') => {
-    if (series) {
-      openDialog('downloadMedia', { type, seriesId: series.id });
-      return;
-    }
-
-    if (season) {
-      openDialog('downloadMedia', { type, seasonId: season.id });
-      return;
-    }
-
-    if (movie) {
-      openDialog('downloadMedia', { type, movieId: movie.id });
-    }
-  };
-
-  const removeVideo = () => {
-    //Handles remove video
-  };
-
-  const removeMusic = () => {
-    //Handles remove music
-  };
-
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: explicit rendering states improve readability here.
-  const renderVideoSection = () => {
-    if (loadingVideo) {
-      return (
-        <div className="w-full space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-semibold">{t('video')}</h3>
-            <div className="flex gap-2">
-              <Skeleton className="h-9 w-20" />
-              <Skeleton className="h-9 w-20" />
-            </div>
-          </div>
-          <Skeleton className={`w-full ${isTablet ? 'h-48' : 'h-64'}`} />
-        </div>
-      );
-    }
-
-    if (videoError || !video) {
-      return (
-        <div className="w-full space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-semibold">{t('video')}</h3>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => openDownloadDialog('video')}
-              className="flex items-center gap-2"
-            >
-              <Download className="h-4 w-4" />
-              {t('downloadButton')}
-            </Button>
-          </div>
-          <div
-            className={`w-full ${isTablet ? 'h-48' : 'h-64'} bg-muted flex items-center justify-center rounded-lg`}
-          >
-            <p className="text-muted-foreground px-4 text-center">
-              {videoError ? t('errorLoadingVideo') : t('noVideoAvailable')}
-            </p>
-          </div>
-        </div>
-      );
-    }
-
-    return (
-      <div className="w-full space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-lg font-semibold">{t('video')}</h3>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => openDownloadDialog('video')}
-              className="flex items-center gap-2"
-            >
-              <Download className="h-4 w-4" />
-              {t('downloadButton')}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={removeVideo}
-              className="text-destructive hover:text-destructive flex items-center gap-2"
-            >
-              <Trash2 className="h-4 w-4" />
-              {t('removeButton')}
-            </Button>
-          </div>
-        </div>
-        {/* The web client does not play videos: only the file is listed */}
-        <p className="text-muted-foreground truncate text-sm">{video.url}</p>
-      </div>
-    );
-  };
-
-  const renderMusicSection = () => {
-    if (loadingMusic) {
-      return (
-        <div className="w-full space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-semibold">{t('music')}</h3>
-            <div className="flex gap-2">
-              <Skeleton className="h-9 w-20" />
-              <Skeleton className="h-9 w-20" />
-            </div>
-          </div>
-          <Skeleton className="h-12 w-full" />
-        </div>
-      );
-    }
-
-    if (musicError || !music) {
-      return (
-        <div className="w-full space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-semibold">{t('music')}</h3>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => openDownloadDialog('music')}
-              className="flex items-center gap-2"
-            >
-              <Download className="h-4 w-4" />
-              {t('downloadButton')}
-            </Button>
-          </div>
-          <div className="bg-muted flex h-12 w-full items-center justify-center rounded-lg">
-            <p className="text-muted-foreground text-sm">
-              {musicError ? t('errorLoadingMusic') : t('noMusicAvailable')}
-            </p>
-          </div>
-        </div>
-      );
-    }
-
-    return (
-      <div className="w-full space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-lg font-semibold">{t('music')}</h3>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => openDownloadDialog('music')}
-              className="flex items-center gap-2"
-            >
-              <Download className="h-4 w-4" />
-              {t('downloadButton')}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={removeMusic}
-              className="text-destructive hover:text-destructive flex items-center gap-2"
-            >
-              <Trash2 className="h-4 w-4" />
-              {t('removeButton')}
-            </Button>
-          </div>
-        </div>
-        <audio
-          controls
-          className="w-full"
-          src={`/api/${music.url}`}
-          onError={(e) => {
-            console.error('Audio loading error:', e);
-          }}
-        >
-          <track kind="captions" />
-          {t('audioNotSupported')}
-        </audio>
-      </div>
-    );
-  };
+  const searchName = series
+    ? series.name
+    : season
+      ? `${parentSeries?.name ?? ''} ${season.name ?? ''}`.trim()
+      : (movie?.name ?? '');
 
   return (
     <FlexBox
@@ -237,8 +158,16 @@ function MediaTab({ series, season, movie }: MediaTabProps) {
       scroll="vertical"
       className="p-4"
     >
-      {renderVideoSection()}
-      {renderMusicSection()}
+      <ThemeMediaSection kind="video" target={target} onDownload={() => setSearching('video')} />
+      <ThemeMediaSection kind="music" target={target} onDownload={() => setSearching('music')} />
+
+      {/* Opens over this dialog, which stays open to show the result */}
+      <DownloadMediaDialog
+        type={searching}
+        target={target}
+        searchName={searchName}
+        close={() => setSearching(null)}
+      />
     </FlexBox>
   );
 }
