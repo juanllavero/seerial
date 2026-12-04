@@ -65,6 +65,10 @@ export class SongModel extends BaseEntity {
   @Column({ type: 'integer', nullable: true })
   fileModifiedAt!: number | null;
 
+  // Year from the file's date tag: '' when it has none, null when it was never read
+  @Column({ type: 'varchar', nullable: true })
+  year!: string | null;
+
   @Column({ type: 'varchar', nullable: false, default: '' })
   codec!: string;
 

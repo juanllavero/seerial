@@ -1,8 +1,8 @@
 import { v4 as uuidv4 } from 'uuid';
 import { BaseRepository } from '@/api/v1/base-repository/BaseRepository';
-import type { Song } from '@/api/v1/songs/domain/Song';
 import { DatabaseManager } from '@/api/v1/shared/infrastructure/persistence/DatabaseManager';
 import { NotFoundException } from '@/api/v1/shared/infrastructure/web/exceptions/HTTPExceptions';
+import type { Song } from '@/api/v1/songs/domain/Song';
 import { SongModel } from '@/api/v1/songs/infrastructure/persistence/models/SongModel';
 import { messages } from '@/config/messages';
 import { GenericRepositoryHelper } from '@/helpers/GenericRepositoryHelper';
@@ -60,7 +60,8 @@ class PlayListHelper extends GenericRepositoryHelper<PlayListModel, PlayList> {
           return {
             ...song,
             coverSrc: coverOf(item.song) ?? '',
-            ...(album?.year ? { year: album.year } : {}),
+            // The album's year, or the file's own one for songs without album
+            year: album?.year || song.year || '',
           } as unknown as Song;
         })
         .filter((song): song is Song => song !== null),
@@ -229,8 +230,12 @@ export class PlayListRepositoryImpl extends BaseRepository implements PlayListRe
     // Songs missing from the request keep their current relative order, after the listed ones
     const current = PlayListHelper.sortItems(
       items,
-      (await PlayListModel.findOne({ where: { id: validatedId }, select: { id: true, customOrder: true } }))
-        ?.customOrder ?? false,
+      (
+        await PlayListModel.findOne({
+          where: { id: validatedId },
+          select: { id: true, customOrder: true },
+        })
+      )?.customOrder ?? false,
     ).map((item) => item.songId);
     const known = new Set(current);
     const requested = [...new Set(orderedSongIds)].filter((id) => known.has(id));

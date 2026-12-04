@@ -5,6 +5,7 @@ import { getAudioInfo } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/aud
 import { measureIntegratedLoudness } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/loudness';
 import logger from '@/utils/logger';
 import { getSongVariant } from '@/utils/songVariants';
+import { yearFromTagDate } from '@/utils/tagYear';
 import type { Song } from '../../domain/Song';
 import type { SongsRepositoryPort } from '../ports/SongsRepositoryPort';
 
@@ -112,6 +113,7 @@ export class SongFileSyncService {
     return this.songsRepo.create({
       ...buildNewSong(info),
       fileSrc: musicFile,
+      year: yearFromTagDate(info.date),
       hasDolbyAtmos: info.hasDolbyAtmos || !!atmosFileSrc,
       atmosFileSrc,
       atmosMatchGainDb: atmosFileSrc ? await this.computeMatchGain(musicFile, atmosFileSrc) : null,
@@ -134,8 +136,11 @@ export class SongFileSyncService {
     const fileChanged = modifiedAt !== null && song.fileModifiedAt !== modifiedAt;
     let originalIsAtmos = song.hasDolbyAtmos === true && !song.atmosFileSrc;
     const originalChanged = fileChanged || !wasAnalyzed;
+    // Songs scanned before the year was stored: read once those without album, whose year is
+    // shown from the file (the songs of an album show the album's)
+    const yearMissing = (song.year ?? null) === null && !song.albumId;
 
-    if (fileChanged || !wasAnalyzed) {
+    if (fileChanged || !wasAnalyzed || yearMissing) {
       const info = await this.readAudioInfo(musicFile);
 
       if (info) {
@@ -144,8 +149,12 @@ export class SongFileSyncService {
         if (info.duration && info.duration * 60 !== song.duration) {
           patch.duration = info.duration * 60;
         }
+        const year = yearFromTagDate(info.date);
+        if (year !== song.year) patch.year = year;
       }
+    }
 
+    if (fileChanged || !wasAnalyzed) {
       if (modifiedAt !== null) patch.fileModifiedAt = modifiedAt;
       // A changed file may have a picture now: look for it again
       if (fileChanged && song.coverSrc === '') patch.coverSrc = null;

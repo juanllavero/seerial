@@ -17,6 +17,8 @@ import Artwork from './artwork';
 import { useMusicPlayerMpv } from './hooks/use-music-player-mpv';
 import MusicPlayerControls from './music-player-controls';
 
+const NO_LYRICS: LyricsLine[] = [];
+
 function useSongLyricsPanel(
   songId: string | undefined,
   isShown: boolean,
@@ -27,11 +29,14 @@ function useSongLyricsPanel(
   const hasAutoEnabledLyricsRef = useRef(false);
   const previousSongIdRef = useRef<string | undefined>(undefined);
   const previousExpandedRef = useRef(false);
-  const { data: lyrics = [], isLoading: isLyricsLoading } = useGetSongLyrics<LyricsLine[]>(
-    songId ?? '',
-    {
-      enabled: Boolean(songId && isShown),
-    },
+  const { data, isLoading: isLyricsLoading } = useGetSongLyrics<LyricsLine[]>(songId ?? '', {
+    enabled: Boolean(songId && isShown),
+  });
+
+  // Only synced lyrics: those without timing (every line at 0) are treated as no lyrics
+  const lyrics = useMemo(
+    () => (data?.some((line) => line.startTime > 0) ? data : NO_LYRICS),
+    [data],
   );
 
   const hasLyrics = lyrics.length > 0;

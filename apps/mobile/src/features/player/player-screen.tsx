@@ -23,7 +23,7 @@ import { player } from '@/shared/player/player-controller';
 import { selectCurrentTrack, selectIsPlaying, usePlayerStore } from '@/shared/player/player-store';
 import { useTrackActions } from '@/shared/player/track-actions';
 import { ACCENT } from '@/shared/theme/colors';
-import { trackArtists } from '@/shared/utils/format';
+import { trackSubtitle } from '@/shared/utils/format';
 import { RoutePickerView, VolumeSlider } from '../../../modules/seerial-player';
 import { LyricsView } from './lyrics-view';
 import { ProgressBar } from './progress-bar';
@@ -127,7 +127,7 @@ export default function PlayerScreen() {
                 {track.title}
               </Text>
               <Text numberOfLines={1} style={styles.compactArtist}>
-                {trackArtists(track)}
+                {trackSubtitle(track)}
               </Text>
             </View>
           </View>
@@ -151,7 +151,7 @@ export default function PlayerScreen() {
                 {track.title}
               </Text>
               <Text numberOfLines={1} style={styles.artist}>
-                {trackArtists(track)}
+                {trackSubtitle(track)}
               </Text>
             </View>
             <Pressable

@@ -2078,7 +2078,8 @@
 					},
 					"year": {
 						"type": "string",
-						"description": "Year of its album. Only sent inside a playlist, where the album is not known to the client."
+						"nullable": true,
+						"description": "Year from the file's date tag ('' when it has none, null when it was not read yet). Inside a\r\nplaylist, songs of an album carry the album's year here."
 					},
 					"atmosFileSrc": {
 						"type": "string",
@@ -5318,6 +5319,11 @@
 						"type": "string",
 						"nullable": true,
 						"description": "Server path or remote URL of the album cover"
+					},
+					"year": {
+						"type": "string",
+						"nullable": true,
+						"description": "Year of its album, or of the file itself when it has no album"
 					},
 					"duration": {
 						"type": "number",
