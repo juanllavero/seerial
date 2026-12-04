@@ -11,6 +11,8 @@ import Subtitle from '../text/subtitle';
 import Tertiary from '../text/tertiary';
 import DetailsActionButtons from './details-action-buttons';
 import DetailsCastCard from './details-cast-card';
+import DetailsCredits from './details-credits';
+import DetailsFileInfo from './details-file-info';
 import DetailsHeader from './details-header';
 import type { DetailsInfoProps } from './details-info.types';
 import DetailsSummary from './details-summary';
@@ -43,9 +45,12 @@ function DetailsInfo({
   isExpandedImageLandscape = false,
   expandedImageSrc,
   expandedTitle,
+  video,
+  credits,
   onDescriptionExpandedChange,
 }: DetailsInfoProps) {
-  const { isWatched, hideUnwatchedThumbnails, hideButtons } = displayOptions ?? {};
+  const { isWatched, hideUnwatchedThumbnails, hideButtons, logoHeight, descriptionMaxWidth } =
+    displayOptions ?? {};
   const { enableKeyboardBack = true, disableInitialFocus = false } = behaviorOptions ?? {};
 
   const { t } = useTranslation();
@@ -163,19 +168,24 @@ function DetailsInfo({
             />
           </FlexBox>
 
-          <FlexBox direction="column" gap={1.2} css={{ minWidth: 0 }}>
+          <FlexBox direction="column" gap={1.2} css={{ minWidth: 0, flex: 1 }}>
             {!!fullTitle && <Subtitle className="line-clamp-2">{fullTitle}</Subtitle>}
             <Tertiary
               className="overflow-y-auto pr-2"
-              style={{ color: 'var(--text-secondary)', maxHeight: '40dvh' }}
+              style={{
+                color: 'var(--text-secondary)',
+                maxHeight: video?.mediaInfo ? '20dvh' : '40dvh',
+              }}
             >
               {descriptionText}
             </Tertiary>
+            {credits && <DetailsCredits credits={credits} />}
+            {video && <DetailsFileInfo video={video} />}
           </FlexBox>
         </FlexBox>
 
         {castMembers.length > 0 && (
-          <FlexBox direction="column" gap={1.2} height={'35dvh'}>
+          <FlexBox direction="column" gap={1.2} width="100%" height={'35dvh'}>
             <ListTitle style={{ color: 'var(--text-primary)' }}>{t('cast')}</ListTitle>
             <NavigationScrollView
               direction="horizontal"
@@ -210,7 +220,7 @@ function DetailsInfo({
 
   return (
     <FlexBox direction="column" justify="end" width={'100%'} className="z-50" padding="0 4rem">
-      <DetailsHeader details={details} subtitle={subtitle} />
+      <DetailsHeader details={details} subtitle={subtitle} logoHeight={logoHeight} />
       <DetailsSummary
         details={details}
         infoItems={infoItems}
@@ -220,6 +230,7 @@ function DetailsInfo({
         customDescription={customDescription}
         clickableDescription={!hideButtons}
         onDescriptionClick={openExpandedDescription}
+        descriptionMaxWidth={descriptionMaxWidth}
       />
 
       {!hideButtons && (

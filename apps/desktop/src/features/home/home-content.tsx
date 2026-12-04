@@ -50,6 +50,8 @@ function HomePageContent({
           subtitle: selectedElement?.subtitle ?? '',
           genres: selectedElement?.genres.join(', ') ?? '',
           description: selectedElement?.overview ?? '',
+          // Movies show their logo, when they have one, instead of the title
+          logoSrc: selectedElement?.movieId ? selectedElement.logoImage : undefined,
         }}
         durationInfo={selectedElement?.duration}
         timeWatchedInfo={selectedElement?.timeWatched}
@@ -59,6 +61,8 @@ function HomePageContent({
         }}
         displayOptions={{
           hideButtons: true,
+          // With its bottom margin, as tall as the title and episode name of a series
+          logoHeight: '13.5dvh',
         }}
       />
 

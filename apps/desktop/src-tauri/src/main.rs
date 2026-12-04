@@ -1,3 +1,6 @@
+// Release builds on Windows: GUI subsystem, so no console window opens next to the app
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod video;
 mod audio;
 mod image_cache;

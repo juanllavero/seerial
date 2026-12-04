@@ -2,18 +2,24 @@ import type React from 'react';
 import { memo } from 'react';
 import Image from '../ui/image';
 
-const AlignedImage = ({ imageUrl, className }: { imageUrl: string; className?: string }) => {
+interface AlignedImageProps {
+  imageUrl: string;
+  className?: string;
+  height?: string;
+}
+
+const AlignedImage = ({ imageUrl, className, height = '20dvh' }: AlignedImageProps) => {
   const containerStyle: React.CSSProperties = {
     width: '100%',
     maxWidth: '80dvh',
-    height: '20dvh',
+    height,
     display: 'flex',
     alignItems: 'flex-start',
     justifyContent: 'flex-start',
   };
 
   const imageStyle: React.CSSProperties = {
-    height: '20dvh',
+    height,
     width: 'auto',
     maxWidth: '100%',
     objectFit: 'contain',
@@ -24,7 +30,7 @@ const AlignedImage = ({ imageUrl, className }: { imageUrl: string; className?: s
       <Image
         url={imageUrl}
         width="100%"
-        height="20dvh"
+        height={height}
         style={imageStyle}
         alt=""
         showSkeleton={false}

@@ -11,16 +11,23 @@ import logger from '@/utils/logger';
 
 /**
  * Background videos are played by a web view, with whatever file the user chose. Two things are
- * solved here, without touching that file: containers the web view cannot open (.m2ts, .mkv...)
- * are repackaged into a copy, and black side bars written into the picture (a 4:3 video saved as
- * 16:9) are reported so the player leaves them out.
+ * solved here, without touching that file: what the web view cannot play (.m2ts, .mkv, AV1...) is
+ * turned into a copy, and black side bars written into the picture (a 4:3 video saved as 16:9) are
+ * reported so the player leaves them out.
  */
 
 const backgroundVideoLogger = logger.child({ category: 'Background Video' });
 
 const WEB_CONTAINERS = ['.mp4', '.m4v', '.mov', '.webm'];
 /** Video codecs that can be copied as they are into the MP4 copy */
-const COPYABLE_CODECS = ['h264', 'hevc', 'vp9', 'av1'];
+const COPYABLE_CODECS = ['h264', 'hevc', 'vp9'];
+/**
+ * Codecs that web views decode only sometimes, even in a web container: AV1 needs an optional
+ * extension on Windows and recent hardware on macOS. They are converted to H.264.
+ */
+const CONVERTED_CODECS = ['av1'];
+/** Height of a converted copy at most: more is of no use for a background, and slow to encode */
+const MAX_CONVERTED_HEIGHT = 1080;
 
 export interface BackgroundVideo {
   path: string;
@@ -73,7 +80,18 @@ async function repackage(file: string, stream: VideoStream, version: string): Pr
   const temporary = path.join(folder, `${source}-${version}.tmp.mp4`);
   const videoArgs = COPYABLE_CODECS.includes(stream.codec_name ?? '')
     ? ['-c:v', 'copy', ...(stream.codec_name === 'hevc' ? ['-tag:v', 'hvc1'] : [])]
-    : ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p'];
+    : [
+        '-c:v',
+        'libx264',
+        '-preset',
+        'veryfast',
+        '-crf',
+        '20',
+        '-pix_fmt',
+        'yuv420p',
+        '-vf',
+        `scale=-2:'min(ih,${MAX_CONVERTED_HEIGHT})'`,
+      ];
 
   await executeFfmpeg([
     '-y',
@@ -104,9 +122,11 @@ async function prepare(file: string, version: string): Promise<BackgroundVideo> 
   const stream = (probe.streams as VideoStream[]).find((s) => s.codec_type === 'video');
   if (!stream) return { path: file };
 
-  const playable = WEB_CONTAINERS.includes(path.extname(file).toLowerCase())
-    ? file
-    : await repackage(file, stream, version);
+  const playable =
+    WEB_CONTAINERS.includes(path.extname(file).toLowerCase()) &&
+    !CONVERTED_CODECS.includes(stream.codec_name ?? '')
+      ? file
+      : await repackage(file, stream, version);
 
   // Keyframes are enough to find the bars, and take a fraction of the time
   const log = await readFfmpegLog(

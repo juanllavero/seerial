@@ -18,6 +18,7 @@ interface DetailsSummaryProps {
   customDescription?: string;
   clickableDescription?: boolean;
   onDescriptionClick?: () => void;
+  descriptionMaxWidth?: string;
 }
 
 function DetailsSummary({
@@ -29,6 +30,7 @@ function DetailsSummary({
   customDescription,
   clickableDescription = false,
   onDescriptionClick,
+  descriptionMaxWidth = '50dvh',
 }: DetailsSummaryProps) {
   const [descriptionFocused, setDescriptionFocused] = useState(false);
   const { navigateToRelated, hasRelatedContent } = useRelatedContent();
@@ -83,7 +85,7 @@ function DetailsSummary({
       {descriptionText && (
         <FlexBox
           css={{
-            maxWidth: '50dvh',
+            maxWidth: descriptionMaxWidth,
             height: '9dvh',
             paddingTop: 3,
             paddingLeft: 5,

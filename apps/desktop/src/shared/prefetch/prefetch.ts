@@ -3,7 +3,7 @@ import type { Collection, DetailsData, Library, LibraryItem, Movie, Series } fro
 import { useServerStore } from '@seerial/stores';
 import { buildImageColorsParams } from '@/shared/images/image-colors';
 import { preloadImages } from '@/shared/images/image-preload';
-import { BACKDROP_SIZE, getImageSrc } from '@/shared/images/image-source';
+import { getBackdropSize, getImageSrc } from '@/shared/images/image-source';
 
 /** The focus has to rest on a card this long: moving along a row requests nothing. */
 const FOCUS_DELAY_MS = 200;
@@ -38,7 +38,7 @@ async function fetchData<T>(
 
 function preloadBackdrop(imageSrc: string | undefined): void {
   if (!imageSrc) return;
-  preloadImages([getImageSrc(imageSrc, { tmdbSize: BACKDROP_SIZE })]);
+  preloadImages([getImageSrc(imageSrc, { tmdbSize: getBackdropSize() })]);
 
   const params = buildImageColorsParams(imageSrc);
   const serverUrl = useServerStore.getState().selectedServer?.url ?? '';

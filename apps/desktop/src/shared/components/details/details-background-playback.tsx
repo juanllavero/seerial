@@ -30,12 +30,15 @@ interface DetailsBackgroundPlaybackProps {
   audioLocalIds: Array<string | null | undefined>;
   videoLocalIds: Array<string | null | undefined>;
   onVideoVisibilityChange?: (isVisible: boolean) => void;
+  /** Part of the screen width a wide theme video takes. */
+  wideVideoScreenFraction?: number;
 }
 
 function DetailsBackgroundPlayback({
   audioLocalIds,
   videoLocalIds,
   onVideoVisibilityChange,
+  wideVideoScreenFraction,
 }: DetailsBackgroundPlaybackProps) {
   const audioCandidates = useMemo(() => normalizeLocalIds(audioLocalIds), [audioLocalIds]);
   const videoCandidates = useMemo(() => normalizeLocalIds(videoLocalIds), [videoLocalIds]);
@@ -139,6 +142,7 @@ function DetailsBackgroundPlayback({
     return (
       <DetailsBackgroundVideoPlayer
         localId={activeVideoLocalId}
+        wideScreenFraction={wideVideoScreenFraction}
         onEnded={handleVideoEnded}
         onUnavailable={handleVideoUnavailable}
         onVisibilityChange={onVideoVisibilityChange}

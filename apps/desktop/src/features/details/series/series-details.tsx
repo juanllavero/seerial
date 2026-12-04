@@ -483,6 +483,14 @@ function SeriesDetails({
           expandedTitle={selectedEpisode?.name ?? details?.title}
           expandedImageSrc={selectedEpisode?.video.imgSrc ?? selectedSeason?.backgroundSrc}
           cast={series?.cast}
+          video={episodeForTrackInfo?.video}
+          credits={[
+            { labelKey: 'directedBy', names: selectedEpisode?.directedBy },
+            { labelKey: 'writtenBy', names: selectedEpisode?.writtenBy },
+            { labelKey: 'musicBy', names: series?.musicComposer },
+            { labelKey: 'studios', names: series?.productionStudios },
+            { labelKey: 'createdBy', names: series?.creator },
+          ]}
           onDescriptionExpandedChange={setIsDescriptionExpanded}
           infoItems={detailsInfoItems}
           durationInfo={episodeProgress?.duration}

@@ -1,6 +1,6 @@
 import { memo, useEffect, useReducer } from 'react';
 import { isImageLoaded, markImageLoaded } from '@/shared/images/image-preload';
-import { BACKDROP_SIZE, getImageSrc } from '@/shared/images/image-source';
+import { getBackdropSize, getImageSrc } from '@/shared/images/image-source';
 import './background-image.css';
 
 interface BackgroundImageProps {
@@ -71,7 +71,7 @@ function backgroundImageReducer(
 }
 
 function BackgroundImage({ imageSrc, index = 1 }: BackgroundImageProps) {
-  const resolvedSrc = getImageSrc(imageSrc, { tmdbSize: BACKDROP_SIZE });
+  const resolvedSrc = getImageSrc(imageSrc, { tmdbSize: getBackdropSize() });
 
   // A preloaded background is there from the first frame, with no fade of its own
   const [backgroundState, dispatchBackgroundState] = useReducer(
@@ -134,7 +134,8 @@ function BackgroundImage({ imageSrc, index = 1 }: BackgroundImageProps) {
           }}
         />
       )}
-      <div className="noise" />
+      {/* <div className="noise" /> */}
+      <div className="dark-overlay" />
     </div>
   );
 }
