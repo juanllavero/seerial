@@ -1,6 +1,6 @@
 import type { LibrarySearchItem, MediaSearchResult } from '@seerial/domain';
 import type { Request as ExpressRequest } from 'express';
-import { Get, Query, Request, Route, Security, Tags } from 'tsoa';
+import { Get, Query, Request, Route, Security, Tags } from '@tsoa/runtime';
 import { messages } from '@/config/messages';
 import {
   externalSearchService,

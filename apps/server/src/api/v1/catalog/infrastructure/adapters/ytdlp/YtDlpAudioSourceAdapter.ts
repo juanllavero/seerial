@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import fsPromises from 'node:fs/promises';
 import path from 'node:path';
 import { downloaderService } from '@/api/v1/shared/infrastructure/adapters/di/container';
+import { whenYtDlpInPlace } from '@/api/v1/shared/infrastructure/adapters/downloader/DownloaderServiceImpl';
 import { resolveFfmpegPath } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/nativeFfmpeg';
 import logger from '@/utils/logger';
 import type {
@@ -29,7 +30,14 @@ const { resolvedPath: ffmpegLocation } = resolveFfmpegPath();
 const AUDIO_FORMAT = '140/bestaudio[ext=m4a]/bestaudio';
 const START_MARK = 'SEERIAL_START';
 
-function run(args: string[], timeoutMs: number, onLine?: (line: string) => void): Promise<string> {
+async function run(
+  args: string[],
+  timeoutMs: number,
+  onLine?: (line: string) => void,
+): Promise<string> {
+  // yt-dlp may still be downloading or updating (see DownloaderServiceImpl)
+  await whenYtDlpInPlace();
+
   return new Promise((resolve, reject) => {
     const child = spawn(downloaderService.getYtDlpPath(), args, {
       shell: false,

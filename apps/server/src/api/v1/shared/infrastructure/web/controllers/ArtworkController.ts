@@ -1,4 +1,4 @@
-import { Body, Controller, FormField, Get, Path, Post, Route, Security, Tags, UploadedFile } from 'tsoa';
+import { Body, Controller, FormField, Get, Path, Post, Route, Security, Tags, UploadedFile } from '@tsoa/runtime';
 import { BadRequestException } from '@/api/v1/shared/infrastructure/web/exceptions/HTTPExceptions';
 import { ApiResponse } from '@/api/v1/shared/infrastructure/web/http/APIResponse';
 import { messages } from '@/config/messages';

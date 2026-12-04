@@ -8,6 +8,8 @@ import type { MediaSearchResult } from '@seerial/domain';
 
 export interface DownloaderServicePort {
   downloadYoutubeDownloader(): Promise<void>;
+  /** Downloads yt-dlp when missing and updates it, in the background */
+  prepareYoutubeDownloader(): void;
   /** Updates the yt-dlp binary to the latest release (it breaks when YouTube changes). */
   updateYoutubeDownloader(): Promise<void>;
   searchVideos(query: string, numberOfResults: number): Promise<MediaSearchResult[]>;

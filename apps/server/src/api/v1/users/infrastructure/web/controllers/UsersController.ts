@@ -1,6 +1,6 @@
 import type { User } from '@seerial/domain';
 import jwt from 'jsonwebtoken';
-import { Body, Controller, Delete, Get, Patch, Path, Post, Route, Security, Tags } from 'tsoa';
+import { Body, Controller, Delete, Get, Patch, Path, Post, Route, Security, Tags } from '@tsoa/runtime';
 import { useCases } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { BadRequestException } from '@/api/v1/shared/infrastructure/web/exceptions/HTTPExceptions';
 import { ApiResponse } from '@/api/v1/shared/infrastructure/web/http/APIResponse';

@@ -75,7 +75,8 @@ export class TMDbApiClient {
     };
 
     try {
-      const response = await fetch(url, options);
+      // A TMDB that does not answer must not leave the check hanging
+      const response = await fetch(url, { ...options, signal: AbortSignal.timeout(15_000) });
       const data = (await response.json()) as { success: boolean };
       return data.success === true;
     } catch {

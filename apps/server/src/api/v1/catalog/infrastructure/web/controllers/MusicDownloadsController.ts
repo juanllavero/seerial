@@ -1,6 +1,6 @@
 import type { MusicDownloadJob, MusicDownloadRequest } from '@seerial/domain';
 import type { Request as ExpressRequest } from 'express';
-import { Body, Controller, Delete, Get, Path, Post, Request, Route, Security, Tags } from 'tsoa';
+import { Body, Controller, Delete, Get, Path, Post, Request, Route, Security, Tags } from '@tsoa/runtime';
 import { libraryImportService } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { AccessControlService } from '@/api/v1/shared/infrastructure/services/AccessControlService';
 import { BadRequestException } from '@/api/v1/shared/infrastructure/web/exceptions/HTTPExceptions';

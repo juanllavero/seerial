@@ -3,7 +3,7 @@ import type { Request as ExpressRequest, Response as ExpressResponse } from 'exp
 import jwt from 'jsonwebtoken';
 import path from 'node:path';
 import type { Readable } from 'node:stream';
-import { Body, Controller, Get, Path, Post, Request, Route, Security, Tags } from 'tsoa';
+import { Body, Controller, Get, Path, Post, Request, Route, Security, Tags } from '@tsoa/runtime';
 import {
   fileSystemService,
   moviesRepo,

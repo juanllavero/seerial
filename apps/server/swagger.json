@@ -365,6 +365,34 @@
 				"type": "object",
 				"additionalProperties": false
 			},
+			"SubtitleUrlDTO": {
+				"properties": {
+					"videoId": {
+						"type": "string"
+					},
+					"file": {
+						"type": "string",
+						"description": "Name of the subtitle file (the `externalFile` of the track)."
+					},
+					"expiresIn": {
+						"anyOf": [
+							{
+								"type": "number",
+								"format": "double"
+							},
+							{
+								"type": "string"
+							}
+						]
+					}
+				},
+				"required": [
+					"videoId",
+					"file"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
 			"CastData": {
 				"properties": {
 					"name": {
@@ -1292,6 +1320,10 @@
 					"forced": {
 						"type": "boolean",
 						"description": "True when the track only translates the foreign parts of the audio."
+					},
+					"externalFile": {
+						"type": "string",
+						"description": "Name of the subtitle file next to the video when the track is not inside it (e.g.\r\n\"Movie (2001).es.srt\"). Its `id` is then not a stream of the video but\r\n{@link EXTERNAL_SUBTITLE_ID_BASE} plus its position among the files."
 					}
 				},
 				"required": [
@@ -2039,10 +2071,25 @@
 					"fileSrc": {
 						"type": "string"
 					},
+					"coverSrc": {
+						"type": "string",
+						"nullable": true,
+						"description": "Picture embedded in the file of a song without album: null until it is looked for, empty when\r\nthe file has none. Inside a playlist, songs of an album carry the album cover here."
+					},
+					"year": {
+						"type": "string",
+						"description": "Year of its album. Only sent inside a playlist, where the album is not known to the client."
+					},
 					"atmosFileSrc": {
 						"type": "string",
 						"nullable": true,
 						"description": "Dolby Atmos version of a song whose original file is not Atmos (`name.atmos.ext`).\r\nNull when the original is already Atmos or there is no valid Atmos companion file."
+					},
+					"atmosMatchGainDb": {
+						"type": "number",
+						"format": "double",
+						"nullable": true,
+						"description": "Gain in dB (zero or negative) that brings the original file down to the loudness of its Dolby\r\nAtmos version. Atmos is passed through untouched, so only the original can be adjusted.\r\nNull when there is no Atmos version or it could not be measured."
 					},
 					"vocalsFileSrc": {
 						"type": "string",
@@ -2118,6 +2165,11 @@
 					},
 					"atmosFileSrc": {
 						"type": "string",
+						"nullable": true
+					},
+					"atmosMatchGainDb": {
+						"type": "number",
+						"format": "double",
 						"nullable": true
 					},
 					"vocalsFileSrc": {
@@ -4494,6 +4546,11 @@
 						"type": "boolean",
 						"description": "False: songs are listed alphabetically. True: the admin reordered them manually."
 					},
+					"order": {
+						"type": "number",
+						"format": "double",
+						"description": "Position among the playlists; ties (never reordered) are sorted by title."
+					},
 					"images": {
 						"items": {
 							"type": "string"
@@ -4541,6 +4598,22 @@
 					"message",
 					"data",
 					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ReorderPlayListsDTO": {
+				"properties": {
+					"orderedPlayListIds": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"description": "Playlist ids in the desired order. Playlists not listed keep their order after the listed ones."
+					}
+				},
+				"required": [
+					"orderedPlayListIds"
 				],
 				"type": "object",
 				"additionalProperties": false
@@ -7578,6 +7651,69 @@
 				}
 			}
 		},
+		"/video-streaming/subtitle-url": {
+			"post": {
+				"operationId": "GetSubtitleUrl",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_string-or-null_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Generate a JWT-signed URL for a subtitle file next to a video (see the `externalFile` of its\nsubtitle tracks), for players that load it on their own, like mpv.",
+				"tags": [
+					"Video Streaming"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SubtitleUrlDTO"
+							}
+						}
+					}
+				}
+			}
+		},
+		"/video-streaming/subtitle/{_name}": {
+			"get": {
+				"operationId": "StreamSubtitleFile",
+				"responses": {
+					"204": {
+						"description": "No content"
+					}
+				},
+				"description": "Download a subtitle file next to a video (signed URL from `subtitle-url`)",
+				"tags": [
+					"Video Streaming"
+				],
+				"security": [],
+				"parameters": [
+					{
+						"description": "Name of the file, only there for the players that read the format from the URL",
+						"in": "path",
+						"name": "_name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
 		"/video-streaming/transcoded": {
 			"get": {
 				"operationId": "StreamVideo",
@@ -10450,7 +10586,7 @@
 						}
 					}
 				},
-				"description": "What the server is scanning or downloading in the background right now.\r\nDeclared before the `{id}` routes so it is not captured as an id.",
+				"description": "What the server is scanning or downloading in the background right now.\nDeclared before the `{id}` routes so it is not captured as an id.",
 				"tags": [
 					"Libraries"
 				],
@@ -10671,7 +10807,7 @@
 						}
 					}
 				},
-				"description": "Reorder libraries.\r\nDeclared before the `{id}` PATCH route so `/order` is not captured as an id.",
+				"description": "Reorder libraries.\nDeclared before the `{id}` PATCH route so `/order` is not captured as an id.",
 				"tags": [
 					"Libraries"
 				],
@@ -11161,6 +11297,43 @@
 						"application/json": {
 							"schema": {
 								"$ref": "#/components/schemas/CreatePlayListDTO"
+							}
+						}
+					}
+				}
+			}
+		},
+		"/playlists/order": {
+			"put": {
+				"operationId": "ReorderPlayLists",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_boolean_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Reorder the playlists (they are alphabetical until this is used for the first time)",
+				"tags": [
+					"Playlists"
+				],
+				"security": [
+					{
+						"adminAuth": []
+					}
+				],
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ReorderPlayListsDTO"
 							}
 						}
 					}
@@ -13342,7 +13515,7 @@
 						}
 					}
 				},
-				"description": "Minimal public server info, used by clients before login to detect the server and show the\r\nprofile picker. Deliberately exposes nothing else (no API key status, no config).",
+				"description": "Minimal public server info, used by clients before login to detect the server and show the\nprofile picker. Deliberately exposes nothing else (no API key status, no config).",
 				"tags": [
 					"Servers"
 				],
@@ -13494,7 +13667,7 @@
 						}
 					}
 				},
-				"description": "Update server configuration.\r\nDeclared after the static `config` routes: otherwise `PATCH /servers/config` would be\r\ncaptured by this `{id}` route.",
+				"description": "Update server configuration.\nDeclared after the static `config` routes: otherwise `PATCH /servers/config` would be\ncaptured by this `{id}` route.",
 				"tags": [
 					"Servers"
 				],

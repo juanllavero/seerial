@@ -1,5 +1,5 @@
 import type { User } from '@seerial/domain';
-import { Body, Controller, Get, Patch, Path, Route, Security, Tags } from 'tsoa';
+import { Body, Controller, Get, Patch, Path, Route, Security, Tags } from '@tsoa/runtime';
 import {
   fileSystemService,
   tmdbApiClient,

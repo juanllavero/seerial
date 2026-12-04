@@ -158,9 +158,18 @@ describe('getMediaFormatBadges', () => {
 
   it('orders the logos: resolution, picture, audio', () => {
     const picture = video({ codedWidth: '3840', codedHeight: '2160', hdrFormat: 'HDR10', hasDolbyVision: true });
+    expect(getMediaFormatBadges([picture], audio({ codec: 'DTS', profile: 'ma' }))).toEqual([
+      '4k',
+      'dolby-vision',
+      'dts-hd',
+    ]);
+  });
+
+  it('shows Dolby Vision with Dolby Atmos as their combined logo', () => {
+    const picture = video({ codedWidth: '3840', codedHeight: '2160', hdrFormat: 'HDR10', hasDolbyVision: true });
     expect(
       getMediaFormatBadges([picture], audio({ codec: 'TRUEHD', hasDolbyAtmos: true })),
-    ).toEqual(['4k', 'dolby-vision', 'dolby-atmos']);
+    ).toEqual(['4k', 'dolby-vision-atmos']);
   });
 
   it('combines HDR with an audio logo, in the order HDR, DTS-HD, Dolby Atmos', () => {

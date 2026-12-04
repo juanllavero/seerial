@@ -4,7 +4,7 @@ import {
   themeMediaSlot,
 } from '@/api/v1/shared/infrastructure/services/artwork/themeMedia';
 import path from 'node:path';
-import { Body, Controller, Post, Route, Security, Tags } from 'tsoa';
+import { Body, Controller, Post, Route, Security, Tags } from '@tsoa/runtime';
 import { messages } from '@/config/messages';
 import { downloadImage, isValidURL } from '@/utils/utils';
 import { downloaderService, fileSystemService } from '../../adapters/di/container';

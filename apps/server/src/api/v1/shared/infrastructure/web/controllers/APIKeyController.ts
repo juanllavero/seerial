@@ -1,5 +1,5 @@
 import propertiesReader from 'properties-reader';
-import { Body, Controller, Post, Route, Security, Tags } from 'tsoa';
+import { Body, Controller, Post, Route, Security, Tags } from '@tsoa/runtime';
 import { tmdbApiClient } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { messages } from '@/config/messages';
 import { fileSystemService } from '../../adapters/di/container';

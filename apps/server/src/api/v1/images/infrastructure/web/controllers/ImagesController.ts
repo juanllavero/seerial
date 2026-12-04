@@ -11,7 +11,7 @@ import {
   Security,
   Tags,
   UploadedFile,
-} from 'tsoa';
+} from '@tsoa/runtime';
 import {
   fileSystemService,
   imageProcessingService,

@@ -4,7 +4,7 @@ import type http from 'node:http';
 import type https from 'node:https';
 import net from 'node:net';
 import path from 'node:path';
-import { appReadyMessage, showAppName, showMessage, spinner } from '@seerial/cli';
+import { appReadyMessage, showAppName, showMessage } from '@seerial/cli';
 import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
@@ -256,17 +256,9 @@ if (hasSingleInstanceLock) {
   app.whenReady().then(async () => {
     showAppName('SEERIAL SERVER');
 
-    // Dynamic CLI message
-    const s = spinner();
-
-    // Initialize dependencies
-    s.start('Initializing Youtube Downloader...');
-
-    await downloaderService.downloadYoutubeDownloader();
-    // Before anything can use it: the binary is replaced while updating
-    await downloaderService.updateYoutubeDownloader();
-
-    s.stop('Youtube Downloader Initialized');
+    // Nothing that needs the network holds the startup: yt-dlp is downloaded / updated in the
+    // background (searching and downloading wait for it), the TMDB key is checked in the background
+    downloaderService.prepareYoutubeDownloader();
 
     await DatabaseManager.initializeDB();
     fileSystemService.initFolders();
@@ -288,16 +280,18 @@ if (hasSingleInstanceLock) {
       .then(() => migrateThemeMedia())
       .catch((error) => logger.error({ error }, 'Failed to migrate the themes'));
 
-    // Collections created by hand were not shown in the libraries of their items
-    await useCases
+    // Collections created by hand were not shown in the libraries of their items (a repair, in
+    // the background: it takes a while with many collections)
+    useCases
       .linkCollectionLibraries()
       .execute()
       .catch((error) => logger.error({ error }, 'Failed to link the collections to libraries'));
 
-    // Initialize MovieDB
-    await tmdbApiClient.initialize();
-
-    showMessage('TheMovieDB API Client Initialized');
+    // The key is read at once, its check with TMDB is a request: the scans wait for it, not the
+    // startup
+    const tmdbReady = tmdbApiClient
+      .initialize()
+      .catch((error) => logger.error({ error }, 'Failed to initialize TheMovieDB'));
 
     // Load or create server and user configs
     await ServerConfigService.loadOrCreateServerConfig();
@@ -337,6 +331,8 @@ if (hasSingleInstanceLock) {
     await ServerConfigService.startServer(appServer);
 
     showMessage('Server Initialized');
+    // Since the process started: what it takes to be reachable after a restart or an update
+    logger.info({ startupMs: Math.round(process.uptime() * 1000) }, 'Server started');
 
     // Initialize NotificationService through DI container
     notificationService.init(ServerConfigService.mainServer);
@@ -360,6 +356,7 @@ if (hasSingleInstanceLock) {
         };
       },
       scanAllLibraries: async () => {
+        await tmdbReady;
         // yt-dlp breaks when YouTube changes: keep it up to date for long-running servers too
         // (the startup already updated it, so the first scan does not repeat it)
         if (smartScanRuns++ > 0) await downloaderService.updateYoutubeDownloader();
