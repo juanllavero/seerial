@@ -174,6 +174,7 @@ function MovieDetails({ movie, isLoading, details, collectionId, libraryType }: 
             <DetailsBackgroundPlayback
               audioLocalIds={[movie.id]}
               videoLocalIds={[movie.id]}
+              wideVideoScreenFraction={2.5 / 3}
               onVideoVisibilityChange={setIsBackgroundVideoVisible}
             />
           )}
@@ -191,6 +192,14 @@ function MovieDetails({ movie, isLoading, details, collectionId, libraryType }: 
           expandedImageSrc={details?.coverSrc ?? movie?.coverSrc}
           expandedTitle={details?.title ?? movie?.name}
           cast={movie?.cast}
+          video={effectiveVideo ?? undefined}
+          credits={[
+            { labelKey: 'directedBy', names: movie?.directedBy },
+            { labelKey: 'writtenBy', names: movie?.writtenBy },
+            { labelKey: 'musicBy', names: movie?.musicComposer },
+            { labelKey: 'studios', names: movie?.productionStudios },
+            { labelKey: 'createdBy', names: movie?.creator },
+          ]}
           infoItems={[
             (details?.year ?? movie?.year ?? '').split('-')[0],
             selectedVideo ? formatTimeForView(selectedVideo.runtime ?? 0) : '',
@@ -207,6 +216,7 @@ function MovieDetails({ movie, isLoading, details, collectionId, libraryType }: 
           handleMoreOptions={() => setIsOptionsOpen(true)}
           displayOptions={{
             isWatched,
+            descriptionMaxWidth: '70dvh',
           }}
         />
       </Page>

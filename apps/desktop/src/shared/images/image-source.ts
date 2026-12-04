@@ -82,8 +82,10 @@ export function getImageSrc(
   return `${convertFileSrc('local', 'seerial-img')}?s=${encodeURIComponent(serverUrl)}&path=${encodeURIComponent(url)}${width}`;
 }
 
-/** Backgrounds are shown heavily darkened: 1280px is enough on any screen. */
-export const BACKDROP_SIZE: TmdbImageSize = 'w1280';
+/** Backgrounds cover the whole screen: anything above 1280px needs the original. */
+export function getBackdropSize(): TmdbImageSize {
+  return window.screen.width * window.devicePixelRatio <= 1280 ? 'w1280' : 'original';
+}
 
 /** The image of the home covers 70% of the screen width and is not darkened. */
 export function getHeroSize(): TmdbImageSize {

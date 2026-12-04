@@ -1,9 +1,16 @@
-import type { CastData, DetailsData, MediaFormatBadge } from '@seerial/domain';
+import type { CastData, DetailsData, MediaFormatBadge, Video } from '@seerial/domain';
+
+export interface DetailsCredit {
+  labelKey: 'directedBy' | 'writtenBy' | 'musicBy' | 'studios' | 'createdBy';
+  names: string[] | undefined;
+}
 
 interface DetailsInfoDisplayOptions {
   isWatched?: boolean;
   hideUnwatchedThumbnails?: boolean;
   hideButtons?: boolean;
+  logoHeight?: string;
+  descriptionMaxWidth?: string;
 }
 
 interface DetailsInfoBehaviorOptions {
@@ -34,5 +41,9 @@ export interface DetailsInfoProps {
   isExpandedImageLandscape?: boolean;
   expandedImageSrc?: string;
   expandedTitle?: string;
+  /** File whose details are shown below the expanded description. */
+  video?: Video;
+  /** Shown between the expanded description and the file details. */
+  credits?: DetailsCredit[];
   onDescriptionExpandedChange?: (expanded: boolean) => void;
 }

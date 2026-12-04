@@ -7,9 +7,11 @@ import AlignedImage from './aligned-image';
 interface DetailsHeaderProps {
   details: DetailsData | undefined;
   subtitle?: string;
+  /** Compact logo of this height, with only a bottom margin. By default, the large one of details. */
+  logoHeight?: string;
 }
 
-function DetailsHeader({ details, subtitle }: DetailsHeaderProps) {
+function DetailsHeader({ details, subtitle, logoHeight }: DetailsHeaderProps) {
   const { t } = useTranslation();
 
   return (
@@ -19,7 +21,11 @@ function DetailsHeader({ details, subtitle }: DetailsHeaderProps) {
       </span>
 
       {details?.logoSrc && details.logoSrc !== '' ? (
-        <AlignedImage className="my-3" imageUrl={details.logoSrc} />
+        <AlignedImage
+          className={logoHeight ? 'shrink-0 mb-[calc(1.5dvh+0.75rem)]' : 'my-3'}
+          height={logoHeight}
+          imageUrl={details.logoSrc}
+        />
       ) : (
         <Title className={`leading-none ${subtitle || details?.subtitle ? '' : 'mb-5'}`}>
           {details?.title}
