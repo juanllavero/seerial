@@ -227,7 +227,7 @@ describe('Shared controllers', () => {
       await controller.downloadVideo({ url: 'https://example.com/video', owner: 'movie', id: 'm' });
       await controller.downloadMusic({ url: 'https://example.com/audio', owner: 'season', id: 's' });
 
-      const options = (name: string) => ({ overwrite: true, name });
+      const options = (notify: string) => ({ overwrite: true, notify });
       expect(container.downloaderService.downloadThemeMedia.mock.calls).toEqual([
         ['https://example.com/video', 'video', { folder: '/content', name: 'video' }, options('m')],
         ['https://example.com/audio', 'theme', { folder: '/content', name: 'theme' }, options('s')],

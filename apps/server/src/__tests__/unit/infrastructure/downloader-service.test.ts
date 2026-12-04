@@ -52,7 +52,7 @@ type DownloadContentHost = {
   downloadContent: (
     command: string,
     args: string[],
-    fileName: string,
+    notifyId: string | null,
     settle: (succeeded: boolean) => boolean,
   ) => Promise<void>;
 };
@@ -93,7 +93,7 @@ describe('DownloaderServiceImpl', () => {
   });
 
   const slot = { folder: '/content', name: 'theme' };
-  const options = { overwrite: true, name: 'element' };
+  const options = { overwrite: true, notify: 'element' };
 
   it('downloads to a temporary file in the folder of the content', async () => {
     const service = new DownloaderServiceImpl();
@@ -162,7 +162,6 @@ describe('DownloaderServiceImpl', () => {
 
     expect(download).toHaveBeenCalledWith('https://example.com/a', 'theme', slot, {
       overwrite: false,
-      name: 'element-1',
       waitForCompletion: true,
     });
   });
@@ -178,7 +177,7 @@ describe('DownloaderServiceImpl', () => {
     expect(download).not.toHaveBeenCalled();
   });
 
-  it('broadcasts completion and error events from spawned process', async () => {
+  it('broadcasts the progress and the end of a download tagged with its content', async () => {
     const service = new DownloaderServiceImpl();
 
     const processEmitter = buildMockProcess();
@@ -189,13 +188,18 @@ describe('DownloaderServiceImpl', () => {
     const finished = (service as unknown as DownloadContentHost).downloadContent(
       'yt-dlp',
       ['-f', 'best'],
-      'media-file',
+      'movie-1',
       (succeeded) => succeeded,
     );
 
     processEmitter.stdout.emit('data', Buffer.from('50.0%'));
-    processEmitter.stderr.emit('data', Buffer.from('WARNING: test\nERROR: test-error\ninfo line'));
+    // With --quiet, yt-dlp writes the progress to stderr
+    processEmitter.stderr.emit(
+      'data',
+      Buffer.from('[download]  75.5% of 2MiB\rWARNING: test\nERROR: test-error\ninfo line'),
+    );
     processEmitter.emit('close', 0);
+    // Only the first end counts
     processEmitter.emit('close', 1);
     await finished;
 
@@ -204,15 +208,39 @@ describe('DownloaderServiceImpl', () => {
       windowsHide: true,
       env: expect.objectContaining({ ELECTRON_RUN_AS_NODE: '1' }),
     }));
-    expect(container.notificationService.broadcast).toHaveBeenCalledWith(
-      expect.stringContaining('DOWNLOAD_PROGRESS'),
+    const sent = (container.notificationService.broadcast as jest.Mock).mock.calls.map(
+      ([message]) => JSON.parse(message as string),
     );
-    expect(container.notificationService.broadcast).toHaveBeenCalledWith(
-      expect.stringContaining('DOWNLOAD_COMPLETE'),
-    );
-    expect(container.notificationService.broadcast).toHaveBeenCalledWith(
-      expect.stringContaining('DOWNLOAD_ERROR'),
-    );
+    expect(sent).toEqual([
+      { header: 'DOWNLOAD_PROGRESS', body: { id: 'movie-1', progress: 50 } },
+      { header: 'DOWNLOAD_PROGRESS', body: { id: 'movie-1', progress: 75 } },
+      { header: 'DOWNLOAD_COMPLETE', body: { id: 'movie-1' } },
+    ]);
+  });
+
+  it('reports failed downloads, and nothing for the ones nobody follows', async () => {
+    const service = new DownloaderServiceImpl();
+    const host = service as unknown as DownloadContentHost;
+
+    const failing = buildMockProcess();
+    spawnMock.mockReturnValueOnce(failing);
+    const failed = host.downloadContent('yt-dlp', [], 'movie-1', (succeeded) => succeeded);
+    failing.emit('close', 1);
+    await failed;
+
+    // Downloads of the scans: their clients are not waiting for them
+    const silent = buildMockProcess();
+    spawnMock.mockReturnValueOnce(silent);
+    const finished = host.downloadContent('yt-dlp', [], null, (succeeded) => succeeded);
+    silent.stdout.emit('data', Buffer.from('50.0%'));
+    silent.emit('close', 0);
+    await finished;
+
+    expect(container.notificationService.broadcast).toHaveBeenCalledTimes(1);
+    expect(JSON.parse((container.notificationService.broadcast as jest.Mock).mock.calls[0][0])).toEqual({
+      header: 'DOWNLOAD_ERROR',
+      body: { id: 'movie-1', code: 1 },
+    });
   });
 
   it('returns parsed search results from yt-dlp json output', async () => {

@@ -32,12 +32,6 @@ export type DialogPayloads = {
   identification: { seriesId?: string; movieId?: string };
   episodesGroup: { seriesId: string };
   mediaInfo: { movieId: string };
-  downloadMedia: {
-    type: 'music' | 'video';
-    seriesId?: string;
-    seasonId?: string;
-    movieId?: string;
-  };
 };
 
 export type DialogName = keyof DialogPayloads;

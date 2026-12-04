@@ -16,7 +16,8 @@ export interface DownloaderServicePort {
     url: string,
     kind: ThemeKind,
     slot: ArtworkSlot,
-    options: { overwrite: boolean; name: string; waitForCompletion?: boolean },
+    /** notify: content id the clients follow the download with (see DownloaderServiceImpl) */
+    options: { overwrite: boolean; notify?: string; waitForCompletion?: boolean },
   ): Promise<void>;
   /**
    * Queues the download of the first audio result of a search. When the download is for the

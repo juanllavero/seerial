@@ -168,6 +168,45 @@ function handleMutateAlbum(body: unknown): void {
   }
 }
 
+/**
+ * Progress and end of the download started from this client. The server tags them with the content
+ * the download is for: the ones of other downloads (other clients, the scans) are not this one.
+ */
+function handleDownloadMessage(message: WebSocketMessage, set: WebSocketSet, get: WebSocketGet) {
+  const { downloading, downloadTargetId } = get();
+  if (!downloading || !downloadTargetId || getBodyString(message.body, 'id') !== downloadTargetId) {
+    return;
+  }
+
+  if (message.header === MessageType.DOWNLOAD_PROGRESS) {
+    const progress = (message.body as { progress?: unknown }).progress;
+    if (typeof progress === 'number') set({ downloadPercentage: progress });
+    return;
+  }
+
+  if (message.header === MessageType.DOWNLOAD_ERROR) {
+    // The element keeps its id: its card shows the error
+    set({
+      downloading: false,
+      errorDownloading: true,
+      downloadPercentage: 0,
+      downloadTargetId: null,
+    });
+    return;
+  }
+
+  set({
+    downloading: false,
+    downloaded: true,
+    errorDownloading: false,
+    downloadingElementId: null,
+    downloadTargetId: null,
+    downloadPercentage: 0,
+  });
+  // The new background video / theme song of the content
+  void seerialQueryClient.invalidateQueries({ queryKey: ['media', 'background'] });
+}
+
 function handleWebSocketMessage(
   message: WebSocketMessage,
   set: WebSocketSet,
@@ -175,26 +214,9 @@ function handleWebSocketMessage(
 ): void {
   switch (message.header) {
     case MessageType.DOWNLOAD_PROGRESS:
-      set({
-        downloadPercentage: typeof message.body === 'number' ? message.body : 0,
-      });
-      break;
     case MessageType.DOWNLOAD_ERROR:
-      set({
-        downloading: false,
-        downloaded: false,
-        errorDownloading: true,
-        downloadPercentage: 0,
-      });
-      break;
     case MessageType.DOWNLOAD_COMPLETE:
-      set({
-        downloading: false,
-        downloaded: true,
-        errorDownloading: false,
-        downloadingElementId: null,
-        downloadPercentage: 0,
-      });
+      handleDownloadMessage(message, set, get);
       break;
     case MessageType.SCAN_STARTED:
       set({
@@ -247,13 +269,21 @@ function handleWebSocketMessage(
   get().addMessageToQueue(message);
 }
 
+interface DownloadTarget {
+  owner: 'movie' | 'series' | 'season';
+  id: string;
+}
+
 interface WebSocketState {
   ws: WebSocket | null;
   wsMessage: WebSocketMessage | null;
   errorDownloading: boolean;
   downloading: boolean;
   downloaded: boolean;
+  /** Search result being downloaded (or whose download failed) */
   downloadingElementId: string | null;
+  /** Movie, series or season the download in progress is for */
+  downloadTargetId: string | null;
   downloadPercentage: number;
   analyzing: boolean;
   analyzingLibraryId: string | null;
@@ -270,18 +300,39 @@ interface WebSocketState {
   connectWS: () => Promise<void>;
   loadScanActivity: () => Promise<void>;
   loadServerUpdate: () => Promise<void>;
-  downloadAudio: (
-    elementId: string,
-    url: string,
-    target: { owner: 'movie' | 'series' | 'season'; id: string },
-  ) => Promise<void>;
-  downloadVideo: (
-    elementId: string,
-    url: string,
-    target: { owner: 'movie' | 'series' | 'season'; id: string },
-  ) => Promise<void>;
+  /** Downloads the theme song of a content. `downloaded` turns true when it is saved */
+  downloadAudio: (elementId: string, url: string, target: DownloadTarget) => Promise<void>;
+  /** Downloads the background video of a content. `downloaded` turns true when it is saved */
+  downloadVideo: (elementId: string, url: string, target: DownloadTarget) => Promise<void>;
   addMessageToQueue: (message: WebSocketMessage) => void;
   clearMessageQueue: () => void;
+}
+
+async function startDownload(
+  endpoint: string,
+  elementId: string,
+  url: string,
+  target: DownloadTarget,
+  set: WebSocketSet,
+  get: WebSocketGet,
+): Promise<void> {
+  set({
+    downloadingElementId: elementId,
+    downloadTargetId: target.id,
+    downloadPercentage: 0,
+    downloading: true,
+    downloaded: false,
+    errorDownloading: false,
+  });
+
+  try {
+    // Connected before asking for it: its progress and end arrive through the socket
+    await get().connectWS();
+    await api.post(endpoint, { url, ...target });
+  } catch (error) {
+    console.error('Error downloading media:', error);
+    set({ downloading: false, errorDownloading: true, downloadTargetId: null });
+  }
 }
 
 export const useWebSocketStore = createWithEqualityFn<WebSocketState>((set, get) => ({
@@ -292,6 +343,7 @@ export const useWebSocketStore = createWithEqualityFn<WebSocketState>((set, get)
   analyzing: false,
   downloaded: false,
   downloadingElementId: null,
+  downloadTargetId: null,
   analyzingLibraryId: null,
   scanActivity: IDLE_SCAN_ACTIVITY,
   serverUpdate: null,
@@ -327,7 +379,6 @@ export const useWebSocketStore = createWithEqualityFn<WebSocketState>((set, get)
   },
 
   connectWS: async () => {
-    set({ downloaded: false });
     if (!get().wsConnected) {
       return new Promise<void>((resolve, reject) => {
         // Determine the protocol (http or https) based on the current location
@@ -352,13 +403,16 @@ export const useWebSocketStore = createWithEqualityFn<WebSocketState>((set, get)
         };
 
         websocket.onclose = () => {
+          // A download in progress can no longer be followed: shown as failed (it may still end
+          // on the server, and its file then shows up in the content)
+          const lostDownload = get().downloading;
           set({
             wsConnected: false,
             ws: null,
-            downloaded: true,
-            errorDownloading: false,
             downloading: false,
-            downloadingElementId: null,
+            downloadTargetId: null,
+            downloadPercentage: 0,
+            ...(lostDownload && { errorDownloading: true }),
             analyzing: false,
             scanActivity: IDLE_SCAN_ACTIVITY,
           });
@@ -377,53 +431,9 @@ export const useWebSocketStore = createWithEqualityFn<WebSocketState>((set, get)
     }
   },
 
-  downloadVideo: async (elementId, url, target) => {
-    set({
-      downloadingElementId: elementId,
-      downloadPercentage: 0,
-      downloading: true,
-    });
+  downloadVideo: (elementId, url, target) =>
+    startDownload(API.downloads.video, elementId, url, target, set, get),
 
-    const { connectWS } = get();
-    await connectWS();
-
-    try {
-      const response = await api.post<{ data?: unknown }>(API.downloads.video, {
-        url,
-        ...target,
-      });
-      if (!response?.data) {
-        throw new Error();
-      }
-      const data = response.data;
-      console.log('Download started:', data);
-    } catch (error) {
-      console.error('Error downloading media:', error);
-    }
-  },
-
-  downloadAudio: async (elementId, url, target) => {
-    set({
-      downloadingElementId: elementId,
-      downloadPercentage: 0,
-      downloading: true,
-    });
-
-    const { connectWS } = get();
-    await connectWS();
-
-    try {
-      const response = await api.post<{ data?: unknown }>(API.downloads.music, {
-        url,
-        ...target,
-      });
-      if (!response?.data) {
-        throw new Error();
-      }
-      const data = response.data;
-      console.log('Download started:', data);
-    } catch (error) {
-      console.error('Error downloading media:', error);
-    }
-  },
+  downloadAudio: (elementId, url, target) =>
+    startDownload(API.downloads.music, elementId, url, target, set, get),
 }));

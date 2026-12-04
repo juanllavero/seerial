@@ -54,8 +54,9 @@ export class DownloadController extends Controller {
     const slot = await themeMediaSlot(owner, await findContent(owner, id), kind);
     if (!slot) throw new BadRequestException('The folder of this content is not available');
 
-    // Chosen by the user: replaces the previous one
-    await downloaderService.downloadThemeMedia(url, kind, slot, { overwrite: true, name: id });
+    // Chosen by the user: replaces the previous one. Its progress reaches the clients with the id
+    // of the content
+    await downloaderService.downloadThemeMedia(url, kind, slot, { overwrite: true, notify: id });
   }
 
   /**

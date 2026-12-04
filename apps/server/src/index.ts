@@ -180,11 +180,14 @@ appServer.use(
         defaultSrc: ["'self'"],
         scriptSrc: ["'self'"],
         styleSrc: ["'self'", "'unsafe-inline'"], // Allow inline styles required by some UI libs
-        imgSrc: ["'self'", 'data:', 'blob:', 'https://image.tmdb.org'], // TMDB posters and backdrops
+        // TMDB posters and backdrops, YouTube thumbnails (search of background videos and music)
+        imgSrc: ["'self'", 'data:', 'blob:', 'https://image.tmdb.org', 'https://i.ytimg.com'],
         mediaSrc: ["'self'", 'blob:'],
         connectSrc: ["'self'", 'ws:', 'wss:'],
         fontSrc: ["'self'", 'data:'],
         objectSrc: ["'none'"],
+        // Preview of the YouTube results before downloading one
+        frameSrc: ['https://www.youtube-nocookie.com', 'https://www.youtube.com'],
         frameAncestors: ["'self'"],
         // Helmet adds `upgrade-insecure-requests` by default: opened over plain HTTP from another
         // computer of the network (http://192.168.x.x:34200) the browser would upgrade every

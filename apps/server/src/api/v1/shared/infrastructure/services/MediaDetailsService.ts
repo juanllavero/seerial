@@ -5,6 +5,8 @@ import { messages } from '@/config/messages';
 import { extraTypes, videoExtensions } from '@/utils/constants';
 import logger from '@/utils/logger';
 import { buildLyricsFromLrc, buildLyricsFromTtml } from '@/utils/lyricsParser';
+import { findContent } from './artwork/contentArtwork';
+import { findThemeMedia } from './artwork/themeMedia';
 import { BadRequestException, NotFoundException } from '../web/exceptions/HTTPExceptions';
 
 const mediaDetailsLogger = logger.child({ category: 'Media Details' });
@@ -120,37 +122,23 @@ export async function getDetails(type: string, id: string) {
 }
 
 /**
- * Finds a background media file (video or music) for a given media item.
+ * Background video or theme song of a movie, series or season: the name of its file, or null when it
+ * has none. A season without its own plays the one of the series (`inherited`).
  */
 export async function findMediaBackground(
   mediaType: 'video' | 'music',
   itemType: 'movie' | 'series' | 'season',
   id: string,
-) {
-  let item: { id: string; libraryId: string } | null;
+): Promise<{ fileName: string; inherited: boolean } | null> {
+  const file = await findThemeMedia(
+    itemType,
+    await findContent(itemType, id),
+    mediaType === 'music' ? 'theme' : 'video',
+  );
+  if (!file) return null;
 
-  if (itemType === 'season') {
-    const season = await useCases.getSeasonById().execute(id);
-    if (!season) throw new NotFoundException(messages.errors.notFound.season);
-    item = await useCases.getSeriesById().execute(season.seriesId);
-    if (!item) throw new NotFoundException(messages.errors.notFound.series);
-  } else {
-    item =
-      itemType === 'movie'
-        ? await useCases.getMoviebyId().execute(id)
-        : await useCases.getSeriesById().execute(id);
-  }
-
-  if (!item) throw new NotFoundException(messages.errors.notFound[itemType]);
-  const libraryId = item.libraryId;
-
-  const folder = fileSystemService.getExternalPath(`resources/${mediaType}/${libraryId}/`);
-  const filename = await fileSystemService.getFileInFolder(folder, item.id);
-  if (!filename) throw new NotFoundException(messages.errors.notFound.file);
-
-  return {
-    url: `/media/${mediaType}/${libraryId}/${path.basename(filename)}`,
-  };
+  const fileName = path.basename(file);
+  return { fileName, inherited: itemType === 'season' && !/^season\d+-/i.test(fileName) };
 }
 
 /**

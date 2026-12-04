@@ -120,9 +120,20 @@ function runProcessCaptureStdout(command: string, args: string[]): Promise<strin
 
 interface ThemeDownloadOptions {
   overwrite: boolean;
-  /** Sent to the clients when the download ends */
-  name: string;
+  /**
+   * Content whose download the clients follow: progress, completion and errors are sent to them
+   * with this id. Without it (downloads of the scans) nothing is sent, so a client waiting for its
+   * own download never takes the end of another one for it.
+   */
+  notify?: string;
   waitForCompletion?: boolean;
+}
+
+/** Largest thumbnail of a search result (yt-dlp lists them from smallest to largest) */
+// biome-ignore lint/suspicious/noExplicitAny: <External data>
+function thumbnailOf(entry: any): string {
+  const thumbnails = Array.isArray(entry.thumbnails) ? entry.thumbnails : [];
+  return thumbnails.at(-1)?.url ?? entry.thumbnail ?? '';
 }
 
 export class DownloaderServiceImpl implements DownloaderServicePort {
@@ -366,7 +377,7 @@ export class DownloaderServiceImpl implements DownloaderServicePort {
         title: entry.title,
         url: entry.url,
         duration: entry.duration,
-        thumbnail: entry.thumbnails && entry.thumbnails.length > 0 ? entry.thumbnails[0].url : '',
+        thumbnail: thumbnailOf(entry),
       }));
     } catch (error: unknown) {
       // Windows STATUS_DLL_NOT_FOUND (0xC0000135): binary is corrupt or missing a runtime.
@@ -393,8 +404,7 @@ export class DownloaderServiceImpl implements DownloaderServicePort {
             title: entry.title,
             url: entry.url,
             duration: entry.duration,
-            thumbnail:
-              entry.thumbnails && entry.thumbnails.length > 0 ? entry.thumbnails[0].url : '',
+            thumbnail: thumbnailOf(entry),
           }));
         } catch (retryError) {
           downloaderLogger.error(retryError, 'Error executing yt-dlp after re-download');
@@ -415,7 +425,7 @@ export class DownloaderServiceImpl implements DownloaderServicePort {
     url: string,
     kind: ThemeKind,
     slot: ArtworkSlot,
-    { overwrite, name, waitForCompletion = false }: ThemeDownloadOptions,
+    { overwrite, notify, waitForCompletion = false }: ThemeDownloadOptions,
   ): Promise<void> {
     if (!isSafeMediaUrl(url)) {
       throw new Error('Invalid media URL');
@@ -436,7 +446,7 @@ export class DownloaderServiceImpl implements DownloaderServicePort {
 
     args.push(...YT_DLP_JS_RUNTIME_ARGS);
 
-    const finished = this.downloadContent(command, args, name, (succeeded) => {
+    const finished = this.downloadContent(command, args, notify ?? null, (succeeded) => {
       if (succeeded) return commitThemeMedia(slot, kind, stem, { overwrite }) !== null;
       removeTemporaryFiles(stem);
       return false;
@@ -444,16 +454,52 @@ export class DownloaderServiceImpl implements DownloaderServicePort {
     if (waitForCompletion) await finished;
   }
 
+  /**
+   * Runs a yt-dlp download. `settle` puts the file in its place and says whether it was saved.
+   * With `notifyId` the clients receive its progress and how it ended, tagged with that id.
+   */
   private downloadContent(
     command: string,
     args: string[],
-    fileName: string,
+    notifyId: string | null,
     settle: (succeeded: boolean) => boolean,
   ): Promise<void> {
     let finish: () => void = () => {};
     const finished = new Promise<void>((resolve) => {
       finish = resolve;
     });
+
+    const send = (header: string, body: Record<string, unknown>) => {
+      if (notifyId) {
+        notificationService.broadcast(JSON.stringify({ header, body: { id: notifyId, ...body } }));
+      }
+    };
+    let lastProgress = -1;
+    const reportProgress = (output: string) => {
+      // "[download]  42.3% of ...": the last value of the chunk is the current one
+      const matches = [...output.matchAll(/(\d+(?:\.\d+)?)%/g)];
+      if (matches.length === 0) return;
+      const progress = Math.floor(Number.parseFloat(matches[matches.length - 1][1]));
+      if (progress === lastProgress) return;
+      lastProgress = progress;
+      send('DOWNLOAD_PROGRESS', { progress });
+    };
+
+    let settled = false;
+    const end = (code: number | null) => {
+      if (settled) return;
+      settled = true;
+      // The file is in its place before the clients are told
+      let saved = false;
+      try {
+        saved = settle(code === 0);
+      } catch (error) {
+        downloaderLogger.error(error, 'The downloaded file could not be saved');
+      }
+      finish();
+      if (saved) send('DOWNLOAD_COMPLETE', {});
+      else send('DOWNLOAD_ERROR', { code });
+    };
 
     try {
       const process = spawn(command, args, {
@@ -462,31 +508,16 @@ export class DownloaderServiceImpl implements DownloaderServicePort {
         env: YT_DLP_ENV,
       });
 
-      process.stdout.on('data', (data: Buffer) => {
-        const output = data.toString();
-
-        // Parse progress percentage from yt-dlp output
-        const match = output.match(/(\d+(\.\d+)?)%/);
-        if (match) {
-          const progress = parseFloat(match[1]);
-
-          // Generate message for WebSockets
-          const message = {
-            header: 'DOWNLOAD_PROGRESS',
-            body: String(progress),
-          };
-
-          // Send progress to the client
-          notificationService.broadcast(JSON.stringify(message));
-        }
-      });
+      process.stdout.on('data', (data: Buffer) => reportProgress(data.toString()));
 
       process.stderr.on('data', (data: Buffer) => {
         const stderrOutput = data.toString();
+        // With --quiet, yt-dlp writes the progress here
+        reportProgress(stderrOutput);
         const stderrLines = stderrOutput
-          .split('\n')
+          .split(/[\r\n]+/)
           .map((line) => line.trim())
-          .filter(Boolean);
+          .filter((line) => line && !line.startsWith('[download]'));
 
         for (const line of stderrLines) {
           if (line.startsWith('WARNING:')) {
@@ -505,41 +536,13 @@ export class DownloaderServiceImpl implements DownloaderServicePort {
 
       process.on('error', (error) => {
         downloaderLogger.error(error, 'yt-dlp could not be started');
-        finish();
+        end(null);
       });
 
-      process.on('close', (code: number) => {
-        // The file is in its place before the clients are told
-        let saved = false;
-        try {
-          saved = settle(code === 0);
-        } catch (error) {
-          downloaderLogger.error(error, 'The downloaded file could not be saved');
-        }
-        finish();
-        if (saved) {
-          // Generate message for WebSockets
-          const message = {
-            header: 'DOWNLOAD_COMPLETE',
-            body: fileName,
-          };
-
-          // Send complete message to the client
-          notificationService.broadcast(JSON.stringify(message));
-        } else {
-          // Generate message for WebSockets
-          const message = {
-            header: 'DOWNLOAD_ERROR',
-            body: code,
-          };
-
-          // Send error message to the client
-          notificationService.broadcast(JSON.stringify(message));
-        }
-      });
+      process.on('close', (code: number | null) => end(code));
     } catch (error) {
       downloaderLogger.error(error, 'Error executing yt-dlp');
-      finish();
+      end(null);
     }
 
     return finished;
@@ -578,7 +581,6 @@ export class DownloaderServiceImpl implements DownloaderServicePort {
 
           await this.downloadThemeMedia(video.url, 'theme', slot, {
             overwrite: false,
-            name: elementId,
             waitForCompletion: true,
           });
           if (!findInSlot(slot, 'theme')) failedThemeDownloads.add(elementId);
