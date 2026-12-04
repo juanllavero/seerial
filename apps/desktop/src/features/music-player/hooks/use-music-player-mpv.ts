@@ -5,6 +5,12 @@ import { invoke } from '@tauri-apps/api/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { shallow } from 'zustand/shallow';
 import { useSettingsStore } from '@/shared/stores';
+import {
+  cancelPlaybackHold,
+  forgetPreparedFormat,
+  playAfterDelay,
+  preparePlaybackHold,
+} from '@/shared/utils/playback-delay';
 import { isGenuineEnd } from '@/shared/utils/playback-end';
 
 const READY_POLL_INTERVAL_MS = 250;
@@ -515,7 +521,11 @@ export function useMusicPlayerMpv({
         return false;
       }
 
-      if (resume && !resume.shouldPlay) {
+      const shouldPlay = resume?.shouldPlay ?? true;
+      if (shouldPlay) {
+        await preparePlaybackHold();
+      } else {
+        cancelPlaybackHold();
         await invoke('pause');
       }
 
@@ -541,8 +551,11 @@ export function useMusicPlayerMpv({
         return true;
       }
 
-      await invoke('play');
-      setIsPlaying(true);
+      // Songs in the format the receiver already has follow one another without a warm-up
+      const started = await playAfterDelay({ onlyIfFormatChanges: true });
+      // Replaced by another song or source while waiting
+      if (attempt !== loadAttemptRef.current) return false;
+      if (started) setIsPlaying(true);
       return true;
     },
     [serverUrl, setCurrentTime, setIsPlaying],
@@ -705,6 +718,7 @@ export function useMusicPlayerMpv({
   ]);
 
   const togglePlayPause = useCallback(async () => {
+    cancelPlaybackHold();
     try {
       if (isPlaying) {
         if (playbackBackend === 'karaoke') {
@@ -727,6 +741,8 @@ export function useMusicPlayerMpv({
   }, [isPlaying, playbackBackend, setIsPlaying]);
 
   const stopPlayback = useCallback(() => {
+    cancelPlaybackHold();
+    forgetPreparedFormat();
     invoke('stop').catch(console.error);
     invoke('stop_karaoke').catch(console.error);
     setPlaybackBackend('mpv');

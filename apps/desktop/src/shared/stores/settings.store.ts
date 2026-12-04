@@ -29,6 +29,10 @@ export interface AppSettings {
   // Audio
   normalizeMultichannel: boolean;
   exclusiveAudio: boolean;
+  /** Only applies with exclusive audio */
+  audioStartDelayEnabled: boolean;
+  /** Seconds */
+  audioStartDelay: number;
 
   // Video
   hardwareDecoding: boolean;
@@ -50,6 +54,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
 
   normalizeMultichannel: false,
   exclusiveAudio: false,
+  audioStartDelayEnabled: false,
+  audioStartDelay: 2,
 
   hardwareDecoding: false,
   videoQuality: 'normal',

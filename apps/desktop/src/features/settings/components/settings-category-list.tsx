@@ -1,4 +1,4 @@
-import { Info, Monitor, Music, Settings } from 'lucide-react';
+import { Info, Monitor, Music, Settings, User } from 'lucide-react';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavigationButton } from '@/shared/components/navigation';
@@ -8,6 +8,7 @@ const CATEGORY_ICONS: Record<SettingsCategory, React.ReactNode> = {
   general: <Settings size="2dvh" />,
   audio: <Music size="2dvh" />,
   video: <Monitor size="2dvh" />,
+  account: <User size="2dvh" />,
   about: <Info size="2dvh" />,
 };
 
@@ -15,6 +16,7 @@ const CATEGORY_LABEL_KEYS: Record<SettingsCategory, string> = {
   general: 'general',
   audio: 'audio',
   video: 'video',
+  account: 'accountSection',
   about: 'about',
 };
 

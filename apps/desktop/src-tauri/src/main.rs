@@ -5,6 +5,7 @@ mod video;
 mod audio;
 mod image_cache;
 mod discovery;
+mod shared_storage;
 #[cfg(target_os = "macos")]
 mod macos_video;
 
@@ -23,7 +24,8 @@ use video::{
     set_hwdec,
     // Audio (MPV)
     set_audio_track, set_audio_delay, get_track_titles,
-    set_audio_normalize, set_audio_exclusive,
+    set_audio_normalize, set_audio_exclusive, set_audio_stream_silence, is_paused, get_audio_track,
+    get_audio_output_format,
     // Subtitles
     set_subtitle_track, set_subtitle_delay, add_external_subtitle, set_external_subtitle_track,
     set_subtitle_font_size, set_subtitle_color,
@@ -167,6 +169,10 @@ async fn main() {
             set_audio_delay,
             set_audio_normalize,
             set_audio_exclusive,
+            set_audio_stream_silence,
+            is_paused,
+            get_audio_track,
+            get_audio_output_format,
             set_subtitle_track,
             add_external_subtitle,
             set_external_subtitle_track,
@@ -197,7 +203,11 @@ async fn main() {
             image_cache::set_image_session,
 
             // --- Local network ---
-            discovery::discover_servers
+            discovery::discover_servers,
+
+            // --- Settings and sessions shared by every build of the app ---
+            shared_storage::load_shared_storage,
+            shared_storage::save_shared_storage
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri app");

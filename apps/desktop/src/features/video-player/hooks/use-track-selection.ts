@@ -15,6 +15,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { invoke } from '@tauri-apps/api/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { changeAudioWithDelay } from '@/shared/utils/playback-delay';
 import { useMpvPlayer } from './use-mpv-player';
 
 interface Selection {
@@ -146,7 +147,8 @@ export function useTrackSelection(video: Video | undefined, videoLoaded: boolean
     void (async () => {
       try {
         await addExternalSubtitles(chosen.videoId, subtitleTracksRef.current ?? []);
-        if (chosen.audio) await mpv.setAudioTrack(chosen.audio.id);
+        const audio = chosen.audio;
+        if (audio) await changeAudioWithDelay(() => mpv.setAudioTrack(audio.id));
         // The latest choice: the user may have picked another one while the files were added
         await showSubtitle(selectionRef.current?.subtitle ?? null);
         setTitles(await invoke<TrackTitles>('get_track_titles'));
@@ -175,7 +177,7 @@ export function useTrackSelection(video: Video | undefined, videoLoaded: boolean
         audio: track,
         subtitle: subtitleIndex === undefined ? (previous?.subtitle ?? null) : subtitle,
       }));
-      await mpv.setAudioTrack(track.id);
+      await changeAudioWithDelay(() => mpv.setAudioTrack(track.id));
       if (subtitleIndex !== undefined) await showSubtitle(subtitle);
 
       const audioIndex = (video.audioTracks ?? []).findIndex((t) => t.id === track.id);
@@ -187,7 +189,15 @@ export function useTrackSelection(video: Video | undefined, videoLoaded: boolean
         });
       }
     },
-    [video, subtitleTracks, playbackConfig, i18n.language, mpv.setAudioTrack, showSubtitle, saveSelection],
+    [
+      video,
+      subtitleTracks,
+      playbackConfig,
+      i18n.language,
+      mpv.setAudioTrack,
+      showSubtitle,
+      saveSelection,
+    ],
   );
 
   const chooseSubtitle = useCallback(
@@ -201,7 +211,9 @@ export function useTrackSelection(video: Video | undefined, videoLoaded: boolean
       }));
       await showSubtitle(track);
 
-      const index = track ? (subtitleTracks ?? []).findIndex((t) => t.id === track.id) : SUBTITLES_OFF;
+      const index = track
+        ? (subtitleTracks ?? []).findIndex((t) => t.id === track.id)
+        : SUBTITLES_OFF;
       if (!track || index !== -1) saveSelection({ selectedSubtitleTrack: index });
     },
     [video, subtitleTracks, showSubtitle, saveSelection],

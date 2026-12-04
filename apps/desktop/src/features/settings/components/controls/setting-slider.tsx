@@ -8,6 +8,8 @@ interface SettingSliderProps {
   focusKey: string;
   label: string;
   description?: string;
+  /** Shown dimmed and cannot be changed */
+  disabled?: boolean;
   value: number;
   min: number;
   max: number;
@@ -20,6 +22,7 @@ function SettingSlider({
   focusKey,
   label,
   description,
+  disabled = false,
   value,
   min,
   max,
@@ -53,12 +56,14 @@ function SettingSlider({
       }
       return true;
     },
-    onEnterPress: () => setEditing((prev) => !prev),
+    onEnterPress: () => {
+      if (!disabled) setEditing((prev) => !prev);
+    },
   });
   useScrollIntoViewOnFocus(ref, focused);
 
   // Exit edit mode when focus is lost
-  if (!focused && editing) {
+  if ((!focused || disabled) && editing) {
     setEditing(false);
   }
 
@@ -67,7 +72,8 @@ function SettingSlider({
   return (
     <div
       ref={ref}
-      className={`mb-2 flex cursor-pointer flex-col gap-3 rounded-xl border px-5 py-4 transition-colors ${
+      aria-disabled={disabled}
+      className={`${disabled ? 'opacity-40' : ''} mb-2 flex cursor-pointer flex-col gap-3 rounded-xl border px-5 py-4 transition-colors ${
         editing
           ? 'border-white/50 bg-white/20'
           : focused

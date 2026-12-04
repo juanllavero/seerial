@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useCallback } from 'react';
+import { cancelPlaybackHold, forgetPreparedFormat } from '@/shared/utils/playback-delay';
 
 const READY_POLL_INTERVAL_MS = 250;
 /** mpv still idle this long after a load means the file could not be opened. */
@@ -26,16 +27,28 @@ export function useMpvPlayer() {
 
   const play = useCallback(() => invoke('play').catch(console.error), []);
 
-  const pause = useCallback(() => invoke('pause').catch(console.error), []);
+  const pause = useCallback(() => {
+    cancelPlaybackHold();
+    return invoke('pause').catch(console.error);
+  }, []);
 
-  const stop = useCallback(() => invoke('stop').catch(console.error), []);
+  const stop = useCallback(() => {
+    cancelPlaybackHold();
+    forgetPreparedFormat();
+    return invoke('stop').catch(console.error);
+  }, []);
 
   const stopAndEmbed = useCallback(async () => {
+    cancelPlaybackHold();
+    forgetPreparedFormat();
     await invoke('stop').catch(console.error);
     await invoke('embed_mpv').catch(console.error);
   }, []);
 
-  const togglePlayPause = useCallback(() => invoke('toggle_play_pause').catch(console.error), []);
+  const togglePlayPause = useCallback(() => {
+    cancelPlaybackHold();
+    return invoke('toggle_play_pause').catch(console.error);
+  }, []);
 
   const getPosition = useCallback(() => invoke<number>('get_position'), []);
 
