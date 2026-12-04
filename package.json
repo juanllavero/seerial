@@ -11,6 +11,8 @@
     "dev:web": "turbo dev --filter=@seerial/web --log-prefix=none",
     "dev:desktop": "pnpm --filter @seerial/desktop dev:app",
     "dev:mobile": "pnpm --filter @seerial/mobile dev",
+    "mobile:install": "pnpm --filter @seerial/mobile install:device",
+    "mobile:auto": "pnpm --filter @seerial/mobile refresh:auto",
     "// === RUN WEB AND SERVER ===": "",
     "dev": "turbo dev --filter=@seerial/server --filter=@seerial/web --log-prefix=none",
     "// === QUALITY ===": "",

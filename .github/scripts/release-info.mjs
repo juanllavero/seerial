@@ -4,7 +4,7 @@
 //   node .github/scripts/release-info.mjs --print    -> prints them (local check)
 //
 // An app is released when something it is built from changed since its last release tag
-// (server-v* / desktop-v* / mobile-v*), so a failed run is retried on the next push. Version:
+// (server-v* / desktop-v*), so a failed run is retried on the next push. Version:
 // MAJOR.MINOR from the app's own manifest (bump it by hand when you want) + PATCH = commit count,
 // which always grows and is reproducible. Release notes = commit subjects since the last tag.
 //
@@ -40,17 +40,6 @@ const apps = {
       windows: { os: 'windows-latest', target: '--win' },
       macos: { os: 'macos-15', target: '--mac' },
       linux: { os: 'ubuntu-latest', target: '--linux' },
-    },
-  },
-  mobile: {
-    tagPrefix: 'mobile-v',
-    paths: ['apps/mobile', 'libs', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml'],
-    baseVersion: () => JSON.parse(fs.readFileSync('apps/mobile/app.json', 'utf8')).expo.version,
-    // Unsigned iPhone app (.ipa) that AltStore, SideStore or Sideloadly sign on the device. Xcode 26
-    // (iOS 26 SDK) is needed, hence its own runner image.
-    platforms: ['ios'],
-    builds: {
-      ios: { os: 'macos-26' },
     },
   },
   desktop: {
