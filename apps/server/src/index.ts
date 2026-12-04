@@ -35,11 +35,13 @@ import { ServerConfigService } from './api/v1/servers/infrastructure/services/Se
 import { DatabaseManager } from './api/v1/shared/infrastructure/persistence/DatabaseManager';
 import { globalErrorHandler } from './api/v1/shared/infrastructure/web/exceptions/GlobalErrorHandler';
 import { requestsIDsMiddleware } from './middleware/request.id.middleware';
+import { remoteAccessMiddleware } from './middleware/remote-access.middleware';
+import { authenticateSocket } from './middleware/tsoa.authentication';
 import { sanitizationMiddleware } from './middleware/sanitization.middleware';
 import { tokenRefreshMiddleware } from './middleware/token-refresh.middleware';
 import { watchListPrivacyMiddleware } from './middleware/watchlist-privacy.middleware';
 import { RegisterRoutes } from './routes/routes';
-import { createTray } from './utils/appTray';
+import { createTray, localNetworkUrls } from './utils/appTray';
 
 // Initialize app and environment
 config({
@@ -120,6 +122,10 @@ if (!hasSingleInstanceLock) {
   showMessage('Another Seerial Server instance is already running. Exiting...');
   app.exit(0);
 }
+
+// Before anything else: connections from outside the local network only when the server allows
+// them (API, web client and media alike)
+appServer.use(remoteAccessMiddleware);
 
 // Add compression middleware to compress responses and save bandwidth
 appServer.use(compression());
@@ -333,9 +339,12 @@ if (hasSingleInstanceLock) {
     showMessage('Server Initialized');
     // Since the process started: what it takes to be reachable after a restart or an update
     logger.info({ startupMs: Math.round(process.uptime() * 1000) }, 'Server started');
+    // Where the other computers of the network open the web client (also in the tray menu)
+    logger.info({ urls: localNetworkUrls() }, 'Web client on the local network');
 
     // Initialize NotificationService through DI container
-    notificationService.init(ServerConfigService.mainServer);
+    // Only clients with a session receive the notifications
+    notificationService.init(ServerConfigService.mainServer, authenticateSocket);
 
     // New versions are downloaded in the background; admins install them from the web
     appUpdaterService.start();

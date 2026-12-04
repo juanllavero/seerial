@@ -1,5 +1,7 @@
+import type { IncomingMessage } from 'node:http';
 import type { Request } from 'express';
 import jwt from 'jsonwebtoken';
+import { HTTPCodes } from '@/api/v1/shared/domain/types/HTTPCodes';
 import {
   ForbiddenException,
   HttpException,
@@ -11,7 +13,7 @@ import { UserModel } from '@/api/v1/users/infrastructure/persistence/models/User
 import { messages } from '@/config/messages';
 import { UserType } from '@/utils/constants';
 import { getJwtSecret } from '@/utils/jwt-secret';
-import { HTTPCodes } from '@/api/v1/shared/domain/types/HTTPCodes';
+import { isLocalNetworkAddress } from '@/utils/remoteAccess';
 import logger from '../utils/logger';
 
 /**
@@ -71,7 +73,13 @@ const SECONDS_PER_DAY = 86400;
  */
 function maybeAttachRefreshedToken(
   request: Request,
-  decoded: { userId: string; username?: string; type?: string; tokenVersion?: number; exp?: number },
+  decoded: {
+    userId: string;
+    username?: string;
+    type?: string;
+    tokenVersion?: number;
+    exp?: number;
+  },
   user: UserModel,
 ): void {
   if (!decoded.exp) return;
@@ -132,7 +140,8 @@ async function authenticateFull(request: Request): Promise<UserDTO> {
 
     // Check remote access
     const ip = getClientIp(request);
-    if (!isLoopback(ip) && !user.allowRemote) {
+    // "Access from outside the local network": the devices of the local network always can
+    if (!isLocalNetworkAddress(ip) && !user.allowRemote) {
       throw new UnauthorizedException(messages.errors.token.noRemoteAccess);
     }
 
@@ -170,7 +179,8 @@ async function authenticateFast(request: Request): Promise<UserDTO> {
     }
 
     const ip = getClientIp(request);
-    if (!isLoopback(ip) && !user.allowRemote) {
+    // "Access from outside the local network": the devices of the local network always can
+    if (!isLocalNetworkAddress(ip) && !user.allowRemote) {
       throw new UnauthorizedException(messages.errors.token.noRemoteAccess);
     }
 
@@ -277,7 +287,10 @@ async function authenticateUserManagement(request: Request): Promise<UserDTO | n
 
   if (token) {
     try {
-      const decoded = jwt.verify(token, getJwtSecret()) as { userId: string; tokenVersion?: number };
+      const decoded = jwt.verify(token, getJwtSecret()) as {
+        userId: string;
+        tokenVersion?: number;
+      };
       const user = await UserModel.findOne({ where: { id: decoded.userId } });
       if (!user) throw new UnauthorizedException(messages.errors.token.invalid);
 
@@ -324,4 +337,48 @@ function isLoopback(ip: string): boolean {
   if (ip.startsWith('::1')) return true;
   if (ip.startsWith('127.')) return true;
   return false;
+}
+
+// WebSocket
+
+/** Subprotocol carrying the session token, for clients without cookies: `bearer.<token>` */
+const SOCKET_TOKEN_PROTOCOL_PREFIX = 'bearer.';
+
+/**
+ * Session token of a WebSocket upgrade. Browsers send the session cookie but cannot add an
+ * Authorization header: other clients pass the token as a subprotocol (or the header, when they
+ * can set it).
+ */
+function getSocketToken(req: IncomingMessage): string | null {
+  for (const part of (req.headers.cookie ?? '').split(';')) {
+    const [name, ...value] = part.trim().split('=');
+    if (name === 'token' && value.length > 0) return decodeURIComponent(value.join('='));
+  }
+
+  const protocols = String(req.headers['sec-websocket-protocol'] ?? '').split(',');
+  const fromProtocol = protocols
+    .map((protocol) => protocol.trim())
+    .find((protocol) => protocol.startsWith(SOCKET_TOKEN_PROTOCOL_PREFIX));
+  if (fromProtocol) return fromProtocol.slice(SOCKET_TOKEN_PROTOCOL_PREFIX.length);
+
+  const [scheme, token] = (req.headers.authorization ?? '').split(' ');
+  return scheme?.toLowerCase() === 'bearer' && token ? token : null;
+}
+
+/** Whether a WebSocket upgrade comes with a valid session, under the same rules as the API */
+export async function authenticateSocket(req: IncomingMessage): Promise<boolean> {
+  const token = getSocketToken(req);
+  if (!token) return false;
+
+  try {
+    const decoded = jwt.verify(token, getJwtSecret()) as { userId: string; tokenVersion?: number };
+    const user = await UserModel.findOne({ where: { id: decoded.userId } });
+    if (!user) return false;
+    if (decoded.tokenVersion !== undefined && decoded.tokenVersion !== user.tokenVersion) {
+      return false;
+    }
+    return isLocalNetworkAddress(req.socket.remoteAddress ?? '') || user.allowRemote;
+  } catch {
+    return false;
+  }
 }

@@ -133,6 +133,7 @@ export class ServersController extends Controller {
     @Body() body: UpdateServerDTO,
   ): Promise<ApiResponse<Server>> {
     const result = await useCases.updateServer().execute(id, body);
+    await ServerConfigService.refreshRemoteAccess();
     return ApiResponse.success(result, messages.success.update);
   }
 }

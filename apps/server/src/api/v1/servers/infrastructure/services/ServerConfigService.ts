@@ -1,34 +1,19 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
 import https from 'node:https';
-import net from 'node:net';
 import os from 'node:os';
-import type { Express, NextFunction, Request, Response } from 'express';
+import type { Express } from 'express';
 import ngrok from 'ngrok';
 import { ServerModel } from '@/api/v1/servers/infrastructure/persistence/models/ServerModel';
 import { fileSystemService } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { appServer } from '@/index';
 import logger from '@/utils/logger';
+import { setRemoteAccessConfig } from '@/utils/remoteAccess';
 
 const configLogger = logger.child({ category: 'Config' });
 const sslLogger = logger.child({ category: 'SSL' });
 const streamingLogger = logger.child({ category: 'Streaming Server' });
 const tunnelLogger = logger.child({ category: 'Tunnel' });
-
-/**
- * Checks whether a plain IPv4 address falls within a CIDR range.
- * Only IPv4 CIDR notation is supported (e.g. "192.168.1.0/24").
- */
-function ipMatchesCidr(ip: string, cidr: string): boolean {
-  if (!net.isIPv4(ip)) return false;
-  const [range, prefixStr] = cidr.split('/');
-  const prefix = Number.parseInt(prefixStr ?? '32', 10);
-  if (!range || Number.isNaN(prefix) || prefix < 0 || prefix > 32) return false;
-  const toInt = (addr: string) =>
-    addr.split('.').reduce((acc, octet) => (acc << 8) + Number.parseInt(octet, 10), 0) >>> 0;
-  const mask = prefix === 0 ? 0 : (~0 << (32 - prefix)) >>> 0;
-  return (toInt(ip) & mask) === (toInt(range) & mask);
-}
 
 export const ServerConfigService = {
   serverConfig: undefined as unknown as ServerModel,
@@ -101,46 +86,8 @@ export const ServerConfigService = {
       }
     }
 
-    // Apply remote access filters
-    if (config.allowRemoteConnections && config.remoteIpFilter) {
-      const filters = config.remoteIpFilter
-        .split(',')
-        .map((f) => f.trim())
-        .filter(Boolean);
-
-      // Validate each filter before use to prevent RegExp-based ReDoS.
-      // Only plain IP addresses (v4/v6) and CIDR ranges are accepted.
-      const cidrOrIpPattern = /^[\d.:/a-fA-F]+$/;
-      const safeFilters = filters.filter((f) => cidrOrIpPattern.test(f));
-
-      if (safeFilters.length !== filters.length) {
-        configLogger.warn(
-          'Some IP filters were rejected because they contained invalid characters. Only plain IPs and CIDR ranges are supported.',
-        );
-      }
-
-      appServer.use((req: Request, res: Response, next: NextFunction) => {
-        const clientIp = (req.ip ?? '').replace(/^::ffff:/, ''); // Normalise IPv4-mapped IPv6
-        const matches = (filter: string): boolean => {
-          // CIDR range (contains '/')
-          if (filter.includes('/')) {
-            return ipMatchesCidr(clientIp, filter);
-          }
-          // Plain IP literal — exact match only
-          return clientIp === filter;
-        };
-
-        const isAllowed =
-          config.remoteIpFilterMode === 'whitelist'
-            ? safeFilters.some(matches)
-            : !safeFilters.some(matches);
-
-        if (!isAllowed) {
-          return res.status(403).json({ error: 'Remote access denied' });
-        }
-        next();
-      });
-    }
+    // Who can connect from outside the local network (see utils/remoteAccess)
+    setRemoteAccessConfig(config);
 
     // Set proxy hosts for X-Forwarded-For
     if (config.proxyHosts) {
@@ -151,6 +98,21 @@ export const ServerConfigService = {
     }
 
     configLogger.info('Server config loaded.');
+  },
+
+  /**
+   * Picks up a change of the remote access settings at once (they are saved in the database by
+   * `PATCH /servers/{id}`): otherwise they would only apply after a restart.
+   */
+  async refreshRemoteAccess() {
+    const [config] = await ServerModel.find({ take: 1 });
+    if (!config) return;
+    if (this.serverConfig) {
+      this.serverConfig.allowRemoteConnections = config.allowRemoteConnections;
+      this.serverConfig.remoteIpFilter = config.remoteIpFilter;
+      this.serverConfig.remoteIpFilterMode = config.remoteIpFilterMode;
+    }
+    setRemoteAccessConfig(config);
   },
 
   async startServer(app: Express) {

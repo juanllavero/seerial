@@ -13,8 +13,10 @@ export interface NotificationServicePort {
   /**
    * Initialize the notification service with an HTTP server
    * @param server - The HTTP server instance to attach the notification mechanism to
+   * @param authenticate - Whether a connection comes with a valid session (all are let in
+   * without it)
    */
-  init(server: http.Server): void;
+  init(server: http.Server, authenticate?: (req: http.IncomingMessage) => Promise<boolean>): void;
 
   /**
    * Broadcast a message to all connected clients except the sender

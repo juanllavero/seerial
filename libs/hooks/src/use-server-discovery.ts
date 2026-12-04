@@ -62,9 +62,13 @@ function getAutoDiscoveryCandidates(): string[] {
   const candidates = new Set<string>()
   candidates.add(`http://localhost:${DEFAULT_PORT}`)
 
-  const hostname = window.location.hostname
-  if (hostname && hostname !== 'localhost' && hostname !== '127.0.0.1') {
-    candidates.add(`http://${hostname}:${DEFAULT_PORT}`)
+  // The web client opened from another computer of the network (http://192.168.1.44:34200) is
+  // served by the server it manages: the page's own address, whatever its port or protocol.
+  // Not for pages of this computer, nor for the apps (tauri://localhost, http://tauri.localhost)
+  const { protocol, hostname, origin } = window.location
+  const isWebPage = protocol === 'http:' || protocol === 'https:'
+  if (isWebPage && !LOCALHOST_HOSTS.has(hostname) && !hostname.endsWith('.localhost')) {
+    candidates.add(origin)
   }
 
   return [...candidates]
