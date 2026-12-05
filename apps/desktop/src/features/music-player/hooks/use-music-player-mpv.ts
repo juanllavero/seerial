@@ -531,8 +531,11 @@ export function useMusicPlayerMpv({
 
       // Only the video pages apply the audio settings: without this, music started before any
       // video is decoded to PCM and the receiver never gets the Atmos stream
-      const { exclusiveAudio } = useSettingsStore.getState().settings;
-      await invoke('set_audio_exclusive', { enabled: exclusiveAudio }).catch(console.error);
+      const { exclusiveAudio, receiverFormats } = useSettingsStore.getState().settings;
+      await invoke('set_audio_exclusive', {
+        enabled: exclusiveAudio,
+        codecs: receiverFormats,
+      }).catch(console.error);
 
       await invoke('load_url', { url: `${serverUrl}${signedUrl}`, gainDb });
 

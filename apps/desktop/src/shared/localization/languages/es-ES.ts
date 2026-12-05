@@ -319,7 +319,8 @@ export const es = {
     accountUse: 'Usar esta cuenta',
     accountForget: 'Olvidar',
     audioStartDelay: 'Preparar el receptor',
-    audioStartDelayDesc: 'Reproduce unos segundos mientras el receptor cambia de formato y vuelve a empezar. Requiere audio exclusivo.',
+    audioStartDelayDesc:
+      'Reproduce unos segundos mientras el receptor cambia de formato y vuelve a empezar. Requiere audio exclusivo.',
     audioStartDelayDuration: 'Duración de la preparación',
     fileName: 'Nombre del archivo',
     fileSize: 'Tamaño',
@@ -423,6 +424,14 @@ export const es = {
     exclusiveAudio: 'Audio exclusivo (Passthrough)',
     exclusiveAudioDesc:
       'Omite el mezclador del sistema para enviar audio sin procesar (DTS, AC3, TrueHD, etc.) directamente al dispositivo. Puede causar problemas si la sincronización de refresco de pantalla está activa.',
+    receiverSupports: 'Mi receptor decodifica {{format}}',
+    receiverSupportsDesc:
+      'Los formatos desmarcados no se envían tal cual. Con la reproducción directa desactivada, el servidor los convierte a Dolby Digital 5.1',
+    directPlay: 'Reproducción directa',
+    directPlayDescription:
+      'Reproducir siempre el archivo original. Desactívala para que el servidor lo convierta si no se puede reproducir o la conexión es demasiado lenta',
+    playbackServerBusy: 'El servidor no puede convertir más vídeos a la vez. Inténtalo más tarde.',
+    playbackTranscodingNotAllowed: 'Tu usuario no tiene permitido convertir vídeos.',
     hardwareDecoding: 'Usar decodificación hardware',
     videoPlaybackQuality: 'Calidad de la reproducción de vídeo',
     qualityLow: 'Baja',

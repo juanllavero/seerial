@@ -1,11 +1,33 @@
-export interface StreamUrlDTO {
-  filePath: string;
-  localId?: string;
-  start?: number;
-  audio?: number;
-  quality?: string;
-  bitrate?: number;
-  expiresIn?: number | string;
+export interface PlaybackSessionDTO {
+  videoId: string;
+  /** ffprobe stream index of the audio track to send. Without it, the first one. */
+  audioTrack?: number;
+  /** ffmpeg codec names the client plays. Without them, any. */
+  videoCodecs?: string[];
+  audioCodecs?: string[];
+  /** Audio codecs the client cannot output: converted even if the rest plays */
+  excludedAudioCodecs?: string[];
+  /** false: the client cannot show HDR */
+  hdr?: boolean;
+  maxHeight?: number;
+  /** kbps the connection allows */
+  maxBitrate?: number;
+  /** Lightest delivery to consider, for a client that already failed with a lighter one */
+  minimumMode?: 'direct' | 'remux' | 'transcode';
+  /** Session of the same player that this one replaces */
+  replaces?: string;
+}
+
+export interface PlaybackSessionResponseDTO {
+  mode: 'direct' | 'remux' | 'transcode';
+  /** HLS playlist (or the file itself when direct), relative to the API */
+  url: string;
+  sessionId: string | null;
+}
+
+export interface SessionSubtitleResponseDTO {
+  ready: boolean;
+  url: string | null;
 }
 
 export interface SubtitleUrlDTO {

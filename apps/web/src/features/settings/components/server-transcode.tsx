@@ -51,18 +51,6 @@ function ServerTranscode() {
       key: 'slow',
       value: 'slow',
     },
-    {
-      key: 'slower',
-      value: 'slower',
-    },
-    {
-      key: 'veryslow',
-      value: 'veryslow',
-    },
-    {
-      key: 'placebo',
-      value: 'placebo',
-    },
   ];
 
   const [tempFolder, setTempFolder] = useState<string>(
@@ -146,7 +134,7 @@ function ServerTranscode() {
         />
       </LabeledInputWrapper>
 
-      <LabeledInputWrapper label={t('maxTranscoding')}>
+      <LabeledInputWrapper label={t('maxTranscoding')} text={t('maxTranscodingMessage')}>
         <Input
           type="number"
           min={0}

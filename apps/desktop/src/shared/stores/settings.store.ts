@@ -1,6 +1,7 @@
 import { resolveAppLanguage } from '@seerial/domain';
 import { createWithEqualityFn } from 'zustand/traditional';
 import langs from '@/shared/localization/langs';
+import { RECEIVER_FORMATS, type ReceiverFormat } from '@/shared/utils/receiver-formats';
 
 export type ThemeMusicVolume = 'off' | 'low' | 'medium' | 'high' | 'veryHigh';
 export type ScreensaverTimeout = 'off' | '1m' | '5m' | '10m' | '30m' | '1h';
@@ -35,12 +36,16 @@ export interface AppSettings {
   // Audio
   normalizeMultichannel: boolean;
   exclusiveAudio: boolean;
+  /** What the receiver decodes. Only applies with exclusive audio */
+  receiverFormats: ReceiverFormat[];
   /** Only applies with exclusive audio */
   audioStartDelayEnabled: boolean;
   /** Seconds */
   audioStartDelay: number;
 
   // Video
+  /** Only the original file: without it, the server converts what cannot be played as it is */
+  directPlay: boolean;
   hardwareDecoding: boolean;
   videoQuality: VideoQuality;
 }
@@ -65,9 +70,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
 
   normalizeMultichannel: false,
   exclusiveAudio: false,
+  receiverFormats: [...RECEIVER_FORMATS],
   audioStartDelayEnabled: false,
   audioStartDelay: 2,
 
+  directPlay: true,
   hardwareDecoding: false,
   videoQuality: 'normal',
 };

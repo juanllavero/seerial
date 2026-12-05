@@ -404,16 +404,62 @@ export async function getSignedExternalSubtitleUrl(request: {
     return response ? `/api${response}` : ''
 }
 
-export async function getSignedVideoStreamUrlTranscoded(
-    request: SignedStreamUrlRequest,
-): Promise<string> {
-    const response = await authenticatedFetch<string>(
-        API.videoStreaming.transcodedUrl,
+export type VideoPlaybackMode = 'direct' | 'remux' | 'transcode'
+
+export interface VideoPlaybackSessionRequest {
+    videoId: string
+    /** ffprobe stream index of the audio track */
+    audioTrack?: number
+    /** ffmpeg codec names the player supports. Without them, any. */
+    videoCodecs?: string[]
+    audioCodecs?: string[]
+    /** Audio codecs the output of the client cannot take: converted by the server */
+    excludedAudioCodecs?: string[]
+    maxHeight?: number
+    /** kbps */
+    maxBitrate?: number
+    /** Lightest delivery to consider */
+    minimumMode?: VideoPlaybackMode
+    /** Session this one replaces */
+    replaces?: string
+}
+
+export interface VideoPlaybackSession {
+    mode: VideoPlaybackMode
+    url: string
+    /** null when direct: nothing runs on the server */
+    sessionId: string | null
+}
+
+export async function createVideoPlaybackSession(
+    request: VideoPlaybackSessionRequest,
+): Promise<VideoPlaybackSession> {
+    const session = await authenticatedFetch<VideoPlaybackSession>(
+        API.videoStreaming.sessions,
         'POST',
         request,
     )
 
-    return response ? `/api${response}` : ''
+    return { ...session, url: `/api${session.url}` }
+}
+
+export async function closeVideoPlaybackSession(sessionId: string): Promise<void> {
+    await authenticatedFetch<boolean>(API.videoStreaming.session(sessionId), 'DELETE')
+}
+
+/**
+ * Subtitle track of the file of a session, extracted by the server. Ask again until `url` is set.
+ */
+export async function getVideoSessionSubtitle(
+    sessionId: string,
+    streamIndex: number,
+): Promise<{ ready: boolean; url: string | null }> {
+    const subtitle = await authenticatedFetch<{ ready: boolean; url: string | null }>(
+        API.videoStreaming.sessionSubtitle(sessionId, streamIndex),
+        'POST',
+    )
+
+    return { ready: subtitle.ready, url: subtitle.url ? `/api${subtitle.url}` : null }
 }
 
 interface SignedAudioStreamUrlRequest {

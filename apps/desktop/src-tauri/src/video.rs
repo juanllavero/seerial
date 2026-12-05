@@ -171,6 +171,10 @@ pub struct PlaybackStatus {
     pub seeking: bool,
     pub idle_active: bool,
     pub eof_reached: bool,
+    /// Download speed of the stream, bytes per second
+    pub cache_speed: Option<i64>,
+    /// Frames dropped since the file was loaded (slow decoding or rendering)
+    pub dropped_frames: i64,
 }
 
 #[derive(serde::Deserialize, Debug)]
@@ -231,6 +235,8 @@ pub struct MpvState {
     /// Audio passthrough preference. `stop` recreates the mpv instance, so it has to be
     /// remembered here and re-applied to every new instance.
     pub exclusive_audio: Arc<AtomicBool>,
+    /// mpv `audio-spdif` list: what the receiver decodes. Remembered for the same reason.
+    pub passthrough_codecs: Arc<Mutex<String>>,
     #[cfg(target_os = "macos")]
     pub mac: Arc<Mutex<MacVideo>>,
 }
@@ -242,6 +248,7 @@ impl MpvState {
             mpv: Arc::new(Mutex::new(Some(mpv))),
             window_id: Arc::new(Mutex::new(None)),
             exclusive_audio: Arc::new(AtomicBool::new(false)),
+            passthrough_codecs: Arc::new(Mutex::new(PASSTHROUGH_CODECS.to_string())),
             #[cfg(target_os = "macos")]
             mac: Arc::new(Mutex::new(MacVideo::default())),
         }
@@ -429,7 +436,8 @@ impl MpvState {
 
         // A fresh instance knows nothing about the user's audio passthrough preference
         if self.exclusive_audio.load(Ordering::SeqCst) {
-            let _ = apply_audio_passthrough(&new_mpv, true);
+            let codecs = self.passthrough_codecs.lock().map_err(|e| e.to_string())?;
+            let _ = apply_audio_passthrough(&new_mpv, true, &codecs);
         }
 
         let old_mpv = mpv_guard.replace(new_mpv);
@@ -599,6 +607,9 @@ pub fn get_playback_status(state: State<MpvState>) -> Result<PlaybackStatus, Str
             seeking: mpv.get_property("seeking").unwrap_or(false),
             idle_active: mpv.get_property("idle-active").unwrap_or(false),
             eof_reached: mpv.get_property("eof-reached").unwrap_or(false),
+            cache_speed: mpv.get_property("cache-speed").ok(),
+            dropped_frames: mpv.get_property::<i64>("decoder-frame-drop-count").unwrap_or(0)
+                + mpv.get_property::<i64>("frame-drop-count").unwrap_or(0),
         })
     })
 }
@@ -794,9 +805,24 @@ pub fn set_audio_normalize(state: State<MpvState>, enabled: bool) -> Result<(), 
 /// (AC3, DTS, E-AC3, DTS-HD MA, TrueHD). When disabled, MPV decodes internally.
 #[cfg_attr(not(target_os = "macos"), tauri::command)]
 #[cfg_attr(target_os = "macos", tauri::command(async))]
-pub fn set_audio_exclusive(state: State<MpvState>, enabled: bool) -> Result<(), String> {
+pub fn set_audio_exclusive(
+    state: State<MpvState>,
+    enabled: bool,
+    codecs: Option<Vec<String>>,
+) -> Result<(), String> {
+    let list = match codecs {
+        Some(codecs) => codecs
+            .iter()
+            .map(String::as_str)
+            .filter(|codec| PASSTHROUGH_CODECS.split(',').any(|known| known == *codec))
+            .collect::<Vec<_>>()
+            .join(","),
+        None => PASSTHROUGH_CODECS.to_string(),
+    };
     state.exclusive_audio.store(enabled, Ordering::SeqCst);
-    state.with_mpv(|mpv| apply_audio_passthrough(mpv, enabled))
+    // Released before using mpv: recreating the instance locks them in the opposite order
+    *state.passthrough_codecs.lock().map_err(|e| e.to_string())? = list.clone();
+    state.with_mpv(|mpv| apply_audio_passthrough(mpv, enabled, &list))
 }
 
 /// Keeps sending silence to the audio device while paused, so a receiver can lock onto the format
@@ -836,11 +862,15 @@ pub fn get_audio_output_format(state: State<MpvState>) -> Result<String, String>
 /// Dolby Digital Plus/Atmos (JOC) and DTS-HD also covers DTS:X. `dts-hd` implies the DTS core.
 const PASSTHROUGH_CODECS: &str = "ac3,eac3,dts,dts-hd,truehd";
 
-fn apply_audio_passthrough(mpv: &Mpv, enabled: bool) -> Result<(), libmpv2::Error> {
+fn apply_audio_passthrough(
+    mpv: &Mpv,
+    enabled: bool,
+    codecs: &str,
+) -> Result<(), libmpv2::Error> {
     // Passthrough needs exclusive access to the device (WASAPI exclusive / CoreAudio hog mode),
     // and must not be combined with audio filters that would force a decode.
     mpv.set_property("audio-exclusive", enabled)?;
-    mpv.set_property("audio-spdif", if enabled { PASSTHROUGH_CODECS } else { "" })?;
+    mpv.set_property("audio-spdif", if enabled { codecs } else { "" })?;
     if enabled {
         mpv.set_property("af", "")?;
     }

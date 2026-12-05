@@ -314,7 +314,8 @@ export const en = {
     accountUse: 'Use this account',
     accountForget: 'Forget',
     audioStartDelay: 'Receiver warm-up',
-    audioStartDelayDesc: 'Plays a few seconds while the receiver switches format, then starts again. Requires exclusive audio.',
+    audioStartDelayDesc:
+      'Plays a few seconds while the receiver switches format, then starts again. Requires exclusive audio.',
     audioStartDelayDuration: 'Warm-up duration',
     fileName: 'File name',
     fileSize: 'Size',
@@ -418,6 +419,14 @@ export const en = {
     exclusiveAudio: 'Exclusive audio (Passthrough)',
     exclusiveAudioDesc:
       'Bypass the system audio mixer to send unprocessed, bitstream audio (DTS, AC3, TrueHD, etc.) directly to the output device.',
+    receiverSupports: 'My receiver decodes {{format}}',
+    receiverSupportsDesc:
+      'Unchecked formats are not sent as they are. With Direct Play off, the server converts them to Dolby Digital 5.1',
+    directPlay: 'Direct Play',
+    directPlayDescription:
+      'Always play the original file. Turn it off to let the server convert it when it cannot be played or the connection is too slow',
+    playbackServerBusy: 'The server cannot convert more videos at the same time. Try again later.',
+    playbackTranscodingNotAllowed: 'Your user is not allowed to convert videos.',
     hardwareDecoding: 'Use hardware decoding',
     videoPlaybackQuality: 'Video playback quality',
     qualityLow: 'Low',

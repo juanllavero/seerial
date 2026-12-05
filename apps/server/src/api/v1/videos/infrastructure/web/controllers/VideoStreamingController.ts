@@ -1,9 +1,19 @@
-import { findThemeMedia } from '@/api/v1/shared/infrastructure/services/artwork/themeMedia';
-import type { Request as ExpressRequest, Response as ExpressResponse } from 'express';
-import jwt from 'jsonwebtoken';
 import path from 'node:path';
 import type { Readable } from 'node:stream';
-import { Body, Controller, Get, Path, Post, Request, Route, Security, Tags } from '@tsoa/runtime';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Path,
+  Post,
+  Request,
+  Route,
+  Security,
+  Tags,
+} from '@tsoa/runtime';
+import type { Request as ExpressRequest, Response as ExpressResponse } from 'express';
+import jwt from 'jsonwebtoken';
 import {
   fileSystemService,
   moviesRepo,
@@ -11,32 +21,48 @@ import {
   seriesRepo,
   useCases,
   videoProcessingService,
+  videoTranscodingService,
 } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import {
+  EXTERNAL_SUBTITLE_EXTENSIONS,
   getExternalSubtitleContentType,
   resolveExternalSubtitlePath,
-  EXTERNAL_SUBTITLE_EXTENSIONS,
 } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/externalSubtitles';
-import { findMusicExtras } from '@/api/v1/shared/infrastructure/services/MediaDetailsService';
 import { AccessControlService } from '@/api/v1/shared/infrastructure/services/AccessControlService';
+import { findThemeMedia } from '@/api/v1/shared/infrastructure/services/artwork/themeMedia';
+import { findMusicExtras } from '@/api/v1/shared/infrastructure/services/MediaDetailsService';
 import {
   getSystemAllowedPaths,
   sanitizeFilePathWithExtension,
 } from '@/api/v1/shared/infrastructure/services/SanitizationService';
 import { NotFoundException } from '@/api/v1/shared/infrastructure/web/exceptions/HTTPExceptions';
-import { serveFileWithRanges } from '@/api/v1/shared/infrastructure/web/http/RangeFileResponder';
 import { ApiResponse } from '@/api/v1/shared/infrastructure/web/http/APIResponse';
+import { serveFileWithRanges } from '@/api/v1/shared/infrastructure/web/http/RangeFileResponder';
 import { messages } from '@/config/messages';
 import { verifyVideoStreamToken } from '@/middleware/video.middleware';
 import { getJwtSecret } from '@/utils/jwt-secret';
-import type { StreamUrlDTO, SubtitleUrlDTO, VideoUrlDTO } from '../../../application/dtos/VideoStreamingDTOs';
-import type { TranscodeVideoParams } from '../../../application/ports/VideoProcessingServicePort';
+import { isLocalNetworkAddress } from '@/utils/remoteAccess';
+import type {
+  PlaybackSessionDTO,
+  PlaybackSessionResponseDTO,
+  SessionSubtitleResponseDTO,
+  SubtitleUrlDTO,
+  VideoUrlDTO,
+} from '../../../application/dtos/VideoStreamingDTOs';
 import { prepareBackgroundVideo } from '../../services/backgroundVideo';
 
 type AuthenticatedRequest = ExpressRequest & { user?: { id?: string } };
-type VideoParamsRequest = ExpressRequest & {
-  videoParams: TranscodeVideoParams;
-};
+
+/** Mbps set by the administrator for the user, only outside the local network. */
+function userBitrateLimit(req: ExpressRequest): number | undefined {
+  const limit = Number((req.user as { internetBitrateLimit?: number })?.internetBitrateLimit);
+  const ip = req.ip || req.socket?.remoteAddress || '';
+  return limit > 0 && !isLocalNetworkAddress(ip) ? limit * 1000 : undefined;
+}
+
+function sessionFileUrl(sessionId: string, file: string): string {
+  return `/video-streaming/hls/${sessionId}/${file}`;
+}
 
 @Route('video-streaming')
 @Tags('Video Streaming')
@@ -87,7 +113,13 @@ export class VideoStreamingController extends Controller {
       }
 
       // Prefer known library media paths for any client.
-      const getVideoByPathFactory = (useCases as { getVideoByPath?: () => { execute: (filePath: string) => Promise<{ id?: string; fileSrc?: string } | null> } }).getVideoByPath;
+      const getVideoByPathFactory = (
+        useCases as {
+          getVideoByPath?: () => {
+            execute: (filePath: string) => Promise<{ id?: string; fileSrc?: string } | null>;
+          };
+        }
+      ).getVideoByPath;
       if (typeof getVideoByPathFactory === 'function') {
         const knownVideo = await getVideoByPathFactory().execute(normalizedPath);
         if (knownVideo?.fileSrc) {
@@ -153,41 +185,129 @@ export class VideoStreamingController extends Controller {
   }
 
   /**
-   * Generate a JWT-signed URL for video streaming with transcoding
+   * Decide how a video is delivered to this client (direct, remux with converted audio or full
+   * transcode) and open the HLS session for the last two
    */
-  @Post('transcoded-url')
+  @Post('sessions')
   @Security('cookieAuth')
-  public async getStreamUrl(
-    @Body() body: StreamUrlDTO,
+  public async createPlaybackSession(
+    @Body() body: PlaybackSessionDTO,
     @Request() req: ExpressRequest,
-  ): Promise<ApiResponse<string>> {
-    const userId = (req as AuthenticatedRequest).user?.id as string;
-
-    const { filePath, start, audio, quality, bitrate, expiresIn } = body;
-    const resolvedPath = await this.resolveVideoPath(filePath, undefined, req);
-
-    if (!resolvedPath) {
-      return ApiResponse.success('', messages.success.fetch);
+  ): Promise<ApiResponse<PlaybackSessionResponseDTO>> {
+    const user = AccessControlService.requireUser(req);
+    await AccessControlService.assertAccess(user, 'video', body.videoId);
+    const video = await useCases.getVideoById().execute(body.videoId);
+    if (!video?.fileSrc || !fileSystemService.existsSync(video.fileSrc)) {
+      throw new NotFoundException(messages.errors.notFound.video);
     }
 
-    const jwtSecret = getJwtSecret();
-    const token = jwt.sign(
-      {
-        userId,
-        path: resolvedPath,
-        start: start || 0,
-        audio: audio || 0,
-        quality: quality || '0',
-        bitrate: bitrate || 0,
-      },
-      jwtSecret,
-      { expiresIn: (expiresIn ?? '2m') as jwt.SignOptions['expiresIn'] },
+    const userId = (req as AuthenticatedRequest).user?.id as string;
+    const limits = [body.maxBitrate, userBitrateLimit(req)].filter(
+      (value): value is number => !!value && value > 0,
     );
+    const { mode, sessionId } = await videoTranscodingService.openSession({
+      userId,
+      filePath: video.fileSrc,
+      audioTrack: body.audioTrack,
+      replaces: body.replaces,
+      allowTranscoding:
+        (req.user as { allowVideoTranscoding?: boolean }).allowVideoTranscoding !== false,
+      constraints: {
+        videoCodecs: body.videoCodecs,
+        audioCodecs: body.audioCodecs,
+        excludedAudioCodecs: body.excludedAudioCodecs,
+        hdr: body.hdr,
+        maxHeight: body.maxHeight,
+        maxBitrate: limits.length ? Math.min(...limits) : undefined,
+        minimumMode: body.minimumMode,
+      },
+    });
 
-    const params = new URLSearchParams({ token });
-    const url = `/video-streaming/transcoded?${params.toString()}`;
+    let url: string;
+    if (sessionId) {
+      url = sessionFileUrl(sessionId, 'index.m3u8');
+    } else {
+      const token = jwt.sign({ userId, path: video.fileSrc }, getJwtSecret(), { expiresIn: '2m' });
+      url = `/video-streaming/passthrough?${new URLSearchParams({ token }).toString()}`;
+    }
 
-    return ApiResponse.success(url, messages.success.fetch);
+    return ApiResponse.success({ mode, url, sessionId: sessionId ?? null }, messages.success.fetch);
+  }
+
+  /**
+   * Stop the processing of a playback session and delete its files
+   */
+  @Delete('sessions/{sessionId}')
+  @Security('cookieAuth')
+  public async closePlaybackSession(
+    @Path() sessionId: string,
+    @Request() req: ExpressRequest,
+  ): Promise<ApiResponse<boolean>> {
+    videoTranscodingService.closeSession(
+      sessionId,
+      (req as AuthenticatedRequest).user?.id as string,
+    );
+    return ApiResponse.success(true, messages.success.fetch);
+  }
+
+  /**
+   * Extract a subtitle track of the file of a session (HLS carries none). Ask again until `ready`.
+   */
+  @Post('sessions/{sessionId}/subtitles/{streamIndex}')
+  @Security('cookieAuth')
+  public async prepareSessionSubtitle(
+    @Path() sessionId: string,
+    @Path() streamIndex: number,
+    @Request() req: ExpressRequest,
+  ): Promise<ApiResponse<SessionSubtitleResponseDTO>> {
+    const { ready, file } = await videoTranscodingService.prepareSubtitle(
+      sessionId,
+      (req as AuthenticatedRequest).user?.id as string,
+      streamIndex,
+    );
+    return ApiResponse.success(
+      { ready, url: file ? sessionFileUrl(sessionId, file) : null },
+      messages.success.fetch,
+    );
+  }
+
+  /**
+   * Playlist, segments and subtitles of a playback session. The unguessable session id is what
+   * grants access, so the players need no token on every request.
+   */
+  @Get('hls/{sessionId}/{file}')
+  public async streamSessionFile(
+    @Path() sessionId: string,
+    @Path() file: string,
+    @Request() req: ExpressRequest,
+  ): Promise<void> {
+    const res = this.getStreamingResponse(req);
+
+    if (file === 'index.m3u8') {
+      const playlist = videoTranscodingService.getPlaylist(sessionId);
+      res.setHeader('Content-Type', 'application/vnd.apple.mpegurl');
+      res.setHeader('Cache-Control', 'no-store');
+      res.end(playlist);
+      return;
+    }
+
+    const segment = /^(\d{1,6})\.ts$/.exec(file);
+    const filePath = segment
+      ? await videoTranscodingService.getSegment(sessionId, Number(segment[1]))
+      : videoTranscodingService.getSubtitlePath(sessionId, file);
+    const stat = fileSystemService.getFileStatsSync(filePath);
+    if (!stat) {
+      throw new NotFoundException(messages.errors.notFound.file);
+    }
+
+    serveFileWithRanges({
+      req,
+      res,
+      size: stat.size,
+      contentType: segment ? 'video/mp2t' : 'application/octet-stream',
+      headers: { 'Cache-Control': 'no-store' },
+      open: (range) => fileSystemService.createReadStream(filePath, range) as Readable,
+    });
   }
 
   /**
@@ -242,7 +362,11 @@ export class VideoStreamingController extends Controller {
     const userId = (req as AuthenticatedRequest).user?.id as string;
     const { videoId, file, expiresIn } = body;
 
-    await AccessControlService.assertAccess(AccessControlService.requireUser(req), 'video', videoId);
+    await AccessControlService.assertAccess(
+      AccessControlService.requireUser(req),
+      'video',
+      videoId,
+    );
     const video = await useCases.getVideoById().execute(videoId);
     // Only the subtitle files found next to the video: never any other file of the folder
     const subtitlePath =
@@ -300,25 +424,6 @@ export class VideoStreamingController extends Controller {
       contentType: getExternalSubtitleContentType(subtitlePath),
       open: (range) => fileSystemService.createReadStream(subtitlePath, range) as Readable,
     });
-  }
-
-  /**
-   * Stream video with transcoding on the fly
-   */
-  @Get('transcoded')
-  public async streamVideo(@Request() req: ExpressRequest): Promise<void> {
-    const res = this.getStreamingResponse(req);
-
-    // Apply video stream token verification middleware manually
-    await new Promise<void>((resolve, reject) => {
-      const middleware = verifyVideoStreamToken;
-      middleware(req, res, (err?: unknown) => {
-        if (err) reject(err);
-        else resolve();
-      });
-    });
-
-    videoProcessingService.transcodeAndStreamVideo((req as VideoParamsRequest).videoParams, res);
   }
 
   /**

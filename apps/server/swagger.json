@@ -232,7 +232,34 @@
 				"type": "object",
 				"additionalProperties": false
 			},
-			"ApiResponse_string_": {
+			"PlaybackSessionResponseDTO": {
+				"properties": {
+					"mode": {
+						"type": "string",
+						"enum": [
+							"direct",
+							"remux",
+							"transcode"
+						]
+					},
+					"url": {
+						"type": "string",
+						"description": "HLS playlist (or the file itself when direct), relative to the API"
+					},
+					"sessionId": {
+						"type": "string",
+						"nullable": true
+					}
+				},
+				"required": [
+					"mode",
+					"url",
+					"sessionId"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse_PlaybackSessionResponseDTO_": {
 				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
@@ -242,7 +269,11 @@
 						"type": "string"
 					},
 					"data": {
-						"type": "string",
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/PlaybackSessionResponseDTO"
+							}
+						],
 						"nullable": true
 					},
 					"timestamp": {
@@ -258,43 +289,138 @@
 				"type": "object",
 				"additionalProperties": false
 			},
-			"StreamUrlDTO": {
+			"PlaybackSessionDTO": {
 				"properties": {
-					"filePath": {
+					"videoId": {
 						"type": "string"
 					},
-					"localId": {
-						"type": "string"
+					"audioTrack": {
+						"type": "number",
+						"format": "double",
+						"description": "ffprobe stream index of the audio track to send. Without it, the first one."
 					},
-					"start": {
+					"videoCodecs": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"description": "ffmpeg codec names the client plays. Without them, any."
+					},
+					"audioCodecs": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"excludedAudioCodecs": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"description": "Audio codecs the client cannot output: converted even if the rest plays"
+					},
+					"hdr": {
+						"type": "boolean",
+						"description": "false: the client cannot show HDR"
+					},
+					"maxHeight": {
 						"type": "number",
 						"format": "double"
 					},
-					"audio": {
+					"maxBitrate": {
 						"type": "number",
-						"format": "double"
+						"format": "double",
+						"description": "kbps the connection allows"
 					},
-					"quality": {
-						"type": "string"
+					"minimumMode": {
+						"type": "string",
+						"enum": [
+							"direct",
+							"remux",
+							"transcode"
+						],
+						"description": "Lightest delivery to consider, for a client that already failed with a lighter one"
 					},
-					"bitrate": {
-						"type": "number",
-						"format": "double"
-					},
-					"expiresIn": {
-						"anyOf": [
-							{
-								"type": "number",
-								"format": "double"
-							},
-							{
-								"type": "string"
-							}
-						]
+					"replaces": {
+						"type": "string",
+						"description": "Session of the same player that this one replaces"
 					}
 				},
 				"required": [
-					"filePath"
+					"videoId"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse_boolean_": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"type": "boolean",
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"SessionSubtitleResponseDTO": {
+				"properties": {
+					"ready": {
+						"type": "boolean"
+					},
+					"url": {
+						"type": "string",
+						"nullable": true
+					}
+				},
+				"required": [
+					"ready",
+					"url"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse_SessionSubtitleResponseDTO_": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/SessionSubtitleResponseDTO"
+							}
+						],
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
 				],
 				"type": "object",
 				"additionalProperties": false
@@ -4204,32 +4330,6 @@
 				"type": "object",
 				"additionalProperties": false
 			},
-			"ApiResponse_boolean_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
-				"properties": {
-					"success": {
-						"type": "boolean"
-					},
-					"message": {
-						"type": "string"
-					},
-					"data": {
-						"type": "boolean",
-						"nullable": true
-					},
-					"timestamp": {
-						"type": "string"
-					}
-				},
-				"required": [
-					"success",
-					"message",
-					"data",
-					"timestamp"
-				],
-				"type": "object",
-				"additionalProperties": false
-			},
 			"ReorderLibrariesDTO": {
 				"properties": {
 					"orderedLibraryIds": {
@@ -7675,22 +7775,22 @@
 				"parameters": []
 			}
 		},
-		"/video-streaming/transcoded-url": {
+		"/video-streaming/sessions": {
 			"post": {
-				"operationId": "GetStreamUrl",
+				"operationId": "CreatePlaybackSession",
 				"responses": {
 					"200": {
 						"description": "Ok",
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/ApiResponse_string_"
+									"$ref": "#/components/schemas/ApiResponse_PlaybackSessionResponseDTO_"
 								}
 							}
 						}
 					}
 				},
-				"description": "Generate a JWT-signed URL for video streaming with transcoding",
+				"description": "Decide how a video is delivered to this client (direct, remux with converted audio or full\ntranscode) and open the HLS session for the last two",
 				"tags": [
 					"Video Streaming"
 				],
@@ -7705,11 +7805,125 @@
 					"content": {
 						"application/json": {
 							"schema": {
-								"$ref": "#/components/schemas/StreamUrlDTO"
+								"$ref": "#/components/schemas/PlaybackSessionDTO"
 							}
 						}
 					}
 				}
+			}
+		},
+		"/video-streaming/sessions/{sessionId}": {
+			"delete": {
+				"operationId": "ClosePlaybackSession",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_boolean_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Stop the processing of a playback session and delete its files",
+				"tags": [
+					"Video Streaming"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "sessionId",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
+		"/video-streaming/sessions/{sessionId}/subtitles/{streamIndex}": {
+			"post": {
+				"operationId": "PrepareSessionSubtitle",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_SessionSubtitleResponseDTO_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Extract a subtitle track of the file of a session (HLS carries none). Ask again until `ready`.",
+				"tags": [
+					"Video Streaming"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "sessionId",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"in": "path",
+						"name": "streamIndex",
+						"required": true,
+						"schema": {
+							"format": "double",
+							"type": "number"
+						}
+					}
+				]
+			}
+		},
+		"/video-streaming/hls/{sessionId}/{file}": {
+			"get": {
+				"operationId": "StreamSessionFile",
+				"responses": {
+					"204": {
+						"description": "No content"
+					}
+				},
+				"description": "Playlist, segments and subtitles of a playback session. The unguessable session id is what\ngrants access, so the players need no token on every request.",
+				"tags": [
+					"Video Streaming"
+				],
+				"security": [],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "sessionId",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"in": "path",
+						"name": "file",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
 			}
 		},
 		"/video-streaming/passthrough-url": {
@@ -7810,22 +8024,6 @@
 						}
 					}
 				]
-			}
-		},
-		"/video-streaming/transcoded": {
-			"get": {
-				"operationId": "StreamVideo",
-				"responses": {
-					"204": {
-						"description": "No content"
-					}
-				},
-				"description": "Stream video with transcoding on the fly",
-				"tags": [
-					"Video Streaming"
-				],
-				"security": [],
-				"parameters": []
 			}
 		},
 		"/video-streaming/passthrough": {

@@ -26,6 +26,13 @@ function VideoSettings() {
   return (
     <div className="flex flex-col gap-1">
       <SettingCheckbox
+        focusKey="settings-video-directPlay"
+        label={t('directPlay')}
+        description={t('directPlayDescription')}
+        checked={settings.directPlay}
+        onChange={(v) => updateSetting('directPlay', v)}
+      />
+      <SettingCheckbox
         focusKey="settings-video-hardwareDecoding"
         label={t('hardwareDecoding')}
         checked={settings.hardwareDecoding}

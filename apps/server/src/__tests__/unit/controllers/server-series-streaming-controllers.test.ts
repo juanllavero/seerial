@@ -50,7 +50,6 @@ jest.mock('@/api/v1/shared/infrastructure/adapters/di/container', () => ({
     getAPIKeyStatus: jest.fn(),
   },
   videoProcessingService: {
-    transcodeAndStreamVideo: jest.fn(),
     streamDirectVideoFile: jest.fn(),
   },
 }));
@@ -99,11 +98,7 @@ describe('Servers, Series and Video Streaming controllers', () => {
       container.useCases.getSeriesById.mockReturnValue(useCase(null));
 
       await expect(
-        new SeriesController().setWatchState(
-          'series-1',
-          { watched: true } as never,
-          adminReq,
-        ),
+        new SeriesController().setWatchState('series-1', { watched: true } as never, adminReq),
       ).rejects.toMatchObject({ statusCode: 404 });
     });
 
@@ -210,10 +205,7 @@ describe('Servers, Series and Video Streaming controllers', () => {
     it('returns remaining episodes count for authenticated user', async () => {
       (MediaService.countRemainingEpisodes as jest.Mock).mockResolvedValue(5);
 
-      const response = await new SeriesController().getRemainingEpisodes(
-        'series-1',
-        adminReq,
-      );
+      const response = await new SeriesController().getRemainingEpisodes('series-1', adminReq);
 
       expect(MediaService.countRemainingEpisodes).toHaveBeenCalledWith('series-1', 'user-1');
       expect(response.data).toBe(5);
@@ -295,29 +287,6 @@ describe('Servers, Series and Video Streaming controllers', () => {
   });
 
   describe('VideoStreamingController', () => {
-    it('builds a signed transcoded URL with default values', async () => {
-      (jwt.sign as jest.Mock).mockReturnValue('signed-token');
-
-      const response = await new VideoStreamingController().getStreamUrl(
-        { filePath: '/media/movie.mkv' } as never,
-        adminReq,
-      );
-
-      expect(jwt.sign).toHaveBeenCalledWith(
-        {
-          userId: 'user-1',
-          path: '/media/movie.mkv',
-          start: 0,
-          audio: 0,
-          quality: '0',
-          bitrate: 0,
-        },
-        'jwt-secret',
-        { expiresIn: '2m' },
-      );
-      expect(response.data).toBe('/video-streaming/transcoded?token=signed-token');
-    });
-
     it('builds a passthrough URL honoring explicit expiration', async () => {
       (jwt.sign as jest.Mock).mockReturnValue('signed-passthrough');
 
@@ -396,23 +365,8 @@ describe('Servers, Series and Video Streaming controllers', () => {
     });
 
     it('throws when streaming response is unavailable', async () => {
-      await expect(new VideoStreamingController().streamVideo(asRequest({}))).rejects.toThrow(
+      await expect(new VideoStreamingController().streamVideoFile(asRequest({}))).rejects.toThrow(
         'Streaming response object is not available',
-      );
-    });
-
-    it('streams transcoded video after middleware succeeds', async () => {
-      const req = asRequest({
-        res: {} as never,
-        videoParams: { path: '/tmp/file.mkv' } as never,
-      } as never);
-
-      await new VideoStreamingController().streamVideo(req);
-
-      expect(verifyVideoStreamToken).toHaveBeenCalled();
-      expect(container.videoProcessingService.transcodeAndStreamVideo).toHaveBeenCalledWith(
-        { path: '/tmp/file.mkv' },
-        req.res,
       );
     });
 
