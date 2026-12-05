@@ -32,6 +32,7 @@ export const API = {
         setWatchState: (id: string) => `/videos/${id}/watch-state`,
         trackSelection: (id: string) => `/videos/${id}/track-selection`,
         chapterThumbnails: (id: string) => `/videos/${id}/chapter-thumbnails`,
+        segments: (id: string) => `/videos/${id}/segments`,
         thumbnail: '/videos/thumbnail',
         subtitles: '/videos/subtitles',
     },

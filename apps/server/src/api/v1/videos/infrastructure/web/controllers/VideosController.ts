@@ -1,4 +1,4 @@
-import type { Chapter, PlayBackInfo, Video } from '@seerial/domain';
+import type { Chapter, MediaSegments, PlayBackInfo, Video } from '@seerial/domain';
 import {
   Body,
   Controller,
@@ -21,6 +21,7 @@ import {
 import { getChapters } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/mediaInfo';
 import { AccessControlService } from '@/api/v1/shared/infrastructure/services/AccessControlService';
 import { ExternalSubtitlesService } from '@/api/v1/shared/infrastructure/services/ExternalSubtitlesService';
+import { MediaSegmentsService } from '@/api/v1/shared/infrastructure/services/MediaSegmentsService';
 import { TrackSelectionService } from '@/api/v1/shared/infrastructure/services/TrackSelectionService';
 import { UserVideoPreferencesService } from '@/api/v1/shared/infrastructure/services/UserVideoPreferencesService';
 import {
@@ -253,6 +254,21 @@ export class VideosController extends Controller {
     await useCases.updateVideo().execute(video.id, video);
 
     return ApiResponse.success(null, messages.success.update);
+  }
+
+  /**
+   * Skippable parts of a video (intro, recap, credits, preview) from TheIntroDB.
+   * Null when they are not known: extras, media without TMDB match, or not in TheIntroDB.
+   */
+  @Get('{id}/segments')
+  @Security('cookieAuth')
+  public async getSegments(
+    @Path() id: string,
+    @Request() req: ExpressRequest,
+  ): Promise<ApiResponse<MediaSegments | null>> {
+    await AccessControlService.assertAccess(AccessControlService.requireUser(req), 'video', id);
+    const segments = await MediaSegmentsService.getForVideo(id);
+    return ApiResponse.success(segments, messages.success.fetch);
   }
 
   /**

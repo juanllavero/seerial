@@ -503,6 +503,7 @@ const models: TsoaRoute.Models = {
             "time": {"dataType":"double","required":true},
             "displayTime": {"dataType":"string","required":true},
             "thumbnailSrc": {"dataType":"string","required":true},
+            "thumbnailPending": {"dataType":"boolean"},
         },
         "additionalProperties": false,
     },
@@ -595,6 +596,37 @@ const models: TsoaRoute.Models = {
         "properties": {
             "watched": {"dataType":"boolean","required":true},
             "userId": {"dataType":"string"},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "MediaSegment": {
+        "dataType": "refObject",
+        "properties": {
+            "start": {"dataType":"double","required":true},
+            "end": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"enum","enums":[null]}],"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "MediaSegments": {
+        "dataType": "refObject",
+        "properties": {
+            "intro": {"dataType":"array","array":{"dataType":"refObject","ref":"MediaSegment"},"required":true},
+            "recap": {"dataType":"array","array":{"dataType":"refObject","ref":"MediaSegment"},"required":true},
+            "credits": {"dataType":"array","array":{"dataType":"refObject","ref":"MediaSegment"},"required":true},
+            "preview": {"dataType":"array","array":{"dataType":"refObject","ref":"MediaSegment"},"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_MediaSegments-or-null_": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"dataType":"union","subSchemas":[{"ref":"MediaSegments"},{"dataType":"enum","enums":[null]}]},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
         },
         "additionalProperties": false,
     },
@@ -3319,6 +3351,38 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
 
               await templateService.apiHandler({
                 methodName: 'setWatchState',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsVideosController_getSegments: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.get('/api/videos/:id/segments',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(VideosController)),
+            ...(fetchMiddlewares<RequestHandler>(VideosController.prototype.getSegments)),
+
+            async function VideosController_getSegments(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsVideosController_getSegments, request, response });
+
+                const controller = new VideosController();
+
+              await templateService.apiHandler({
+                methodName: 'getSegments',
                 controller,
                 response,
                 next,
