@@ -23,7 +23,14 @@ export default function RootLayout() {
           <Stack.Screen name="index" />
           <Stack.Protected guard={signedIn}>
             <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="player" options={{ presentation: 'modal' }} />
+            <Stack.Screen
+              name="player"
+              options={{
+                presentation: 'fullScreenModal',
+                animation: 'slide_from_bottom',
+                contentStyle: { backgroundColor: 'black' },
+              }}
+            />
             <Stack.Screen
               name="settings"
               options={{ presentation: 'modal', headerShown: true, title: 'Ajustes' }}
