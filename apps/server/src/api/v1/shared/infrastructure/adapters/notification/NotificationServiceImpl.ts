@@ -71,7 +71,9 @@ export class NotificationServiceImpl implements NotificationServicePort {
       }
       if (socket.destroyed) return;
 
-      this.wss?.handleUpgrade(req, socket, head, (ws) => {
+      // `ws` is typed against another copy of @types/node than this file
+      const upgrade = req as Parameters<WebSocketServer['handleUpgrade']>[0];
+      this.wss?.handleUpgrade(upgrade, socket, head, (ws) => {
         this.wss?.emit('connection', ws, req);
       });
     });

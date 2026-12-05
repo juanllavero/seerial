@@ -1,3 +1,4 @@
+import { t } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { setAppLanguage } from '@/shared/localization/helpers/language-helpers';
 import langs from '@/shared/localization/langs';
@@ -14,7 +15,7 @@ export default function LangToggle() {
   return (
     <Select value={currentLang} onValueChange={onValueChange}>
       <SelectTrigger>
-        <SelectValue placeholder="Select language" />
+        <SelectValue placeholder={t('selectLanguage')} />
       </SelectTrigger>
       <SelectContent>
         {langs.map((lang) => (

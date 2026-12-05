@@ -1,7 +1,4 @@
-import path from 'node:path';
 import type { LyricsLine } from '@seerial/domain';
-import type { Request as ExpressRequest, Response as ExpressResponse } from 'express';
-import jwt from 'jsonwebtoken';
 import {
   Body,
   Controller,
@@ -16,6 +13,8 @@ import {
   Security,
   Tags,
 } from '@tsoa/runtime';
+import type { Request as ExpressRequest, Response as ExpressResponse } from 'express';
+import jwt from 'jsonwebtoken';
 import {
   serveGrowingFile,
   serveHlsPlaylist,
@@ -61,60 +60,63 @@ export class SongsController extends Controller {
     localId?: string,
     req?: ExpressRequest,
   ): Promise<string | null> {
-    if (!localId) {
-      const normalizedPath = (filePath || '').trim();
-      if (!normalizedPath || normalizedPath === 'none') {
-        return null;
-      }
+    return localId ? this.resolveThemePath(localId) : this.resolveFilePath(filePath, req);
+  }
 
-      // Prefer known library media paths for any client.
-      const getSongByPathFactory = (
-        useCases as {
-          getSongByPath?: () => {
-            execute: (filePath: string) => Promise<{ id?: string; fileSrc?: string } | null>;
-          };
-        }
-      ).getSongByPath;
-      if (typeof getSongByPathFactory === 'function') {
-        const knownSong = await getSongByPathFactory().execute(normalizedPath);
-        if (knownSong?.fileSrc) {
-          if (knownSong.id && req?.user) {
-            await AccessControlService.assertAccess(req.user, 'song', knownSong.id);
-          }
-          return knownSong.fileSrc;
-        }
+  private async assertSongAccess(songId?: string, req?: ExpressRequest): Promise<void> {
+    if (songId && req?.user) await AccessControlService.assertAccess(req.user, 'song', songId);
+  }
 
-        // Dolby Atmos versions and karaoke stems are not songs, but belong to one
-        const getSongByAnyFilePath = (
-          useCases as {
-            getSongByAnyFilePath?: () => {
-              execute: (filePath: string) => Promise<{ id?: string } | null>;
-            };
-          }
-        ).getSongByAnyFilePath;
-        const companionOwner =
-          typeof getSongByAnyFilePath === 'function'
-            ? await getSongByAnyFilePath().execute(normalizedPath)
-            : null;
-        if (companionOwner) {
-          if (companionOwner.id && req?.user) {
-            await AccessControlService.assertAccess(req.user, 'song', companionOwner.id);
-          }
-          return normalizedPath;
-        }
-      } else {
-        // Compatibility fallback for test/mocked environments missing this use case.
-        return normalizedPath;
-      }
-
-      // Keep desktop local-file playback working when the request is local.
-      if (this.isLoopbackRequest(req)) {
-        return normalizedPath;
-      }
-
+  /** A file asked by its path */
+  private async resolveFilePath(filePath: string, req?: ExpressRequest): Promise<string | null> {
+    const normalizedPath = (filePath || '').trim();
+    if (!normalizedPath || normalizedPath === 'none') {
       return null;
     }
 
+    // Prefer known library media paths for any client.
+    const getSongByPathFactory = (
+      useCases as {
+        getSongByPath?: () => {
+          execute: (filePath: string) => Promise<{ id?: string; fileSrc?: string } | null>;
+        };
+      }
+    ).getSongByPath;
+    // Compatibility fallback for test/mocked environments missing this use case.
+    if (typeof getSongByPathFactory !== 'function') return normalizedPath;
+
+    const knownSong = await getSongByPathFactory().execute(normalizedPath);
+    if (knownSong?.fileSrc) {
+      await this.assertSongAccess(knownSong.id, req);
+      return knownSong.fileSrc;
+    }
+
+    if (await this.isCompanionFile(normalizedPath, req)) return normalizedPath;
+
+    // Keep desktop local-file playback working when the request is local.
+    return this.isLoopbackRequest(req) ? normalizedPath : null;
+  }
+
+  /** Dolby Atmos versions and karaoke stems are not songs, but belong to one */
+  private async isCompanionFile(filePath: string, req?: ExpressRequest): Promise<boolean> {
+    const getSongByAnyFilePath = (
+      useCases as {
+        getSongByAnyFilePath?: () => {
+          execute: (filePath: string) => Promise<{ id?: string } | null>;
+        };
+      }
+    ).getSongByAnyFilePath;
+    const owner =
+      typeof getSongByAnyFilePath === 'function'
+        ? await getSongByAnyFilePath().execute(filePath)
+        : null;
+    if (!owner) return false;
+    await this.assertSongAccess(owner.id, req);
+    return true;
+  }
+
+  /** The theme music of a movie, season or series */
+  private async resolveThemePath(localId: string): Promise<string | null> {
     const movie = moviesRepo?.findById ? await moviesRepo.findById(localId) : null;
     if (movie) {
       const file = await findThemeMedia('movie', movie, 'theme');
@@ -262,6 +264,7 @@ export class SongsController extends Controller {
     const streamablePath = await audioProcessingService.getStreamableAudioPath(
       decodeURIComponent(audioPath),
       isWebBool,
+      req.query?.transcode === 'true',
     );
 
     // Stream the file

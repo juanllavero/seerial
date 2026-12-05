@@ -1,6 +1,8 @@
 import { createContext, useContext, useRef } from 'react';
 
 export interface SortableListContextValue {
+  /** Tells apart the items of lists that are on screen at the same time */
+  listId: string;
   sourceIndex: number | null;
   targetIndex: number | null;
   pointerPosition: { x: number; y: number } | null;
@@ -41,7 +43,7 @@ interface SortableItemProps {
 const DRAG_THRESHOLD_PX = 6;
 
 export function SortableItem({ id, children, index, ignoreTouch }: SortableItemProps) {
-  const { sourceIndex, targetIndex, beginDrag } = useSortableListContext();
+  const { listId, sourceIndex, targetIndex, beginDrag } = useSortableListContext();
   const dragStartedRef = useRef(false);
   const isDragging = sourceIndex === index;
   const showTargetMarker = targetIndex === index && sourceIndex !== index;
@@ -58,8 +60,10 @@ export function SortableItem({ id, children, index, ignoreTouch }: SortableItemP
   };
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: dragging is an extra, the content keeps its own controls
     <div
       data-sortable-item-id={id}
+      data-sortable-list={listId}
       data-sortable-item-index={index}
       onPointerDown={(event) => {
         if (event.button !== 0 || (ignoreTouch && event.pointerType === 'touch')) return;

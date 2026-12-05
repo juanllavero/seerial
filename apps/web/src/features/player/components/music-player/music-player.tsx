@@ -16,6 +16,8 @@ function MusicPlayer() {
   const generateGradient = useGradientStore((state) => state.generateGradient);
   const localAudioRef = useRef<HTMLAudioElement>(null);
   const [audioSrc, setAudioSrc] = useState('');
+  // Song whose file the browser could not play: the server converts it
+  const [transcodeFile, setTranscodeFile] = useState<string | undefined>();
   const currentSongFile = currentSong?.fileSrc;
 
   // Get Album details
@@ -39,9 +41,11 @@ function MusicPlayer() {
     }
 
     let cancelled = false;
-    getSignedSongStreamUrl({ filePath: currentSongFile, isWeb: true, expiresIn: '2m' })
+    // The token must outlive the song: seeking asks for the file again
+    getSignedSongStreamUrl({ filePath: currentSongFile, isWeb: true, expiresIn: '30m' })
       .then((url) => {
-        if (!cancelled) setAudioSrc(url);
+        const transcode = transcodeFile === currentSongFile ? '&transcode=true' : '';
+        if (!cancelled) setAudioSrc(url ? `${url}${transcode}` : '');
       })
       .catch(() => {
         if (!cancelled) setAudioSrc('');
@@ -50,7 +54,7 @@ function MusicPlayer() {
     return () => {
       cancelled = true;
     };
-  }, [currentSongFile]);
+  }, [currentSongFile, transcodeFile]);
 
   // Handle gradient background
   useEffect(() => {
@@ -65,7 +69,16 @@ function MusicPlayer() {
     <audio
       ref={localAudioRef}
       src={audioSrc || undefined}
-      onError={(e) => console.error('Audio loading error:', e)}
+      onError={(e) => {
+        const code = e.currentTarget.error?.code;
+        const unsupported =
+          code === MediaError.MEDIA_ERR_DECODE || code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED;
+        if (unsupported && currentSongFile && transcodeFile !== currentSongFile) {
+          setTranscodeFile(currentSongFile);
+          return;
+        }
+        console.error('Audio loading error:', e);
+      }}
       autoPlay
     >
       <track kind="captions" label="Captions" />

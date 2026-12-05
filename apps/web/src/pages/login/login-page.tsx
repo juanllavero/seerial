@@ -1,12 +1,13 @@
+import { createServerClient } from '@seerial/api';
 import type { BasicUser } from '@seerial/domain';
 import { useServerStore } from '@seerial/stores';
+import { t } from 'i18next';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { shallow } from 'zustand/shallow';
 import { LoginLayout, UserSelector } from '@/features/auth';
-import Loading from '@/shared/ui/loading';
 import { LOCAL_SERVER } from '@/shared/lib/constants';
-import { createServerClient } from '@seerial/api';
+import Loading from '@/shared/ui/loading';
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -57,7 +58,7 @@ export default function LoginPage() {
   }
 
   if (!selectedServer || !serverAvailable) {
-    return <h2>No server available</h2>;
+    return <h2>{t('serverError')}</h2>;
   }
 
   // ── select/login user ──────────────────────────────────────────────

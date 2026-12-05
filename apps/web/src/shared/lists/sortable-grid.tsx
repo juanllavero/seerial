@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { SortableItem, SortableListContext } from './sortable-item';
 
 interface SortableEntity {
@@ -30,6 +30,7 @@ export function SortableProvider<T extends SortableEntity>({
   renderItem,
   children,
 }: SortableGridProps<T> & { children: React.ReactNode }) {
+  const listId = useId();
   const onDragEndRef = useRef(onDragEnd);
   const sourceIndexRef = useRef<number | null>(null);
   const pointerPositionRef = useRef<{ x: number; y: number } | null>(null);
@@ -81,7 +82,7 @@ export function SortableProvider<T extends SortableEntity>({
       if (sourceIndexRef.current === null) return;
 
       const element = document.elementFromPoint(event.clientX, event.clientY);
-      const targetElement = element?.closest<HTMLElement>('[data-sortable-item-index]');
+      const targetElement = element?.closest<HTMLElement>(`[data-sortable-list="${listId}"]`);
       const destinationIndex = Number(targetElement?.dataset.sortableItemIndex);
 
       pointerPositionRef.current = { x: event.clientX, y: event.clientY };
@@ -94,7 +95,7 @@ export function SortableProvider<T extends SortableEntity>({
       if (currentSourceIndex === null) return;
 
       const element = document.elementFromPoint(event.clientX, event.clientY);
-      const targetElement = element?.closest<HTMLElement>('[data-sortable-item-index]');
+      const targetElement = element?.closest<HTMLElement>(`[data-sortable-list="${listId}"]`);
       const destinationIndex = Number(targetElement?.dataset.sortableItemIndex);
 
       sourceIndexRef.current = null;
@@ -120,9 +121,10 @@ export function SortableProvider<T extends SortableEntity>({
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerUp);
     };
-  }, []);
+  }, [listId]);
 
   const contextValue = {
+    listId,
     sourceIndex,
     targetIndex,
     pointerPosition,

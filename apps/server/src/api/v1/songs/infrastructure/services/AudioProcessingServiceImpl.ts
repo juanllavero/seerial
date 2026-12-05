@@ -1,17 +1,22 @@
-import type { Readable } from 'node:stream';
-import { serveFileWithRanges } from '@/api/v1/shared/infrastructure/web/http/RangeFileResponder';
 import crypto from 'node:crypto';
+import { rename } from 'node:fs/promises';
 import path from 'node:path';
+import type { Readable } from 'node:stream';
 import type { Request, Response } from 'express';
 import { fileSystemService } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { executeFfmpeg } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/nativeFfmpeg';
 import { NotFoundException } from '@/api/v1/shared/infrastructure/web/exceptions/HTTPExceptions';
+import { serveFileWithRanges } from '@/api/v1/shared/infrastructure/web/http/RangeFileResponder';
 import { messages } from '@/config/messages';
-import { audioExtensions } from '@/utils/constants';
 import type { AudioProcessingServicePort } from '../../application/ports/AudioProcessingServicePort';
+
+/** What browsers play on their own (the codec inside may still not be: see `forceTranscode`). */
+const WEB_PLAYABLE_EXTENSIONS = ['.mp3', '.flac', '.wav', '.m4a', '.opus', '.ogg', '.aac', '.webm'];
 
 export class AudioProcessingServiceImpl implements AudioProcessingServicePort {
   private cacheDir: string;
+  /** Conversions in progress: the player asks for the same file several times at once */
+  private conversions = new Map<string, Promise<void>>();
 
   private getAudioContentType(filePath: string): string {
     const extension = path.extname(filePath).toLowerCase();
@@ -42,15 +47,20 @@ export class AudioProcessingServiceImpl implements AudioProcessingServicePort {
    * performing a conversion to MP3 if necessary.
    * @param originalPath The path to the original audio file.
    * @param isWeb Whether the client is a web platform that requires compatible codecs.
+   * @param forceTranscode Convert even a usually playable format (the client could not play it).
    * @returns The path to the audio file ready to be transmitted.
    */
-  async getStreamableAudioPath(originalPath: string, isWeb: boolean): Promise<string> {
+  async getStreamableAudioPath(
+    originalPath: string,
+    isWeb: boolean,
+    forceTranscode = false,
+  ): Promise<string> {
     if (!fileSystemService.existsSync(originalPath)) {
       throw new NotFoundException(messages.errors.notFound.file);
     }
 
     const fileExtension = path.extname(originalPath).toLowerCase();
-    const isCompatible = audioExtensions.includes(fileExtension);
+    const isCompatible = !forceTranscode && WEB_PLAYABLE_EXTENSIONS.includes(fileExtension);
 
     // If not for web or compatible, just return the original path
     if (!isWeb || isCompatible) {
@@ -66,22 +76,41 @@ export class AudioProcessingServiceImpl implements AudioProcessingServicePort {
       return cachedFilePath;
     }
 
-    // Needs conversion
+    let conversion = this.conversions.get(cachedFilePath);
+    if (!conversion) {
+      conversion = this.convertToMp3(originalPath, cachedFilePath).finally(() =>
+        this.conversions.delete(cachedFilePath),
+      );
+      this.conversions.set(cachedFilePath, conversion);
+    }
+    await conversion;
+    return cachedFilePath;
+  }
+
+  private async convertToMp3(source: string, target: string): Promise<void> {
+    // Written apart and renamed when complete: a half converted file must never be served
+    const partial = `${target}.part`;
     try {
+      // `-map 0:a:0` leaves the embedded cover out
       await executeFfmpeg([
+        '-y',
         '-i',
-        originalPath,
+        source,
+        '-map',
+        '0:a:0',
+        '-ac',
+        '2',
         '-acodec',
         'libmp3lame',
         '-ab',
         '320k',
-        cachedFilePath,
+        '-f',
+        'mp3',
+        partial,
       ]);
-
-      return cachedFilePath;
+      await rename(partial, target);
     } catch (_error) {
-      // Clean failed file if created
-      if (fileSystemService.existsSync(cachedFilePath)) fileSystemService.deleteFile(cachedFilePath);
+      if (fileSystemService.existsSync(partial)) fileSystemService.deleteFile(partial);
       throw new Error(messages.errors.server.internal);
     }
   }

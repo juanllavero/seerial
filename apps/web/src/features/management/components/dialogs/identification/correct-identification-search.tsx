@@ -9,6 +9,7 @@ import {
 } from '@seerial/api';
 import type { Movie, Series } from '@seerial/domain';
 import { useWebSocketStore } from '@seerial/stores';
+import { t as translate } from 'i18next';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { shallow } from 'zustand/shallow';
@@ -72,13 +73,18 @@ function renderIdentificationResults(
       <FlexBox width={'25%'}>
         <LazyImage
           src={`https://image.tmdb.org/t/p/w342${result.poster_path}`}
-          alt={result.name ?? result.title ?? 'Poster'}
+          alt={result.name ?? result.title ?? translate('poster')}
           width={'100%'}
           height={'auto'}
         />
       </FlexBox>
     </FlexBox>
   ));
+}
+
+/** What the dialog was opened for */
+function identificationTarget(payload: object | null): { seriesId?: string; movieId?: string } {
+  return (payload ?? {}) as { seriesId?: string; movieId?: string };
 }
 
 function CorrectIdentificationSearch() {
@@ -97,16 +103,7 @@ function CorrectIdentificationSearch() {
   const [searchQuery, setSearchQuery] = useState<{ name: string; year: string } | null>(null);
   const searchButtonRef = useRef<HTMLButtonElement>(null);
 
-  const identificationPayload = open === 'identification' ? payload : null;
-
-  const seriesId =
-    identificationPayload && 'seriesId' in identificationPayload
-      ? identificationPayload.seriesId
-      : undefined;
-  const movieId =
-    identificationPayload && 'movieId' in identificationPayload
-      ? identificationPayload.movieId
-      : undefined;
+  const { seriesId, movieId } = identificationTarget(open === 'identification' ? payload : null);
   const isShow = Boolean(seriesId);
 
   const { data: series } = useGetSeries<Series>(seriesId ?? '', {

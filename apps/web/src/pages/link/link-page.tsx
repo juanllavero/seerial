@@ -44,11 +44,11 @@ export default function TVLinkPage() {
                 navigate('/home');
               }, 2000);
             } else {
-              setError(data?.error || 'Failed to link device');
+              setError(data?.error || t('linkFailed'));
             }
           } catch (err) {
             console.error('Auto-link error:', err);
-            setError('Network error occurred');
+            setError(t('networkError'));
           } finally {
             setIsLoading(false);
           }
@@ -86,11 +86,11 @@ export default function TVLinkPage() {
           navigate('/home');
         }, 2000);
       } else {
-        setError(data?.error || 'Failed to link device');
+        setError(data?.error || t('linkFailed'));
       }
     } catch (err) {
       console.error('Link error:', err);
-      setError('Network error occurred');
+      setError(t('networkError'));
     } finally {
       setIsLoading(false);
     }

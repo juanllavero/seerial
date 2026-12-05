@@ -16,7 +16,7 @@ import { Skeleton } from '@/shared/ui/skeleton';
 function EpisodeDetailsPage() {
   const { t } = useTranslation();
   const { openDialog } = useDialogStore((state) => ({ openDialog: state.openDialog }), shallow);
-  const { episodeId } = useParams();
+  const { libraryId, episodeId } = useParams();
   const isAdmin = useIsAdmin();
 
   // Get episode data
@@ -54,10 +54,10 @@ function EpisodeDetailsPage() {
       <FlexBox direction="column" gap={1}>
         <FlexBox direction="column">
           <Link
-            to={`/series/${series?.id}`}
+            to={series ? `/library/${libraryId}/series/${series.id}` : '#'}
             className="a_text cursor-pointer text-4xl font-black uppercase"
           >
-            {series ? series.name : 'None'}
+            {series?.name ?? ''}
           </Link>
           <span className="text-2xl font-semibold">{episode.name}</span>
         </FlexBox>
@@ -79,9 +79,7 @@ function EpisodeDetailsPage() {
             variant={'ghost'}
             title={t('editButton')}
             onClick={() => {
-              if (season) {
-                openDialog('episode', { id: season.id });
-              }
+              openDialog('episode', { id: episode.id });
             }}
           >
             <Pencil />

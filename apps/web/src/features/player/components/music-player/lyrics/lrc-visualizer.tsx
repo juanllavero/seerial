@@ -148,7 +148,7 @@ const LRCVisualizer = () => {
                     }}
                   >
                     <SelectTrigger className="w-fit min-w-40">
-                      <SelectValue placeholder="Theme" />
+                      <SelectValue placeholder={t('languageText')} />
                     </SelectTrigger>
                     <SelectContent>
                       {lyrics?.map((lrcFile) => (

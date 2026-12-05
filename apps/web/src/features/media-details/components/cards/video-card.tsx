@@ -1,6 +1,8 @@
 import type { DropdownContent, Video } from '@seerial/domain';
-import { Pencil } from 'lucide-react';
 import { useServerStore } from '@seerial/stores';
+import { Pencil } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { useDialogStore } from '@/features/management';
 import Card from '@/shared/cards/card';
 import { useIsMobile } from '@/shared/hooks/use-mobile';
 import { getVideoProgress } from '@/shared/lib/react-utils';
@@ -10,13 +12,27 @@ interface VideoCardProps {
   video: Video;
   title: string;
   subtitle: string;
-  getVideoMenu: (video: Video) => DropdownContent;
 }
 
-function VideoCard({ video, title, subtitle, getVideoMenu }: VideoCardProps) {
+function VideoCard({ video, title, subtitle }: VideoCardProps) {
+  const { t } = useTranslation();
   const isMobile = useIsMobile();
   const currentUser = useServerStore((state) => state.currentUser);
+  const openDialog = useDialogStore((state) => state.openDialog);
   const watchList = video.watchLists?.find((list) => list.userId === currentUser?.id);
+  const edit = () => openDialog('video', { id: video.id });
+
+  // The card only shows these to administrators
+  const menu: DropdownContent = {
+    items: [
+      {
+        items: [
+          { title: t('editButton'), action: edit },
+          { title: t('removeButton'), action: () => openDialog('deleteVideo', { id: video.id }) },
+        ],
+      },
+    ],
+  };
 
   return (
     <Card
@@ -30,13 +46,15 @@ function VideoCard({ video, title, subtitle, getVideoMenu }: VideoCardProps) {
       // Videos are not playable from the web client
       action={() => {}}
       hidePlayButton
-      menu={getVideoMenu(video)}
+      menu={menu}
       editModal={
         <Button
           variant={'ghost'}
           size={'icon'}
+          title={t('editButton')}
           onClick={(e) => {
             e.stopPropagation();
+            edit();
           }}
         >
           <Pencil size={16} />

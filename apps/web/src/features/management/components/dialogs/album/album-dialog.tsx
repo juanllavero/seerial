@@ -76,7 +76,7 @@ function AlbumDialog() {
     } satisfies UpdateAlbumDTO);
 
     if (!response) {
-      showToast('error', 'Error updating album');
+      showToast('error', t('errorAlbumUpdate'));
       return;
     }
 

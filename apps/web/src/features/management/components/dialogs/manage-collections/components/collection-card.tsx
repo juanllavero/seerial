@@ -1,12 +1,13 @@
 import { API, useCreate, useDelete, useGetCollectionContent, useGetLibraries } from '@seerial/api';
 import type { Library, LibraryItem } from '@seerial/domain';
 import { useQueryClient } from '@tanstack/react-query';
+import { t as translate } from 'i18next';
 import { ChevronDown, ChevronRight, Plus, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { showToast } from '@/shared/lib/react-utils';
 import { Button } from '@/shared/ui/button';
-import { type StagedItem, MultiLibraryItemPicker } from './item-picker';
+import { MultiLibraryItemPicker, type StagedItem } from './item-picker';
 
 interface CollectionContentData {
   movies: LibraryItem[];
@@ -37,7 +38,7 @@ function ItemsGroup({ label, items, onRemove }: ItemsGroupProps) {
             <button
               type="button"
               onClick={() => onRemove(item.id)}
-              aria-label={`Remove ${item.title}`}
+              aria-label={`${translate('removeButton')} ${item.title}`}
               className="text-muted-foreground hover:text-destructive transition-colors"
             >
               <X size={14} />
@@ -66,10 +67,10 @@ function DeleteActions({ onConfirm, onCancel }: DeleteActionsProps) {
     <div className="flex items-center gap-1 px-3 py-3 border-l">
       <span className="text-xs text-muted-foreground mr-1">{t('deleteCollection')}?</span>
       <Button variant="destructive" size="sm" className="h-6 text-xs px-2" onClick={onConfirm}>
-        {t('yes') ?? 'Yes'}
+        {t('yes')}
       </Button>
       <Button variant="ghost" size="sm" className="h-6 text-xs px-2" onClick={onCancel}>
-        {t('no') ?? 'No'}
+        {t('no')}
       </Button>
     </div>
   );
@@ -111,7 +112,7 @@ function BatchAddPanel({
           )}
         </Button>
         <Button variant="ghost" size="sm" onClick={onCancel}>
-          {t('cancel') ?? 'Cancel'}
+          {t('cancel')}
         </Button>
       </div>
     </div>
@@ -247,21 +248,21 @@ export default function CollectionCard({ id, title, itemCount }: CollectionCardP
       {expanded && (
         <div className="border-t px-4 py-3 flex flex-col gap-3">
           {contentLoading ? (
-            <span className="text-sm text-muted-foreground">Loading...</span>
+            <span className="text-sm text-muted-foreground">{t('loading')}</span>
           ) : (
             <>
               <ItemsGroup
-                label="Shows"
+                label={t('shows')}
                 items={content?.series ?? []}
                 onRemove={handleRemoveSeries}
               />
               <ItemsGroup
-                label="Movies"
+                label={t('movies')}
                 items={content?.movies ?? []}
                 onRemove={handleRemoveMovie}
               />
               <ItemsGroup
-                label="Albums"
+                label={t('albums')}
                 items={content?.albums ?? []}
                 onRemove={handleRemoveAlbum}
               />

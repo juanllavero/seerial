@@ -12,10 +12,13 @@ function NoAPIKey() {
   const saveApiKey = useServerStore((state) => state.setApiKey);
   const [disableButton, setDisableButton] = React.useState(false);
   const [apiKey, setApiKey] = React.useState('');
+  const [invalid, setInvalid] = React.useState(false);
 
   const saveAPIKey = async () => {
     setDisableButton(true);
-    await saveApiKey(apiKey);
+    setInvalid(false);
+    const valid = await saveApiKey(apiKey);
+    setInvalid(!valid);
     setDisableButton(false);
   };
 
@@ -25,7 +28,7 @@ function NoAPIKey() {
       message={t('apiKeyMessage')}
       url="https://www.themoviedb.org/settings/api"
     >
-      <FlexBox padding="1rem">
+      <FlexBox padding="1rem" direction="column" gap={0.5}>
         <LabeledInputWrapper label={t('apiKey')}>
           <FlexBox gap={1}>
             <Input
@@ -33,11 +36,12 @@ function NoAPIKey() {
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
             />
-            <Button disabled={disableButton} onClick={saveAPIKey}>
+            <Button disabled={disableButton || !apiKey.trim()} onClick={saveAPIKey}>
               {t('saveButton')}
             </Button>
           </FlexBox>
         </LabeledInputWrapper>
+        {invalid && <p className="text-sm text-destructive">{t('apiKeyInvalid')}</p>}
       </FlexBox>
     </AlertContent>
   );

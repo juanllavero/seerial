@@ -1,5 +1,6 @@
 import { API, useGet } from '@seerial/api';
 import type { Movie, UpdateMovieDTO } from '@seerial/domain';
+import { t as translate } from 'i18next';
 import { shallow } from 'zustand/shallow';
 import useEditDialog from '@/features/management/hooks/use-edit-dialog';
 import { ImageType } from '@/shared/lib/constants';
@@ -59,7 +60,7 @@ function MovieDialog() {
       backgroundSrc: imgs.selectedBackground ?? m.backgroundSrc,
     }),
     apiUpdateUrl: movie ? API.movies.update(movie.id) : '',
-    errorMessage: 'Error updating movie',
+    errorMessage: translate('errorMovieUpdate'),
     dtoKeys: [
       'name',
       'nameLock',

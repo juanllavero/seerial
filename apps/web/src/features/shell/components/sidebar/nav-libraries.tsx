@@ -1,7 +1,8 @@
-import { API, useCreate, useGetLibraries } from '@seerial/api';
+import { API, apiClient, useCreate, useGetLibraries } from '@seerial/api';
 import type { Library } from '@seerial/domain';
 import { useIsAdmin } from '@seerial/hooks';
 import { useDataStore, useServerStore, useWebSocketStore } from '@seerial/stores';
+import { useQueryClient } from '@tanstack/react-query';
 import { t } from 'i18next';
 import {
   Film,
@@ -19,6 +20,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { shallow } from 'zustand/shallow';
 import { type DialogName, type DialogPayloads, useDialogStore } from '@/features/management';
 import { LibraryTypes } from '@/shared/data/enums/library-types';
+import { SortableProvider } from '@/shared/lists/sortable-grid';
+import { SortableItem } from '@/shared/lists/sortable-item';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -48,6 +51,7 @@ interface Item {
 
 interface NavLibraryItemProps {
   item: Item;
+  index: number;
   activeItem: Item | null;
   analyzingLibraryId: string | null;
   analyzing: boolean;
@@ -60,6 +64,7 @@ interface NavLibraryItemProps {
 
 function NavLibraryItem({
   item,
+  index,
   activeItem,
   analyzingLibraryId,
   analyzing,
@@ -70,8 +75,8 @@ function NavLibraryItem({
   searchFiles,
 }: NavLibraryItemProps) {
   const isActive = activeItem?.id === item.id;
-  return (
-    <SidebarMenuItem key={item.id}>
+  const content = (
+    <>
       <SidebarMenuButton asChild tooltip={item.name}>
         <Link
           to={`/library/${item.id}/${item.type}`}
@@ -122,6 +127,19 @@ function NavLibraryItem({
           </DropdownMenuContent>
         </DropdownMenu>
       )}
+    </>
+  );
+
+  return (
+    <SidebarMenuItem>
+      {/* Only admins decide the order, which is the same for everybody */}
+      {isAdmin ? (
+        <SortableItem id={item.id} index={index} ignoreTouch>
+          {content}
+        </SortableItem>
+      ) : (
+        content
+      )}
     </SidebarMenuItem>
   );
 }
@@ -161,7 +179,8 @@ const NavLibraries = () => {
   );
   const { create: createRequest } = useCreate<void>();
 
-  const { data, isLoading } = useGetLibraries<Library[]>({
+  const queryClient = useQueryClient();
+  const { data, isLoading, mutate } = useGetLibraries<Library[]>({
     refetchOnWindowFocus: false,
     staleTime: Number.POSITIVE_INFINITY,
   });
@@ -183,6 +202,25 @@ const NavLibraries = () => {
       navigate(`/library/${library.id}/${library.type}`);
     },
   }));
+
+  const reorderLibraries = async (sourceIndex: number, destinationIndex: number) => {
+    const reordered = [...libraries];
+    const [moved] = reordered.splice(sourceIndex, 1);
+    if (!moved) return;
+    reordered.splice(destinationIndex, 0, moved);
+    // Shown right away; the refetch brings back the previous order if the server rejects it
+    queryClient.setQueriesData({ queryKey: ['libraries', 'getAll'] }, reordered);
+
+    try {
+      await apiClient.patch(API.libraries.reorder, {
+        orderedLibraryIds: reordered.map((library) => library.id),
+      });
+    } catch (error) {
+      console.error('Libraries could not be reordered', error);
+    } finally {
+      await mutate();
+    }
+  };
 
   const searchFiles = async (libraryId: string) => {
     if (analyzing) return;
@@ -209,20 +247,32 @@ const NavLibraries = () => {
           <SidebarGroup>
             <SidebarGroupLabel>{t('libraries')}</SidebarGroupLabel>
             <SidebarMenu>
-              {librariesItems.map((item) => (
-                <NavLibraryItem
-                  key={item.id}
-                  item={item}
-                  activeItem={activeItem}
-                  analyzingLibraryId={analyzingLibraryId}
-                  analyzing={analyzing}
-                  isAdmin={isAdmin}
-                  isMobile={isMobile}
-                  libraries={libraries}
-                  openDialog={openDialog}
-                  searchFiles={searchFiles}
-                />
-              ))}
+              <SortableProvider
+                items={librariesItems}
+                onDragEnd={reorderLibraries}
+                renderItem={(item) => (
+                  <div className="flex items-center gap-2 rounded-lg bg-sidebar-accent p-2 text-sm font-semibold">
+                    <item.logo className="size-4" />
+                    {item.name}
+                  </div>
+                )}
+              >
+                {librariesItems.map((item, index) => (
+                  <NavLibraryItem
+                    key={item.id}
+                    index={index}
+                    item={item}
+                    activeItem={activeItem}
+                    analyzingLibraryId={analyzingLibraryId}
+                    analyzing={analyzing}
+                    isAdmin={isAdmin}
+                    isMobile={isMobile}
+                    libraries={libraries}
+                    openDialog={openDialog}
+                    searchFiles={searchFiles}
+                  />
+                ))}
+              </SortableProvider>
             </SidebarMenu>
           </SidebarGroup>
         </>

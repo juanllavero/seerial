@@ -13,25 +13,6 @@ function MovieContent({ movie }: MovieContentProps) {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
 
-  const getEpisodeMenu = () => {
-    return {
-      items: [
-        {
-          items: [
-            {
-              title: 'Editar',
-              action: () => {},
-            },
-            {
-              title: 'Eliminar',
-              action: () => {},
-            },
-          ],
-        },
-      ],
-    };
-  };
-
   return (
     <FlexBox
       direction="column"
@@ -43,13 +24,7 @@ function MovieContent({ movie }: MovieContentProps) {
       {movie.videos && movie.videos.length > 1 && (
         <HorizontalList title={t('videos')}>
           {movie.videos.map((video) => (
-            <VideoCard
-              key={video.id}
-              video={video}
-              getVideoMenu={getEpisodeMenu}
-              title={video.title}
-              subtitle={''}
-            />
+            <VideoCard key={video.id} video={video} title={video.title} subtitle={''} />
           ))}
         </HorizontalList>
       )}
@@ -60,7 +35,6 @@ function MovieContent({ movie }: MovieContentProps) {
             <VideoCard
               key={video.id}
               video={video}
-              getVideoMenu={getEpisodeMenu}
               title={video.title}
               subtitle={video.extraType ? t(video.extraType) : ''}
             />

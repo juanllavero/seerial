@@ -18,6 +18,7 @@ type DeleteDialogName =
   | 'deleteEpisode'
   | 'deleteAlbum'
   | 'deleteSong'
+  | 'deleteVideo'
   | 'deletePlaylist'
   | 'deleteCollection';
 
@@ -69,6 +70,11 @@ const deleteConfigMap: Record<DeleteDialogName, DeleteConfig> = {
     endpoint: (id) => API.songs.delete(id),
     localSourceErrorKey: 'localSourceDeleteErrorSong',
   },
+  deleteVideo: {
+    titleKey: 'deleteVideo',
+    descriptionKey: 'deleteVideoMessage',
+    endpoint: (id) => API.videos.delete(id),
+  },
   deletePlaylist: {
     titleKey: 'deletePlaylist',
     descriptionKey: 'deletePlaylistMessage',
@@ -119,7 +125,7 @@ function DeleteDialog() {
           return;
         }
 
-        if (!result.ok) showToast('error', result.message || 'Error deleting item');
+        if (!result.ok) showToast('error', result.message || t('deleteError'));
 
         // Leave right away: the page of the deleted item must not stay mounted, or it would keep
         // asking the server for something that no longer exists. The lists refresh in the background.

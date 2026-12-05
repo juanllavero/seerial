@@ -1,5 +1,4 @@
 import type { Chapter, PlayBackInfo, Video } from '@seerial/domain';
-import type { Request as ExpressRequest, Response as ExpressResponse } from 'express';
 import {
   Body,
   Controller,
@@ -14,19 +13,20 @@ import {
   Security,
   Tags,
 } from '@tsoa/runtime';
+import type { Request as ExpressRequest, Response as ExpressResponse } from 'express';
 import {
   useCases,
   videoExtractionService,
 } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { getChapters } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/mediaInfo';
+import { AccessControlService } from '@/api/v1/shared/infrastructure/services/AccessControlService';
+import { ExternalSubtitlesService } from '@/api/v1/shared/infrastructure/services/ExternalSubtitlesService';
+import { TrackSelectionService } from '@/api/v1/shared/infrastructure/services/TrackSelectionService';
+import { UserVideoPreferencesService } from '@/api/v1/shared/infrastructure/services/UserVideoPreferencesService';
 import {
   BadRequestException,
   NotFoundException,
 } from '@/api/v1/shared/infrastructure/web/exceptions/HTTPExceptions';
-import { TrackSelectionService } from '@/api/v1/shared/infrastructure/services/TrackSelectionService';
-import { ExternalSubtitlesService } from '@/api/v1/shared/infrastructure/services/ExternalSubtitlesService';
-import { UserVideoPreferencesService } from '@/api/v1/shared/infrastructure/services/UserVideoPreferencesService';
-import { AccessControlService } from '@/api/v1/shared/infrastructure/services/AccessControlService';
 import { ApiResponse } from '@/api/v1/shared/infrastructure/web/http/APIResponse';
 import { messages } from '@/config/messages';
 import { getUserId } from '@/utils/auth';
@@ -37,7 +37,6 @@ import type {
 } from '../../../application/dtos/VideoDTOs';
 
 type TsoaContext = { response: ExpressResponse };
-type AuthenticatedRequest = ExpressRequest & { user?: { id?: string } };
 
 @Route('videos')
 @Tags('Videos')
@@ -107,7 +106,11 @@ export class VideosController extends Controller {
     @Path() episodeId: string,
     @Request() req: ExpressRequest,
   ): Promise<ApiResponse<Video>> {
-    await AccessControlService.assertAccess(AccessControlService.requireUser(req), 'episode', episodeId);
+    await AccessControlService.assertAccess(
+      AccessControlService.requireUser(req),
+      'episode',
+      episodeId,
+    );
     const result = await useCases.getVideoByEpisodeId().execute(episodeId);
 
     if (!result) {
@@ -160,8 +163,10 @@ export class VideosController extends Controller {
     }
     // Audio: a track index. Subtitles: a track index or -1 for "no subtitles".
     if (
-      (selectedAudioTrack !== undefined && !(Number.isInteger(selectedAudioTrack) && selectedAudioTrack >= 0)) ||
-      (selectedSubtitleTrack !== undefined && !(Number.isInteger(selectedSubtitleTrack) && selectedSubtitleTrack >= -1))
+      (selectedAudioTrack !== undefined &&
+        !(Number.isInteger(selectedAudioTrack) && selectedAudioTrack >= 0)) ||
+      (selectedSubtitleTrack !== undefined &&
+        !(Number.isInteger(selectedSubtitleTrack) && selectedSubtitleTrack >= -1))
     ) {
       throw new BadRequestException(messages.errors.validation.invalidData);
     }
@@ -170,9 +175,15 @@ export class VideosController extends Controller {
       throw new NotFoundException(messages.errors.notFound.video);
     }
 
-    await UserVideoPreferencesService.save(user.id, id, { selectedAudioTrack, selectedSubtitleTrack });
+    await UserVideoPreferencesService.save(user.id, id, {
+      selectedAudioTrack,
+      selectedSubtitleTrack,
+    });
     // The other episodes of the series follow the same choice (when they have those tracks)
-    await TrackSelectionService.propagate(user.id, id, { selectedAudioTrack, selectedSubtitleTrack });
+    await TrackSelectionService.propagate(user.id, id, {
+      selectedAudioTrack,
+      selectedSubtitleTrack,
+    });
     return ApiResponse.success(null, messages.success.update);
   }
 
@@ -246,7 +257,8 @@ export class VideosController extends Controller {
 
   /**
    * Get or generate chapter thumbnails for a video.
-   * Thumbnails are stored on disk and reused on subsequent requests.
+   * Thumbnails are stored on disk and reused on subsequent requests. It does not wait for them:
+   * the ones being generated come with `thumbnailPending`.
    */
   @Get('{id}/chapter-thumbnails')
   @Security('cookieAuth')
@@ -277,6 +289,8 @@ export class VideosController extends Controller {
       id,
       video.fileSrc,
       chapters,
+      // The player lists the chapters at once and asks again for the images still to come
+      { wait: false },
     );
 
     return ApiResponse.success(chaptersWithThumbnails, messages.success.fetch);

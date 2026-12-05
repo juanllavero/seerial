@@ -10,10 +10,8 @@ export type SubtitlePosition =
   | 'bottomRight'
   | 'bottomCenter'
   | 'bottomLeft';
-export type PlayerVideoQuality = 'low' | 'normal' | 'high' | 'ultra' | 'maximum';
 
 export interface PlayerSettings {
-  videoQuality: PlayerVideoQuality;
   zoom: number;
   audioDelay: number;
   subtitleDelay: number;
@@ -25,7 +23,6 @@ export interface PlayerSettings {
 }
 
 const DEFAULT_SETTINGS: PlayerSettings = {
-  videoQuality: 'normal',
   zoom: 0,
   audioDelay: 0,
   subtitleDelay: 0,
@@ -54,11 +51,6 @@ function hexToMpvColor(hex: string): string {
 
 function applySettingToMpv(key: keyof PlayerSettings, value: PlayerSettings[keyof PlayerSettings]) {
   switch (key) {
-    case 'videoQuality':
-      invoke('set_video_quality', {
-        quality: value as PlayerVideoQuality,
-      }).catch(console.error);
-      break;
     case 'zoom':
       invoke('set_zoom', { zoomLevel: value as number }).catch(console.error);
       break;

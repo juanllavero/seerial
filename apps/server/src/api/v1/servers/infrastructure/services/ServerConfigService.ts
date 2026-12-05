@@ -140,14 +140,16 @@ export const ServerConfigService = {
     }
 
     // Start HTTP server
-    this.httpServer = http.createServer(app);
+    // Express is typed against another copy of @types/node than this file
+    const listener = app as unknown as http.RequestListener;
+    this.httpServer = http.createServer(listener);
     this.httpServer.listen(this.serverConfig.httpPort, () => {
       streamingLogger.info(`HTTP server started on http://localhost:${this.serverConfig.httpPort}`);
     });
 
     // Start HTTPS server if enabled
     if (this.serverConfig.httpsEnabled && this.sslOptions) {
-      this.httpsServer = https.createServer(this.sslOptions, app);
+      this.httpsServer = https.createServer(this.sslOptions, listener);
       this.httpsServer.listen(this.serverConfig.httpsPort, () => {
         streamingLogger.info(
           `HTTPS server started on https://localhost:${this.serverConfig.httpsPort}`,

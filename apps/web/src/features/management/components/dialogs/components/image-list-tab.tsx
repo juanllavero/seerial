@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useIsTablet } from '@/shared/hooks/use-tablet';
 import { ImageType } from '@/shared/lib/constants';
-import { markImagesChanged } from '../../../stores/images-changed';
 import { generateRandoumUUID, showToast } from '@/shared/lib/react-utils';
 import { Button } from '@/shared/ui/button';
 import FlexBox from '@/shared/ui/flex-box';
 import { Input } from '@/shared/ui/input';
+import { markImagesChanged } from '../../../stores/images-changed';
 import ImageButton from './image-button';
 
 interface LocalImage {
@@ -204,7 +204,7 @@ function ImageListTab({
           <>
             <Input
               type="text"
-              placeholder="Paste URL"
+              placeholder={t('urlText')}
               value={urlToDownload}
               onChange={(e) => setUrlToDownload(e.target.value)}
             />

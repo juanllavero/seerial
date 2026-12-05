@@ -5,6 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
 
 const POSITION_POLL_INTERVAL_MS = 1000;
+const THUMBNAILS_POLL_INTERVAL_MS = 2000;
 
 export function useChapterThumbnails(videoId: string) {
   const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
@@ -12,6 +13,11 @@ export function useChapterThumbnails(videoId: string) {
   const { data: chapters } = useGetVideoChapterThumbnails<Chapter[]>(videoId, {
     enabled: !!videoId && serverUrl !== '',
     staleTime: Number.POSITIVE_INFINITY,
+    // Thumbnails show up as the server generates them
+    refetchInterval: (query) =>
+      query.state.data?.some((chapter) => chapter.thumbnailPending)
+        ? THUMBNAILS_POLL_INTERVAL_MS
+        : false,
   });
 
   return chapters ?? null;

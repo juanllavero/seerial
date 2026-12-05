@@ -183,38 +183,33 @@ pub enum VideoQuality {
     Maximum,
 }
 
+/// Every level sets the same options, so switching never leaves any of the previous one behind.
+/// Columns: low, normal, high, ultra, maximum.
+const QUALITY_OPTIONS: [(&str, [&str; 5]); 13] = [
+    ("scale", ["bilinear", "spline36", "ewa_lanczossharp", "ewa_lanczos4sharpest", "ewa_lanczos4sharpest"]),
+    ("cscale", ["bilinear", "spline36", "spline36", "spline36", "ewa_lanczos4sharpest"]),
+    ("dscale", ["bilinear", "mitchell", "mitchell", "mitchell", "mitchell"]),
+    ("scale-antiring", ["0", "0", "0.6", "0.6", "1"]),
+    ("correct-downscaling", ["no", "yes", "yes", "yes", "yes"]),
+    ("linear-downscaling", ["no", "yes", "yes", "yes", "yes"]),
+    ("sigmoid-upscaling", ["no", "yes", "yes", "yes", "yes"]),
+    ("deband", ["no", "no", "yes", "yes", "yes"]),
+    ("deband-iterations", ["1", "1", "2", "4", "4"]),
+    ("deband-threshold", ["48", "48", "48", "48", "64"]),
+    ("hdr-compute-peak", ["no", "auto", "auto", "auto", "auto"]),
+    ("hdr-peak-percentile", ["100", "100", "99.995", "99.995", "99.995"]),
+    ("hdr-contrast-recovery", ["0", "0", "0.3", "0.3", "0.3"]),
+];
+
 #[cfg_attr(not(target_os = "macos"), tauri::command)]
 #[cfg_attr(target_os = "macos", tauri::command(async))]
 pub fn set_video_quality(state: State<MpvState>, quality: VideoQuality) -> Result<(), String> {
+    let level = quality as usize;
     state.with_mpv(|mpv| {
-        match quality {
-            VideoQuality::Low => {
-                mpv.command("apply-profile", &["fast"])?;
-            }
-            VideoQuality::Normal => {
-                mpv.set_property("scale", "spline36")?;
-                mpv.set_property("cscale", "spline36")?;
-                mpv.set_property("dscale", "mitchell")?;
-                mpv.set_property("deband", false)?;
-            }
-            VideoQuality::High => {
-                mpv.command("apply-profile", &["high-quality"])?;
-                mpv.set_property("deband-iterations", 2i64)?;
-            }
-            VideoQuality::Ultra => {
-                mpv.command("apply-profile", &["high-quality"])?;
-                mpv.set_property("scale", "ewa_lanczos4sharpest")?;
-                mpv.set_property("deband-iterations", 4i64)?;
-                mpv.set_property("deband-threshold", 48i64)?;
-            }
-            VideoQuality::Maximum => {
-                mpv.command("apply-profile", &["high-quality"])?;
-                mpv.set_property("scale", "ewa_lanczos4sharpest")?;
-                mpv.set_property("cscale", "ewa_lanczos4sharpest")?;
-                mpv.set_property("dscale", "ewa_lanczos4sharpest")?;
-                mpv.set_property("scale-antiring", 1.0f64)?;
-                mpv.set_property("deband-iterations", 4i64)?;
-                mpv.set_property("deband-threshold", 64i64)?;
+        for (name, values) in QUALITY_OPTIONS.iter() {
+            // An option this libmpv does not know must not stop the rest from being applied
+            if let Err(error) = mpv.set_property(name, values[level]) {
+                eprintln!("mpv rejected {name}: {error}");
             }
         }
         Ok(())

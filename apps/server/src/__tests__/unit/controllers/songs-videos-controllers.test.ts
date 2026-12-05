@@ -204,6 +204,7 @@ describe('SongsController', () => {
     expect(container.audioProcessingService.getStreamableAudioPath).toHaveBeenCalledWith(
       '/song.mp3',
       false,
+      false,
     );
     expect(container.audioProcessingService.streamFile).toHaveBeenCalledWith(
       '/processed/song.mp3',
@@ -245,7 +246,9 @@ describe('VideosController', () => {
   it('throws not found when video by episode id does not exist', async () => {
     container.useCases.getVideoByEpisodeId.mockReturnValue(uc(null));
 
-    await expect(new VideosController().getByEpisodeId('ep-missing', adminReq)).rejects.toMatchObject({
+    await expect(
+      new VideosController().getByEpisodeId('ep-missing', adminReq),
+    ).rejects.toMatchObject({
       statusCode: 404,
     });
   });
@@ -262,9 +265,11 @@ describe('VideosController', () => {
   it('throws not found when playback info does not exist', async () => {
     container.useCases.getVideoPlaybackInfo.mockReturnValue(uc(null));
 
-    await expect(new VideosController().getPlaybackInfo('missing', adminReq)).rejects.toMatchObject({
-      statusCode: 404,
-    });
+    await expect(new VideosController().getPlaybackInfo('missing', adminReq)).rejects.toMatchObject(
+      {
+        statusCode: 404,
+      },
+    );
   });
 
   it('updates a video', async () => {

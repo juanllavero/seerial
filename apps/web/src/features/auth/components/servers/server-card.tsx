@@ -1,4 +1,5 @@
 import type { DiscoveredServer } from '@seerial/domain';
+import { t } from 'i18next';
 import { Server, WifiOff } from 'lucide-react';
 
 interface ServerCardProps {
@@ -53,13 +54,13 @@ function ServerCard({ server, onSelect }: ServerCardProps) {
       {/* Status badge */}
       {isOffline && (
         <span className="rounded-full bg-red-500/20 px-3 py-1 text-xs font-medium text-red-400">
-          No disponible
+          {t('notAvailable')}
         </span>
       )}
       {server.status === 'online' && (
         <span className="flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-medium text-emerald-400">
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-          En línea
+          {t('online')}
         </span>
       )}
     </button>

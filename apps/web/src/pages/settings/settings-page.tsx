@@ -3,8 +3,6 @@ import { useEffect } from 'react';
 import { shallow } from 'zustand/shallow';
 import {
   ClientGeneral,
-  ClientPlayer,
-  ClientQuality,
   ServerGeneral,
   ServerLanguages,
   ServerLibraries,
@@ -14,6 +12,23 @@ import {
 } from '@/features/settings';
 import { useIsMobile } from '@/shared/hooks/use-mobile';
 import FlexBox from '@/shared/ui/flex-box';
+
+function renderSection(section: SettingsSection, isLoaded: boolean) {
+  switch (section) {
+    case SettingsSection.ClientGeneral:
+      return <ClientGeneral />;
+    case SettingsSection.ServerGeneral:
+      return <ServerGeneral isLoaded={isLoaded} />;
+    case SettingsSection.ServerLanguages:
+      return <ServerLanguages />;
+    case SettingsSection.ServerTranscode:
+      return <ServerTranscode />;
+    case SettingsSection.ServerUsers:
+      return <ServerUsers />;
+    default:
+      return <ServerLibraries />;
+  }
+}
 
 function SettingsPage() {
   const { getAllClientSettings, getAllServerSettings, clientSettings, serverSettings } =
@@ -39,25 +54,7 @@ function SettingsPage() {
   return (
     <FlexBox gap={isMobile ? 0.5 : 4} padding={isMobile ? '1rem' : '2rem'}>
       {isLoaded ? (
-        <FlexBox scroll="vertical">
-          {settingsSection === SettingsSection.ClientGeneral ? (
-            <ClientGeneral />
-          ) : settingsSection === SettingsSection.ClientQuality ? (
-            <ClientQuality />
-          ) : settingsSection === SettingsSection.ClientPlayer ? (
-            <ClientPlayer />
-          ) : settingsSection === SettingsSection.ServerGeneral ? (
-            <ServerGeneral isLoaded={isLoaded} />
-          ) : settingsSection === SettingsSection.ServerLanguages ? (
-            <ServerLanguages />
-          ) : settingsSection === SettingsSection.ServerTranscode ? (
-            <ServerTranscode />
-          ) : settingsSection === SettingsSection.ServerUsers ? (
-            <ServerUsers />
-          ) : (
-            <ServerLibraries />
-          )}
-        </FlexBox>
+        <FlexBox scroll="vertical">{renderSection(settingsSection, isLoaded)}</FlexBox>
       ) : (
         <ServerGeneral isLoaded={isLoaded} />
       )}

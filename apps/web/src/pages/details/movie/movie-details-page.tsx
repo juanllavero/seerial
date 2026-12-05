@@ -1,32 +1,131 @@
-import { useDialogStore } from '@/features/management';
-import {
-  MovieContent,
-  CastList,
-  MovieMyListButton as MyListButton,
-} from '@/features/media-details';
-import { useSettingsStore } from '@/features/settings';
-import { useIsMobile } from '@/shared/hooks/use-mobile';
-import { Button } from '@/shared/ui/button';
-import ExpandableText from '@/shared/ui/expandable-text';
-import FlexBox from '@/shared/ui/flex-box';
-import { UnmarkWatchedIcon, MarkWatchedIcon } from '@/shared/ui/icon-library';
-import LazyImage from '@/shared/ui/lazy-image';
-import LogoImage from '@/shared/ui/logo-image';
-import NotFound from '@/shared/ui/not-found';
-import { Skeleton } from '@/shared/ui/skeleton';
-import { useGet, API, useSetMovieWatchState } from '@seerial/api';
-import { type Movie, formatTimeForView } from '@seerial/domain';
+import { API, useGet, useSetMovieWatchState } from '@seerial/api';
+import { formatTimeForView, type Movie } from '@seerial/domain';
 import { useIsAdmin } from '@seerial/hooks';
-import { useServerStore, useDataStore } from '@seerial/stores';
+import { useDataStore, useServerStore } from '@seerial/stores';
 import { t } from 'i18next';
 import { Info, Pencil, ScanSearch } from 'lucide-react';
 import { useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { shallow } from 'zustand/shallow';
+import { useDialogStore } from '@/features/management';
+import {
+  CastList,
+  MovieContent,
+  MovieMyListButton as MyListButton,
+} from '@/features/media-details';
+import { useSettingsStore } from '@/features/settings';
+import { useIsMobile } from '@/shared/hooks/use-mobile';
+import { useBackgroundMedia } from '@/shared/layout/backgrounds/background-media-store';
+import ExpandableText from '@/shared/ui/expandable-text';
+import FlexBox from '@/shared/ui/flex-box';
+import { MarkWatchedIcon, UnmarkWatchedIcon } from '@/shared/ui/icon-library';
+import NotFound from '@/shared/ui/not-found';
+import { Skeleton } from '@/shared/ui/skeleton';
+import {
+  DetailsAction,
+  DetailsColumn,
+  DetailsPoster,
+  DetailsScore,
+  DetailsTitle,
+} from '../details-parts';
+
+function MovieInfo({ movie }: { movie?: Movie }) {
+  if (!movie) {
+    return (
+      <FlexBox direction="column" gap={0.5}>
+        <Skeleton className="h-8 w-30" />
+        <FlexBox gap={1.3} margin="0 0 0.3rem 0">
+          <Skeleton className="h-5 w-20" />
+          <Skeleton className="h-5 w-20" />
+        </FlexBox>
+        <Skeleton className="h-5 w-40" />
+      </FlexBox>
+    );
+  }
+
+  return (
+    <FlexBox direction="column" gap={0.2}>
+      {!!movie.directedBy?.length && (
+        <span id="directedBy">{`${t('directedBy')} ${movie.directedBy}`}</span>
+      )}
+      <FlexBox gap={1.3} margin="0 0 0.3rem 0">
+        <span id="date">{new Date(movie.year).getFullYear() || null}</span>
+        {movie.videos?.length === 1 && <span>{formatTimeForView(movie.videos[0].runtime)}</span>}
+      </FlexBox>
+      <span id="genres">{movie.genres?.join(', ') ?? ''}</span>
+    </FlexBox>
+  );
+}
+
+/** The IMDb score when there is one, otherwise the TMDB one */
+function MovieScore({ movie }: { movie?: Movie }) {
+  const imdb = !!movie && movie.imdbScore > 0;
+  return (
+    <DetailsScore
+      score={movie && (imdb ? movie.imdbScore.toFixed(2) : movie.score.toFixed(2))}
+      logo={imdb ? '/img/logos/imdb.png' : '/svg/themoviedb.svg'}
+      alt={imdb ? 'IMDB logo' : 'TheMovieDB logo'}
+    />
+  );
+}
+
+function MovieActions({ movie, mutate }: { movie?: Movie; mutate: () => void }) {
+  const user = useServerStore((state) => state.currentUser);
+  const openDialog = useDialogStore((state) => state.openDialog);
+  const isAdmin = useIsAdmin();
+  const isMobile = useIsMobile();
+  const { mutateAsync: setMovieWatchState } = useSetMovieWatchState<unknown, { watched: boolean }>(
+    movie?.id ?? '',
+  );
+  if (!movie) return null;
+
+  const isWatched = movie.watchLists?.find((list) => list.userId === user?.id)?.watched ?? false;
+  const toggleWatched = async () => {
+    await setMovieWatchState({ watched: !isWatched });
+    mutate();
+  };
+
+  return (
+    <FlexBox gap={1} wrap="wrap">
+      {!isMobile && (
+        <>
+          <DetailsAction
+            title={isWatched ? t('markUnwatched') : t('markWatched')}
+            onClick={toggleWatched}
+          >
+            {isWatched ? <UnmarkWatchedIcon /> : <MarkWatchedIcon />}
+          </DetailsAction>
+          <MyListButton movieId={movie.id} />
+        </>
+      )}
+      {isAdmin && (
+        <>
+          <DetailsAction
+            title={t('editButton')}
+            onClick={() => openDialog('movie', { id: movie.id })}
+          >
+            <Pencil />
+          </DetailsAction>
+          <DetailsAction
+            title={t('correctIdentification')}
+            onClick={() => openDialog('identification', { movieId: movie.id })}
+          >
+            <ScanSearch />
+          </DetailsAction>
+          <DetailsAction
+            title={t('mediaInfo')}
+            onClick={() => openDialog('mediaInfo', { movieId: movie.id })}
+          >
+            <Info />
+          </DetailsAction>
+        </>
+      )}
+    </FlexBox>
+  );
+}
 
 function MovieDetailsPage() {
   const { movieId } = useParams();
-  const user = useServerStore((state) => state.currentUser);
   const { setCurrentBackground, currentBackground } = useDataStore(
     (state) => ({
       setCurrentBackground: state.setCurrentBackground,
@@ -35,60 +134,20 @@ function MovieDetailsPage() {
     shallow,
   );
   const clientSettings = useSettingsStore((state) => state.clientSettings);
-  const { openDialog } = useDialogStore((state) => ({ openDialog: state.openDialog }), shallow);
-  const isAdmin = useIsAdmin();
 
   // Get movie data
-  const { data: movie, isLoading, error, mutate } = useGet<Movie>(API.movies.get(movieId ?? ''));
-  const { mutateAsync: setMovieWatchState } = useSetMovieWatchState<
-    unknown,
-    { watched: boolean }
-  >(movie?.id ?? '');
+  const { data, isLoading, error, mutate } = useGet<Movie>(API.movies.get(movieId ?? ''));
+  const movie = isLoading ? undefined : (data ?? undefined);
 
   const isMobile = useIsMobile();
-  const showPoster: boolean = (clientSettings.showPosters as boolean) ?? true;
-  const watchList = movie?.watchLists?.find((list) => list.userId === user?.id);
-  const isWatched = watchList?.watched ?? false;
+  useBackgroundMedia(data?.id);
 
   // Set background image src
   useEffect(() => {
-    if (movie && movie.backgroundSrc !== currentBackground) {
-      setCurrentBackground(movie.backgroundSrc);
+    if (data && data.backgroundSrc !== currentBackground) {
+      setCurrentBackground(data.backgroundSrc);
     }
-    // } else if (currentBackground) {
-    //   setCurrentBackground(undefined)
-    // }
-  }, [movie, setCurrentBackground, currentBackground]);
-
-  const renderLogoOrText = () => {
-    if (isLoading || !movie) {
-      return <Skeleton style={{ width: '350px', height: '200px' }} />;
-    }
-
-    const logoUrl = movie.logoSrc;
-
-    if (logoUrl && logoUrl !== '') {
-      return <LogoImage className="mt-5 pb-5" imageUrl={logoUrl} />;
-    } else {
-      return (
-        <span
-          id="details-title"
-          style={{
-            textTransform: 'uppercase',
-          }}
-        >
-          {movie.name}
-        </span>
-      );
-    }
-  };
-
-  const toggleMovieWatched = async () => {
-    if (movie) {
-      await setMovieWatchState({ watched: !isWatched });
-      mutate();
-    }
-  };
+  }, [data, setCurrentBackground, currentBackground]);
 
   if (error) {
     return <NotFound />;
@@ -104,161 +163,33 @@ function MovieDetailsPage() {
     >
       <FlexBox justify="start" align="start" gap={4}>
         {!isMobile && (
-          <div className="cover-container">
-            {showPoster &&
-              (isLoading || !movie ? (
-                <FlexBox className="image-container">
-                  <Skeleton style={{ height: '495px', width: '330px' }} />
-                </FlexBox>
-              ) : (
-                <FlexBox className="image-container">
-                  <LazyImage
-                    url={movie.coverSrc}
-                    width={'27dvh'}
-                    height={'40dvh'}
-                    className="rounded-sm"
-                  />
-                </FlexBox>
-              ))}
-          </div>
+          <DetailsPoster item={movie} show={(clientSettings.showPosters as boolean) ?? true} />
         )}
 
-        <FlexBox
-          direction="column"
-          gap={1}
-          width={isMobile ? '100%' : '80%'}
-          padding={isMobile ? '0 2rem' : '0'}
-        >
-          {renderLogoOrText()}
-
-          {/* Info */}
-          {isLoading || !movie ? (
-            <FlexBox direction="column" gap={0.5}>
-              <Skeleton className="h-8 w-30" />
-              <FlexBox gap={1.3} margin="0 0 0.3rem 0">
-                <Skeleton className="h-5 w-20" />
-                <Skeleton className="h-5 w-20" />
-              </FlexBox>
-              <Skeleton className="h-5 w-40" />
-            </FlexBox>
-          ) : (
-            <FlexBox direction="column" gap={0.2}>
-              {movie.directedBy && movie.directedBy.length !== 0 ? (
-                <span id="directedBy">{`${t('directedBy')} ${movie.directedBy}` || ''}</span>
-              ) : null}
-              <FlexBox gap={1.3} margin="0 0 0.3rem 0">
-                <span id="date">{new Date(movie.year).getFullYear() || null}</span>
-                {movie.videos && movie.videos.length === 1 && (
-                  <span>{formatTimeForView(movie.videos[0].runtime)}</span>
-                )}
-              </FlexBox>
-              <span id="genres">{movie.genres ? movie.genres.join(', ') || '' : ''}</span>
-            </FlexBox>
-          )}
-
-          {/* Score */}
-          <FlexBox gap={0.5} justify="center" align="center">
-            {isLoading || !movie ? (
-              <Skeleton className="h-8 w-25" />
-            ) : (
-              <>
-                {movie.imdbScore > 0 ? (
-                  <img src="/img/logos/imdb.png" className="h-8 w-8" alt="IMDB logo" />
-                ) : (
-                  <img src="/svg/themoviedb.svg" className="h-8 w-8" alt="TheMovieDB logo" />
-                )}
-                <span className="text-sm font-bold">
-                  {movie.imdbScore > 0
-                    ? movie.imdbScore.toFixed(2)
-                    : movie.score.toFixed(2) || 'N/A'}
-                </span>
-              </>
-            )}
-          </FlexBox>
-          <FlexBox gap={1} wrap="wrap">
-            {!isMobile && (
-              <>
-                <Button
-                  variant={'ghost'}
-                  title={isWatched ? t('markUnwatched') : t('markWatched')}
-                  onClick={toggleMovieWatched}
-                >
-                  {isWatched ? <UnmarkWatchedIcon /> : <MarkWatchedIcon />}
-                </Button>
-                <MyListButton movieId={movieId ?? ''} />
-              </>
-            )}
-            {isAdmin && (
-              <Button
-                variant={'ghost'}
-                title={t('editButton')}
-                onClick={() => {
-                  if (movie) {
-                    openDialog('movie', { id: movie.id });
-                  }
-                }}
-              >
-                <Pencil />
-              </Button>
-            )}
-            {isAdmin && (
-              <Button
-                variant={'ghost'}
-                title={t('correctIdentification')}
-                onClick={() => {
-                  if (movie) {
-                    openDialog('identification', { movieId: movie.id });
-                  }
-                }}
-              >
-                <ScanSearch />
-              </Button>
-            )}
-            {isAdmin && (
-              <Button
-                variant={'ghost'}
-                title={t('mediaInfo')}
-                onClick={() => {
-                  if (movie) {
-                    openDialog('mediaInfo', { movieId: movie.id });
-                  }
-                }}
-              >
-                <Info />
-              </Button>
-            )}
-            {/* <Button
-              variant={'ghost'}
-              // onClick={(e) => {
-              //   dispatch(toggleSeasonMenu())
-              //   if (!seasonMenuOpen) cm.current?.show(e)
-              // }}
-            >
-              <Ellipsis />
-            </Button> */}
-          </FlexBox>
+        <DetailsColumn>
+          <DetailsTitle item={movie} />
+          <MovieInfo movie={movie} />
+          <MovieScore movie={movie} />
+          <MovieActions movie={movie} mutate={mutate} />
           <FlexBox>
             <span className="max-w-300">
-              {isLoading ? (
-                <Skeleton className="h-30 w-90" />
-              ) : movie ? (
+              {movie ? (
                 <ExpandableText text={movie.overview} />
               ) : (
-                ''
+                <Skeleton className="h-30 w-90" />
               )}
             </span>
           </FlexBox>
-        </FlexBox>
+        </DetailsColumn>
       </FlexBox>
 
-      {/* Movie Content */}
-      {!isLoading && movie && <MovieContent movie={movie} />}
-
-      {/* Cast */}
-      {isLoading || !movie ? (
-        <Skeleton className="mt-10 h-50 w-200" />
+      {movie ? (
+        <>
+          <MovieContent movie={movie} />
+          <CastList cast={movie.cast ?? []} />
+        </>
       ) : (
-        <CastList cast={movie.cast ?? []} />
+        <Skeleton className="mt-10 h-50 w-200" />
       )}
     </FlexBox>
   );

@@ -1,3 +1,4 @@
+import { t } from 'i18next';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/shared/ui/button';
@@ -23,7 +24,7 @@ function AddServerDialog({ open, onOpenChange, onAdd }: AddServerDialogProps) {
 
     const portNum = parseInt(port, 10);
     if (Number.isNaN(portNum) || portNum < 1 || portNum > 65535) {
-      setError('Puerto inválido');
+      setError(t('invalidPort'));
       setIsLoading(false);
       return;
     }
@@ -37,7 +38,7 @@ function AddServerDialog({ open, onOpenChange, onAdd }: AddServerDialogProps) {
       setError('');
       onOpenChange(false);
     } else {
-      setError('No se pudo conectar al servidor');
+      setError(t('serverConnectionFailed'));
     }
   };
 
@@ -45,14 +46,14 @@ function AddServerDialog({ open, onOpenChange, onAdd }: AddServerDialogProps) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md border-white/10">
         <DialogHeader>
-          <DialogTitle className="text-white">Añadir servidor</DialogTitle>
+          <DialogTitle className="text-white">{t('addServer')}</DialogTitle>
         </DialogHeader>
 
         {/* Fields */}
         <div className="space-y-4">
           <div>
             <label htmlFor="host" className="mb-2 block text-sm font-medium text-white/70">
-              Dirección IP
+              {t('ipAddress')}
             </label>
             <Input
               id="host"
@@ -69,7 +70,7 @@ function AddServerDialog({ open, onOpenChange, onAdd }: AddServerDialogProps) {
 
           <div>
             <label htmlFor="port" className="mb-2 block text-sm font-medium text-white/70">
-              Puerto
+              {t('port')}
             </label>
             <Input
               id="port"
@@ -93,7 +94,7 @@ function AddServerDialog({ open, onOpenChange, onAdd }: AddServerDialogProps) {
             variant="ghost"
             className="rounded-xl"
           >
-            Cancelar
+            {t('cancelButton')}
           </Button>
           <Button
             onClick={handleSubmit}
@@ -105,7 +106,7 @@ function AddServerDialog({ open, onOpenChange, onAdd }: AddServerDialogProps) {
             ) : (
               <>
                 <Plus size={16} />
-                Conectar
+                {t('connect')}
               </>
             )}
           </Button>

@@ -1,4 +1,5 @@
 import type { BasicUser } from '@seerial/domain';
+import { t } from 'i18next';
 import { UserIcon } from 'lucide-react';
 
 interface UserCardProps {
@@ -47,7 +48,7 @@ function UserCard({ user, isSelected, onSelect }: UserCardProps) {
       <div className="text-center">
         <p className="text-base font-semibold text-white">{user.username}</p>
         {user.type === 'admin' && (
-          <p className="mt-1 text-xs font-medium text-yellow-400">Administrador</p>
+          <p className="mt-1 text-xs font-medium text-yellow-400">{t('adminUsersRoleAdmin')}</p>
         )}
       </div>
     </button>

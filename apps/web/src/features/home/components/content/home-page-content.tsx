@@ -1,14 +1,9 @@
-import { useNavigate } from 'react-router-dom';
+import type { Library } from '@seerial/domain';
 import FlexBox from '@/shared/ui/flex-box';
-import ContinueWatching from './continue-watching';
+import LibraryRow from './library-row';
 
-function HomePageContent() {
-  const navigate = useNavigate();
-
-  const goToContent = (url: string) => {
-    navigate(url);
-  };
-
+/** One row per library, in the order set in the sidebar */
+function HomePageContent({ libraries }: { libraries: Library[] }) {
   return (
     <FlexBox
       direction="column"
@@ -17,14 +12,9 @@ function HomePageContent() {
       scroll="vertical"
       height="100%"
     >
-      {/* Continue Watching */}
-      <ContinueWatching goToContent={goToContent} />
-
-      {/* User's Shows in WatchList */}
-      {/* <MyListShows goToContent={goToContent} /> */}
-
-      {/* User's Movies in WatchList */}
-      {/* <MyListMovies goToContent={goToContent} /> */}
+      {libraries.map((library) => (
+        <LibraryRow key={library.id} library={library} />
+      ))}
     </FlexBox>
   );
 }
