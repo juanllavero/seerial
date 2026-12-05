@@ -1,8 +1,25 @@
+import { useGetSongLyrics } from '@seerial/api';
+import { formatTime, type LyricsLine, RepeateMode } from '@seerial/domain';
+import { useMusicStore } from '@seerial/stores';
+import {
+  EllipsisVertical,
+  ListMusic,
+  Maximize2,
+  MicVocal,
+  Minimize2,
+  Repeat,
+  Repeat1,
+  Shuffle,
+  Volume2,
+  VolumeOff,
+} from 'lucide-react';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { shallow } from 'zustand/shallow';
 import { useIsMobile } from '@/shared/hooks/use-mobile';
 import { useIsTablet } from '@/shared/hooks/use-tablet';
 import { Button } from '@/shared/ui/button';
 import CustomSlider from '@/shared/ui/custom-slider';
-import DolbyAtmosBadge from '@/shared/ui/dolby-atmos-badge';
 import {
   NextTrackIcon,
   PauseIcon,
@@ -13,24 +30,6 @@ import {
 import Image from '@/shared/ui/image';
 import { Slider } from '@/shared/ui/slider';
 import SmallSpinner from '@/shared/ui/small-spinner';
-import { useGetSongLyrics } from '@seerial/api';
-import { LRCFile, RepeateMode, formatTime } from '@seerial/domain';
-import { useMusicStore } from '@seerial/stores';
-import {
-  Minimize2,
-  Maximize2,
-  Shuffle,
-  EllipsisVertical,
-  Repeat,
-  Repeat1,
-  MicVocal,
-  ListMusic,
-  VolumeOff,
-  Volume2,
-} from 'lucide-react';
-import { useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { shallow } from 'zustand/shallow';
 
 interface MusicControlsExpandedProps {
   title: string;
@@ -106,7 +105,7 @@ function MusicControlsExpanded({ title, subtitle }: MusicControlsExpandedProps) 
   const [coverHover, setCoverHover] = useState<boolean>(false);
 
   // Get Lyrics in order to show lyrics button
-  const { data: lyrics } = useGetSongLyrics<LRCFile[]>(currentSong?.id ?? '', {
+  const { data: lyrics } = useGetSongLyrics<LyricsLine[]>(currentSong?.id ?? '', {
     enabled: Boolean(currentSong?.id && isShown),
   });
 
@@ -162,7 +161,6 @@ function MusicControlsExpanded({ title, subtitle }: MusicControlsExpandedProps) 
           <span className="line-clamp-2 font-semibold text-white">{title}</span>
           <div className="flex items-center gap-2">
             <div className="line-clamp-1 text-sm text-white/70">{subtitle}</div>
-            {!!currentSong?.hasDolbyAtmos && <DolbyAtmosBadge />}
           </div>
         </div>
       </div>

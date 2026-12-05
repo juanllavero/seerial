@@ -55,11 +55,40 @@ interface AuthState {
   // ── API Key (used elsewhere in the app) ───────────────────────────────────
   apiKeyStatus: boolean;
   gettingApiKeyStatus: boolean;
-  setApiKey: (apiKey: string) => Promise<void>;
+  /** Saves the TMDB token; resolves to whether TMDB accepted it */
+  setApiKey: (apiKey: string) => Promise<boolean>;
 
   // ── Initialization ────────────────────────────────────────────────────────
   initializeStatusChecks: () => Promise<void>;
   gettingServerStatus: boolean;
+}
+
+/** What the server answers about itself and its TMDB token */
+async function checkServer(url: string, hasSession: boolean): Promise<Partial<AuthState>> {
+  const reachable = {
+    serverOnline: true,
+    serverCheckError: null,
+    gettingServerStatus: false,
+    gettingApiKeyStatus: false,
+  };
+  try {
+    // /servers needs a session: with a user, go through the authenticated client
+    // (it already points at the selected server); a bare client is enough to know it is up.
+    const client = hasSession ? apiClient : createServerClient(url);
+    // Try to reach the /servers endpoint for a quick check
+    const response = await client.get('/servers');
+    return { ...reachable, apiKeyStatus: response.data?.data?.status === 'VALID_API_KEY' };
+  } catch (error) {
+    // Any HTTP answer (e.g. 401 before logging in) means the server is reachable
+    const httpStatus = (error as { response?: { status?: number } })?.response?.status;
+    if (httpStatus === 401 || httpStatus === 403) return reachable;
+    return {
+      serverOnline: false,
+      serverCheckError: error instanceof Error ? error.message : 'Server unreachable',
+      apiKeyStatus: false,
+      gettingServerStatus: false,
+    };
+  }
 }
 
 // ============================================================================
@@ -125,8 +154,8 @@ export const useServerStore = createWithEqualityFn<AuthState>((set) => ({
     } catch {
       /* ignore */
     }
-    // biome-ignore lint/suspicious/noDocumentCookie: cookie utility
     try {
+      // biome-ignore lint/suspicious/noDocumentCookie: cookie utility
       document.cookie = 'token=; path=/; max-age=0; samesite=strict';
     } catch {
       /* ignore */
@@ -135,17 +164,18 @@ export const useServerStore = createWithEqualityFn<AuthState>((set) => ({
   },
 
   setApiKey: async (apiKey) => {
-    set({ gettingApiKeyStatus: true });
+    // No global loading flag here: it would unmount the form and lose its error message
     try {
-      const response = await api.post<{ data?: { status?: string } }>(API.configuration.apiKey, {
-        apiKey,
+      // `api.post` already unwraps the response envelope
+      const response = await api.post<{ status?: string }>(API.configuration.apiKey, {
+        apiKey: apiKey.trim(),
       });
-      set({
-        apiKeyStatus: response?.data?.status === 'VALID_API_KEY',
-        gettingApiKeyStatus: false,
-      });
+      const valid = response?.status === 'VALID_API_KEY';
+      set({ apiKeyStatus: valid });
+      return valid;
     } catch {
-      set({ apiKeyStatus: false, gettingApiKeyStatus: false });
+      set({ apiKeyStatus: false });
+      return false;
     }
   },
 
@@ -157,40 +187,7 @@ export const useServerStore = createWithEqualityFn<AuthState>((set) => ({
 
     // Check server status if a server is persisted
     if (state.selectedServer) {
-      try {
-        // /servers needs a session: with a user, go through the authenticated client
-        // (it already points at the selected server); a bare client is enough to know it is up.
-        const client = state.currentUser
-          ? apiClient
-          : createServerClient(state.selectedServer.url);
-        // Try to reach the /servers endpoint for a quick check
-        const response = await client.get('/servers');
-        set({
-          serverOnline: true,
-          serverCheckError: null,
-          apiKeyStatus: response.data?.data?.status === 'VALID_API_KEY',
-          gettingServerStatus: false,
-          gettingApiKeyStatus: false,
-        });
-      } catch (error) {
-        // Any HTTP answer (e.g. 401 before logging in) means the server is reachable
-        const httpStatus = (error as { response?: { status?: number } })?.response?.status;
-        if (httpStatus === 401 || httpStatus === 403) {
-          set({
-            serverOnline: true,
-            serverCheckError: null,
-            gettingServerStatus: false,
-            gettingApiKeyStatus: false,
-          });
-          return;
-        }
-        set({
-          serverOnline: false,
-          serverCheckError: error instanceof Error ? error.message : 'Server unreachable',
-          apiKeyStatus: false,
-          gettingServerStatus: false,
-        });
-      }
+      set(await checkServer(state.selectedServer.url, !!state.currentUser));
     }
   },
 }));

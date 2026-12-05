@@ -7,7 +7,7 @@ import { showToast } from '@/shared/lib/react-utils';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { Label } from '@/shared/ui/label';
-import { type StagedItem, MultiLibraryItemPicker } from './item-picker';
+import { MultiLibraryItemPicker, type StagedItem } from './item-picker';
 
 interface CreateCollectionBody {
   title: string;
@@ -98,12 +98,12 @@ export default function CreateCollectionTab({ onCreated }: CreateCollectionTabPr
         </div>
 
         <div className="flex flex-col gap-1">
-          <Label htmlFor="collection-description">{t('description') ?? 'Description'}</Label>
+          <Label htmlFor="collection-description">{t('description')}</Label>
           <Input
             id="collection-description"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder={`${t('description') ?? 'Description'} (${t('optionalLabel') ?? 'optional'})`}
+            placeholder={`${t('description')} (${t('optionalLabel')})`}
             autoComplete="off"
           />
         </div>

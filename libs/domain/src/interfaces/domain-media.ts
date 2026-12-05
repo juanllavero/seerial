@@ -247,8 +247,11 @@ export interface Song {
    * the file has none. Inside a playlist, songs of an album carry the album cover here.
    */
   coverSrc?: string | null;
-  /** Year of its album. Only sent inside a playlist, where the album is not known to the client. */
-  year?: string;
+  /**
+   * Year from the file's date tag ('' when it has none, null when it was not read yet). Inside a
+   * playlist, songs of an album carry the album's year here.
+   */
+  year?: string | null;
   /**
    * Dolby Atmos version of a song whose original file is not Atmos (`name.atmos.ext`).
    * Null when the original is already Atmos or there is no valid Atmos companion file.

@@ -1,4 +1,5 @@
 import { useServerStore } from '@seerial/stores';
+import { t } from 'i18next';
 import { ChevronRight, LogOut, Settings, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -103,17 +104,17 @@ export function NavUser() {
             <DropdownMenuGroup>
               <DropdownMenuItem onClick={handleChangeProfile}>
                 <UserRound />
-                Change Profile
+                {t('changeProfile')}
               </DropdownMenuItem>
               <DropdownMenuItem onClick={handleGoToSettings}>
                 <Settings />
-                Settings
+                {t('settings')}
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={handleChangeServer}>
               <LogOut />
-              Change server
+              {t('changeServer')}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

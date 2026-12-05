@@ -6,12 +6,7 @@ import { MENU_ROW_CLASS, scrollFocusedRowIntoView } from '@/shared/components/me
 import { NavigationButton } from '@/shared/components/navigation';
 import { useKeyboardShortcut } from '@/shared/hooks/use-keyboard-shortcut';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
-import type {
-  PlayerSettings,
-  PlayerVideoQuality,
-  SubtitlePosition,
-  SubtitleSize,
-} from '../hooks/use-player-settings';
+import type { PlayerSettings, SubtitlePosition, SubtitleSize } from '../hooks/use-player-settings';
 import PlayerMenu from './player-menu';
 import { SettingsPanelProvider, useSettingsPanel } from './settings-panel-context';
 
@@ -20,15 +15,6 @@ const ZOOM_MAX = 5;
 const ZOOM_STEP = 0.1;
 
 const DELAY_STEP = 50; // ms
-
-const VIDEO_QUALITIES: PlayerVideoQuality[] = ['low', 'normal', 'high', 'ultra', 'maximum'];
-const VIDEO_QUALITY_LABEL_KEYS: Record<PlayerVideoQuality, string> = {
-  low: 'qualityLow',
-  normal: 'qualityNormal',
-  high: 'qualityHigh',
-  ultra: 'qualityUltra',
-  maximum: 'qualityMaximum',
-};
 
 const SUBTITLE_SIZES: SubtitleSize[] = ['tiny', 'small', 'normal', 'big', 'large'];
 const SUBTITLE_POSITIONS: SubtitlePosition[] = [
@@ -178,7 +164,7 @@ function Settings({ onPanelChange, settings, updateSetting }: SettingsProps) {
   useEffect(() => {
     if (open) {
       const focusTimeout = window.setTimeout(() => {
-        setFocus(settingFocusKey('quality'));
+        setFocus(settingFocusKey('zoom'));
       }, 30);
       return () => window.clearTimeout(focusTimeout);
     }
@@ -230,14 +216,6 @@ function Settings({ onPanelChange, settings, updateSetting }: SettingsProps) {
         onClose={closePanel}
       >
         <SectionTitle>{t('video')}</SectionTitle>
-        <SettingRow
-          focusKey={settingFocusKey('quality')}
-          label={t('videoQuality')}
-          value={t(VIDEO_QUALITY_LABEL_KEYS[settings.videoQuality])}
-          onArrowPress={handleArrow('videoQuality', (dir) =>
-            updateSetting('videoQuality', cycleValue(VIDEO_QUALITIES, settings.videoQuality, dir)),
-          )}
-        />
         <SettingRow
           focusKey={settingFocusKey('zoom')}
           label={t('zoom')}

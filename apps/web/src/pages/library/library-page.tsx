@@ -1,12 +1,13 @@
+import { useGetLibraryContent } from '@seerial/api';
+import { type LibraryItem, type LibraryType, LibraryTypes } from '@seerial/domain';
 import { useDataStore, useServerStore } from '@seerial/stores';
+import { t } from 'i18next';
 import { useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { shallow } from 'zustand/shallow';
 import { NoContent } from '@/features/home';
 import { LibraryContent } from '@/features/library';
 import LoadingInsideSidebar from '@/shared/ui/loading-inside-sidebar';
-import { useGetLibraryContent } from '@seerial/api';
-import { type LibraryItem, type LibraryType, LibraryTypes } from '@seerial/domain';
 
 function LibraryPage() {
   const { libraryId, type } = useParams();
@@ -35,7 +36,7 @@ function LibraryPage() {
   }, [libraryId, selectedLibraryId, selectLibrary]);
 
   if (!libraryId) {
-    return <h2>No Library ID</h2>;
+    return <h2>{t('noLibraryFound')}</h2>;
   }
 
   if (isLoading) {

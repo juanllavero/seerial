@@ -28,3 +28,8 @@ export function joinArtists(artists: MusicArtistRef[] | string[]): string {
 export function trackArtists(track: MusicTrack): string {
   return track.artists.length > 0 ? joinArtists(track.artists) : joinArtists(track.albumArtists);
 }
+
+/** "Artists · Year", under the title of the song that is playing */
+export function trackSubtitle(track: MusicTrack): string {
+  return [trackArtists(track), track.year].filter(Boolean).join(' · ');
+}

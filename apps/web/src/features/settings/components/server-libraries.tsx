@@ -37,34 +37,14 @@ function ServerLibraries() {
     },
   ];
 
-  const chapterOptions = [
-    {
-      key: 'never',
-      value: t('never'),
-    },
-    {
-      key: 'asTask',
-      value: t('asTask'),
-    },
-    {
-      key: 'asTaskAndFileUpdate',
-      value: t('asTaskAndFileUpdate'),
-    },
-  ];
-
   // The smart scan is on by default, and daily
   const [smartScan, setSmartScan] = useState<boolean>(
-    (serverSettings['smartScan'] as boolean | undefined) ?? true,
+    (serverSettings.smartScan as boolean | undefined) ?? true,
   );
   const [smartScanPeriod, setSmartScanPeriod] = useState<string>(
-    scanOptions.find((option) => option.key === serverSettings['smartScanPeriod'])?.key ??
+    scanOptions.find((option) => option.key === serverSettings.smartScanPeriod)?.key ??
       scanOptions[0].key,
   );
-  const [generateChapters, setGenerateThumbnails] = useState<string>(
-    chapterOptions.find((option) => option.key === serverSettings['generateChapters'])?.key ??
-      chapterOptions[0].key,
-  );
-
   const handleSmartScanChange = (checked: boolean) => {
     setSmartScan(checked);
     setIsDirty(true);
@@ -75,21 +55,14 @@ function ServerLibraries() {
     setIsDirty(true);
   };
 
-  const handleGenerateThumbnailsChange = (key: string) => {
-    setGenerateThumbnails(key);
-    setIsDirty(true);
-  };
-
   const handleSave = () => {
     setServerSetting('smartScan', smartScan);
     setServerSetting('smartScanPeriod', smartScanPeriod);
-    setServerSetting('generateChapters', generateChapters);
 
     setServerSettings({
       ...serverSettings,
       smartScan: smartScan,
       smartScanPeriod: smartScanPeriod,
-      generateChapters: generateChapters,
     });
 
     setIsDirty(false);
@@ -116,14 +89,6 @@ function ServerLibraries() {
           />
         </LabeledInputWrapper>
       )}
-
-      <LabeledInputWrapper direction="row" label={t('generateThumbnailsCheck')}>
-        <SelectableWrapper
-          options={chapterOptions}
-          defaultValue={chapterOptions.find((option) => option.key === generateChapters)?.value}
-          onValueChange={handleGenerateThumbnailsChange}
-        />
-      </LabeledInputWrapper>
 
       <FlexBox gap={1} justify="center" align="center">
         <Button disabled={!isDirty} onClick={handleSave}>

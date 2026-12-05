@@ -35,6 +35,8 @@ export interface SongRow {
   title: string;
   /** Own picture, used when the song has no album */
   coverSrc?: string | null;
+  /** Year from the file's tags, used when the song has no album */
+  year?: string | null;
   artists: string[];
   duration: number;
   trackNumber: number;

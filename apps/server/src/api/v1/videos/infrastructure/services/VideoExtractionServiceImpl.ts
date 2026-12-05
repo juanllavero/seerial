@@ -5,12 +5,12 @@ import type { Chapter } from '@seerial/domain';
 import type { Response as ExpressResponse } from 'express';
 import { fileSystemService } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import {
-    executeFfmpeg,
-    executeFfmpegPipeToStream,
+  executeFfmpeg,
+  executeFfmpegPipeToStream,
 } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/nativeFfmpeg';
 import {
-    BadRequestException,
-    NotFoundException,
+  BadRequestException,
+  NotFoundException,
 } from '@/api/v1/shared/infrastructure/web/exceptions/HTTPExceptions';
 import { messages } from '@/config/messages';
 import logger from '@/utils/logger';
@@ -21,8 +21,19 @@ const videoExtractionLogger = logger.child({ category: 'Video Extraction' });
 const THUMBNAIL_CONCURRENCY = 2;
 /** Seconds past the chapter start, to skip the black frames and fades that often open it. */
 const THUMBNAIL_OFFSET_SECONDS = 1;
+/** A thumbnail that failed is not tried again for a while by the requests that do not wait */
+const FAILED_RETRY_MS = 10 * 60 * 1000;
+
+interface Generation {
+  done: Promise<void>;
+  /** Output paths not finished yet: their files may exist half written */
+  remaining: Set<string>;
+}
+
 /** Generations in progress by video, so simultaneous requests share the work. */
-const pendingThumbnails = new Map<string, Promise<void>>();
+const pendingThumbnails = new Map<string, Generation>();
+/** When the generation of each output path last failed */
+const failedThumbnails = new Map<string, number>();
 
 interface ThumbnailJob {
   time: number;
@@ -61,18 +72,22 @@ async function extractThumbnail(videoPath: string, { time, outputPath }: Thumbna
   if (!fileSystemService.existsSync(outputPath)) await run(time, []);
 }
 
-async function extractThumbnails(videoPath: string, jobs: ThumbnailJob[]) {
+async function extractThumbnails(videoPath: string, jobs: ThumbnailJob[], remaining: Set<string>) {
   let next = 0;
   const worker = async () => {
     while (next < jobs.length) {
       const job = jobs[next++];
       try {
         await extractThumbnail(videoPath, job);
+        failedThumbnails.delete(job.outputPath);
       } catch (err) {
+        failedThumbnails.set(job.outputPath, Date.now());
         videoExtractionLogger.error(
           { err, outputPath: job.outputPath },
           'Failed to generate chapter thumbnail',
         );
+      } finally {
+        remaining.delete(job.outputPath);
       }
     }
   };
@@ -198,13 +213,15 @@ export class VideoExtractionServiceImpl implements VideoExtractionServicePort {
 
   /**
    * Generate chapter thumbnails for a video and store them on disk.
-   * Returns chapters with thumbnailSrc populated (relative resource path, empty if it failed).
-   * Only the missing thumbnails are generated.
+   * Returns chapters with thumbnailSrc populated (relative resource path, empty if it is not there).
+   * Only the missing thumbnails are generated. With `wait: false` it answers at once, while they
+   * are generated in the background, and marks the ones still to come with `thumbnailPending`.
    */
   public async generateChapterThumbnails(
     videoId: string,
     videoPath: string,
     chapters: Chapter[],
+    { wait = true }: { wait?: boolean } = {},
   ): Promise<Chapter[]> {
     if (!chapters.length) return chapters;
 
@@ -213,27 +230,38 @@ export class VideoExtractionServiceImpl implements VideoExtractionServicePort {
     const thumbnailsDir = fileSystemService.getExternalPath(relativeBase);
     const outputPaths = chapters.map((_, i) => nodePath.join(thumbnailsDir, `chapter_${i}.jpg`));
 
-    let pending = pendingThumbnails.get(videoId);
-    if (!pending) {
+    let generation = pendingThumbnails.get(videoId);
+    if (!generation) {
       const jobs = chapters
         .map((chapter, i) => ({ time: Number(chapter.time) || 0, outputPath: outputPaths[i] }))
-        .filter((job) => !fileSystemService.existsSync(job.outputPath));
+        .filter((job) => !fileSystemService.existsSync(job.outputPath))
+        .filter(
+          (job) =>
+            wait || Date.now() - (failedThumbnails.get(job.outputPath) ?? 0) > FAILED_RETRY_MS,
+        );
 
       if (jobs.length) {
         fileSystemService.createFolder(thumbnailsDir);
-        pending = extractThumbnails(videoPath, jobs).finally(() =>
+        const remaining = new Set(jobs.map((job) => job.outputPath));
+        const done = extractThumbnails(videoPath, jobs, remaining).finally(() =>
           pendingThumbnails.delete(videoId),
         );
-        pendingThumbnails.set(videoId, pending);
+        generation = { done, remaining };
+        pendingThumbnails.set(videoId, generation);
       }
     }
-    await pending;
+    if (wait) await generation?.done;
 
-    return chapters.map((chapter, i) => ({
-      ...chapter,
-      thumbnailSrc: fileSystemService.existsSync(outputPaths[i])
-        ? `${relativeBase}/chapter_${i}.jpg`
-        : '',
-    }));
+    return chapters.map((chapter, i) => {
+      const thumbnailPending = generation?.remaining.has(outputPaths[i]) ?? false;
+      return {
+        ...chapter,
+        thumbnailSrc:
+          !thumbnailPending && fileSystemService.existsSync(outputPaths[i])
+            ? `${relativeBase}/chapter_${i}.jpg`
+            : '',
+        ...(thumbnailPending && { thumbnailPending }),
+      };
+    });
   }
 }

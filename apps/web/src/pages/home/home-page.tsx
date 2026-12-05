@@ -1,6 +1,6 @@
-import { API, useGet } from '@seerial/api';
-import { useIsAdmin } from '@seerial/hooks';
+import { useGetLibraries } from '@seerial/api';
 import type { Library } from '@seerial/domain';
+import { useIsAdmin } from '@seerial/hooks';
 import { useDataStore, useServerStore } from '@seerial/stores';
 import { useEffect } from 'react';
 import { shallow } from 'zustand/shallow';
@@ -21,9 +21,9 @@ export default function HomePage() {
   const isAdmin = useIsAdmin();
 
   // Get Libraries
-  const { data: libraries, isLoading: loadingLibraries } = useGet<Library[]>(API.libraries.getAll, {
-    revalidateOnFocus: false,
-    revalidateIfStale: false,
+  // Same query as the sidebar, so a new order shows up here at once
+  const { data: libraries, isLoading: loadingLibraries } = useGetLibraries<Library[]>({
+    refetchOnWindowFocus: false,
   });
 
   useEffect(() => {
@@ -47,5 +47,5 @@ export default function HomePage() {
     return <NoContent />;
   }
 
-  return <HomePageContent />;
+  return <HomePageContent libraries={libraries} />;
 }

@@ -18,3 +18,4 @@ export * from "./utils/media-badges";
 export * from "./utils/lyrics";
 export * from "./utils/track-selection";
 export * from "./utils/season-names";
+export * from "./utils/app-language";

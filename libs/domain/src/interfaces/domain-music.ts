@@ -20,6 +20,8 @@ export interface MusicTrack {
   albumArtists: MusicArtistRef[];
   /** Server path or remote URL of the album cover */
   coverSrc: string | null;
+  /** Year of its album, or of the file itself when it has no album */
+  year?: string | null;
   /** Seconds */
   duration: number;
   trackNumber: number;

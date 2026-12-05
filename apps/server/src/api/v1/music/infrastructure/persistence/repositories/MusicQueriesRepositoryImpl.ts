@@ -298,6 +298,7 @@ export class MusicQueriesRepositoryImpl implements MusicQueriesPort {
           albumTitle: album?.title ?? null,
           albumArtists: album ? artistsOf(album) : [],
           coverSrc: album?.coverSrc || song.coverSrc || null,
+          year: album?.year || song.year || null,
           duration: song.duration || 0,
           trackNumber: song.trackNumber || 0,
           discNumber: song.discNumber || 0,

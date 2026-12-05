@@ -68,6 +68,8 @@ function TopBar() {
     enabled: serverUrl !== '',
     refetchOnWindowFocus: false,
     staleTime: Number.POSITIVE_INFINITY,
+    // The order (and the libraries themselves) are managed from the web client
+    refetchInterval: 60_000,
   });
 
   function getLibrariesByType(type: LibraryTypes) {

@@ -14,5 +14,6 @@ export interface VideoExtractionServicePort {
     videoId: string,
     videoPath: string,
     chapters: Chapter[],
+    options?: { wait?: boolean },
   ): Promise<Chapter[]>;
 }

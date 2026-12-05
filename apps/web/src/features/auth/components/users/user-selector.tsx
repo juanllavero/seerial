@@ -1,5 +1,6 @@
 import { API, api } from '@seerial/api';
 import { type BasicUser, type PersistedServer, setCookie } from '@seerial/domain';
+import { t } from 'i18next';
 import { ArrowLeft } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -54,7 +55,7 @@ function UserSelector({ server, users, onServerChange, onLogin }: UserSelectorPr
       }
       navigate('/home');
     } catch {
-      showError('Contraseña incorrecta');
+      showError(t('wrongPassword'));
     } finally {
       setIsLoading(false);
     }
@@ -82,7 +83,7 @@ function UserSelector({ server, users, onServerChange, onLogin }: UserSelectorPr
       }
       navigate('/home');
     } catch {
-      showError('Error al crear usuario');
+      showError(t('createUserError'));
     } finally {
       setIsLoading(false);
     }
@@ -113,7 +114,7 @@ function UserSelector({ server, users, onServerChange, onLogin }: UserSelectorPr
         )}
 
         <h1 className="mb-10 text-center text-4xl font-bold tracking-tight text-white">
-          ¿Quién eres?
+          {t('whoAreYou')}
         </h1>
 
         {/* User grid */}
@@ -141,7 +142,7 @@ function UserSelector({ server, users, onServerChange, onLogin }: UserSelectorPr
               onChange={(e) => setProfilePassword(e.target.value)}
               onKeyUp={(e) => e.key === 'Enter' && handleProfileLogin()}
               disabled={isLoading}
-              placeholder={`Contraseña para ${selectedUser.username}`}
+              placeholder={t('passwordFor', { name: selectedUser.username })}
               className="mb-4 w-full rounded-md bg-black px-5 py-7"
               autoFocus
             />
@@ -149,7 +150,7 @@ function UserSelector({ server, users, onServerChange, onLogin }: UserSelectorPr
               <p className="mb-3 animate-pulse text-sm font-medium text-red-400">{error}</p>
             )}
             <PrimaryButton onClick={handleProfileLogin} isLoading={isLoading}>
-              Iniciar Sesión
+              {t('logIn')}
             </PrimaryButton>
           </div>
         )}
@@ -163,7 +164,7 @@ function UserSelector({ server, users, onServerChange, onLogin }: UserSelectorPr
               setError('');
             }}
           >
-            Acceder manualmente
+            {t('manualLogin')}
           </SecondaryButton>
           {/* Only the very first user can be created from the login screen; afterwards an administrator manages users */}
           {users.length === 0 && (
@@ -173,7 +174,7 @@ function UserSelector({ server, users, onServerChange, onLogin }: UserSelectorPr
                 setError('');
               }}
             >
-              Añadir usuario
+              {t('adminUsersAdd')}
             </SecondaryButton>
           )}
         </div>
@@ -187,22 +188,22 @@ function UserSelector({ server, users, onServerChange, onLogin }: UserSelectorPr
       <>
         <BackButton onClick={resetAndGoBack} />
         <h1 className="mb-10 text-center text-4xl font-bold tracking-tight text-white">
-          Acceder manualmente
+          {t('manualLogin')}
         </h1>
         <div className="mx-auto max-w-md space-y-5">
           <FieldInput
-            label="Usuario"
+            label={t('adminUsersUsername')}
             value={username}
             onChange={setUsername}
-            placeholder="Introduce tu usuario"
+            placeholder={t('enterUsername')}
           />
           <FieldInput
-            label="Contraseña"
+            label={t('adminUsersPassword')}
             type="password"
             value={password}
             onChange={setPassword}
             onEnter={handleManualLogin}
-            placeholder="Introduce tu contraseña"
+            placeholder={t('enterPassword')}
           />
           {error && <ErrorText>{error}</ErrorText>}
           <PrimaryButton
@@ -210,7 +211,7 @@ function UserSelector({ server, users, onServerChange, onLogin }: UserSelectorPr
             isLoading={isLoading}
             disabled={!username.trim()}
           >
-            Acceder
+            {t('enter')}
           </PrimaryButton>
           {/* Only the very first user can be created from the login screen; afterwards an administrator manages users */}
           {users.length === 0 && (
@@ -220,7 +221,7 @@ function UserSelector({ server, users, onServerChange, onLogin }: UserSelectorPr
                 setError('');
               }}
             >
-              Añadir usuario
+              {t('adminUsersAdd')}
             </SecondaryButton>
           )}
         </div>
@@ -233,25 +234,25 @@ function UserSelector({ server, users, onServerChange, onLogin }: UserSelectorPr
     <>
       <BackButton onClick={resetAndGoBack} />
       <h1 className="mb-10 text-center text-4xl font-bold tracking-tight text-white">
-        Añadir usuario
+        {t('adminUsersAdd')}
       </h1>
       <div className="mx-auto max-w-md space-y-5">
         <FieldInput
-          label="Usuario"
+          label={t('adminUsersUsername')}
           value={newUsername}
           onChange={setNewUsername}
-          placeholder="Nombre de usuario"
+          placeholder={t('adminUsersUsername')}
         />
         <FieldInput
-          label="Contraseña"
+          label={t('adminUsersPassword')}
           type="password"
           value={newPassword}
           onChange={setNewPassword}
-          placeholder="Contraseña"
+          placeholder={t('adminUsersPassword')}
         />
         <div>
           <label htmlFor="userType" className="mb-2 block text-sm font-medium text-white/70">
-            Tipo de usuario
+            {t('adminUsersRole')}
           </label>
           <select
             id="userType"
@@ -260,8 +261,8 @@ function UserSelector({ server, users, onServerChange, onLogin }: UserSelectorPr
             disabled={isLoading}
             className="w-full rounded-md bg-black p-4 text-white focus:outline-none disabled:opacity-50"
           >
-            <option value="normal">Usuario Regular</option>
-            <option value="admin">Administrador</option>
+            <option value="normal">{t('adminUsersRoleNormal')}</option>
+            <option value="admin">{t('adminUsersRoleAdmin')}</option>
           </select>
         </div>
         {error && <ErrorText>{error}</ErrorText>}
@@ -270,7 +271,7 @@ function UserSelector({ server, users, onServerChange, onLogin }: UserSelectorPr
           isLoading={isLoading}
           disabled={!newUsername.trim() || (newUserType === 'admin' && !newPassword.trim())}
         >
-          Añadir
+          {t('addButton')}
         </PrimaryButton>
       </div>
     </>
@@ -287,7 +288,7 @@ function BackButton({ onClick }: { onClick: () => void }) {
       className="mb-8 flex items-center gap-2 text-white/50 transition-colors hover:text-white focus:outline-none"
     >
       <ArrowLeft size={20} />
-      <span>Volver</span>
+      <span>{t('backButton')}</span>
     </button>
   );
 }

@@ -1,5 +1,7 @@
+import { useGetLocalImage } from '@seerial/api';
+import { useServerStore } from '@seerial/stores';
 import type React from 'react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 interface MusicGradientProps {
   imageUrl: string;
@@ -17,25 +19,26 @@ const animationKeyframes = `
 `;
 
 const MusicGradient: React.FC<MusicGradientProps> = ({ imageUrl }) => {
+  const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
+  const isRemote = imageUrl.startsWith('http');
+  const { data: blob } = useGetLocalImage({
+    enabled: !!imageUrl && !isRemote && !!serverUrl,
+    params: { path: imageUrl },
+    queryKey: ['images', 'local', serverUrl, imageUrl],
+  });
+  const [blobUrl, setBlobUrl] = useState('');
+
   useEffect(() => {
-    const styleTagId = 'apple-gradient-keyframes';
-    if (document.getElementById(styleTagId)) return;
+    if (!blob) {
+      setBlobUrl('');
+      return;
+    }
+    const objectUrl = URL.createObjectURL(blob);
+    setBlobUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [blob]);
 
-    const styleTag = document.createElement('style');
-    styleTag.id = styleTagId;
-    styleTag.innerHTML = animationKeyframes;
-    document.head.appendChild(styleTag);
-
-    // Clean on unmount
-    return () => {
-      const existingTag = document.getElementById(styleTagId);
-      if (existingTag) {
-        document.head.removeChild(existingTag);
-      }
-    };
-  }, []);
-
-  const url = `/api/${imageUrl.replace('resources/img', 'img')}`;
+  const url = isRemote ? imageUrl : blobUrl || '/img/songDefault.png';
 
   return (
     <div
@@ -49,13 +52,14 @@ const MusicGradient: React.FC<MusicGradientProps> = ({ imageUrl }) => {
         backgroundColor: '#111',
       }}
     >
+      <style>{animationKeyframes}</style>
       {/* Base Image */}
       <div
         style={{
           position: 'absolute',
           width: '100%',
           height: '100%',
-          backgroundImage: `url(${url})`,
+          backgroundImage: `url("${url}")`,
           backgroundSize: 'cover',
           filter: 'contrast(1.2)',
           transform: 'scale(1.2)',
@@ -74,7 +78,7 @@ const MusicGradient: React.FC<MusicGradientProps> = ({ imageUrl }) => {
         <div
           style={{
             position: 'absolute',
-            backgroundImage: `url(${url})`,
+            backgroundImage: `url("${url}")`,
             backgroundSize: 'cover',
             width: `60dvh`,
             height: `60dvh`,
@@ -87,7 +91,7 @@ const MusicGradient: React.FC<MusicGradientProps> = ({ imageUrl }) => {
         <div
           style={{
             position: 'absolute',
-            backgroundImage: `url(${url})`,
+            backgroundImage: `url("${url}")`,
             backgroundSize: 'cover',
             width: `60dvh`,
             height: `60dvh`,
@@ -101,7 +105,7 @@ const MusicGradient: React.FC<MusicGradientProps> = ({ imageUrl }) => {
         <div
           style={{
             position: 'absolute',
-            backgroundImage: `url(${url})`,
+            backgroundImage: `url("${url}")`,
             backgroundSize: 'cover',
             width: `90dvh`,
             height: `90dvh`,
@@ -117,7 +121,7 @@ const MusicGradient: React.FC<MusicGradientProps> = ({ imageUrl }) => {
         <div
           style={{
             position: 'absolute',
-            backgroundImage: `url(${url})`,
+            backgroundImage: `url("${url}")`,
             backgroundSize: 'cover',
             width: `60dvh`,
             height: `60dvh`,
@@ -131,7 +135,7 @@ const MusicGradient: React.FC<MusicGradientProps> = ({ imageUrl }) => {
         <div
           style={{
             position: 'absolute',
-            backgroundImage: `url(${url})`,
+            backgroundImage: `url("${url}")`,
             backgroundSize: 'cover',
             width: `60dvh`,
             height: `60dvh`,

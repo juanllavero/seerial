@@ -1,5 +1,5 @@
 import { useGetSongLyrics } from '@seerial/api';
-import type { LRCFile } from '@seerial/domain';
+import type { LyricsLine } from '@seerial/domain';
 import { useMusicStore } from '@seerial/stores';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { shallow } from 'zustand/shallow';
@@ -37,7 +37,7 @@ const MobileMusicPlayer = () => {
   });
 
   // Get Lyrics in order to show lyrics button
-  const { data: lyrics } = useGetSongLyrics<LRCFile[]>(currentSong?.id ?? '', {
+  const { data: lyrics } = useGetSongLyrics<LyricsLine[]>(currentSong?.id ?? '', {
     enabled: Boolean(currentSong?.id && isShown),
   });
 

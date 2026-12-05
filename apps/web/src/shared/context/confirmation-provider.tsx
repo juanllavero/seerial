@@ -1,3 +1,4 @@
+import { t } from 'i18next';
 import type React from 'react';
 import { createContext, useContext, useState } from 'react';
 import { useToast } from '@/shared/hooks/use-toast';
@@ -59,15 +60,17 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{options?.title ?? 'Confirmation'}</DialogTitle>
+            <DialogTitle>{options?.title ?? t('confirmation')}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <p className="text-muted-foreground text-sm">{options?.message}</p>
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => handleClose(false)}>
-                {options?.cancelText ?? 'Cancel'}
+                {options?.cancelText ?? t('cancelButton')}
               </Button>
-              <Button onClick={() => handleClose(true)}>{options?.confirmText ?? 'Confirm'}</Button>
+              <Button onClick={() => handleClose(true)}>
+                {options?.confirmText ?? t('confirm')}
+              </Button>
             </div>
           </div>
         </DialogContent>

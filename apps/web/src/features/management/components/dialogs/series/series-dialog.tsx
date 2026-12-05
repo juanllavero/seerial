@@ -1,5 +1,6 @@
 import { API, useGet } from '@seerial/api';
 import type { Series, UpdateSeriesDTO } from '@seerial/domain';
+import { t as translate } from 'i18next';
 import { shallow } from 'zustand/shallow';
 import useEditDialog from '@/features/management/hooks/use-edit-dialog';
 import { ImageType } from '@/shared/lib/constants';
@@ -52,7 +53,7 @@ function SeriesDialog() {
       coverSrc: imgs.selectedPoster ?? s.coverSrc,
     }),
     apiUpdateUrl: series ? API.series.update(series.id) : '',
-    errorMessage: 'Error updating series',
+    errorMessage: translate('errorShowUpdate'),
     dtoKeys: [
       'name',
       'nameLock',

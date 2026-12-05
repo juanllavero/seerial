@@ -42,20 +42,27 @@ modules/seerial-player/ Local Expo Module (Swift): audio engine + AirPlay and vo
   with spatial audio and head tracking. Downloaded songs play from the device.
 - **Offline**: `expo-sqlite` (metadata, lyrics, covers) + `expo-file-system` background downloads.
 
-## Installing it from GitHub (automatic updates)
+## Installing it on your iPhone with one command (always up to date)
 
-Every push to `main` that changes the app publishes an unsigned `.ipa` in the
-`mobile-v<version>` release (GitHub Actions, `.github/workflows/release.yml`). iOS cannot update a
-sideloaded app by itself, so the update channel is an **AltStore / SideStore source**:
+From the repository root, with the iPhone paired with this Mac (unlocked, and on the same Wi-Fi
+if it is not connected by cable):
 
-1. Install [AltStore](https://altstore.io) or [SideStore](https://sidestore.io) on the iPhone.
-2. Add this source (Browse › Sources › +):
-   `https://github.com/<owner>/<repo>/releases/download/mobile-channel/source.json`
-3. Install **Seerial Music** from it. New versions show up in the store, which signs and installs
-   them when it refreshes the apps (with a free Apple ID that also renews the 7-day signature).
+```bash
+pnpm mobile:install     # builds the working copy (Release, JS embedded) and installs it, signed
+pnpm mobile:auto on     # reinstalls it by itself before the 7-day signature of a free Apple ID expires
+pnpm mobile:auto status # enabled? when was it last installed?
+pnpm mobile:auto off
+```
 
-The `.ipa` can also be downloaded from the release and signed with any other tool (Sideloadly,
-Feather...).
+- `mobile:install` replaces the installed app and keeps its data (session, downloads).
+- With `mobile:auto on`, a launchd job runs every hour; when the install is 4+ days old and the
+  iPhone is reachable it builds and installs again, which also renews the signature. If the iPhone
+  is not reachable it tries again the next hour (a notification tells you when an install fails).
+  Log: `~/.seerial/mobile-install.log`.
+- `SEERIAL_IPHONE="<name or UDID>"` chooses the iPhone when there are several;
+  `SEERIAL_REFRESH_DAYS` changes the 4 days.
+- For Wi-Fi installs enable *Connect via network* for the iPhone in Xcode (Window › Devices and
+  Simulators). The Mac must be awake, signed in and have the Apple ID of the team in Xcode.
 
 ## Running it on an iPhone (macOS)
 

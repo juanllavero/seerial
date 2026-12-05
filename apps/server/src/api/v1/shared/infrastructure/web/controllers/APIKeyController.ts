@@ -1,5 +1,5 @@
-import propertiesReader from 'properties-reader';
 import { Body, Controller, Post, Route, Security, Tags } from '@tsoa/runtime';
+import propertiesReader from 'properties-reader';
 import { tmdbApiClient } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { messages } from '@/config/messages';
 import { fileSystemService } from '../../adapters/di/container';
@@ -36,6 +36,8 @@ export class APIKeyController extends Controller {
       });
     }
 
+    // A connection made with a previous token says nothing about this one
+    tmdbApiClient.connectionStatus = false;
     const validApiKey = await tmdbApiClient.initialize();
     tmdbApiClient.THEMOVIEDB_API_TOKEN = apiKey;
 

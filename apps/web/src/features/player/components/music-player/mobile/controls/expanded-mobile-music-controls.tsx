@@ -1,6 +1,6 @@
 import { DotsVerticalIcon } from '@radix-ui/react-icons';
+import type { LyricsLine } from '@seerial/domain';
 import { formatTime, RepeateMode } from '@seerial/domain';
-import type { LRCFile } from '@seerial/domain';
 import { useMusicStore } from '@seerial/stores';
 import {
   ChevronDown,
@@ -16,14 +16,13 @@ import { forwardRef } from 'react';
 import { shallow } from 'zustand/shallow';
 import { Button } from '@/shared/ui/button';
 import CustomSlider from '@/shared/ui/custom-slider';
-import DolbyAtmosBadge from '@/shared/ui/dolby-atmos-badge';
 import { NextTrackIcon, PrevTrackIcon } from '@/shared/ui/icon-library';
 import SmallSpinner from '@/shared/ui/small-spinner';
 
 interface ExpandedMobileMusicControlsProps {
   controlsOpacity: number;
   controlsTransform: string;
-  lyrics: LRCFile[];
+  lyrics: LyricsLine[];
 }
 
 const ExpandedMobileMusicControls = forwardRef<HTMLDivElement, ExpandedMobileMusicControlsProps>(
@@ -130,9 +129,7 @@ const ExpandedMobileMusicControls = forwardRef<HTMLDivElement, ExpandedMobileMus
           <div className="mb-8 text-left">
             <h2 className="mb-2 text-3xl font-black text-white">{currentSong?.title}</h2>
             <p className="mb-2 text-lg font-semibold text-gray-200">{album?.title}</p>
-            <div className="mb-6 h-3">
-              {!!currentSong?.hasDolbyAtmos && <DolbyAtmosBadge />}
-            </div>
+            <div className="mb-6 h-3"></div>
 
             {/* Progress Slider */}
             <div className="mb-2">

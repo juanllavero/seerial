@@ -1,14 +1,3 @@
-/**
- * Get the display name of a language code in a target locale.
- */
-export const getLanguageName = (code: string, locale: string) => {
-    if (typeof Intl.DisplayNames === 'function') {
-        const displayNames = new Intl.DisplayNames([locale], { type: 'language' });
-        return displayNames.of(code);
-    }
-    return code;
-};
-
 export const iso1to3: Record<string, string> = {
     es: 'spa',
     en: 'eng',

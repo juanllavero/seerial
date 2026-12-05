@@ -187,6 +187,11 @@ export const episodeInfoConfig: FormConfig = {
   ],
 };
 
+export const videoInfoConfig: FormConfig = {
+  fields: [{ name: 'title', type: 'text', label: 'title', hasLock: false }],
+  groups: [{ id: 'basicInfo', direction: 'column', fields: ['title'] }],
+};
+
 export const movieInfoConfig: FormConfig = {
   fields: [
     { name: 'name', type: 'text', label: 'name', hasLock: true },

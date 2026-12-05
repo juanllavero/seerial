@@ -1,8 +1,7 @@
 import type { Season } from '@seerial/domain';
-import { memo, useMemo } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavigationButton, NavigationScrollView } from '@/shared/components/navigation';
-import FlexBox from '@/shared/components/ui/flex-box';
 import { getSeasonDisplayName } from '@/shared/utils/season-name';
 
 interface SeasonSelectorProps {
@@ -20,14 +19,23 @@ function SeasonSelector({ seasons, selectedSeasonId, onSelectSeason }: SeasonSel
     [seasons],
   );
 
+  // The list follows the season the arrows are on, not only the selected one
+  const [focusedSeasonId, setFocusedSeasonId] = useState<string>();
+
+  // A mouse wheel only scrolls vertically on its own
+  const handleWheel = (event: React.WheelEvent<HTMLDivElement>) => {
+    const list = event.currentTarget.firstElementChild;
+    if (list && Math.abs(event.deltaY) > Math.abs(event.deltaX)) list.scrollLeft += event.deltaY;
+  };
+
   return (
-    <FlexBox gap={1} width={'100%'} height={'7dvh'} padding="1dvh" className="z-10">
+    <div className="z-10 h-[7dvh] w-full min-w-0 shrink-0 py-[1dvh]" onWheel={handleWheel}>
       {seasons.length > 1 && (
         <NavigationScrollView
-          className="gap-5 z-10 w-[70dvw]"
+          className="gap-5 z-10 w-full"
           direction="horizontal"
           scrollMode="center"
-          focusedElementId={selectedSeasonId}
+          focusedElementId={focusedSeasonId ?? selectedSeasonId}
           isRestoringFocus={false}
         >
           {sortedSeasons.map((season) => (
@@ -37,13 +45,15 @@ function SeasonSelector({ seasons, selectedSeasonId, onSelectSeason }: SeasonSel
               customKey={season.id}
               text={getSeasonDisplayName(season, t)}
               selected={selectedSeasonId === season.id}
-              className={`${selectedSeasonId === season.id ? 'color-app-color' : ''}`}
+              className={`shrink-0 ${selectedSeasonId === season.id ? 'color-app-color' : ''}`}
+              onFocus={() => setFocusedSeasonId(season.id)}
+              onBlur={() => setFocusedSeasonId(undefined)}
               onClick={() => onSelectSeason(season)}
             />
           ))}
         </NavigationScrollView>
       )}
-    </FlexBox>
+    </div>
   );
 }
 

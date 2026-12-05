@@ -40,40 +40,6 @@ const ClientSettings = () => {
             </span>
           </SidebarMenuButton>
         </SidebarMenuItem>
-        <SidebarMenuItem>
-          <SidebarMenuButton
-            asChild
-            tooltip={t('quality')}
-            onClick={() => setSettingsSection(SettingsSection.ClientQuality)}
-            className={`${settingsSection === SettingsSection.ClientQuality ? 'bg-accent' : ''}`}
-          >
-            <span
-              style={{
-                color:
-                  settingsSection === SettingsSection.ClientQuality ? 'var(--app-color)' : 'white',
-              }}
-            >
-              {t('quality')}
-            </span>
-          </SidebarMenuButton>
-        </SidebarMenuItem>
-        <SidebarMenuItem>
-          <SidebarMenuButton
-            asChild
-            tooltip={t('player')}
-            onClick={() => setSettingsSection(SettingsSection.ClientPlayer)}
-            className={`${settingsSection === SettingsSection.ClientPlayer ? 'bg-accent' : ''}`}
-          >
-            <span
-              style={{
-                color:
-                  settingsSection === SettingsSection.ClientPlayer ? 'var(--app-color)' : 'white',
-              }}
-            >
-              {t('player')}
-            </span>
-          </SidebarMenuButton>
-        </SidebarMenuItem>
       </SidebarMenu>
     </SidebarGroup>
   );

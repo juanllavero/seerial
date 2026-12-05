@@ -50,7 +50,7 @@ function AlbumInfoTab({
       </FlexBox>
 
       <LabeledInputWrapper label={t('genres')}>
-        <TagInput value={genres} onChange={setGenres} placeholder="Añadir género..." />
+        <TagInput value={genres} onChange={setGenres} placeholder={t('addGenre')} />
       </LabeledInputWrapper>
 
       <LabeledInputWrapper label={t('overview')}>

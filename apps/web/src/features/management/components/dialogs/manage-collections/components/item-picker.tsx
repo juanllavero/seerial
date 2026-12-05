@@ -105,10 +105,10 @@ export function MultiLibraryItemPicker({
           />
           <div className="border rounded-md overflow-hidden">
             {isLoading ? (
-              <div className="p-3 text-sm text-muted-foreground">Loading...</div>
+              <div className="p-3 text-sm text-muted-foreground">{t('loading')}</div>
             ) : availableItems.length === 0 ? (
               <div className="p-3 text-sm text-muted-foreground">
-                {search ? t('noResults') : 'No items available'}
+                {search ? t('noResults') : t('noItemsAvailable')}
               </div>
             ) : (
               <ul className="max-h-48 overflow-y-auto divide-y divide-border/50">

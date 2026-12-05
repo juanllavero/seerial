@@ -1,14 +1,13 @@
-import { useGetVideoMediaInfo, useUpdateVideoMediaInfo } from '@seerial/api';
+import { useGetVideoPlaybackInfo, useSetVideoTrackSelection } from '@seerial/api';
 import {
   type AudioTrack,
   getAudioTrack,
   getSubtitleTrack,
+  type PlayBackInfo,
   type SubtitleTrack,
   type Video,
-  type VideoTrack,
 } from '@seerial/domain';
-import { t } from 'i18next';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 // Alias the import here to satisfy the linter
 import { useLanguageName as getLanguageName } from '@/shared/localization/track-languages';
@@ -16,232 +15,149 @@ import FlexBox from '@/shared/ui/flex-box';
 import Loading from '@/shared/ui/loading';
 import SelectableWrapper from '@/shared/ui/selectable-wrapper';
 
-interface VideoInfo {
-  title: string;
-  subtitle: string;
-  preferAudioLan: string;
-  preferSubtitleLan: string;
-  subsMode: string;
-}
+const IMAGE_SUBTITLE_CODECS = ['HDMV_PGS_SUBTITLE', 'DVD_SUBTITLE'];
 
 interface VideoTracksProps {
   video: Video | null;
   mutate: () => void;
 }
 
+function defaultSubtitleTrack(
+  video: Video,
+  subtitleTracks: SubtitleTrack[],
+  config: NonNullable<PlayBackInfo['playBackConfig']>,
+  appLanguage: string,
+): SubtitleTrack | undefined {
+  const track = getSubtitleTrack(
+    config.preferSubLan,
+    config.subsMode,
+    { ...video, subtitleTracks },
+    appLanguage,
+    config.preferAudioLan,
+  );
+  return typeof track === 'string' ? undefined : (track ?? undefined);
+}
+
+function TrackRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <FlexBox gap={1} align="center" height={'2rem'}>
+      <span style={{ color: 'lightgray', width: '6rem' }}>{label}</span>
+      {children}
+    </FlexBox>
+  );
+}
+
+/** A selector, or just the name of the track when there are no options */
+function TrackChoice({
+  selected,
+  options,
+  onChange,
+}: {
+  selected: string;
+  options: { key: string; value: string }[];
+  onChange: (key: string) => void;
+}) {
+  if (options.length === 0) return <span className="font-semibold">{selected}</span>;
+  return <SelectableWrapper value={selected} options={options} onValueChange={onChange} />;
+}
+
 function VideoTracks({ video, mutate }: VideoTracksProps) {
-  const { i18n } = useTranslation();
-  // Get video info
-  const { data: videoInfo, isLoading } = useGetVideoMediaInfo<VideoInfo>(video?.id ?? '', {
+  const { t, i18n } = useTranslation();
+  // Reads the tracks from the file and says which languages the library prefers
+  const { data: playbackInfo, isLoading } = useGetVideoPlaybackInfo<PlayBackInfo>(video?.id ?? '', {
     enabled: Boolean(video?.id),
   });
-  const { mutateAsync: updateVideoMediaInfo } = useUpdateVideoMediaInfo<Video>(video?.id ?? '');
+  const { mutateAsync: saveSelection } = useSetVideoTrackSelection<
+    unknown,
+    { selectedAudioTrack?: number; selectedSubtitleTrack?: number }
+  >(video?.id ?? '');
 
-  const [selectedVideoTrack, setSelectedVideoTrack] = useState<VideoTrack | null>(
-    video?.videoTracks?.find((track: VideoTrack) => track.selected) || null,
-  );
-  const [selectedAudioTrack, setSelectedAudioTrack] = useState<AudioTrack | null>(
-    video?.audioTracks?.find((track: AudioTrack) => track.selected) || null,
-  );
-  const [selectedSubtitleTrack, setSelectedSubtitleTrack] = useState<SubtitleTrack | null>(
-    video?.subtitleTracks?.find((track: SubtitleTrack) => track.selected) || null,
-  );
-  const [tracks, setTracks] = useState<{
-    videoTracks: VideoTrack[];
-    audioTracks: AudioTrack[];
-    subtitleTracks: SubtitleTrack[];
-  }>({
-    videoTracks: video?.videoTracks || [],
-    audioTracks: video?.audioTracks || [],
-    subtitleTracks: video?.subtitleTracks || [],
-  });
-
-  const hasFetched = useRef(false);
-
-  useEffect(() => {
-    if (!video || !videoInfo || hasFetched.current) return;
-    hasFetched.current = true;
-
-    const fetchData = async () => {
-      const data = await updateVideoMediaInfo().catch(() => null);
-
-      if (!data) {
-        return;
-      }
-
-      const { videoTracks = [], audioTracks = [], subtitleTracks = [] } = data;
-      setTracks({ videoTracks, audioTracks, subtitleTracks });
-
-      const audioTrack = getAudioTrack(videoInfo.preferAudioLan, video);
-      const preferredSubtitle = getSubtitleTrack(
-        videoInfo.preferSubtitleLan,
-        videoInfo.subsMode,
-        video,
-        undefined,
-        videoInfo.preferAudioLan,
-      );
-      const subtitleTrack = typeof preferredSubtitle === 'string' ? null : preferredSubtitle;
-      const videoTrack = videoTracks[0] ?? null;
-
-      setSelectedVideoTrack(videoTrack);
-      setSelectedAudioTrack(audioTrack);
-      setSelectedSubtitleTrack(subtitleTrack);
-
-      if (videoTrack && videoTracks) {
-        for (const videoTrack of videoTracks) {
-          videoTrack.selected = false;
-        }
-        videoTrack.selected = true;
-      }
-
-      if (audioTrack && audioTracks) {
-        for (const audioTrack of audioTracks) {
-          audioTrack.selected = false;
-        }
-        audioTrack.selected = true;
-      }
-
-      if (subtitleTrack && subtitleTracks) {
-        for (const subTrack of subtitleTracks) {
-          subTrack.selected = false;
-        }
-        subtitleTrack.selected = true;
-      }
-
-      mutate();
-    };
-
-    fetchData();
-  }, [mutate, updateVideoMediaInfo, video, videoInfo]);
-
-  const handleVideoTrackChange = (key: string, _value: string) => {
-    setSelectedVideoTrack(tracks.videoTracks.find((track) => track.id === Number(key)) ?? null);
-  };
-
-  const handleAudioTrackChange = (key: string, _value: string) => {
-    setSelectedAudioTrack(tracks.audioTracks.find((track) => track.id === Number(key)) ?? null);
-  };
-
-  const handleSubtitleTrackChange = (key: string, _value: string) => {
-    setSelectedSubtitleTrack(
-      tracks.subtitleTracks.find((track) => track.id === Number(key)) ?? null,
-    );
-  };
+  // What was picked on this screen; until then, what the user had saved or the defaults
+  const [pickedAudio, setPickedAudio] = useState<number | null>(null);
+  const [pickedSubtitle, setPickedSubtitle] = useState<number | 'none' | null>(null);
 
   if (isLoading) return <Loading />;
 
-  if (!video || !videoInfo || !tracks || tracks.audioTracks.length === 0) return null;
+  const config = playbackInfo?.playBackConfig;
+  if (!video || !config) return null;
+
+  const videoTracks = (playbackInfo.mediaInfoData?.videoTracks ?? video.videoTracks ?? []).filter(
+    (track) => track.codec !== 'MJPEG',
+  );
+  const audioTracks = playbackInfo.mediaInfoData?.audioTracks ?? video.audioTracks ?? [];
+  const subtitleTracks = playbackInfo.mediaInfoData?.subtitleTracks ?? video.subtitleTracks ?? [];
+
+  const selectedAudio =
+    pickedAudio === null
+      ? getAudioTrack(config.preferAudioLan, video)
+      : audioTracks.find((track) => track.id === pickedAudio);
+  const selectedSubtitle =
+    pickedSubtitle === null
+      ? defaultSubtitleTrack(video, subtitleTracks, config, i18n.language)
+      : subtitleTracks.find((track) => track.id === pickedSubtitle);
+
+  const audioLabel = (track: AudioTrack) =>
+    `${getLanguageName(track.languageTag, i18n.language)} ${track.displayTitle}`;
+  const subtitleLabel = (track: SubtitleTrack) =>
+    `${track.title ?? ''} ${track.displayTitle}`.trim();
+
+  // The server takes the position of the track in the list, and -1 for no subtitles
+  const save = async (selection: {
+    selectedAudioTrack?: number;
+    selectedSubtitleTrack?: number;
+  }) => {
+    await saveSelection(selection).catch(() => undefined);
+    mutate();
+  };
+
+  const changeAudio = (key: string) => {
+    const index = audioTracks.findIndex((track) => track.id === Number(key));
+    if (index === -1) return;
+    setPickedAudio(Number(key));
+    void save({ selectedAudioTrack: index });
+  };
+
+  const changeSubtitle = (key: string) => {
+    const index = subtitleTracks.findIndex((track) => track.id === Number(key));
+    setPickedSubtitle(index === -1 ? 'none' : Number(key));
+    void save({ selectedSubtitleTrack: index });
+  };
 
   return (
-    <FlexBox gap={1} padding="0 0 0 1rem">
-      <FlexBox
-        direction="column"
-        justify="center"
-        align="start"
-        gap={1}
-        width={'6rem'}
-        height={'10rem'}
-      >
-        <FlexBox justify="center" align="center" height={'2rem'}>
-          <span style={{ color: 'lightgray' }}>{t('video')}</span>
-        </FlexBox>
-        <FlexBox justify="center" align="center" height={'2rem'}>
-          <span style={{ color: 'lightgray' }}>{t('audio')}</span>
-        </FlexBox>
-        <FlexBox justify="center" align="center" height={'2rem'}>
-          <span style={{ color: 'lightgray' }}>{t('subs')}</span>
-        </FlexBox>
-      </FlexBox>
-      <FlexBox
-        direction="column"
-        justify="center"
-        align="start"
-        gap={1}
-        width={'100%'}
-        height={'10rem'}
-      >
-        {tracks.videoTracks &&
-        tracks.videoTracks.filter((track) => track.codec !== 'MJPEG')?.length > 1 ? (
-          <SelectableWrapper
-            value={selectedVideoTrack?.displayTitle ?? ''}
-            onValueChange={handleVideoTrackChange}
-            options={
-              tracks.videoTracks
-                ? tracks.videoTracks
-                    .filter((track) => track.codec !== 'MJPEG')
-                    .map((track: VideoTrack) => ({
-                      key: track.id.toString(),
-                      value: track.displayTitle,
-                    }))
-                : []
-            }
-          />
-        ) : (
-          <span className="font-semibold">{selectedVideoTrack?.displayTitle ?? t('none')}</span>
-        )}
-
-        {tracks.audioTracks && tracks.audioTracks.length > 1 ? (
-          <SelectableWrapper
-            value={
-              selectedAudioTrack
-                ? // Fixed: replaced useLanguageName with getLanguageName
-                  `${getLanguageName(selectedAudioTrack?.languageTag ?? '', i18n.language)} ${selectedAudioTrack?.displayTitle}`
-                : ''
-            }
-            onValueChange={handleAudioTrackChange}
-            options={
-              tracks.audioTracks
-                ? tracks.audioTracks.map((track: AudioTrack) => ({
-                    key: track.id.toString(),
-                    // Fixed: replaced useLanguageName with getLanguageName
-                    value: `${getLanguageName(track.languageTag, i18n.language)} ${track.displayTitle}`,
-                  }))
-                : []
-            }
-          />
-        ) : (
-          <span className="font-semibold">
-            {selectedAudioTrack
-              ? // Fixed: replaced useLanguageName with getLanguageName
-                `${getLanguageName(selectedAudioTrack?.languageTag ?? '', i18n.language)} ${selectedAudioTrack?.displayTitle}`
-              : ''}
-          </span>
-        )}
-
-        {tracks.subtitleTracks && tracks.subtitleTracks.length > 1 ? (
-          <SelectableWrapper
-            value={
-              selectedSubtitleTrack
-                ? `${selectedSubtitleTrack.title} ${selectedSubtitleTrack.displayTitle}`
-                : t('none')
-            }
-            onValueChange={handleSubtitleTrackChange}
-            options={
-              tracks.subtitleTracks
-                ? [
-                    {
-                      key: 'none',
-                      value: t('none'),
-                    },
-                    ...tracks.subtitleTracks
-                      .filter(
-                        (track) =>
-                          track.codec !== 'HDMV_PGS_SUBTITLE' && track.codec !== 'DVD_SUBTITLE',
-                      )
-                      .map((track: SubtitleTrack) => ({
-                        key: track.id.toString(),
-                        value: `${track.title} ${track.displayTitle}`,
-                      })),
-                  ]
-                : []
-            }
-          />
-        ) : (
-          <span className="font-semibold">
-            {`${selectedSubtitleTrack?.title} ${selectedSubtitleTrack?.displayTitle}`}
-          </span>
-        )}
-      </FlexBox>
+    <FlexBox direction="column" gap={0.5} padding="0 0 0 1rem">
+      {videoTracks[0] && (
+        <TrackRow label={t('video')}>
+          <span className="font-semibold">{videoTracks[0].displayTitle}</span>
+        </TrackRow>
+      )}
+      <TrackRow label={t('audio')}>
+        <TrackChoice
+          selected={selectedAudio ? audioLabel(selectedAudio) : t('none')}
+          // With a single audio track there is nothing to choose
+          options={
+            audioTracks.length > 1
+              ? audioTracks.map((track) => ({ key: String(track.id), value: audioLabel(track) }))
+              : []
+          }
+          onChange={changeAudio}
+        />
+      </TrackRow>
+      <TrackRow label={t('subs')}>
+        <TrackChoice
+          selected={selectedSubtitle ? subtitleLabel(selectedSubtitle) : t('none')}
+          options={
+            subtitleTracks.length > 0
+              ? [
+                  { key: 'none', value: t('none') },
+                  ...subtitleTracks
+                    .filter((track) => !IMAGE_SUBTITLE_CODECS.includes(track.codec))
+                    .map((track) => ({ key: String(track.id), value: subtitleLabel(track) })),
+                ]
+              : []
+          }
+          onChange={changeSubtitle}
+        />
+      </TrackRow>
     </FlexBox>
   );
 }

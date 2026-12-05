@@ -36,6 +36,7 @@ jest.mock('@/api/v1/servers/infrastructure/services/ServerConfigService', () => 
       httpsEnabled: false,
     },
     loadOrCreateServerConfig: jest.fn().mockResolvedValue(undefined),
+    refreshRemoteAccess: jest.fn().mockResolvedValue(undefined),
     init: jest.fn().mockResolvedValue(undefined),
   },
 }));

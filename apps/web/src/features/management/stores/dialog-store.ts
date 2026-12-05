@@ -13,6 +13,7 @@ export type DialogPayloads = {
   episode: { id: string };
   album: { id: string };
   song: { id: string };
+  video: { id: string };
 
   // Management dialogs — no payload
   manageCollections: Record<string, never>;
@@ -25,6 +26,7 @@ export type DialogPayloads = {
   deleteEpisode: { id: string };
   deleteAlbum: { id: string };
   deleteSong: { id: string };
+  deleteVideo: { id: string };
   deletePlaylist: { id: string };
   deleteCollection: { id: string };
 

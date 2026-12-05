@@ -1,4 +1,3 @@
-import { syncContentImages } from '@/api/v1/shared/infrastructure/services/artwork/contentArtwork';
 import path from 'node:path';
 import type { AlbumsRepositoryPort } from '@/api/v1/albums/application/ports/AlbumsRepositoryPort';
 import type { Album } from '@/api/v1/albums/domain/Album';
@@ -10,10 +9,12 @@ import type { Library } from '@/api/v1/libraries/domain/Library';
 import type { FileSystemServicePort } from '@/api/v1/shared/application/ports/FileSystemServicePort';
 import type { NotificationServicePort } from '@/api/v1/shared/application/ports/NotificationServicePort';
 import { getAudioInfo } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/audioInfo';
+import { syncContentImages } from '@/api/v1/shared/infrastructure/services/artwork/contentArtwork';
 import { WriteQueue } from '@/api/v1/shared/infrastructure/services/WriteQueue';
 import type { SongsRepositoryPort } from '@/api/v1/songs/application/ports/SongsRepositoryPort';
 import logger from '@/utils/logger';
 import { isSongVariantFile } from '@/utils/songVariants';
+import { yearFromTagDate } from '@/utils/tagYear';
 import { getFileName } from '@/utils/utils';
 import { type SongCompanions, SongFileSyncService } from '../services/SongFileSyncService';
 
@@ -247,11 +248,7 @@ export class ScanMusicUseCase {
       const sampleMetadata = await this.getSampleMetadata(albumFolder);
       if (!sampleMetadata) return;
 
-      const album = await this.createAlbumFromMetadata(
-        library,
-        albumFolder,
-        sampleMetadata,
-      );
+      const album = await this.createAlbumFromMetadata(library, albumFolder, sampleMetadata);
 
       if (!album) {
         musicLogger.error({ path: albumFolder.path }, 'Failed to create album');
@@ -294,7 +291,7 @@ export class ScanMusicUseCase {
 
     const album = await this.albumsRepo.create({
       title: albumTitle,
-      year: sampleMetadata.date ? new Date(sampleMetadata.date).getFullYear().toString() : '',
+      year: yearFromTagDate(sampleMetadata.date),
       libraryId: library.id,
       folder: albumFolder.path,
       genres: sampleMetadata.genres || [],

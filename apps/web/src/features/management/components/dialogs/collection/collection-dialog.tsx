@@ -75,7 +75,7 @@ function CollectionDialog() {
     } satisfies UpdateCollectionDTO);
 
     if (!response) {
-      showToast('error', 'Error updating collection');
+      showToast('error', t('errorCollectionUpdate'));
       return;
     }
 

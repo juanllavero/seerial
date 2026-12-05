@@ -1,13 +1,12 @@
 import { API, useCreate } from '@seerial/api';
-import type { Collection, Video } from '@seerial/domain';
+import type { Video } from '@seerial/domain';
 import { useWebSocketStore } from '@seerial/stores';
 import { useQueryClient } from '@tanstack/react-query';
 import { t } from 'i18next';
 import { toast } from 'sonner';
 import { ScreenHeight } from '@/shared/data/enums/screen';
-import Image from '@/shared/ui/image';
 import { iso1to3 } from '@/shared/lib/utils';
-
+import Image from '@/shared/ui/image';
 
 export const getVideoProgress = (runtime: number, watchedTime?: number) => {
   const timeWatched = watchedTime ? watchedTime / 60 : 0;
@@ -144,21 +143,21 @@ export const getOnlyYear = (date: string) => {
 export const getEpisodeGroupType = (type: number) => {
   switch (type) {
     case 1:
-      return 'Original air date';
+      return t('groupAirDate');
     case 2:
-      return 'Absolute';
+      return t('groupAbsolute');
     case 3:
       return 'DVD';
     case 4:
-      return 'Digital';
+      return t('groupDigital');
     case 5:
-      return 'Story arc';
+      return t('groupStoryArc');
     case 6:
-      return 'Production';
+      return t('groupProduction');
     case 7:
       return 'TV';
     default:
-      return 'Unknown';
+      return t('unknown');
   }
 };
 
@@ -210,7 +209,9 @@ export const getSubtitleTrack = (prefSubsLan: string, subsMode: string, video: V
   switch (subsMode) {
     case 'autoSubs':
     case 'alwaysSubs':
-      return video.subtitleTracks.findLast((track) => track.languageTag === targetLang) ?? defaultTrack;
+      return (
+        video.subtitleTracks.findLast((track) => track.languageTag === targetLang) ?? defaultTrack
+      );
     default:
       return null;
   }
@@ -330,6 +331,7 @@ export const getPosterImage = (collectionId: string, images: string[], type: str
     <div className={`grid ${gridClass} h-full w-full gap-1`}>
       {images.map((src, index) => (
         <Image
+          // biome-ignore lint/suspicious/noArrayIndexKey: covers may repeat and never move
           key={index}
           url={src}
           alt={`Collection item ${index + 1}`}

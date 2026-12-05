@@ -33,11 +33,11 @@ function EpisodesList({ episodes, distribution, seriesId, seasonId, mutate }: Ep
         {
           items: [
             {
-              title: 'Editar',
+              title: t('editButton'),
               action: () => openDialog('episode', { id: episode.id }),
             },
             {
-              title: 'Eliminar',
+              title: t('removeButton'),
               action: () => openDialog('deleteEpisode', { id: episode.id }),
             },
             {
@@ -72,7 +72,7 @@ function EpisodesList({ episodes, distribution, seriesId, seasonId, mutate }: Ep
             .sort((a, b) => a.episodeNumber - b.episodeNumber)
             .map((episode) => (
               <EpisodeCard
-                key={'Episode card' + episode.id}
+                key={`Episode card${episode.id}`}
                 episode={episode}
                 goToDetails={goToEpisodePage}
                 getEpisodeMenu={getEpisodeMenu}
@@ -86,7 +86,7 @@ function EpisodesList({ episodes, distribution, seriesId, seasonId, mutate }: Ep
             .sort((a, b) => a.episodeNumber - b.episodeNumber)
             .map((episode) => (
               <EpisodeCardDetails
-                key={'Episode details' + episode.id}
+                key={`Episode details${episode.id}`}
                 episode={episode}
                 goToDetails={goToEpisodePage}
                 getEpisodeMenu={getEpisodeMenu}

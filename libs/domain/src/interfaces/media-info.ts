@@ -50,6 +50,8 @@ export interface Chapter {
     time: number;
     displayTime: string;
     thumbnailSrc: string;
+    /** The server is still generating the thumbnail: ask again */
+    thumbnailPending?: boolean;
 }
 
 export interface VideoTrack {

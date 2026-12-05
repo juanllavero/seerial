@@ -15,6 +15,7 @@ import { useIsMobile } from '@/shared/hooks/use-mobile';
 import '../../styles/utils.css';
 import GradientBackground from './backgrounds/gradient-background';
 import './base-layout.css';
+import BackgroundMedia from './backgrounds/background-media';
 import DetailsBackgroundLayers from './backgrounds/details-background-layers';
 
 export default function BaseLayout({ children }: { children: React.ReactNode }) {
@@ -56,6 +57,9 @@ export default function BaseLayout({ children }: { children: React.ReactNode }) 
       {inDetailsPage && (
         <DetailsBackgroundLayers imageSrc={currentBackground} isHidden={inMusicPage} />
       )}
+
+      {/* After the image, so the theme video is painted over it */}
+      {user && <BackgroundMedia />}
 
       {/* Toaster root */}
       <Toaster theme="dark" richColors />

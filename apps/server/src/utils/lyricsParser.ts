@@ -141,9 +141,47 @@ function parseSpans(content: string): {
   return { words: extractSimpleSpanWords(cleanedContent), backgroundVocals };
 }
 
+/**
+ * Lines of a TTML without timing (`itunes:timing="None"`, plain `<p>` lines): plain text at time 0,
+ * which the clients show as unsynced lyrics.
+ */
+function parseUnsyncedTtmlBody(body: string): TtmlBodyLine[] {
+  const lines: TtmlBodyLine[] = [];
+  for (const m of body.matchAll(/<p\b([^>]*)>([\s\S]*?)<\/p>/g)) {
+    const text = decodeXmlEntities(
+      m[2]
+        .replace(/<[^>]+>/g, '')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    );
+    if (!text) continue;
+    lines.push({
+      startTime: 0,
+      endTime: 0,
+      lineId: xmlAttr(m[1], 'itunes:key') ?? `L${lines.length + 1}`,
+      agent: (xmlAttr(m[1], 'ttm:agent') ?? 'v1') !== 'v1' ? 'v2' : 'v1',
+      words: [],
+      backgroundVocals: [],
+      text,
+    });
+  }
+  return lines;
+}
+
+function decodeXmlEntities(text: string): string {
+  return text
+    .replace(/&apos;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
 function parseTtmlBody(content: string): TtmlBodyLine[] {
   const bodyM = /<body\b[^>]*>([\s\S]*?)<\/body>/.exec(content);
   if (!bodyM) return [];
+
+  if (!/<p\b[^>]*\sbegin="/.test(bodyM[1])) return parseUnsyncedTtmlBody(bodyM[1]);
 
   const lines: TtmlBodyLine[] = [];
 
@@ -295,8 +333,10 @@ export function buildLyricsFromTtml(
   ttmlContent: string,
   translationContent?: string,
 ): LyricsLine[] {
-  const bodyLines = parseTtmlBody(ttmlContent);
-  const pronMap = parseTtmlPronunciation(ttmlContent);
+  // Files saved from a JSON string keep its escaped quotes (begin=\"1.0\")
+  const content = ttmlContent.replace(/\\"/g, '"');
+  const bodyLines = parseTtmlBody(content);
+  const pronMap = parseTtmlPronunciation(content);
   const transTextLines = translationContent ? parseTtmlTranslation(translationContent) : [];
 
   const result: LyricsLine[] = [];

@@ -10,6 +10,8 @@
     "ios:device": "expo run:ios --device",
     "prebuild": "expo prebuild --platform ios",
     "lint": "biome check . && tsc --noEmit",
+    "install:device": "bash scripts/install-device.sh",
+    "refresh:auto": "bash scripts/auto-refresh.sh",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

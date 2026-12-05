@@ -1,7 +1,7 @@
 import { API, useGet } from '@seerial/api';
 import type { Season, Series, UpdateSeasonDTO } from '@seerial/domain';
+import { t as translate } from 'i18next';
 import { shallow } from 'zustand/shallow';
-import { useEffect } from 'react';
 import useEditDialog from '@/features/management/hooks/use-edit-dialog';
 import { ModalWrapper } from '@/shared/ui/modal-wrapper';
 import { useDialogStore } from '../../../stores/dialog-store';
@@ -46,7 +46,7 @@ function SeasonDialog() {
       backgroundSrc: imgs.selectedBackground ?? s.backgroundSrc,
     }),
     apiUpdateUrl: season ? API.seasons.update(season.id) : '',
-    errorMessage: 'Error updating season',
+    errorMessage: translate('errorSeasonUpdate'),
     dtoKeys: [
       'name',
       'nameLock',

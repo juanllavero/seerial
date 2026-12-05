@@ -1,5 +1,6 @@
 import { useGetVideo, useUpdateVideoMediaInfo } from '@seerial/api';
 import type { AudioTrack, SubtitleTrack, Video, VideoTrack } from '@seerial/domain';
+import { t } from 'i18next';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Loading from '@/shared/ui/loading';
@@ -11,42 +12,42 @@ interface VideoMediaInfoProps {
 type Field = [label: string, value: string | number | undefined];
 
 const videoFields = (track: VideoTrack): Field[] => [
-  ['Codec', track.codec],
-  ['Codec Extended', track.codecExt],
-  ['Bitrate', track.bitrate],
-  ['Frame Rate', track.framerate],
-  ['Coded Height', track.codedHeight],
-  ['Coded Width', track.codedWidth],
-  ['Chroma Location', track.chromaLocation],
-  ['Color Space', track.colorSpace],
-  ['Aspect Ratio', track.aspectRatio],
-  ['Profile', track.profile],
-  ['Ref Frames', track.refFrames],
-  ['Color Range', track.colorRange],
-  ['Display Title', track.displayTitle],
+  [t('miCodec'), track.codec],
+  [t('miCodecExtended'), track.codecExt],
+  [t('bitrate'), track.bitrate],
+  [t('miFrameRate'), track.framerate],
+  [t('miCodedHeight'), track.codedHeight],
+  [t('miCodedWidth'), track.codedWidth],
+  [t('miChromaLocation'), track.chromaLocation],
+  [t('miColorSpace'), track.colorSpace],
+  [t('miAspectRatio'), track.aspectRatio],
+  [t('miProfile'), track.profile],
+  [t('miRefFrames'), track.refFrames],
+  [t('miColorRange'), track.colorRange],
+  [t('miDisplayTitle'), track.displayTitle],
 ];
 
 const audioFields = (track: AudioTrack): Field[] => [
-  ['Codec', track.codec],
-  ['Codec Extended', track.codecExt],
-  ['Channels', track.channels],
-  ['Channel Layout', track.channelLayout],
-  ['Bitrate', track.bitrate],
-  ['Language', track.language],
-  ['Language tag', track.languageTag],
-  ['Bit Depth', track.bitDepth],
-  ['Profile', track.profile],
-  ['Sampling Rate', track.samplingRate],
-  ['Display Title', track.displayTitle],
+  [t('miCodec'), track.codec],
+  [t('miCodecExtended'), track.codecExt],
+  [t('miChannels'), track.channels],
+  [t('miChannelLayout'), track.channelLayout],
+  [t('bitrate'), track.bitrate],
+  [t('languageText'), track.language],
+  [t('miLanguageTag'), track.languageTag],
+  [t('miBitDepth'), track.bitDepth],
+  [t('miProfile'), track.profile],
+  [t('miSamplingRate'), track.samplingRate],
+  [t('miDisplayTitle'), track.displayTitle],
 ];
 
 const subtitleFields = (track: SubtitleTrack): Field[] => [
-  ['Codec', track.codec],
-  ['Codec Extended', track.codecExt],
-  ['Language', track.language],
-  ['Language tag', track.languageTag],
-  ['Title', track.title],
-  ['Display Title', track.displayTitle],
+  [t('miCodec'), track.codec],
+  [t('miCodecExtended'), track.codecExt],
+  [t('languageText'), track.language],
+  [t('miLanguageTag'), track.languageTag],
+  [t('title'), track.title],
+  [t('miDisplayTitle'), track.displayTitle],
 ];
 
 function Section({ title, fields }: { title: string; fields: Field[] }) {
@@ -105,24 +106,24 @@ function VideoMediaInfo({ videoId }: VideoMediaInfoProps) {
     <div className="flex flex-col gap-4 p-4">
       {analyzed?.failed && <p className="text-amber-400">{t('mediaInfoOutdated')}</p>}
       <Section
-        title="Media info"
+        title={t('mediaInfo')}
         fields={[
-          ['Duration', info.duration],
-          ['File', info.file],
-          ['Location', info.location],
-          ['Bitrate', info.bitrate],
-          ['Size', info.size],
-          ['Container', info.container],
+          [t('duration'), info.duration],
+          [t('file'), info.file],
+          [t('miLocation'), info.location],
+          [t('bitrate'), info.bitrate],
+          [t('size'), info.size],
+          [t('miContainer'), info.container],
         ]}
       />
       {video?.videoTracks?.map((track) => (
-        <Section key={`video-${track.id}`} title="Video" fields={videoFields(track)} />
+        <Section key={`video-${track.id}`} title={t('video')} fields={videoFields(track)} />
       ))}
       {video?.audioTracks?.map((track) => (
-        <Section key={`audio-${track.id}`} title="Audio" fields={audioFields(track)} />
+        <Section key={`audio-${track.id}`} title={t('audio')} fields={audioFields(track)} />
       ))}
       {video?.subtitleTracks?.map((track) => (
-        <Section key={`subtitle-${track.id}`} title="Subtitle" fields={subtitleFields(track)} />
+        <Section key={`subtitle-${track.id}`} title={t('subs')} fields={subtitleFields(track)} />
       ))}
     </div>
   );

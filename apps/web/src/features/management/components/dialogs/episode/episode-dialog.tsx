@@ -1,5 +1,6 @@
 import { API, useGet } from '@seerial/api';
 import type { Episode, Series, UpdateEpisodeDTO } from '@seerial/domain';
+import { t as translate } from 'i18next';
 import { shallow } from 'zustand/vanilla/shallow';
 import useEditDialog from '@/features/management/hooks/use-edit-dialog';
 import { ModalWrapper } from '../../../../../shared/ui/modal-wrapper';
@@ -46,7 +47,7 @@ function EpisodeDialog() {
       imgSrc: imgs.selectedImage ?? e.video.imgSrc,
     }),
     apiUpdateUrl: episode ? API.episodes.update(episode.id) : '',
-    errorMessage: 'Error updating episode',
+    errorMessage: translate('errorEpisodeUpdate'),
     dtoKeys: [
       'name',
       'nameLock',

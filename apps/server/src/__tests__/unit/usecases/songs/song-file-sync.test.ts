@@ -26,6 +26,7 @@ function audio(overrides: Partial<AudioInfo> = {}): AudioInfo {
     codec: 'flac',
     duration: 2,
     hasDolbyAtmos: false,
+    date: '1999-05-01',
     ...overrides,
   } as AudioInfo;
 }
@@ -41,6 +42,7 @@ function storedSong(overrides: Partial<Song> = {}): Song {
     vocalsFileSrc: null,
     instrumentalFileSrc: null,
     fileModifiedAt: 1000,
+    year: '1999',
     ...overrides,
   } as Song;
 }
@@ -153,6 +155,14 @@ describe('SongFileSyncService', () => {
       expect(songsRepo.create).toHaveBeenCalledWith(
         expect.objectContaining({ hasDolbyAtmos: false, atmosFileSrc: null }),
       );
+    });
+
+    it('stores the year of the file date tag', async () => {
+      const { service, songsRepo } = build({ [original]: audio({ date: '1948-01-01' }) });
+
+      await service.sync(original, undefined, buildNew);
+
+      expect(songsRepo.create).toHaveBeenCalledWith(expect.objectContaining({ year: '1948' }));
     });
 
     it('does not create a song when the file cannot be read', async () => {
@@ -296,6 +306,28 @@ describe('SongFileSyncService', () => {
         fileModifiedAt: 1000,
         hasDolbyAtmos: true,
       });
+    });
+
+    it('reads once the year of songs without album scanned before it was stored', async () => {
+      const { service, songsRepo, readAudioInfo } = build({
+        [original]: audio({ date: '1948-01-01' }),
+      });
+      songsRepo.findByPath.mockResolvedValue(storedSong({ year: null }));
+
+      await service.sync(original, undefined, buildNew);
+
+      expect(readAudioInfo).toHaveBeenCalledWith(original);
+      expect(songsRepo.update).toHaveBeenCalledWith('song-1', { year: '1948' });
+    });
+
+    it('does not read the files of album songs only for their year', async () => {
+      const { service, songsRepo, readAudioInfo } = build({});
+      songsRepo.findByPath.mockResolvedValue(storedSong({ year: null, albumId: 'album-1' }));
+
+      await service.sync(original, undefined, buildNew);
+
+      expect(readAudioInfo).not.toHaveBeenCalled();
+      expect(songsRepo.update).not.toHaveBeenCalled();
     });
 
     it('registers and unregisters vocals and instrumental stems', async () => {

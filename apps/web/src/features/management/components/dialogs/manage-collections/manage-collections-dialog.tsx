@@ -1,10 +1,10 @@
 import { useGetAllCollections } from '@seerial/api';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useDialogStore } from '@/features/management/stores/dialog-store';
 import { ModalWrapper } from '@/shared/ui/modal-wrapper';
 import CollectionCard from './components/collection-card';
 import CreateCollectionTab from './components/create-collection-tab';
-import { useDialogStore } from '@/features/management/stores/dialog-store';
 
 interface CollectionSummary {
   id: string;
@@ -31,7 +31,7 @@ export default function ManageCollectionsDialog() {
       content: (
         <div className="flex flex-col gap-2 p-1">
           {isLoading ? (
-            <span className="text-sm text-muted-foreground">Loading...</span>
+            <span className="text-sm text-muted-foreground">{t('loading')}</span>
           ) : (collections ?? []).length === 0 ? (
             <span className="text-sm text-muted-foreground">{t('noCollections')}</span>
           ) : (

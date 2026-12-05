@@ -14,6 +14,8 @@ function DialogManager() {
     'season',
     'episode',
     'album',
+    'video',
+    'deleteVideo',
     'deleteLibrary',
     'deleteSeries',
     'deleteMovie',
