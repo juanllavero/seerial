@@ -38,6 +38,8 @@ export function usePlaybackDelivery(serverUrl: string) {
   const conversionFailedRef = useRef(false);
   /** HTTP status of the last session the server refused */
   const refusedRef = useRef<number | undefined>(undefined);
+  /** Delivery in use before the last downgrade, to go back to it if the server refuses */
+  const previousRef = useRef<{ constraints: DeliveryConstraints; mode: VideoPlaybackMode }>(null);
   const closedRef = useRef(false);
   const monitor = useMemo(() => createPlaybackMonitor(), []);
 
@@ -65,11 +67,11 @@ export function usePlaybackDelivery(serverUrl: string) {
     [directPlay, excludedAudio],
   );
 
+  const openRef = useRef<(video: Video) => Promise<string>>(async () => '');
+
   /** URL to hand to the player. */
   const open = useCallback(
     async (video: Video): Promise<string> => {
-      refusedRef.current = undefined;
-
       const openFile = async (): Promise<string> => {
         modeRef.current = 'direct';
         close();
@@ -96,6 +98,7 @@ export function usePlaybackDelivery(serverUrl: string) {
         });
         modeRef.current = session.mode;
         sessionIdRef.current = session.sessionId;
+        previousRef.current = null;
         // Asking again would only get the same answer
         if (onlyAudio && session.mode === 'direct') conversionFailedRef.current = true;
         // The player was left while the server prepared the session
@@ -107,20 +110,31 @@ export function usePlaybackDelivery(serverUrl: string) {
           conversionFailedRef.current = true;
           return openFile();
         }
-        refusedRef.current = (error as { response?: { status?: number } }).response?.status;
-        throw error;
+        const status = (error as { response?: { status?: number } }).response?.status;
+        const previous = previousRef.current;
+        // Not allowed or server busy: keep playing as before instead of stopping
+        if ((status !== 403 && status !== 429) || !previous) throw error;
+        refusedRef.current = status;
+        previousRef.current = null;
+        constraintsRef.current = previous.constraints;
+        modeRef.current = previous.mode;
+        return openRef.current(video);
       }
     },
     [serverUrl, close, needsConversion, directPlay, excludedAudio],
   );
 
+  openRef.current = open;
+
   /** Moves to a lighter delivery. False when there is none, or only direct play is wanted. */
   const downgrade = useCallback(
     (problem: PlaybackProblem, measuredKbps?: number): boolean => {
-      if (directPlay) return false;
+      // Once refused, the server is not asked again for this video
+      if (directPlay || refusedRef.current) return false;
       const next = nextDelivery(constraintsRef.current, modeRef.current, problem, measuredKbps);
       if (!next) return false;
       console.info('Switching playback delivery', problem, measuredKbps, next);
+      previousRef.current = { constraints: constraintsRef.current, mode: modeRef.current };
       constraintsRef.current = next;
       // The mode asked for, until the server says which one it uses
       modeRef.current = next.minimumMode ?? 'direct';

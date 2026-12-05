@@ -150,6 +150,18 @@ it('plays a whole session over HTTP without decoding errors', async () => {
   const { port } = server.address() as { port: number };
   const output = path.join(root, 'played.mkv');
 
+  // Consecutive segments must join without damaged packets
+  const joined = path.join(root, 'joined.ts');
+  const parts: Buffer[] = [];
+  for (const index of [0, 1, 2]) {
+    parts.push(fs.readFileSync(await manager.getSegment(sessionId, index)));
+  }
+  fs.writeFileSync(joined, Buffer.concat(parts));
+  const warnings = await executeFfprobeRaw([
+    '-v', 'error', '-show_entries', 'packet=flags', '-of', 'csv=p=0', joined,
+  ]);
+  expect(warnings).not.toContain('C');
+
   await executeFfmpeg([
     '-v',
     'error',

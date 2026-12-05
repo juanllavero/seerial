@@ -97,7 +97,7 @@ describe('planPlayback', () => {
 
 describe('HLS segments', () => {
   it('cuts a remux only at keyframes', () => {
-    expect(keyframeBoundaries([11.1, 3.7, 7.4, 14.8, 59.8], 60)).toEqual([0, 3.7, 7.4, 11.1, 14.8]);
+    expect(keyframeBoundaries([11.1, 3.7, 7.4, 14.8, 59.8], 60)).toEqual([0, 7.4, 14.8]);
   });
 
   it('lists every segment of the film from the start', () => {

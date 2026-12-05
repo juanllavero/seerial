@@ -45,7 +45,7 @@ export function keyframeBoundaries(
 ): number[] {
   const boundaries = [0];
   for (const time of [...keyframes].sort((a, b) => a - b)) {
-    if (time - boundaries[boundaries.length - 1] >= length / 2 && time < duration - 0.5) {
+    if (time - boundaries[boundaries.length - 1] >= length - 0.5 && time < duration - 0.5) {
       boundaries.push(time);
     }
   }
@@ -233,6 +233,12 @@ export function buildHlsArguments(run: HlsRun): string[] {
     'segment',
     '-segment_format',
     'mpegts',
+    // One muxer for the whole run: a new one per segment restarts the continuity counters, and the
+    // player takes the first frame of every segment for corrupt
+    '-individual_header_trailer',
+    '0',
+    '-segment_format_options',
+    'mpegts_flags=+resend_headers+initial_discontinuity',
     '-segment_times',
     cuts.length ? cuts.join(',') : '999999',
     '-segment_time_delta',

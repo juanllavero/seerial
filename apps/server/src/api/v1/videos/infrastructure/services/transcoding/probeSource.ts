@@ -2,8 +2,10 @@ import {
   executeFfprobe,
   executeFfprobeRaw,
 } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/nativeFfmpeg';
+import { stat } from 'node:fs/promises';
 import type { SourceMedia } from '../../../application/services/PlaybackPlan';
 import { TRANSCODE_SEGMENT_SECONDS } from './hlsArguments';
+import { readMatroskaKeyframes } from './matroskaCues';
 
 /** Sleeping disks need a while to spin up. */
 const PROBE_TIMEOUT_MS = 45000;
@@ -69,6 +71,29 @@ export async function probeSource(file: string): Promise<SourceMedia> {
  * point and reads one packet: reading every packet of a big file would take minutes.
  */
 export async function probeKeyframes(file: string, source: SourceMedia): Promise<number[]> {
+  // Each restart of a player opens a new session: never read the same file twice
+  const { size, mtimeMs } = await stat(file);
+  const key = `${file}|${size}|${mtimeMs}`;
+  const cached = keyframeCache.get(key);
+  if (cached) return cached;
+
+  const indexed = await readMatroskaKeyframes(file).catch(() => null);
+  const keyframes = indexed
+    ? indexed.map((time) => time - source.startTime).filter((time) => time > 0)
+    : await seekKeyframes(file, source);
+
+  if (keyframeCache.size >= KEYFRAME_CACHE_SIZE) {
+    keyframeCache.delete(keyframeCache.keys().next().value as string);
+  }
+  keyframeCache.set(key, keyframes);
+  return keyframes;
+}
+
+const KEYFRAME_CACHE_SIZE = 50;
+const keyframeCache = new Map<string, number[]>();
+
+/** For files without a readable index. */
+async function seekKeyframes(file: string, source: SourceMedia): Promise<number[]> {
   const step = Math.max(TRANSCODE_SEGMENT_SECONDS, source.duration / MAX_KEYFRAME_SAMPLES);
   const intervals: string[] = [];
   for (let time = 0; time < source.duration; time += step) {

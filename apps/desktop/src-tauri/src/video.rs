@@ -227,6 +227,8 @@ pub struct MacVideo {
     pub app: Option<AppHandle>,
     pub parent: usize,
     pub child: usize,
+    /// Number of the mpv instance: a window watch of a previous one must not attach anything
+    pub generation: u64,
 }
 
 pub struct MpvState {
@@ -269,13 +271,17 @@ impl MpvState {
     #[cfg(target_os = "macos")]
     pub fn macos_watch(&self) {
         let mac = self.mac.clone();
+        let Ok(generation) = mac.lock().map(|m| m.generation) else { return };
         std::thread::spawn(move || {
             for _ in 0..200 {
                 std::thread::sleep(std::time::Duration::from_millis(50));
-                let (app, parent, current) = match mac.lock() {
-                    Ok(m) => (m.app.clone(), m.parent, m.child),
+                let (app, parent, current, latest) = match mac.lock() {
+                    Ok(m) => (m.app.clone(), m.parent, m.child, m.generation),
                     Err(_) => return,
                 };
+                if latest != generation {
+                    return; // that mpv instance is gone
+                }
                 if current != 0 {
                     return; // already attached to this mpv instance
                 }
@@ -284,6 +290,10 @@ impl MpvState {
                 let (tx, rx) = std::sync::mpsc::channel::<bool>();
                 let mac2 = mac.clone();
                 let queued = app.run_on_main_thread(move || {
+                    if !mac2.lock().is_ok_and(|m| m.generation == generation) {
+                        let _ = tx.send(false);
+                        return;
+                    }
                     let found = unsafe {
                         crate::macos_video::find_mpv_window(parent as *mut _).map(|w| {
                             crate::macos_video::attach_child(parent as *mut _, w);
@@ -291,8 +301,19 @@ impl MpvState {
                         })
                     };
                     if let Some(w) = found {
-                        if let Ok(mut m) = mac2.lock() {
-                            m.child = w;
+                        let stale = match mac2.lock() {
+                            Ok(mut m) if m.generation == generation => {
+                                m.child = w;
+                                false
+                            }
+                            _ => true,
+                        };
+                        // Replaced while attaching: mpv cannot destroy the window before this
+                        // main thread closure ends, so it is still safe to release it
+                        if stale {
+                            unsafe {
+                                crate::macos_video::detach_child(parent as *mut _, w as *mut _)
+                            };
                         }
                     }
                     let _ = tx.send(found.is_some());
@@ -321,6 +342,7 @@ impl MpvState {
     fn macos_detach(&self) {
         let (app, parent, child) = match self.mac.lock() {
             Ok(mut m) => {
+                m.generation += 1;
                 let child = std::mem::take(&mut m.child);
                 (m.app.clone(), m.parent, child)
             }

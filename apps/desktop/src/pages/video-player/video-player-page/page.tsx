@@ -293,7 +293,8 @@ function useVideoPlayerPageController({
    */
   const reloadPlayback = useCallback(
     async (fresh: boolean) => {
-      if (!video || leavingRef.current) return;
+      // One reload at a time: overlapping ones would recreate mpv under each other
+      if (!video || leavingRef.current || playbackRecoveryInFlightRef.current) return;
 
       playbackRecoveryInFlightRef.current = true;
       setPlayerViewState({
