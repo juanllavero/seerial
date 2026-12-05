@@ -1,5 +1,6 @@
+import { randomBytes } from 'node:crypto';
 import path from 'node:path';
-import type { Readable } from 'node:stream';
+import { pipeline, Readable } from 'node:stream';
 import {
   Body,
   Controller,
@@ -45,6 +46,7 @@ import { isLocalNetworkAddress } from '@/utils/remoteAccess';
 import type {
   PlaybackSessionDTO,
   PlaybackSessionResponseDTO,
+  SessionQualityDTO,
   SessionSubtitleResponseDTO,
   SubtitleUrlDTO,
   VideoUrlDTO,
@@ -58,6 +60,29 @@ function userBitrateLimit(req: ExpressRequest): number | undefined {
   const limit = Number((req.user as { internetBitrateLimit?: number })?.internetBitrateLimit);
   const ip = req.ip || req.socket?.remoteAddress || '';
   return limit > 0 && !isLocalNetworkAddress(ip) ? limit * 1000 : undefined;
+}
+
+const SPEED_TEST_CHUNK = randomBytes(256 * 1024);
+/** Enough for three seconds at 500 Mbps */
+const SPEED_TEST_CHUNKS = 768;
+
+/** Random bytes, so nothing on the way can compress them. */
+function sendSpeedTest(res: ExpressResponse): Promise<void> {
+  res.setHeader('Content-Type', 'application/octet-stream');
+  res.setHeader('Content-Length', SPEED_TEST_CHUNK.length * SPEED_TEST_CHUNKS);
+  res.setHeader('Cache-Control', 'no-store, no-transform');
+
+  let sent = 0;
+  const data = new Readable({
+    read() {
+      this.push(sent++ < SPEED_TEST_CHUNKS ? SPEED_TEST_CHUNK : null);
+    },
+  });
+
+  return new Promise((resolve) => {
+    // Also when the client hangs up
+    pipeline(data, res, () => resolve());
+  });
 }
 
 function sessionFileUrl(sessionId: string, file: string): string {
@@ -205,7 +230,7 @@ export class VideoStreamingController extends Controller {
     const limits = [body.maxBitrate, userBitrateLimit(req)].filter(
       (value): value is number => !!value && value > 0,
     );
-    const { mode, sessionId } = await videoTranscodingService.openSession({
+    const { mode, sessionId, bitrate, sourceBitrate } = await videoTranscodingService.openSession({
       userId,
       filePath: video.fileSrc,
       audioTrack: body.audioTrack,
@@ -231,7 +256,38 @@ export class VideoStreamingController extends Controller {
       url = `/video-streaming/passthrough?${new URLSearchParams({ token }).toString()}`;
     }
 
-    return ApiResponse.success({ mode, url, sessionId: sessionId ?? null }, messages.success.fetch);
+    return ApiResponse.success(
+      { mode, url, bitrate, sourceBitrate, sessionId: sessionId ?? null },
+      messages.success.fetch,
+    );
+  }
+
+  /**
+   * Data for the client to measure its connection: it reads for a few seconds and hangs up
+   */
+  @Get('speed-test')
+  @Security('cookieAuth')
+  public async speedTest(@Request() req: ExpressRequest): Promise<void> {
+    await sendSpeedTest(this.getStreamingResponse(req));
+  }
+
+  /**
+   * Raise or lower the quality of a transcoding session without reloading the player. Returns the
+   * kbps being sent.
+   */
+  @Post('sessions/{sessionId}/quality')
+  @Security('cookieAuth')
+  public async changeSessionQuality(
+    @Path() sessionId: string,
+    @Body() body: SessionQualityDTO,
+    @Request() req: ExpressRequest,
+  ): Promise<ApiResponse<number>> {
+    const bitrate = videoTranscodingService.changeQuality(
+      sessionId,
+      (req as AuthenticatedRequest).user?.id as string,
+      Math.min(body.maxBitrate, userBitrateLimit(req) ?? body.maxBitrate),
+    );
+    return ApiResponse.success(bitrate, messages.success.fetch);
   }
 
   /**

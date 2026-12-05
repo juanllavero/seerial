@@ -14,7 +14,7 @@ import {
   usePlaybackDelivery,
 } from '@/features/video-player/hooks/use-playback-delivery';
 import { useTrackSelection } from '@/features/video-player/hooks/use-track-selection';
-import type { DetectedProblem } from '@/features/video-player/utils/adaptive-playback';
+import type { PlaybackProblem } from '@/features/video-player/utils/adaptive-playback';
 import { resolveResumePosition } from '@/features/video-player/utils/resume-position';
 import AppAlertDialog from '@/shared/components/app-alert-dialog';
 import {
@@ -172,7 +172,7 @@ function useVideoPlayerPageController({
 
         lastKnownPositionRef.current = resumeAt;
         lastPlayingPositionRef.current = resumeAt;
-        delivery.monitor.reset();
+        delivery.reset();
         setPlayerViewState({
           videoLoaded: true,
           isPlayerLoading: false,
@@ -191,7 +191,7 @@ function useVideoPlayerPageController({
         }
       }
     },
-    [delivery.open, delivery.monitor, mpv.loadUrl, mpv.waitForReady, mpv.seekToKeyframe],
+    [delivery.open, delivery.reset, mpv.loadUrl, mpv.waitForReady, mpv.seekToKeyframe],
   );
 
   /** A new mpv instance: a failed load ends the current one, and loading twice broke macOS. */
@@ -334,10 +334,12 @@ function useVideoPlayerPageController({
 
   /** The connection or the device cannot keep up: ask the server for something lighter. */
   const adaptDelivery = useCallback(
-    async ({ problem, measuredKbps }: DetectedProblem) => {
-      if (delivery.downgrade(problem, measuredKbps)) await reloadPlayback(true);
+    async (problem: PlaybackProblem) => {
+      // A transcode only needs other segments; anything else is another stream to load
+      if (problem === 'bandwidth' && (await delivery.lower())) return;
+      if (delivery.downgrade(problem)) await reloadPlayback(true);
     },
-    [delivery.downgrade, reloadPlayback],
+    [delivery.lower, delivery.downgrade, reloadPlayback],
   );
 
   const restartPlayback = useCallback(() => reloadPlayback(true), [reloadPlayback]);
@@ -422,7 +424,15 @@ function useVideoPlayerPageController({
       setPlayerViewState({ isPlaybackBuffering: buffering });
 
       const detected = delivery.monitor.sample(playbackStatus);
-      if (detected) await adaptDelivery(detected);
+      if (detected) {
+        await adaptDelivery(detected);
+        return;
+      }
+
+      // Not awaited: measuring takes seconds and the health checks go on meanwhile
+      void delivery.supervise(playbackStatus).then((reload) => {
+        if (reload && !leavingRef.current) void reloadPlayback(true);
+      });
     } catch (error) {
       console.error('Playback health check failed:', error);
       setPlayerViewState({ isPlaybackBuffering: false });
@@ -433,7 +443,9 @@ function useVideoPlayerPageController({
   }, [
     attemptPlaybackRecovery,
     adaptDelivery,
+    reloadPlayback,
     delivery.monitor,
+    delivery.supervise,
     handlePrematureEof,
     trackPlaybackPosition,
     mpv.getPlaybackStatus,
@@ -615,9 +627,9 @@ function useVideoPlayerPageController({
       lastKnownPositionRef.current = position;
       lastPlayingPositionRef.current = position;
       // Buffering after a seek says nothing about the connection
-      delivery.monitor.settle();
+      delivery.settle();
     },
-    [delivery.monitor],
+    [delivery.settle],
   );
 
   return {

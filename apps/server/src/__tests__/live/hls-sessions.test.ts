@@ -158,7 +158,13 @@ it('plays a whole session over HTTP without decoding errors', async () => {
   }
   fs.writeFileSync(joined, Buffer.concat(parts));
   const warnings = await executeFfprobeRaw([
-    '-v', 'error', '-show_entries', 'packet=flags', '-of', 'csv=p=0', joined,
+    '-v',
+    'error',
+    '-show_entries',
+    'packet=flags',
+    '-of',
+    'csv=p=0',
+    joined,
   ]);
   expect(warnings).not.toContain('C');
 
@@ -248,6 +254,40 @@ it('keeps HDR in HEVC when the GPU can encode it', async () => {
   expect(probe).toContain('pix_fmt=yuv420p10le');
   expect(probe).toContain('color_transfer=smpte2084');
   expect(probe).toContain('color_primaries=bt2020');
+  manager.closeSession(sessionId, 'user');
+}, 120000);
+
+it('changes the quality of a session without breaking the stream', async () => {
+  const { sessionId = '' } = await open(film, { maxBitrate: 1000 });
+  const describeSegment = async (index: number) => {
+    const file = await manager.getSegment(sessionId, index);
+    const height = await executeFfprobeRaw([
+      '-v',
+      'error',
+      '-select_streams',
+      'v:0',
+      '-show_entries',
+      'stream=height',
+      '-of',
+      'csv=p=0',
+      file,
+    ]);
+    return { data: fs.readFileSync(file), height: Number.parseInt(height, 10), file };
+  };
+  const times = starts(sessionId);
+
+  const before = [await describeSegment(0), await describeSegment(1)];
+  expect(manager.changeQuality(sessionId, 'user', 8000)).toBeGreaterThan(1000);
+  const after = [await describeSegment(2), await describeSegment(3)];
+
+  expect(before[0].height).toBe(480);
+  expect(after[0].height).toBe(720);
+  const first = await firstKeyframe(before[0].file);
+  expect(Math.abs((await firstKeyframe(after[0].file)) - first - times[2])).toBeLessThan(0.1);
+  // The joined stream, as the player reads it, decodes through the change of resolution
+  const joined = path.join(root, 'switched.ts');
+  fs.writeFileSync(joined, Buffer.concat([...before, ...after].map((item) => item.data)));
+  await executeFfmpeg(['-v', 'error', '-xerror', '-i', joined, '-map', '0:v', '-f', 'null', '-']);
   manager.closeSession(sessionId, 'user');
 }, 120000);
 

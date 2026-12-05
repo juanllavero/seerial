@@ -171,8 +171,8 @@ pub struct PlaybackStatus {
     pub seeking: bool,
     pub idle_active: bool,
     pub eof_reached: bool,
-    /// Download speed of the stream, bytes per second
-    pub cache_speed: Option<i64>,
+    /// Seconds buffered ahead of the position
+    pub cache_duration: Option<f64>,
     /// Frames dropped since the file was loaded (slow decoding or rendering)
     pub dropped_frames: i64,
 }
@@ -416,6 +416,11 @@ impl MpvState {
                 init.set_property("force-window", "no")?;
             }
 
+            // Network streams: a bigger buffer rides out the dips of the connection (150 MB is only
+            // 15 s of a 4K film), and refilling a few seconds avoids stalling again at once
+            init.set_property("demuxer-max-bytes", "400MiB")?;
+            init.set_property("cache-pause-wait", "3")?;
+
             init.set_property("idle", "once")?;
             init.set_property("keep-open", "always")?;
             init.set_property("cursor-autohide", "100")?;
@@ -629,7 +634,7 @@ pub fn get_playback_status(state: State<MpvState>) -> Result<PlaybackStatus, Str
             seeking: mpv.get_property("seeking").unwrap_or(false),
             idle_active: mpv.get_property("idle-active").unwrap_or(false),
             eof_reached: mpv.get_property("eof-reached").unwrap_or(false),
-            cache_speed: mpv.get_property("cache-speed").ok(),
+            cache_duration: mpv.get_property("demuxer-cache-duration").ok(),
             dropped_frames: mpv.get_property::<i64>("decoder-frame-drop-count").unwrap_or(0)
                 + mpv.get_property::<i64>("frame-drop-count").unwrap_or(0),
         })

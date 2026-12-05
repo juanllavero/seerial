@@ -23,6 +23,7 @@ import type {
 import {
   type ClientConstraints,
   type PlaybackPlan,
+  planBitrate,
   planPlayback,
   type SourceMedia,
 } from '../../../application/services/PlaybackPlan';
@@ -65,6 +66,10 @@ interface Session {
   dir: string;
   source: SourceMedia;
   plan: PlaybackPlan;
+  /** What the client asked for when opening */
+  constraints: ClientConstraints;
+  /** Highest segment asked for since the last quality change */
+  lastRequested: number;
   boundaries: number[];
   profiles: Array<TranscodeProfile | undefined>;
   /** Profile in use: moves forward when one fails with this file */
@@ -148,7 +153,8 @@ export class HlsSessionManager implements VideoTranscodingServicePort {
       hevcEncoder: hevc && (hevc.tenBit ? '10bit' : '8bit'),
     };
     let plan = planPlayback(source, constraints, params.audioTrack);
-    if (plan.mode === 'direct') return { mode: 'direct' };
+    if (plan.mode === 'direct')
+      return { mode: 'direct', bitrate: source.bitrate, sourceBitrate: source.bitrate };
 
     // Segments of a remux depend on the keyframes of the file: without them, transcode
     let boundaries: number[] = [];
@@ -189,6 +195,8 @@ export class HlsSessionManager implements VideoTranscodingServicePort {
       dir,
       source,
       plan,
+      constraints,
+      lastRequested: -1,
       boundaries,
       profiles:
         plan.mode === 'transcode'
@@ -211,7 +219,39 @@ export class HlsSessionManager implements VideoTranscodingServicePort {
     this.startSweeper();
     log.info({ file: params.filePath, plan }, 'Playback session opened');
 
-    return { mode: plan.mode, sessionId: id };
+    return {
+      mode: plan.mode,
+      bitrate: planBitrate(source, plan),
+      sourceBitrate: source.bitrate,
+      sessionId: id,
+    };
+  }
+
+  changeQuality(sessionId: string, userId: string, maxBitrate: number): number {
+    const session = this.requireSession(sessionId);
+    if (session.userId !== userId) throw new NotFoundException('Session not found');
+    session.lastAccess = Date.now();
+    const { plan, source } = session;
+    if (plan.mode !== 'transcode' || !plan.video) return planBitrate(source, plan);
+
+    const { video } = planPlayback(
+      source,
+      { ...session.constraints, maxBitrate, minimumMode: 'transcode' },
+      plan.audio?.index,
+    );
+    // Only the picture changes: the player cannot follow another codec or audio mid stream
+    if (!video || video.bitrate === plan.video.bitrate) return planBitrate(source, plan);
+    session.plan = { ...plan, video };
+
+    this.stopProcess(session);
+    session.runDir = session.dir;
+    // What the player already has stays; the rest is encoded again with the new quality
+    for (const [segment, file] of session.ready) {
+      session.ready.delete(segment);
+      if (segment > session.lastRequested) this.removeFile(file);
+    }
+    log.info({ video }, 'Playback quality changed');
+    return planBitrate(source, session.plan);
   }
 
   getPlaylist(sessionId: string): string {
@@ -229,6 +269,7 @@ export class HlsSessionManager implements VideoTranscodingServicePort {
     // Only the newest request moves the encoder: after a seek, older ones still waiting would
     // otherwise restart it back and forth
     const request = ++session.latestRequest;
+    session.lastRequested = index;
 
     while (Date.now() < deadline) {
       if (session.closed) break;

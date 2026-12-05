@@ -15,8 +15,10 @@ export const API = {
         remainingVideos: (id: string) => `/movies/${id}/remaining-videos`,
     },
     videoStreaming: {
+        speedTest: '/video-streaming/speed-test',
         sessions: '/video-streaming/sessions',
         session: (id: string) => `/video-streaming/sessions/${id}`,
+        sessionQuality: (id: string) => `/video-streaming/sessions/${id}/quality`,
         sessionSubtitle: (id: string, streamIndex: number) =>
             `/video-streaming/sessions/${id}/subtitles/${streamIndex}`,
         passthroughUrl: '/video-streaming/passthrough-url',

@@ -14,6 +14,10 @@ export interface OpenSessionParams {
 
 export interface OpenedSession {
   mode: PlaybackMode;
+  /** kbps of what is sent, 0 when unknown */
+  bitrate: number;
+  /** kbps of the original file */
+  sourceBitrate: number;
   /** Only when the video needs processing */
   sessionId?: string;
 }
@@ -26,6 +30,11 @@ export interface SessionSubtitle {
 
 export interface VideoTranscodingServicePort {
   openSession(params: OpenSessionParams): Promise<OpenedSession>;
+  /**
+   * Changes the bitrate (and with it the resolution) of the segments not sent yet, of a session
+   * that transcodes. The player goes on without noticing. Returns the kbps now being sent.
+   */
+  changeQuality(sessionId: string, userId: string, maxBitrate: number): number;
   getPlaylist(sessionId: string): string;
   /** Path of a segment, encoding it first when needed. */
   getSegment(sessionId: string, index: number): Promise<string>;

@@ -23,6 +23,15 @@ export interface PlaybackSessionResponseDTO {
   /** HLS playlist (or the file itself when direct), relative to the API */
   url: string;
   sessionId: string | null;
+  /** kbps of what is sent, 0 when unknown */
+  bitrate: number;
+  /** kbps of the original file */
+  sourceBitrate: number;
+}
+
+export interface SessionQualityDTO {
+  /** kbps the connection allows */
+  maxBitrate: number;
 }
 
 export interface SessionSubtitleResponseDTO {

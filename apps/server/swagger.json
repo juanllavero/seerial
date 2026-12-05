@@ -249,12 +249,18 @@
 					"sessionId": {
 						"type": "string",
 						"nullable": true
+					},
+					"bitrate": {
+						"type": "number",
+						"format": "double",
+						"description": "kbps of what is sent, 0 when unknown"
 					}
 				},
 				"required": [
 					"mode",
 					"url",
-					"sessionId"
+					"sessionId",
+					"bitrate"
 				],
 				"type": "object",
 				"additionalProperties": false
@@ -7810,6 +7816,26 @@
 						}
 					}
 				}
+			}
+		},
+		"/video-streaming/speed-test": {
+			"get": {
+				"operationId": "SpeedTest",
+				"responses": {
+					"204": {
+						"description": "No content"
+					}
+				},
+				"description": "Data for the client to measure its connection: it reads for a few seconds and hangs up",
+				"tags": [
+					"Video Streaming"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": []
 			}
 		},
 		"/video-streaming/sessions/{sessionId}": {

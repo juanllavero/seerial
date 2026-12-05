@@ -115,6 +115,12 @@ describe('Video Streaming API (Phase 2D)', () => {
       expect(res.headers['content-type']).toContain('application/vnd.apple.mpegurl');
     });
 
+    it('requires authentication to test the speed', async () => {
+      const res = await request(app).get('/api/video-streaming/speed-test');
+
+      expect(res.status).toBeGreaterThanOrEqual(400);
+    });
+
     it('requires authentication to close a session', async () => {
       const res = await request(app).delete('/api/video-streaming/sessions/abc');
 

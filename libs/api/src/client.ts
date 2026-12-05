@@ -429,6 +429,47 @@ export interface VideoPlaybackSession {
     url: string
     /** null when direct: nothing runs on the server */
     sessionId: string | null
+    /** kbps of what is sent, 0 when unknown */
+    bitrate: number
+    /** kbps of the original file */
+    sourceBitrate: number
+}
+
+/** Ignored at the start of a download: it is still speeding up */
+const SPEED_TEST_WARMUP_MS = 500
+
+/**
+ * Download speed from the server, in kbps: what it delivers during a few seconds. undefined when it
+ * cannot be measured.
+ */
+export async function measureConnectionSpeed(durationMs = 3000): Promise<number | undefined> {
+    const controller = new AbortController()
+    const samples: Array<{ at: number; loaded: number }> = []
+    let timeout: ReturnType<typeof setTimeout> | undefined
+
+    try {
+        await apiClient.get(API.videoStreaming.speedTest, {
+            responseType: 'blob',
+            signal: controller.signal,
+            onDownloadProgress: (event) => {
+                // Counted from the first byte: the latency of the request is not bandwidth
+                timeout ??= setTimeout(() => controller.abort(), durationMs)
+                samples.push({ at: performance.now(), loaded: event.loaded })
+            },
+        })
+    } catch {
+        // Hanging up is how the test ends
+    } finally {
+        clearTimeout(timeout)
+    }
+
+    const last = samples[samples.length - 1]
+    if (!last) return undefined
+    const warm = samples.find((sample) => sample.at - samples[0].at >= SPEED_TEST_WARMUP_MS)
+    // A very fast connection finishes the download before warming up
+    const first = warm && warm !== last ? warm : samples[0]
+    const elapsed = last.at - first.at
+    return elapsed > 0 ? Math.round(((last.loaded - first.loaded) * 8) / elapsed) : undefined
 }
 
 export async function createVideoPlaybackSession(
@@ -441,6 +482,19 @@ export async function createVideoPlaybackSession(
     )
 
     return { ...session, url: `/api${session.url}` }
+}
+
+/**
+ * Raises or lowers the quality of a transcoding session while it plays. Resolves with the kbps
+ * being sent.
+ */
+export async function setVideoSessionQuality(
+    sessionId: string,
+    maxBitrate: number,
+): Promise<number> {
+    return authenticatedFetch<number>(API.videoStreaming.sessionQuality(sessionId), 'POST', {
+        maxBitrate,
+    })
 }
 
 export async function closeVideoPlaybackSession(sessionId: string): Promise<void> {

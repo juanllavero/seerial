@@ -85,11 +85,9 @@ export function useTrackSelection(
   /** Number of the latest subtitle shown: an extraction that ends later is dropped */
   const subtitleRequestRef = useRef(0);
   const directSessionRef = useRef<string | null>(null);
-  const ownAudioTrackRef = useRef<number | undefined>(undefined);
   const sessionIdRef = delivery?.sessionIdRef ?? directSessionRef;
-  const audioTrackRef = delivery?.audioTrackRef ?? ownAudioTrackRef;
   const needsConversion = delivery?.needsConversion;
-  const audioCodecRef = delivery?.audioCodecRef;
+  const setAudio = delivery?.setAudio;
   // Through a ref: a new callback must not apply the tracks again
   const restartPlaybackRef = useRef(restartPlayback);
   restartPlaybackRef.current = restartPlayback;
@@ -103,9 +101,8 @@ export function useTrackSelection(
 
   useEffect(() => {
     selectionRef.current = selection;
-    audioTrackRef.current = selection?.audio?.id;
-    if (audioCodecRef) audioCodecRef.current = selection?.audio?.codec;
-  }, [selection, audioTrackRef, audioCodecRef]);
+    if (selection) setAudio?.(selection.audio);
+  }, [selection, setAudio]);
 
   // The cached videos still hold the previous tracks and position, and the next playback would
   // start from them. Dropped on leaving the player: refetching while playing would reload it.
@@ -216,8 +213,6 @@ export function useTrackSelection(
 
     // The original file with audio the receiver cannot decode: load it again, converted
     if (sessionIdRef.current === null && needsConversion?.(chosen.audio?.codec)) {
-      audioTrackRef.current = chosen.audio?.id;
-      if (audioCodecRef) audioCodecRef.current = chosen.audio?.codec;
       void restartPlaybackRef.current?.();
       return;
     }
@@ -244,8 +239,6 @@ export function useTrackSelection(
     showSubtitle,
     sessionIdRef,
     needsConversion,
-    audioTrackRef,
-    audioCodecRef,
   ]);
 
   const chooseAudio = useCallback(
@@ -269,8 +262,7 @@ export function useTrackSelection(
       };
       // At once: a restart reads them before the next render
       selectionRef.current = next;
-      audioTrackRef.current = track.id;
-      if (audioCodecRef) audioCodecRef.current = track.codec;
+      setAudio?.(track);
       setSelection(next);
 
       const audioIndex = (video.audioTracks ?? []).findIndex((t) => t.id === track.id);
@@ -298,8 +290,7 @@ export function useTrackSelection(
       showSubtitle,
       saveSelection,
       sessionIdRef,
-      audioTrackRef,
-      audioCodecRef,
+      setAudio,
       needsConversion,
     ],
   );

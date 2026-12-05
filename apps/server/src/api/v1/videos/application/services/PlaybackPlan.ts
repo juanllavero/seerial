@@ -130,10 +130,12 @@ function videoTarget(source: SourceMedia, constraints: ClientConstraints, audioB
   const bitrate = Math.round(Math.max(MIN_VIDEO_BITRATE, Math.min(budget, sourceCap)));
 
   // The resolution that still looks good at the allowed bitrate (not at the capped one)
+  // HEVC looks about as good with 30% fewer bits
+  const quality = hevc ? budget * 1.4 : budget;
   let tier = 480;
-  if (budget >= 16000) tier = 2160;
-  else if (budget >= 5000) tier = 1080;
-  else if (budget >= 2000) tier = 720;
+  if (quality >= 16000) tier = 2160;
+  else if (quality >= 5000) tier = 1080;
+  else if (quality >= 2000) tier = 720;
   const maxHeight = Math.min(tier, constraints.maxHeight ?? tier);
 
   // Fit in the 16:9 box of that tier, so ultrawide films are limited by their width
@@ -146,6 +148,16 @@ function videoTarget(source: SourceMedia, constraints: ClientConstraints, audioB
     height: even(video.height),
     bitrate,
   };
+}
+
+/** kbps of what a plan sends, 0 when the file does not say. */
+export function planBitrate(source: SourceMedia, plan: PlaybackPlan): number {
+  if (plan.mode === 'direct') return source.bitrate;
+  const { audio } = plan;
+  const original = source.audio.find((track) => track.index === audio?.index)?.bitrate;
+  const audioBitrate = !audio ? 0 : audio.codec === 'copy' ? original || 640 : audio.bitrate;
+  const videoBitrate = plan.video?.bitrate ?? source.video.bitrate;
+  return videoBitrate ? videoBitrate + audioBitrate : 0;
 }
 
 export function planPlayback(

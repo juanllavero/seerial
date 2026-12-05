@@ -1,4 +1,8 @@
-import { planPlayback, type SourceMedia } from '@/api/v1/videos/application/services/PlaybackPlan';
+import {
+  planBitrate,
+  planPlayback,
+  type SourceMedia,
+} from '@/api/v1/videos/application/services/PlaybackPlan';
 import {
   buildHlsArguments,
   buildPlaylist,
@@ -60,6 +64,13 @@ describe('planPlayback', () => {
       height: 800,
       bitrate: 7360,
     });
+  });
+
+  it('stays in 4K when the connection is only a bit short of the original', () => {
+    const plan = planPlayback(source, { maxBitrate: 45000, hevcEncoder: '10bit' }, 1);
+
+    expect(plan.video).toMatchObject({ width: 3840, height: 1600, hdr: true, bitrate: 44360 });
+    expect(planBitrate(source, plan)).toBe(45000);
   });
 
   it('keeps HDR with HEVC when the server and the client can', () => {
