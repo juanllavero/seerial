@@ -1,6 +1,6 @@
 import { DotsVerticalIcon } from '@radix-ui/react-icons';
 import { formatTime, RepeateMode } from '@seerial/domain';
-import type { LRCFile } from '@seerial/domain';
+import type { LyricsLine } from '@seerial/domain';
 import { useMusicStore } from '@seerial/stores';
 import {
   ChevronDown,
@@ -23,7 +23,7 @@ import SmallSpinner from '@/shared/ui/small-spinner';
 interface ExpandedMobileMusicControlsProps {
   controlsOpacity: number;
   controlsTransform: string;
-  lyrics: LRCFile[];
+  lyrics: LyricsLine[];
 }
 
 const ExpandedMobileMusicControls = forwardRef<HTMLDivElement, ExpandedMobileMusicControlsProps>(

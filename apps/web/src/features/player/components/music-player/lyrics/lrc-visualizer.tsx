@@ -1,16 +1,13 @@
 import { useGetSongLyrics } from '@seerial/api';
-import type { LRCFile, LRCLine } from '@seerial/domain';
+import { buildLyricGroups, type LyricsLine } from '@seerial/domain';
 import { useMusicStore } from '@seerial/stores';
-import i18next from 'i18next';
 import { Plus } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { shallow } from 'zustand/shallow';
 import { useIsMobile } from '@/shared/hooks/use-mobile';
-import { getLanguageName } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import Loading from '@/shared/ui/loading';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 
 const LRCVisualizer = () => {
   const { t } = useTranslation();
@@ -24,49 +21,28 @@ const LRCVisualizer = () => {
     }),
     shallow,
   );
-  const [selectedLRCFile, setSelectedLRCFile] = useState<LRCFile | null>(null);
-  const [lines, setLines] = useState<LRCLine[]>([]);
   const [currentLineIndex, setCurrentLineIndex] = useState(0);
   const [isUserScrolling, setIsUserScrolling] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const { data: lyrics, isLoading } = useGetSongLyrics<LRCFile[]>(currentSong?.id ?? '', {
+  // The server reads the lyric files and answers with their lines, already timed
+  const { data: lyrics, isLoading } = useGetSongLyrics<LyricsLine[]>(currentSong?.id ?? '', {
     enabled: Boolean(currentSong?.id && isShown),
   });
-
-  useEffect(() => {
-    if (lyrics && lyrics.length > 0) setSelectedLRCFile(lyrics[0]);
-  }, [lyrics]);
-
-  useEffect(() => {
-    const parseLrc = (content: string): LRCLine[] => {
-      const lines = content.split(/\r\n?|\n/);
-      const lrcLines: LRCLine[] = [];
-      lines.forEach((line) => {
-        const trimmedLine = line.trim();
-        if (!trimmedLine) return;
-        const metadataMatch = trimmedLine.match(/^\[([a-zA-Z]+):(.*)\]$/);
-        if (metadataMatch) {
-          return;
-        }
-        const timeMatch = trimmedLine.match(/\[(\d{1,2}):(\d{2})\.(\d{2,3})\](.*)/);
-        if (timeMatch) {
-          const minutes = parseInt(timeMatch[1], 10);
-          const seconds = parseInt(timeMatch[2], 10);
-          const milliseconds = parseInt(timeMatch[3].padEnd(3, '0'), 10);
-          const time = minutes * 60 + seconds + milliseconds / 1000;
-          const text = timeMatch[4].trim();
-          lrcLines.push({ time, text: text || '♪' });
-        }
-      });
-      return lrcLines.sort((a, b) => a.time - b.time);
-    };
-
-    if (selectedLRCFile) {
-      setLines(parseLrc(selectedLRCFile.content));
-    }
-  }, [selectedLRCFile]);
+  const lines = useMemo(
+    () =>
+      buildLyricGroups(lyrics ?? [], { showPronunciation: true, showTranslation: true }).map(
+        (group) => ({
+          time: group.time,
+          text: group.lines[0]?.text ?? '♪',
+          extra: [...group.lines.slice(1).map((line) => line.text), group.translationText]
+            .filter(Boolean)
+            .join(' · '),
+        }),
+      ),
+    [lyrics],
+  );
 
   useEffect(() => {
     let newCurrentIndex = 0;
@@ -124,8 +100,6 @@ const LRCVisualizer = () => {
     if (isUserScrolling) return ''; // No blur on scroll
     return index === currentLineIndex ? '' : 'blur-[2px]';
   };
-  const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-
   if (isLoading) return <Loading />;
 
   return (
@@ -138,28 +112,6 @@ const LRCVisualizer = () => {
         <div className="space-y-10 px-6 py-8">
           {!isMobile && (
             <div className="absolute z-200 mt-20 flex flex-col gap-2 rounded-xl bg-black/50 p-5">
-              {lyrics && lyrics.length > 1 && (
-                <>
-                  <span className="text-xl font-black">{t('languageText')}</span>
-                  <Select
-                    value={selectedLRCFile?.language}
-                    onValueChange={(value) => {
-                      setSelectedLRCFile(lyrics.find((l) => l.language === value) ?? null);
-                    }}
-                  >
-                    <SelectTrigger className="w-fit min-w-40">
-                      <SelectValue placeholder={t('languageText')} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {lyrics?.map((lrcFile) => (
-                        <SelectItem key={lrcFile.language} value={lrcFile.language}>
-                          {capitalize(getLanguageName(lrcFile.language, i18next.language) ?? '')}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </>
-              )}
               <Button variant={'secondary'}>
                 <div className="flex gap-1">
                   <Plus />
@@ -168,7 +120,7 @@ const LRCVisualizer = () => {
               </Button>
             </div>
           )}
-          {lyrics && lyrics.length > 0 ? (
+          {lines.length > 0 ? (
             lines.map((line, index) => {
               const isCurrentLine = index === currentLineIndex;
               const lineClasses = isCurrentLine ? 'text-white' : 'text-gray-400';
@@ -183,6 +135,9 @@ const LRCVisualizer = () => {
                     aria-label={`Seek to lyric at ${line.time.toFixed(2)} seconds`}
                   >
                     {line.text}
+                    {line.extra && (
+                      <span className="block text-base font-semibold opacity-70">{line.extra}</span>
+                    )}
                   </button>
                 </div>
               );

@@ -13,6 +13,8 @@ export default defineConfig({
   },
   server: {
     port: 5180,
+    // Reachable from other devices of the local network
+    host: true,
     proxy: {
       '/api': {
         target: 'http://localhost:34200',

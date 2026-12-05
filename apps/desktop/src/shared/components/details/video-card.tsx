@@ -83,7 +83,7 @@ function VideoCard({
         tmdbSize="w500"
       />
       {!!progress && (
-        <WatchProgressBar duration={progress.duration} timeWatched={progress.timeWatched} />
+        <WatchProgressBar duration={progress.duration} timeWatched={progress.timeWatched} showAny />
       )}
       {topInfo && (
         <div className="absolute top-2 right-2 flex items-center gap-2 bg-black/70 rounded-lg px-2 py-1 text-sm">
