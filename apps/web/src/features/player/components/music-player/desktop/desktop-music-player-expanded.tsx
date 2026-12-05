@@ -36,26 +36,22 @@ function DesktopMusicPlayerExpanded() {
       <div
         className={`flex max-h-full min-h-0 flex-1 justify-between gap-10 p-10 pt-0 pb-0 transition-all duration-100 ease-in-out ${showQueue ? '' : 'pr-0'}`}
       >
-        <div className="relative flex-1 overflow-hidden">
+        <div className="relative flex min-w-0 flex-1 overflow-hidden">
+          {/* Music Cover */}
           <div
-            className={`flex h-full w-full transition-transform duration-500 ease-in-out ${
-              showLyrics ? '-translate-x-full' : 'translate-x-0'
+            className={`h-full min-w-0 items-center justify-center transition-all duration-500 ease-in-out ${
+              showLyrics ? 'hidden w-[37%] lg:flex' : 'flex w-full'
             }`}
           >
-            {/* Music Cover */}
-            <div
-              className={`flex h-full min-w-full flex-shrink-1 items-center justify-center ${isExpanded || showLyrics ? 'translate-x-0' : 'translate-x-full'}`}
-            >
-              <MusicPlayerCover />
-            </div>
+            <MusicPlayerCover />
+          </div>
 
-            {/* Sync Lyrics */}
-            <div
-              className={`flex h-full min-w-full flex-shrink-0 items-center justify-center ${isExpanded || !showLyrics ? 'translate-x-0' : 'translate-x-full'}`}
-            >
+          {/* Sync Lyrics */}
+          {showLyrics && isExpanded && (
+            <div className="h-full min-w-0 flex-1">
               <LRCVisualizer />
             </div>
-          </div>
+          )}
         </div>
 
         <div

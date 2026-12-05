@@ -59,7 +59,6 @@ export const en = {
     addLyrics: 'Add Lyrics',
     queue: 'Queue',
     addToQueue: 'Add to Queue',
-    dolbyAtmos: 'Dolby Atmos',
     removeFromQueue: 'Remove from Queue',
     repeat: 'Repeat',
     shuffle: 'Shuffle',

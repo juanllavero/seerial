@@ -76,7 +76,6 @@ function BackgroundMedia() {
     };
   }, [candidates]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new theme is a new element to start
   useEffect(() => {
     const media = mediaRef.current;
     if (!media) return;
@@ -84,7 +83,8 @@ function BackgroundMedia() {
       media.pause();
       return;
     }
-    media.volume = volume;
+    // Theme videos always sound in full, as in the desktop client: the settings are for the music
+    media.volume = theme?.kind === 'video' ? 1 : volume;
     media.play().catch(() => {
       // Browsers block sound until the user interacts with the page: a video can go on muted
       if (media instanceof HTMLVideoElement) {
@@ -99,7 +99,6 @@ function BackgroundMedia() {
     setVideoVisible(false);
   }, [theme?.file]);
 
-  // The setting is about sound: without it the theme video is still shown, muted
   if (!theme || (!enabled && theme.kind === 'music')) return null;
 
   if (theme.kind === 'music') {
@@ -130,7 +129,6 @@ function BackgroundMedia() {
         }}
         src={theme.src}
         playsInline
-        muted={!enabled}
         className="h-full w-full object-cover object-top brightness-50"
         onPlaying={() => setVideoVisible(true)}
         onEnded={() => setVideoVisible(false)}

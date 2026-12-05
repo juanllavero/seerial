@@ -1,4 +1,6 @@
+import { resolveAppLanguage } from '@seerial/domain';
 import { createWithEqualityFn } from 'zustand/traditional';
+import langs from '@/shared/localization/langs';
 
 export type ThemeMusicVolume = 'off' | 'low' | 'medium' | 'high' | 'veryHigh';
 export type ScreensaverTimeout = 'off' | '1m' | '5m' | '10m' | '30m' | '1h';
@@ -15,6 +17,8 @@ export type CardRoundness =
 export interface AppSettings {
   // General
   language: string;
+  /** Without a choice of the user, the language is the one of the system */
+  languageChosen: boolean;
   watchedIndicator: boolean;
   feedbackSounds: boolean;
   themeMusicVolume: ThemeMusicVolume;
@@ -40,7 +44,11 @@ export interface AppSettings {
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  language: 'en',
+  language: resolveAppLanguage(
+    navigator.languages,
+    langs.map((lang) => lang.key),
+  ),
+  languageChosen: false,
   watchedIndicator: true,
   feedbackSounds: true,
   themeMusicVolume: 'medium',
@@ -66,7 +74,14 @@ const STORAGE_KEY = 'app-settings';
 function loadFromStorage(): AppSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    if (raw) {
+      const stored: Partial<AppSettings> = JSON.parse(raw);
+      // Every setting is saved together: before `languageChosen`, "en" was just the old default
+      if (!stored.languageChosen && stored.language === 'en') {
+        stored.language = DEFAULT_SETTINGS.language;
+      }
+      return { ...DEFAULT_SETTINGS, ...stored };
+    }
   } catch {
     // Corrupted data — fall back to defaults
   }
@@ -88,6 +103,7 @@ export const useSettingsStore = createWithEqualityFn<SettingsState>((set) => ({
   updateSetting<K extends keyof AppSettings>(key: K, value: AppSettings[K]) {
     set((state) => {
       const next = { ...state.settings, [key]: value };
+      if (key === 'language') next.languageChosen = true;
       persistToStorage(next);
       return { settings: next };
     });
