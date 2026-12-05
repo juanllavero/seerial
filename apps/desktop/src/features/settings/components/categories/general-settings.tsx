@@ -122,6 +122,13 @@ function GeneralSettings() {
         })}
         onChange={(v) => updateSetting('autoplayCountdown', v)}
       />
+      <SettingCheckbox
+        focusKey="settings-general-skipSegments"
+        label={t('skipSegments')}
+        description={t('skipSegmentsDesc')}
+        checked={settings.skipSegments}
+        onChange={(v) => updateSetting('skipSegments', v)}
+      />
       <SettingSlider
         focusKey="settings-general-cardsPerRow"
         label={t('cardsPerRow')}

@@ -1,6 +1,7 @@
 import { useGetVideoSegments } from '@seerial/api';
 import { getPlaybackSegmentState, type MediaSegments, type SkipSegmentKind } from '@seerial/domain';
 import { useCallback, useEffect, useState } from 'react';
+import { useSettingsStore } from '@/shared/stores';
 import { useMpvPlayer } from './use-mpv-player';
 
 const PROGRESS_POLL_INTERVAL_MS = 500;
@@ -59,10 +60,13 @@ export function usePlaybackSegments(
   onSeekCommitted?: (position: number) => void,
 ): PlaybackSegments {
   const mpv = useMpvPlayer();
-  const { data: segments } = useGetVideoSegments<MediaSegments | null>(videoId, {
-    enabled: !!videoId,
+  // Turned off, the player behaves as without segments: next episode near the end, no skipping
+  const enabled = useSettingsStore((state) => state.settings.skipSegments);
+  const { data } = useGetVideoSegments<MediaSegments | null>(videoId, {
+    enabled: enabled && !!videoId,
     staleTime: Number.POSITIVE_INFINITY,
   });
+  const segments = enabled ? data : null;
 
   const [progress, setProgress] = usePlaybackProgress(hasNextEpisode || !!segments);
   const state = getPlaybackSegmentState(segments ?? null, progress.position, progress.duration);

@@ -413,6 +413,9 @@ export const es = {
     autoplayNext: 'Reproducir automáticamente el siguiente vídeo',
     autoplayCountdown: 'Cuenta atrás para la reproducción automática',
     autoplayCountdownUnit: '{{value}} s',
+    skipSegments: 'Saltar intro, resumen y créditos',
+    skipSegmentsDesc:
+      'Muestra botones para saltarlos y ofrece el siguiente episodio al empezar los créditos, con los tiempos de TheIntroDB',
     cardsPerRow: 'Tarjetas por fila',
     normalizeMultichannel: 'Normalizar el audio multicanal',
     normalizeMultichannelDesc:

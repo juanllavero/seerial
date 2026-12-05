@@ -27,6 +27,8 @@ export interface AppSettings {
   showEndTime: boolean;
   autoplayNext: boolean;
   autoplayCountdown: number;
+  /** Skip buttons for the intro, recap and credits, from TheIntroDB */
+  skipSegments: boolean;
   cardsPerRow: number;
   cardRoundness: CardRoundness;
 
@@ -57,6 +59,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showEndTime: true,
   autoplayNext: true,
   autoplayCountdown: 5,
+  skipSegments: true,
   cardsPerRow: 8,
   cardRoundness: 'rounded-lg',
 

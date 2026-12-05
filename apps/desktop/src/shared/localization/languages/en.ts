@@ -408,6 +408,9 @@ export const en = {
     autoplayNext: 'Auto-play next video',
     autoplayCountdown: 'Auto-play countdown',
     autoplayCountdownUnit: '{{value}} s',
+    skipSegments: 'Skip intro, recap and credits',
+    skipSegmentsDesc:
+      'Shows buttons to skip them and offers the next episode when the credits start, with the times of TheIntroDB',
     cardsPerRow: 'Cards per row',
     normalizeMultichannel: 'Normalize multichannel audio',
     normalizeMultichannelDesc:
