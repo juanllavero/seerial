@@ -2,7 +2,10 @@ import os from 'node:os';
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import ffmpegPath from 'ffmpeg-static';
 import ffprobePath from 'ffprobe-static';
+import logger from '@/utils/logger';
 import { FileSystemServiceImpl } from '../filesystem/FileSystemServiceImpl';
+// Circular on purpose: the fallback uses ffmpeg from here, and is only called once ffprobe fails
+import { probeThroughProxy, withProbeProxy } from './ffprobeFallback';
 
 const fileSystemService = new FileSystemServiceImpl();
 
@@ -192,10 +195,29 @@ export function executeFfmpeg(
 /**
  * Execute ffprobe command and return parsed JSON data
  */
-export function executeFfprobe(
+export async function executeFfprobe(
   filePath: string,
   timeoutMs: number = 10000,
 ): Promise<FfprobeResult> {
+  try {
+    return await runFfprobe(filePath, timeoutMs);
+  } catch (err) {
+    if (!isFfprobeExit(err)) throw err;
+    // ffprobe refuses files with a stream it cannot open, which ffmpeg handles: see the fallback
+    try {
+      return await probeThroughProxy(filePath, (proxyPath) => runFfprobe(proxyPath, timeoutMs));
+    } catch (fallbackError) {
+      logger.warn({ err: fallbackError, filePath }, 'ffprobe fallback failed');
+      throw err;
+    }
+  }
+}
+
+function isFfprobeExit(err: unknown): boolean {
+  return err instanceof Error && err.message.startsWith('ffprobe exited with code');
+}
+
+function runFfprobe(filePath: string, timeoutMs: number): Promise<FfprobeResult> {
   return new Promise((resolve, reject) => {
     let ffprobeProcess: ChildProcess | null = null;
     let stdout = '';
@@ -392,7 +414,28 @@ export function executeFfmpegPipe(
   });
 }
 
-export function executeFfprobeRaw(args: string[], timeoutMs: number = 10000): Promise<string> {
+export async function executeFfprobeRaw(
+  args: string[],
+  timeoutMs: number = 10000,
+): Promise<string> {
+  try {
+    return await runFfprobeRaw(args, timeoutMs);
+  } catch (err) {
+    // The input is the argument after `-i`
+    const inputAt = args.indexOf('-i') + 1;
+    if (!isFfprobeExit(err) || inputAt === 0 || inputAt >= args.length) throw err;
+    try {
+      return await withProbeProxy(args[inputAt], (proxyPath) =>
+        runFfprobeRaw(args.map((arg, i) => (i === inputAt ? proxyPath : arg)), timeoutMs),
+      );
+    } catch (fallbackError) {
+      logger.warn({ err: fallbackError, filePath: args[inputAt] }, 'ffprobe fallback failed');
+      throw err;
+    }
+  }
+}
+
+function runFfprobeRaw(args: string[], timeoutMs: number): Promise<string> {
   return new Promise((resolve, reject) => {
     let ffprobeProcess: ChildProcess | null = null;
     let stdout = '';

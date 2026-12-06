@@ -75,10 +75,15 @@ export const formatDate = (dateString: string): string => {
     return `${month} ${day}, ${year}`;
 };
 
+/** m:ss, or h:mm:ss from one hour on */
 export const formatTime = (time: number) => {
-    const minutes = Math.floor(time / 60);
-    const seconds = Math.floor(time % 60);
-    return `${minutes}:${seconds < 10 ? '0' : ''}${seconds}`;
+    const total = Math.max(0, Math.floor(time));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const seconds = total % 60;
+    const ss = String(seconds).padStart(2, '0');
+    if (hours > 0) return `${hours}:${String(minutes).padStart(2, '0')}:${ss}`;
+    return `${minutes}:${ss}`;
 };
 
 export const formatTimeForView = (time: number) => {
