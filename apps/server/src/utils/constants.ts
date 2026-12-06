@@ -54,5 +54,6 @@ export const audioExtensions = [
   '.wma',
   '.webm',
   '.caf',
+  '.mka',
 ];
 export const imageExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp', '.svg'];

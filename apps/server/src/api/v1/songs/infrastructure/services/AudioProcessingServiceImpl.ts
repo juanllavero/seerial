@@ -32,6 +32,7 @@ export class AudioProcessingServiceImpl implements AudioProcessingServicePort {
       '.wma': 'audio/x-ms-wma',
       '.webm': 'audio/webm',
       '.caf': 'audio/x-caf',
+      '.mka': 'audio/x-matroska',
     };
 
     return typeMap[extension] ?? 'application/octet-stream';
