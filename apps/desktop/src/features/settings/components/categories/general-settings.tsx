@@ -69,13 +69,6 @@ function GeneralSettings() {
 
   return (
     <div className="flex flex-col gap-1">
-      <SettingAction
-        focusKey="settings-general-downloadFolder"
-        label={t('downloadFolder')}
-        description={t('downloadFolderDesc')}
-        value={downloadFolder}
-        onPress={() => void chooseDownloadFolder()}
-      />
       <SettingSelect
         focusKey="settings-general-language"
         label={t('language')}
@@ -167,6 +160,13 @@ function GeneralSettings() {
           { label: t('cardRoundnessExtraLarge'), value: 'rounded-3xl' },
         ]}
         onChange={(v) => updateSetting('cardRoundness', v as CardRoundness)}
+      />
+      <SettingAction
+        focusKey="settings-general-downloadFolder"
+        label={t('downloadFolder')}
+        description={t('downloadFolderDesc')}
+        value={downloadFolder}
+        onPress={() => void chooseDownloadFolder()}
       />
     </div>
   );
