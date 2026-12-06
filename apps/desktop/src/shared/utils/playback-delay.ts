@@ -72,9 +72,9 @@ export function cancelPlaybackHold(): void {
 }
 
 /** Call before loading a file that is going to be played: nothing sounds until it is started. */
-export async function preparePlaybackHold(): Promise<void> {
+export async function preparePlaybackHold({ warmUp = true } = {}): Promise<void> {
   cancelPlaybackHold();
-  const enabled = getDelayMs() > 0;
+  const enabled = warmUp && getDelayMs() > 0;
   // The audio output stays open when going back, so the receiver does not have to switch again
   await invoke('set_audio_stream_silence', { enabled }).catch(console.error);
   if (enabled) await invoke('pause');
@@ -85,12 +85,16 @@ export async function preparePlaybackHold(): Promise<void> {
  * call during the warm-up starts it over, and only the last one goes back.
  *
  * @param onlyIfFormatChanges skips the warm-up when the output keeps the format of the last one
+ * @param warmUp false plays without any warm-up (content that does not make the receiver switch)
  * @returns false when it was replaced or cancelled
  */
-export async function playAfterDelay({ onlyIfFormatChanges = false } = {}): Promise<boolean> {
+export async function playAfterDelay({
+  onlyIfFormatChanges = false,
+  warmUp = true,
+} = {}): Promise<boolean> {
   currentHold += 1;
   const hold = currentHold;
-  const delay = getDelayMs();
+  const delay = warmUp ? getDelayMs() : 0;
 
   if (delay <= 0) {
     await invoke('play');

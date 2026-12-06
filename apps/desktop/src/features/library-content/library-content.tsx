@@ -176,6 +176,8 @@ function LibraryContent({
   const itemsPerRow = useSettingsStore((s) => s.settings.cardsPerRow);
   const showWatchIndicator = useSettingsStore((s) => s.settings.watchedIndicator);
   const isMusicLibrary = libraryType === LibraryTypes.MUSIC;
+  // In music the menu only has the reorder mode, which is for administrators
+  const canOpenMenu = isAdmin || !isMusicLibrary;
   const finalItemsPerRow = isMusicLibrary ? itemsPerRow - 1 : itemsPerRow; // Music libraries have smaller cards, so we can fit more in the same space.
   const cardWidth = `calc((100% - ${(finalItemsPerRow - 1) * GRID_GAP_REM}rem) / ${finalItemsPerRow})`;
   const defaultImageSrc = isMusicLibrary ? '/img/songDefault.png' : '/img/fileNotFound.jpg';
@@ -387,7 +389,7 @@ function LibraryContent({
                 handleAction(item);
               }
             }}
-            onLongPress={isReorderingMode ? undefined : () => handleLongPress(item)}
+            onLongPress={isReorderingMode || !canOpenMenu ? undefined : () => handleLongPress(item)}
             isReordering={isItemReordering}
             reorderingArrows={reorderingArrows}
             onReorderMove={isItemReordering ? (dir) => handleReorderMove(item.id, dir) : undefined}
@@ -403,6 +405,7 @@ function LibraryContent({
       handleFocus,
       handleAction,
       handleLongPress,
+      canOpenMenu,
       handleExitReorder,
       handleReorderMove,
       isReorderingMode,
@@ -431,30 +434,26 @@ function LibraryContent({
           title={contextMenuItem.title}
           previousFocusKey={previousFocusKey}
           onClose={() => dispatch({ type: 'close-context-menu' })}
-          items={
-            isMusicLibrary && !onReorder
+          items={[
+            ...(isAdmin
+              ? [
+                  {
+                    label: t('reorderMode'),
+                    action: () => {
+                      dispatch({ type: 'enter-reorder-mode', itemId: contextMenuItem.id });
+                    },
+                  },
+                ]
+              : []),
+            ...(isMusicLibrary
               ? []
               : [
-                  ...(isAdmin
-                    ? [
-                        {
-                          label: t('reorderMode'),
-                          action: () => {
-                            dispatch({ type: 'enter-reorder-mode', itemId: contextMenuItem.id });
-                          },
-                        },
-                      ]
-                    : []),
-                  ...(isMusicLibrary
-                    ? []
-                    : [
-                        {
-                          label: t('markAsWatched'),
-                          action: () => handleMarkWatched(contextMenuItem, true),
-                        },
-                      ]),
-                ]
-          }
+                  {
+                    label: t('markAsWatched'),
+                    action: () => handleMarkWatched(contextMenuItem, true),
+                  },
+                ]),
+          ]}
         />
       )}
     </Page>

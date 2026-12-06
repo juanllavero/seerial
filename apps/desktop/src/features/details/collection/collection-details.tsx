@@ -1,5 +1,9 @@
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
-import { useGetCollectionContent, useGetCollectionMusicExtras } from '@seerial/api';
+import {
+  useGetCollectionContent,
+  useGetCollectionMusicExtras,
+  useReorderCollectionContent,
+} from '@seerial/api';
 import {
   type Collection,
   type DetailsData,
@@ -7,8 +11,10 @@ import {
   type LibraryType,
   LibraryTypes,
 } from '@seerial/domain';
+import { useIsAdmin } from '@seerial/hooks';
 import { useDataStore, useGradientStore } from '@seerial/stores';
-import { memo, useEffect, useMemo, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { shallow } from 'zustand/shallow';
@@ -17,8 +23,9 @@ import BackgroundImage from '@/shared/components/backgrounds/background-image';
 import { NavigationScrollView } from '@/shared/components/navigation';
 import Page from '@/shared/components/page';
 import { ListTitle, Subtitle, Tertiary } from '@/shared/components/text';
+import CardContextMenu from '@/shared/components/ui/card-context-menu';
 import CollageImage from '@/shared/components/ui/collage-image';
-import ContentCard from '@/shared/components/ui/content-card';
+import ContentCard, { type ReorderingArrows } from '@/shared/components/ui/content-card';
 import FlexBox from '@/shared/components/ui/flex-box';
 import Image from '@/shared/components/ui/image';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
@@ -249,6 +256,54 @@ function buildContentCardArrowHandler(
   };
 }
 
+type ContentKey = keyof CollectionContentData;
+
+const CONTENT_KEY_BY_TYPE: Record<string, ContentKey> = {
+  movie: 'movies',
+  series: 'series',
+  album: 'albums',
+};
+
+function applyOrderOverride(
+  content: CollectionContentData,
+  override: Partial<Record<ContentKey, string[]>>,
+): CollectionContentData {
+  const sortBy = (items: LibraryItem[], ids: string[] | undefined) => {
+    if (!ids) return items;
+    const position = new Map(ids.map((id, index) => [id, index]));
+    return [...items].sort(
+      (a, b) => (position.get(a.id) ?? ids.length) - (position.get(b.id) ?? ids.length),
+    );
+  };
+  return {
+    movies: sortBy(content.movies, override.movies),
+    series: sortBy(content.series, override.series),
+    albums: sortBy(content.albums, override.albums),
+  };
+}
+
+/**
+ * Centers a card in its own horizontal list. `scrollIntoView` is not used because it also scrolls
+ * the ancestors, which would slide the page to the related content.
+ */
+function centerInHorizontalList(focusKey: string) {
+  const card = document.querySelector<HTMLElement>(`[data-focus-key="${focusKey}"]`);
+  const list = card?.closest<HTMLElement>('.overflow-x-auto');
+  if (!card || !list) return;
+
+  const cardRect = card.getBoundingClientRect();
+  const listRect = list.getBoundingClientRect();
+  const cardLeft = cardRect.left - listRect.left + list.scrollLeft;
+  const target = cardLeft - (list.clientWidth - card.offsetWidth) / 2;
+  const maxScroll = list.scrollWidth - list.clientWidth;
+  list.scrollTo({ left: Math.min(Math.max(0, target), maxScroll), behavior: 'smooth' });
+}
+
+function getReorderingArrows(items: LibraryItem[], itemId: string): ReorderingArrows {
+  const index = items.findIndex((item) => item.id === itemId);
+  return { up: false, down: false, left: index > 0, right: index < items.length - 1 };
+}
+
 interface CollectionDetailsProps {
   collectionId: string;
   collection: Collection | undefined;
@@ -317,9 +372,29 @@ function CollectionDetailsContent({
   );
   useKeyboardBack();
 
-  const { data: collectionContent } = useGetCollectionContent<CollectionContentData>(collectionId, {
+  const isAdmin = useIsAdmin();
+  const queryClient = useQueryClient();
+  const { mutateAsync: reorderContent } = useReorderCollectionContent(collectionId);
+  const { data: fetchedContent } = useGetCollectionContent<CollectionContentData>(collectionId, {
     enabled: !!collectionId,
   });
+  // Order chosen by the user, shown at once while the server saves it
+  const [orderOverride, setOrderOverride] = useState<Partial<Record<ContentKey, string[]>>>({});
+  const [reordering, setReordering] = useState<{ itemId: string } | null>(null);
+  const [menuItem, setMenuItem] = useState<{ item: LibraryItem; previousFocusKey: string } | null>(
+    null,
+  );
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset when the collection changes
+  useEffect(() => {
+    setOrderOverride({});
+    setReordering(null);
+  }, [collectionId]);
+
+  const collectionContent = useMemo(
+    () => (fetchedContent ? applyOrderOverride(fetchedContent, orderOverride) : fetchedContent),
+    [fetchedContent, orderOverride],
+  );
 
   const { data: musicExtras } = useGetCollectionMusicExtras<MusicExtra[]>(collectionId, {
     enabled: !!collectionId && libraryType === LibraryTypes.MUSIC,
@@ -339,6 +414,80 @@ function CollectionDetailsContent({
     () => buildOrderedSections(libraryType, sectionsByKey, singles, t),
     [libraryType, sectionsByKey, singles, t],
   );
+
+  // The cards are memoized and keep the handler of their last render: read the latest state
+  // from refs so that consecutive moves always start from the order already shown
+  const collectionContentRef = useRef(collectionContent);
+  collectionContentRef.current = collectionContent;
+  const orderedSectionsRef = useRef(orderedSections);
+  orderedSectionsRef.current = orderedSections;
+
+  const handleReorderMove = useCallback(
+    async (itemId: string, direction: 'left' | 'right') => {
+      const content = collectionContentRef.current;
+      const section = orderedSectionsRef.current.find((candidate) =>
+        candidate.items.some((item) => item.id === itemId),
+      );
+      if (!content || !section) return;
+
+      const contentKey = CONTENT_KEY_BY_TYPE[section.itemType];
+      const full = content[contentKey];
+      const sectionIds = new Set(section.items.map((item) => item.id));
+      const sectionIndex = section.items.findIndex((item) => item.id === itemId);
+      const targetIndex = direction === 'left' ? sectionIndex - 1 : sectionIndex + 1;
+      if (targetIndex < 0 || targetIndex >= section.items.length) return;
+
+      // The section may be a part of the albums (singles): swap inside it, keep the rest in place
+      const reorderedSection = [...section.items];
+      [reorderedSection[sectionIndex], reorderedSection[targetIndex]] = [
+        reorderedSection[targetIndex],
+        reorderedSection[sectionIndex],
+      ];
+      let next = 0;
+      const nextFull = full.map((item) =>
+        sectionIds.has(item.id) ? reorderedSection[next++] : item,
+      );
+
+      // Updated now, not at the next render, so a quick second move sees it
+      const nextContent = { ...content, [contentKey]: nextFull };
+      collectionContentRef.current = nextContent;
+      orderedSectionsRef.current = orderedSectionsRef.current.map((candidate) =>
+        candidate === section ? { ...candidate, items: reorderedSection } : candidate,
+      );
+      setOrderOverride((current) => ({ ...current, [contentKey]: nextFull.map((item) => item.id) }));
+
+      // Keep the moved card in view once it has its new place in the list
+      const focusKey = `${section.key}-${itemId}`;
+      setTimeout(() => centerInHorizontalList(focusKey), 50);
+
+      try {
+        await reorderContent({
+          orderedItems: nextFull.map((item) => ({ id: item.id, type: item.type })),
+        });
+      } catch (error) {
+        console.error('Error reordering collection items:', error);
+      }
+    },
+    [reorderContent],
+  );
+
+  // The saved order is fetched again once the reorder mode ends, not after every move
+  const wasReorderingRef = useRef(false);
+  useEffect(() => {
+    if (reordering) {
+      wasReorderingRef.current = true;
+    } else if (wasReorderingRef.current) {
+      wasReorderingRef.current = false;
+      void queryClient.invalidateQueries({ queryKey: ['collections'] });
+    }
+  }, [reordering, queryClient]);
+
+  useKeyboardBack({
+    enabled: !!reordering,
+    navigateOnBack: false,
+    capture: true,
+    preAction: () => setReordering(null),
+  });
 
   const firstFocusedElementId = useMemo(
     () => getFirstFocusedElementId(orderedSections, musicExtras),
@@ -530,7 +679,35 @@ function CollectionDetailsContent({
                       hasRelatedContent,
                       navigateToRelated,
                     )}
+                    onLongPress={
+                      isAdmin && !reordering
+                        ? () =>
+                            setMenuItem({
+                              item,
+                              previousFocusKey: `${section.key}-${item.id}`,
+                            })
+                        : undefined
+                    }
+                    isReordering={reordering?.itemId === item.id}
+                    reorderingArrows={
+                      reordering?.itemId === item.id
+                        ? getReorderingArrows(section.items, item.id)
+                        : undefined
+                    }
+                    onReorderMove={
+                      reordering?.itemId === item.id
+                        ? (direction) => {
+                            if (direction === 'left' || direction === 'right') {
+                              void handleReorderMove(item.id, direction);
+                            }
+                          }
+                        : undefined
+                    }
                     action={() => {
+                      if (reordering) {
+                        if (reordering.itemId === item.id) setReordering(null);
+                        return;
+                      }
                       navigate(`/details/${section.itemType}/${item.id}`, {
                         state: {
                           cachedDetails: item.details,
@@ -596,6 +773,19 @@ function CollectionDetailsContent({
           </FlexBox>
         )}
       </NavigationScrollView>
+      {menuItem && (
+        <CardContextMenu
+          title={menuItem.item.title}
+          previousFocusKey={menuItem.previousFocusKey}
+          onClose={() => setMenuItem(null)}
+          items={[
+            {
+              label: t('reorderMode'),
+              action: () => setReordering({ itemId: menuItem.item.id }),
+            },
+          ]}
+        />
+      )}
     </Page>
   );
 }

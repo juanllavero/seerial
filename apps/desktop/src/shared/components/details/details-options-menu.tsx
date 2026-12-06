@@ -38,6 +38,8 @@ interface DetailsOptionsMenuProps {
   video: Video | null | undefined;
   preferences: PlayBackConfig;
   actions?: DetailsOptionsAction[];
+  /** Opens the screen with the full information of the item. */
+  onShowMoreInfo?: () => void;
   /** The video with its new track choice, so the screen can show it at once. */
   onVideoChange: (video: Video) => void;
   onClose: () => void;
@@ -57,6 +59,7 @@ function DetailsOptionsMenu({
   video,
   preferences,
   actions = [],
+  onShowMoreInfo,
   onVideoChange,
   onClose,
 }: DetailsOptionsMenuProps) {
@@ -114,6 +117,17 @@ function DetailsOptionsMenu({
   };
 
   const mainRows: Row[] = [
+    ...(onShowMoreInfo
+      ? [
+          {
+            label: t('moreInfo'),
+            onClick: () => {
+              onClose();
+              onShowMoreInfo();
+            },
+          },
+        ]
+      : []),
     ...(audioTracks.length > 0
       ? [
           {

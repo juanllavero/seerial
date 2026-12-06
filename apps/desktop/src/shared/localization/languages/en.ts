@@ -291,6 +291,7 @@ export const en = {
     markSeriesWatched: 'Mark series as watched',
     trackNumber: 'Track {{number}}',
     options: 'Options',
+    moreInfo: 'More information',
     changeWithArrows: 'Change each value with ← →',
     color: 'Color',
     size: 'Size',

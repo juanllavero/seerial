@@ -48,6 +48,7 @@ function MovieDetails({ movie, isLoading, details, collectionId, libraryType }: 
   const [resolvedVideoData, setResolvedVideoData] = useState<Map<string, Video>>(new Map());
   const [isBackgroundVideoVisible, setIsBackgroundVideoVisible] = useState(false);
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
+  const [moreInfoRequest, setMoreInfoRequest] = useState(0);
   const backgroundImageSrc = details?.backgroundSrc ?? movie?.backgroundSrc ?? movie?.coverSrc;
   const queryClient = useQueryClient();
   const { currentUser } = useServerStore(
@@ -216,6 +217,7 @@ function MovieDetails({ movie, isLoading, details, collectionId, libraryType }: 
           handlePlay={handlePlay}
           handlePlayFromStart={handlePlayFromStart}
           handleMarkWatched={handleMarkWatched}
+          moreInfoRequest={moreInfoRequest}
           handleMoreOptions={() => setIsOptionsOpen(true)}
           displayOptions={{
             isWatched,
@@ -236,6 +238,7 @@ function MovieDetails({ movie, isLoading, details, collectionId, libraryType }: 
             label,
             run: async () => run(),
           }))}
+          onShowMoreInfo={() => setMoreInfoRequest((request) => request + 1)}
           onVideoChange={(video) =>
             setResolvedVideoData((prev) => new Map(prev).set(video.id, video))
           }
