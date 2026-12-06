@@ -7,6 +7,7 @@ import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from 'lucide
 import { memo, useCallback, useEffect, useRef } from 'react';
 import { shallow } from 'zustand/shallow';
 import { useSettingsStore } from '@/shared/stores';
+import DolbyAtmosBadge from './dolby-atmos-badge';
 import FlexBox from './flex-box';
 import Image from './image';
 import WatchProgressBar from './watch-progress-bar';
@@ -64,6 +65,8 @@ interface CardProps {
   /** Shows a tick instead of the remaining items. */
   watched?: boolean;
   showRemainingItems?: boolean;
+  /** Shows the Dolby Atmos logo in the bottom left corner. */
+  hasDolbyAtmos?: boolean;
   /** When provided, holding Enter triggers this callback instead of immediate action on press. */
   onLongPress?: () => void;
   /** Activates reorder mode visual treatment (scale + colored border + chevrons). */
@@ -95,6 +98,7 @@ function ContentCard({
   remainingItems,
   watched = false,
   showRemainingItems = true,
+  hasDolbyAtmos = false,
   onLongPress,
   isReordering = false,
   reorderingArrows,
@@ -274,6 +278,12 @@ function ContentCard({
             <div className={CARD_BADGE_CLASS}>{remainingItems}</div>
           )}
 
+          {hasDolbyAtmos && (
+            <div className="absolute bottom-[0.4dvh] left-[0.4dvh] flex items-center justify-center rounded-md bg-black/60 px-[0.6dvh] py-[0.4dvh] text-white">
+              <DolbyAtmosBadge height="1.6dvh" />
+            </div>
+          )}
+
           {/* Reorder direction arrows */}
           {isReordering && (
             <>
@@ -341,6 +351,7 @@ export default memo(
     prev.watched === next.watched &&
     prev.remainingItems === next.remainingItems &&
     prev.showRemainingItems === next.showRemainingItems &&
+    prev.hasDolbyAtmos === next.hasDolbyAtmos &&
     prev.noInfo === next.noInfo &&
     prev.defaultImageSrc === next.defaultImageSrc &&
     !prev.onLongPress === !next.onLongPress &&

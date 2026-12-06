@@ -28,6 +28,8 @@ export interface LibraryItem {
     order: number;
     watched: boolean;
     remainingItems: number;
+    /** Albums only: at least one of their songs is Dolby Atmos. */
+    hasDolbyAtmos?: boolean;
     analyzingFiles: boolean;
     type: ItemType;
     details: DetailsData | null;

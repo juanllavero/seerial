@@ -507,6 +507,7 @@ function CollectionDetailsContent({
                     customKey={`${section.key}-${item.id}`}
                     title={item.title}
                     subtitle={item.years}
+                    hasDolbyAtmos={section.itemType === 'album' && !!item.hasDolbyAtmos}
                     imgSrc={
                       item.images && item.images.length === 1
                         ? item.images[0]
