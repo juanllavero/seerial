@@ -1,18 +1,23 @@
-import {
-  getSignedVideoStreamUrlPassthrough,
-  useGetVideo,
-  useUpdateVideoWatchState,
-} from '@seerial/api';
+import { useGetVideo, useUpdateVideoWatchState } from '@seerial/api';
 import type { Video } from '@seerial/domain';
 import { useServerStore } from '@seerial/stores';
 import { useQueryClient } from '@tanstack/react-query';
-import { memo, useCallback, useEffect, useReducer, useRef } from 'react';
+import { memo, useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { useSeriesDetailsFocusStore } from '@/features/details/series/stores/series-details-focus.store';
+import { downloadedVideo, useDownloadsStore } from '@/features/downloads/catalog';
+import LocalScope from '@/features/downloads/components/local-scope';
+import { isLocalScreen } from '@/features/downloads/scope';
 import { VideoPlayer } from '@/features/video-player';
 import { useMpvPlayer } from '@/features/video-player/hooks/use-mpv-player';
 import { useNextEpisode } from '@/features/video-player/hooks/use-next-episode';
+import {
+  type PlaybackDelivery,
+  usePlaybackDelivery,
+} from '@/features/video-player/hooks/use-playback-delivery';
 import { useTrackSelection } from '@/features/video-player/hooks/use-track-selection';
+import type { PlaybackProblem } from '@/features/video-player/utils/adaptive-playback';
 import { resolveResumePosition } from '@/features/video-player/utils/resume-position';
 import AppAlertDialog from '@/shared/components/app-alert-dialog';
 import {
@@ -70,7 +75,9 @@ function useVideoPlayerPageController({
   fromStart,
   onPlaybackFinished,
   reapplyAppSettings,
+  delivery,
 }: {
+  delivery: PlaybackDelivery;
   video?: Video;
   loadingVideo: boolean;
   serverUrl: string;
@@ -113,6 +120,14 @@ function useVideoPlayerPageController({
   const lastRecoveryPositionRef = useRef(0);
   // Set once playback was handed over to another video: nothing may touch mpv any more
   const leavingRef = useRef(false);
+  // The user left the page: a fallback or a restart in progress must not load anything else
+  const unmountedRef = useRef(false);
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+    };
+  }, []);
   const onPlaybackFinishedRef = useRef(onPlaybackFinished);
   onPlaybackFinishedRef.current = onPlaybackFinished;
   // Through a ref: a settings change must not reload the video
@@ -138,25 +153,12 @@ function useVideoPlayerPageController({
     [currentUserId, fromStart],
   );
 
-  const getSignedStreamUrl = useCallback(
-    async (videoToPlay: Video) => {
-      const url = await getSignedVideoStreamUrlPassthrough({
-        filePath: videoToPlay.fileSrc,
-        expiresIn: '2m',
-      });
-      // The server answers with an empty URL when the file is unknown or not accessible
-      if (!url) throw new Error('The server did not provide a stream URL for this video');
-      return `${serverUrl}${url}`;
-    },
-    [serverUrl],
-  );
-
   const loadVideo = useCallback(
     async (videoToPlay: Video, resumeAt = 0): Promise<boolean> => {
       setPlayerViewState({ isPlayerLoading: true, isPlaybackBuffering: false });
 
       try {
-        const url = await getSignedStreamUrl(videoToPlay);
+        const url = await delivery.open(videoToPlay);
         await preparePlaybackHold();
         const [_, ready] = await Promise.all([mpv.loadUrl(url), mpv.waitForReady(LOAD_TIMEOUT_MS)]);
         if (!ready) {
@@ -173,6 +175,7 @@ function useVideoPlayerPageController({
 
         lastKnownPositionRef.current = resumeAt;
         lastPlayingPositionRef.current = resumeAt;
+        delivery.reset();
         setPlayerViewState({
           videoLoaded: true,
           isPlayerLoading: false,
@@ -191,7 +194,30 @@ function useVideoPlayerPageController({
         }
       }
     },
-    [getSignedStreamUrl, mpv.loadUrl, mpv.waitForReady, mpv.seekToKeyframe],
+    [delivery.open, delivery.reset, mpv.loadUrl, mpv.waitForReady, mpv.seekToKeyframe],
+  );
+
+  /** A new mpv instance: a failed load ends the current one, and loading twice broke macOS. */
+  const resetPlayer = useCallback(async () => {
+    await mpv.stop();
+    await mpv.embedMpv();
+    await reapplyAppSettingsRef.current();
+  }, [mpv.stop, mpv.embedMpv]);
+
+  /** Loads the video, moving to a converted stream while it fails (only without Direct Play). */
+  const loadWithFallback = useCallback(
+    async (videoToPlay: Video, resumeAt = 0): Promise<boolean> => {
+      const attempt = async (): Promise<boolean> => {
+        if (await loadVideo(videoToPlay, resumeAt)) return true;
+        // A refused session (server busy, user not allowed) would only be refused again
+        const left = leavingRef.current || unmountedRef.current;
+        if (left || delivery.refusedRef.current || !delivery.downgrade('load')) return false;
+        await resetPlayer();
+        return attempt();
+      };
+      return attempt();
+    },
+    [loadVideo, resetPlayer, delivery.downgrade, delivery.refusedRef],
   );
 
   useEffect(() => {
@@ -226,7 +252,7 @@ function useVideoPlayerPageController({
   }, [videoLoaded, video, currentUserId, updateWatchState]);
 
   useEffect(() => {
-    if (!video || !serverUrl) {
+    if (!video || (!serverUrl && !downloadedVideo(video.id))) {
       return;
     }
 
@@ -248,7 +274,7 @@ function useVideoPlayerPageController({
       if (cancelled) return;
 
       const initialPosition = getInitialPlaybackPosition(video);
-      const loaded = await loadVideo(video, initialPosition);
+      const loaded = await loadWithFallback(video, initialPosition);
 
       if (cancelled || loaded) {
         return;
@@ -262,33 +288,64 @@ function useVideoPlayerPageController({
     return () => {
       cancelled = true;
     };
-  }, [video?.id, video?.fileSrc, serverUrl, getInitialPlaybackPosition, loadVideo, video]);
+  }, [video?.id, video?.fileSrc, serverUrl, getInitialPlaybackPosition, loadWithFallback, video]);
 
-  const attemptPlaybackRecovery = useCallback(async () => {
-    if (!video) {
-      return;
-    }
+  /**
+   * Loads the video again where it was. With `fresh`, on a new mpv instance (the delivery or the
+   * audio changed); without it, as a recovery of the current one.
+   */
+  const reloadPlayback = useCallback(
+    async (fresh: boolean) => {
+      // One reload at a time: overlapping ones would recreate mpv under each other
+      if (!video || leavingRef.current || playbackRecoveryInFlightRef.current) return;
 
-    playbackRecoveryInFlightRef.current = true;
-    setPlayerViewState({
-      isRecoveringPlaybackError: true,
-      isPlayerLoading: true,
-      videoLoaded: false,
-    });
-
-    const recovered = await loadVideo(video, lastKnownPositionRef.current);
-
-    playbackRecoveryInFlightRef.current = false;
-
-    if (!recovered) {
+      playbackRecoveryInFlightRef.current = true;
       setPlayerViewState({
-        errorMode: 'playback',
-        isRecoveringPlaybackError: false,
-        isPlaybackBuffering: false,
-        isErrorDialogOpen: true,
+        isRecoveringPlaybackError: true,
+        isPlayerLoading: true,
+        videoLoaded: false,
       });
-    }
-  }, [loadVideo, video]);
+
+      const position = lastKnownPositionRef.current;
+      if (fresh) await resetPlayer();
+      if (unmountedRef.current) return;
+      let recovered = fresh
+        ? await loadWithFallback(video, position)
+        : await loadVideo(video, position);
+
+      // The original file cannot be reopened: try a converted stream
+      if (!recovered && !fresh && !unmountedRef.current && delivery.downgrade('load')) {
+        await resetPlayer();
+        recovered = await loadWithFallback(video, position);
+      }
+
+      playbackRecoveryInFlightRef.current = false;
+
+      if (!recovered) {
+        setPlayerViewState({
+          errorMode: 'playback',
+          isRecoveringPlaybackError: false,
+          isPlaybackBuffering: false,
+          isErrorDialogOpen: true,
+        });
+      }
+    },
+    [video, loadVideo, loadWithFallback, resetPlayer, delivery.downgrade],
+  );
+
+  const attemptPlaybackRecovery = useCallback(() => reloadPlayback(false), [reloadPlayback]);
+
+  /** The connection or the device cannot keep up: ask the server for something lighter. */
+  const adaptDelivery = useCallback(
+    async (problem: PlaybackProblem) => {
+      // A transcode only needs other segments; anything else is another stream to load
+      if (problem === 'bandwidth' && (await delivery.lower())) return;
+      if (delivery.downgrade(problem)) await reloadPlayback(true);
+    },
+    [delivery.lower, delivery.downgrade, reloadPlayback],
+  );
+
+  const restartPlayback = useCallback(() => reloadPlayback(true), [reloadPlayback]);
 
   /** Returns true when mpv hit EOF before the real end and the situation was handled here. */
   const handlePrematureEof = useCallback(
@@ -299,6 +356,11 @@ function useVideoPlayerPageController({
       }
 
       if (prematureEofRetriesRef.current >= MAX_PREMATURE_EOF_RETRIES) {
+        if (delivery.downgrade('load')) {
+          prematureEofRetriesRef.current = 0;
+          await reloadPlayback(true);
+          return true;
+        }
         setPlayerViewState({
           errorMode: 'playback',
           isPlaybackBuffering: false,
@@ -313,7 +375,7 @@ function useVideoPlayerPageController({
       await attemptPlaybackRecovery();
       return true;
     },
-    [attemptPlaybackRecovery],
+    [attemptPlaybackRecovery, reloadPlayback, delivery.downgrade],
   );
 
   /** Remembers where playback really is (never the EOF jump of a failed seek) and re-arms the retries. */
@@ -363,6 +425,17 @@ function useVideoPlayerPageController({
 
       const buffering = playbackStatus.pausedForCache || playbackStatus.seeking;
       setPlayerViewState({ isPlaybackBuffering: buffering });
+
+      const detected = delivery.monitor.sample(playbackStatus);
+      if (detected) {
+        await adaptDelivery(detected);
+        return;
+      }
+
+      // Not awaited: measuring takes seconds and the health checks go on meanwhile
+      void delivery.supervise(playbackStatus).then((reload) => {
+        if (reload && !leavingRef.current) void reloadPlayback(true);
+      });
     } catch (error) {
       console.error('Playback health check failed:', error);
       setPlayerViewState({ isPlaybackBuffering: false });
@@ -370,7 +443,16 @@ function useVideoPlayerPageController({
     } finally {
       healthCheckInFlightRef.current = false;
     }
-  }, [attemptPlaybackRecovery, handlePrematureEof, trackPlaybackPosition, mpv.getPlaybackStatus]);
+  }, [
+    attemptPlaybackRecovery,
+    adaptDelivery,
+    reloadPlayback,
+    delivery.monitor,
+    delivery.supervise,
+    handlePrematureEof,
+    trackPlaybackPosition,
+    mpv.getPlaybackStatus,
+  ]);
 
   useEffect(() => {
     if (!videoLoaded || isErrorDialogOpen) {
@@ -508,7 +590,7 @@ function useVideoPlayerPageController({
 
     const retryPosition =
       errorMode === 'playback' ? lastKnownPositionRef.current : getInitialPlaybackPosition(video);
-    const loaded = await loadVideo(video, retryPosition);
+    const loaded = await loadWithFallback(video, retryPosition);
 
     if (!loaded) {
       setPlayerViewState({ isErrorDialogOpen: true });
@@ -519,7 +601,7 @@ function useVideoPlayerPageController({
   }, [
     errorMode,
     getInitialPlaybackPosition,
-    loadVideo,
+    loadWithFallback,
     video,
     mpv.stop,
     mpv.embedMpv,
@@ -538,15 +620,20 @@ function useVideoPlayerPageController({
     !isErrorDialogOpen && (isPlayerLoading || isPlaybackBuffering || !videoLoaded);
   const shouldUseBlackLoadingBackdrop = !videoLoaded || showInitialLoadingBackdrop;
 
-  const handleSeekCommitted = useCallback((position: number) => {
-    if (typeof position !== 'number' || !Number.isFinite(position) || position < 0) {
-      return;
-    }
+  const handleSeekCommitted = useCallback(
+    (position: number) => {
+      if (typeof position !== 'number' || !Number.isFinite(position) || position < 0) {
+        return;
+      }
 
-    lastSeekedAtRef.current = Date.now();
-    lastKnownPositionRef.current = position;
-    lastPlayingPositionRef.current = position;
-  }, []);
+      lastSeekedAtRef.current = Date.now();
+      lastKnownPositionRef.current = position;
+      lastPlayingPositionRef.current = position;
+      // Buffering after a seek says nothing about the connection
+      delivery.settle();
+    },
+    [delivery.settle],
+  );
 
   return {
     isPageLoading: !video || loadingVideo,
@@ -562,6 +649,7 @@ function useVideoPlayerPageController({
     markCurrentAsWatched,
     openOtherVideo,
     closePlayer,
+    restartPlayback,
   };
 }
 
@@ -569,19 +657,24 @@ function VideoPlayerPage() {
   const { videoId } = useParams();
   const navigate = useNavigate();
   const fromStart = !!useLocation().state?.fromStart;
-  const { serverUrl, currentUserId } = useServerStore((state) => ({
+  const { serverUrl, sessionUserId } = useServerStore((state) => ({
     serverUrl: state.selectedServer?.url ?? '',
-    currentUserId: state.currentUser?.id,
+    sessionUserId: state.currentUser?.id,
   }));
+  // Without a session, a downloaded video keeps the progress of the last user
+  const lastUserId = useDownloadsStore((state) => state.catalog.lastUserId);
+  const currentUserId = sessionUserId ?? lastUserId;
 
   const reapplyAppSettings = useAppSettingsMpv();
+  const delivery = usePlaybackDelivery(serverUrl);
+  const { t } = useTranslation();
 
   const {
     data: video,
     isLoading: loadingVideo,
     isError: videoFailedToLoad,
   } = useGetVideo<Video>(videoId ?? '', {
-    enabled: !!videoId && serverUrl !== '',
+    enabled: !!videoId && (serverUrl !== '' || !!downloadedVideo(videoId)),
   });
   const nextEpisode = useNextEpisode(video);
   const autoplayNext = useSettingsStore((state) => state.settings.autoplayNext);
@@ -624,7 +717,9 @@ function VideoPlayerPage() {
     markCurrentAsWatched,
     openOtherVideo,
     closePlayer,
+    restartPlayback,
   } = useVideoPlayerPageController({
+    delivery,
     video,
     loadingVideo,
     serverUrl,
@@ -638,7 +733,10 @@ function VideoPlayerPage() {
   openOtherVideoRef.current = openOtherVideo;
   closePlayerRef.current = closePlayer;
 
-  const trackSelection = useTrackSelection(video, videoLoaded);
+  const trackSelection = useTrackSelection(video, videoLoaded, delivery, restartPlayback);
+  const refusedMessage =
+    (delivery.refusedRef.current === 429 && t('playbackServerBusy')) ||
+    (delivery.refusedRef.current === 403 && t('playbackTranscodingNotAllowed'));
 
   if (!video && videoFailedToLoad) {
     // Unknown id, no access or server error: never leave the user on an endless spinner
@@ -676,9 +774,10 @@ function VideoPlayerPage() {
         subtitle={errorMode === 'playback' ? 'Playback interrupted' : 'Unable to start playback'}
         title="Video could not be loaded"
         description={
-          errorMode === 'playback'
+          refusedMessage ||
+          (errorMode === 'playback'
             ? 'Playback failed while the video was running. We tried to recover your session and could not continue streaming.'
-            : 'We could not load this video in time. Please check your connection or try again.'
+            : 'We could not load this video in time. Please check your connection or try again.')
         }
         secondaryAction={{
           label: 'Go back',
@@ -707,7 +806,13 @@ function VideoPlayerPage() {
 /** A new video is a new page: its player state starts from scratch, as when opened from the app. */
 function VideoPlayerRoute() {
   const { videoId } = useParams();
-  return <VideoPlayerPage key={videoId} />;
+  const { pathname } = useLocation();
+  // A downloaded video is played with its own data: tracks and progress of the local file.
+  // Decided once per video: finishing a download must not remount the player
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the path only changes with the video
+  const local = useMemo(() => isLocalScreen(pathname), [videoId]);
+  const page = <VideoPlayerPage key={videoId} />;
+  return local ? <LocalScope key={videoId}>{page}</LocalScope> : page;
 }
 
 export default memo(VideoPlayerRoute);

@@ -1,6 +1,7 @@
 import { getAuthToken } from '@seerial/api';
 import { useServerStore } from '@seerial/stores';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
+import { getCatalog } from '@/features/downloads/catalog';
 
 /**
  * Valid TMDB CDN image size tokens.
@@ -64,6 +65,10 @@ export function getImageSrc(
   { tmdbSize = 'original', transparent = false }: ImageSourceOptions = {},
 ): string | undefined {
   if (!url) return undefined;
+
+  // The copy kept with a download, there with or without connection
+  const downloaded = getCatalog().images[url];
+  if (downloaded) return convertFileSrc(downloaded, 'seerial-dl');
 
   if (url.startsWith('http')) {
     if (!url.startsWith(TMDB_IMAGE_BASE)) return url;

@@ -6,11 +6,13 @@ import ChapterList from '@/features/video-player/components/chapter-list';
 import Controls from '@/features/video-player/components/controls/controls';
 import VolumeIndicator from '@/features/video-player/components/controls/volume-slider';
 import NextEpisodeCard from '@/features/video-player/components/next-episode-card';
+import SkipSegmentButton from '@/features/video-player/components/skip-segment-button';
 import {
   useChapterThumbnails,
   usePlaybackPosition,
 } from '@/features/video-player/hooks/use-chapter-thumbnails';
 import { useMpvPlayer } from '@/features/video-player/hooks/use-mpv-player';
+import { usePlaybackSegments } from '@/features/video-player/hooks/use-playback-segments';
 import { usePlayerSettings } from '@/features/video-player/hooks/use-player-settings';
 import type { TrackSelection } from '@/features/video-player/hooks/use-track-selection';
 import { useVolumeIndicator } from '@/features/video-player/hooks/use-volume-indicator';
@@ -30,38 +32,6 @@ interface VideoPlayerProps {
   onSeekCommitted?: (position: number) => void;
   nextEpisode?: Episode | null;
   onPlayNext?: () => void;
-}
-
-/** The next episode is offered when this many seconds of the video are left. */
-const NEXT_EPISODE_SECONDS_LEFT = 90;
-const PROGRESS_POLL_INTERVAL_MS = 1000;
-
-/** Whether `secondsLeft` or less of the video remain (polled only while `enabled`). */
-function usePlaybackNearEnd(enabled: boolean, secondsLeft: number) {
-  const mpv = useMpvPlayer();
-  const [isNearEnd, setIsNearEnd] = useState(false);
-
-  useEffect(() => {
-    if (!enabled) {
-      setIsNearEnd(false);
-      return;
-    }
-
-    const interval = window.setInterval(async () => {
-      try {
-        const { position, duration } = await mpv.getPlaybackStatus();
-        if (typeof position === 'number' && typeof duration === 'number' && duration > 0) {
-          setIsNearEnd(duration - position <= secondsLeft);
-        }
-      } catch {
-        // mpv may be reloading: keep the last known state
-      }
-    }, PROGRESS_POLL_INTERVAL_MS);
-
-    return () => window.clearInterval(interval);
-  }, [enabled, secondsLeft, mpv.getPlaybackStatus]);
-
-  return isNearEnd;
 }
 
 export default function VideoPlayer({
@@ -108,15 +78,21 @@ export default function VideoPlayer({
     void mpv.play();
   }, [mpv.play]);
 
-  const isNearEnd = usePlaybackNearEnd(!!nextEpisode, NEXT_EPISODE_SECONDS_LEFT);
-  const canPlayNext = !!nextEpisode && !!onPlayNext && isNearEnd && !tracksPanelOpen;
+  // Intro, recap and credits from TheIntroDB; without them, the next episode near the end
+  const segments = usePlaybackSegments(video.id, !!nextEpisode, onSeekCommitted);
+  const skipKind = tracksPanelOpen ? null : segments.skipKind;
+  const canPlayNext = !!nextEpisode && !!onPlayNext && segments.showNextEpisode && !tracksPanelOpen;
 
-  // Only called while the controls are hidden, which is when the card is on screen
+  // Only called while the controls are hidden, which is when the button or the card are on screen
   const handleHiddenConfirm = useCallback(() => {
+    if (skipKind) {
+      segments.skip();
+      return true;
+    }
     if (!canPlayNext) return false;
     onPlayNext?.();
     return true;
-  }, [canPlayNext, onPlayNext]);
+  }, [skipKind, segments.skip, canPlayNext, onPlayNext]);
 
   const { mode, isVisible } = usePlayerControlsVisibility({
     isTimelineFocused,
@@ -174,6 +150,7 @@ export default function VideoPlayer({
         </div>
       )}
       <VolumeIndicator volume={volume} visible={volumeVisible} />
+      <SkipSegmentButton kind={skipKind} raised={isVisible} onSkip={segments.skip} />
       {!!nextEpisode && !!onPlayNext && (
         <NextEpisodeCard episode={nextEpisode} visible={showNextEpisode} onPlay={onPlayNext} />
       )}

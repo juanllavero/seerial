@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import {
   AlbumDetails,
   AlbumsPage,
@@ -14,6 +14,8 @@ import {
   VideoPlayer,
   VideoPlayerFile,
 } from '@/pages';
+import DownloadsPage from '@/features/downloads/components/downloads-page';
+import LocalScope from '@/features/downloads/components/local-scope';
 import { BaseLayout, TopBarLayout } from '@/shared/layouts';
 import Root from './root';
 
@@ -36,6 +38,22 @@ export default function AppRoutes() {
           <Route path="/albums" element={<AlbumsPage />} />
           <Route path="/playlists" element={<PlaylistsPage />} />
           <Route path="/search" element={<SearchPage />} />
+
+          {/* The same screens, filled only with what is downloaded */}
+          <Route
+            path="downloads"
+            element={
+              <LocalScope>
+                <Outlet />
+              </LocalScope>
+            }
+          >
+            <Route index element={<DownloadsPage />} />
+            <Route path="details/movie/:movieId" element={<MovieDetails />} />
+            <Route path="details/series/:seriesId" element={<SeriesDetails />} />
+            <Route path="details/album/:albumId" element={<AlbumDetails />} />
+            <Route path="details/playlist/:playlistId" element={<PlaylistDetails />} />
+          </Route>
         </Route>
 
         {/* Layout with no top bar and with a fade animation page transition */}

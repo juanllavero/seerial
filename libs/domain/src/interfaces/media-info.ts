@@ -54,6 +54,21 @@ export interface Chapter {
     thumbnailPending?: boolean;
 }
 
+/** A part of a video, in seconds */
+export interface MediaSegment {
+    start: number;
+    /** Null: until the end of the video */
+    end: number | null;
+}
+
+/** Parts of a video that can be skipped (from TheIntroDB); empty lists when there are none */
+export interface MediaSegments {
+    intro: MediaSegment[];
+    recap: MediaSegment[];
+    credits: MediaSegment[];
+    preview: MediaSegment[];
+}
+
 export interface VideoTrack {
     displayTitle: string;
     id: number;

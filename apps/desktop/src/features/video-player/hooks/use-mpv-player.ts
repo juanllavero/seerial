@@ -13,6 +13,9 @@ export interface MpvPlaybackStatus {
   seeking: boolean;
   idleActive: boolean;
   eofReached: boolean;
+  droppedFrames?: number;
+  /** Seconds buffered ahead */
+  cacheDuration?: number | null;
 }
 
 /**

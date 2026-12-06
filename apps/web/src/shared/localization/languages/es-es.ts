@@ -136,14 +136,17 @@ export const es = {
     serverUpdateReload: 'Recargar',
     serverUpdateFailed: 'No se pudo instalar la actualización',
     tempFolder: 'Carpeta temporal para el transcodificador',
-    tempFolderMessage: 'Carpeta que el transcodificador usará para almacenar archivos temporales',
-    defaultBuffer: 'Búfer predeterminado para el transcodificador',
+    tempFolderMessage:
+      'Dónde se escribe el vídeo convertido mientras se reproduce. Vacío: la carpeta temporal del sistema',
+    defaultBuffer: 'Búfer del transcodificador (segundos)',
     defaultBufferMessage:
-      'Segundos del video a almacenar para proporcionar una mejor experiencia de visualización',
-    transcoderPreset: 'Preajuste de calidad x264 del transcodificador',
+      'Cuánto se adelanta la conversión a la reproducción. 0: lo más rápido posible',
+    transcoderPreset: 'Preajuste de calidad del transcodificador',
     transcoderPresetMessage:
-      'Preajuste usado para x264 en la conversión de video en segundo plano. Valores más lentos generarán un video de mejor calidad y tamaño de archivo menor, pero también tomarán más tiempo para procesar',
-    maxTranscoding: 'Número máximo de procesos de transcodificación de video simultáneos',
+      'Lo usa el codificador de la GPU si la hay, y x264 si no. Los valores más lentos se ven mejor con el mismo bitrate, pero exigen más potencia',
+    maxTranscoding: 'Número máximo de procesos de transcodificación de vídeo simultáneos',
+    maxTranscodingMessage:
+      '0 desactiva la transcodificación de vídeo. Convertir solo el audio no cuenta',
     timeFormat: 'Formato de hora',
     playButton: 'Reproducir',
     editButton: 'Editar',

@@ -15,6 +15,7 @@ export function useAppSettingsMpv() {
   const videoQuality = useSettingsStore((s) => s.settings.videoQuality);
   const normalizeMultichannel = useSettingsStore((s) => s.settings.normalizeMultichannel);
   const exclusiveAudio = useSettingsStore((s) => s.settings.exclusiveAudio);
+  const receiverFormats = useSettingsStore((s) => s.settings.receiverFormats);
 
   useEffect(() => {
     invoke('set_hwdec', { enabled: hardwareDecoding }).catch(console.error);
@@ -29,8 +30,10 @@ export function useAppSettingsMpv() {
   }, [normalizeMultichannel]);
 
   useEffect(() => {
-    invoke('set_audio_exclusive', { enabled: exclusiveAudio }).catch(console.error);
-  }, [exclusiveAudio]);
+    invoke('set_audio_exclusive', { enabled: exclusiveAudio, codecs: receiverFormats }).catch(
+      console.error,
+    );
+  }, [exclusiveAudio, receiverFormats]);
 
   /** Applies everything again, for an mpv instance created after mount (stop recreates it). */
   return useCallback(async () => {
@@ -38,7 +41,7 @@ export function useAppSettingsMpv() {
       invoke('set_hwdec', { enabled: hardwareDecoding }),
       invoke('set_video_quality', { quality: videoQuality }),
       invoke('set_audio_normalize', { enabled: normalizeMultichannel }),
-      invoke('set_audio_exclusive', { enabled: exclusiveAudio }),
+      invoke('set_audio_exclusive', { enabled: exclusiveAudio, codecs: receiverFormats }),
     ]).catch(console.error);
-  }, [hardwareDecoding, videoQuality, normalizeMultichannel, exclusiveAudio]);
+  }, [hardwareDecoding, videoQuality, normalizeMultichannel, exclusiveAudio, receiverFormats]);
 }

@@ -134,13 +134,16 @@ export const en = {
     serverUpdateReload: 'Reload',
     serverUpdateFailed: 'The update could not be installed',
     tempFolder: 'Temporal folder for transcoder',
-    tempFolderMessage: 'Folder that the transcoder will use to store temporal files',
-    defaultBuffer: 'Default buffer for the transcoder',
-    defaultBufferMessage: 'Seconds of the video to store to provide a better viewing experience',
-    transcoderPreset: 'Transcoder x264 quality preset',
+    tempFolderMessage:
+      'Where converted video is written while it plays. Empty: the temporary folder of the system',
+    defaultBuffer: 'Transcoder buffer (seconds)',
+    defaultBufferMessage:
+      'How far ahead of playback the video is converted. 0: as fast as possible',
+    transcoderPreset: 'Transcoder quality preset',
     transcoderPresetMessage:
-      'Preset used for x64 in background video conversion. Slower values will generate a better quality video and smaller file size, but will also take more time to process',
+      'Used by the GPU encoder when there is one, by x264 otherwise. Slower values look better at the same bitrate but need more power',
     maxTranscoding: 'Maximum number of simultaneous video transcoding processes',
+    maxTranscodingMessage: '0 disables video transcoding. Converting only the audio does not count',
     timeFormat: 'Time format',
     playButton: 'Play',
     editButton: 'Edit',

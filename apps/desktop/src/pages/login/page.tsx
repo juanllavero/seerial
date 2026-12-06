@@ -1,10 +1,13 @@
 import type { BasicUser, DiscoveredServer } from '@seerial/domain';
 import { useServerStore } from '@seerial/stores';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { shallow } from 'zustand/shallow';
 import { LoginLayout, ServerSelector, UserSelector } from '@/features/auth';
+import { hasFinishedDownloads, useDownloadsStore } from '@/features/downloads/catalog';
 import Loading from '@/shared/components/loading';
+import { NavigationButton } from '@/shared/components/navigation';
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -19,6 +22,13 @@ export default function LoginPage() {
   );
 
   const [discoveredUsers, setDiscoveredUsers] = useState<BasicUser[]>([]);
+  const { t } = useTranslation();
+  const hasDownloads = useDownloadsStore((state) => hasFinishedDownloads(state.catalog));
+  const toDownloads = hasDownloads && (
+    <div className="mt-8 flex justify-center">
+      <NavigationButton text={t('continueToDownloads')} onClick={() => navigate('/downloads')} />
+    </div>
+  );
 
   // Redirect immediately if session is fully restored
   useEffect(() => {
@@ -41,6 +51,7 @@ export default function LoginPage() {
     return (
       <LoginLayout>
         <ServerSelector onServerSelected={handleServerSelected} />
+        {toDownloads}
       </LoginLayout>
     );
   }
@@ -57,6 +68,7 @@ export default function LoginPage() {
         }}
         onLogin={setCurrentUser}
       />
+      {toDownloads}
     </LoginLayout>
   );
 }

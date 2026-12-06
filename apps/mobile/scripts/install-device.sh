@@ -63,6 +63,13 @@ UDID="${DEVICE%%|*}"
 NAME="${DEVICE#*|}"
 echo "iPhone: $NAME ($UDID)"
 
+# ── Native modules ────────────────────────────────────────────────────────────
+# A new native module (listed in an expo-module.config.json) needs the pods to be installed again
+if [ -n "$(find modules -name expo-module.config.json -newer ios/Pods/Manifest.lock 2>/dev/null)" ]; then
+  echo "Updating pods..."
+  (cd ios && pod install) >/dev/null 2>&1 || fail "pod install failed (run it by hand in apps/mobile/ios)"
+fi
+
 # ── Build ─────────────────────────────────────────────────────────────────────
 # A signature is valid 7 days from when its provisioning profile was created, and Xcode keeps
 # using a profile while it is still valid. For --auto the profiles of the app are moved away so a

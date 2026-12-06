@@ -111,5 +111,13 @@ export const BackdropView = requireNativeView<
   ViewProps & { colors: ColorValue[]; baseColor: ColorValue }
 >('SeerialBackdrop');
 
+/** Gaussian blur of its children (radius in points) */
+export const TextBlurView = requireNativeView<ViewProps & { radius: number }>('SeerialTextBlur');
+
+/** Container whose bottom `fadeHeight` points fade to transparent */
+export const FadeEdgeView = requireNativeView<ViewProps & { fadeHeight: number }>(
+  'SeerialFadeEdge',
+);
+
 /** System volume slider (follows the volume buttons) */
 export const VolumeSlider = requireNativeView<ViewProps>('SeerialVolume');

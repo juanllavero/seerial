@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { shallow } from 'zustand/shallow';
+import { songActions } from '@/features/downloads/actions';
 import ListTitle from '@/shared/components/text/list-title';
 import CardContextMenu from '@/shared/components/ui/card-context-menu';
 import FlexBox from '@/shared/components/ui/flex-box';
@@ -172,9 +173,7 @@ function SongsList({
                       ? exitReorder()
                       : setPlaybackContext(song, album, queue)
                   }
-                  onLongPress={
-                    canReorder && reorderingSongId === null ? () => setMenuSong(song) : undefined
-                  }
+                  onLongPress={reorderingSongId === null ? () => setMenuSong(song) : undefined}
                   isReordering={!!song.id && reorderingSongId === song.id}
                   canMoveUp={index > 0}
                   canMoveDown={index < sortedSongs.length - 1}
@@ -207,6 +206,7 @@ function SongsList({
                       focusedSongId={focusedSongId}
                       isPlaying={isPlaying}
                       onClick={() => setPlaybackContext(song, album, queue)}
+                      onLongPress={() => setMenuSong(song)}
                       onFocus={() => song.id && onSongFocus?.(song.id)}
                       onNavigateToRelated={onNavigateToRelated}
                     />
@@ -223,10 +223,19 @@ function SongsList({
           previousFocusKey={menuSong.id}
           onClose={() => setMenuSong(null)}
           items={[
-            {
-              label: t('reorderMode'),
-              action: () => setReorderingSongId(menuSong.id ?? null),
-            },
+            // `keepOrder`: the "album" is a playlist
+            ...songActions(
+              menuSong,
+              keepOrder ? { playlistId: album.id } : { albumId: album.id },
+            ).map(({ label, run }) => ({ label, action: run })),
+            ...(canReorder
+              ? [
+                  {
+                    label: t('reorderMode'),
+                    action: () => setReorderingSongId(menuSong.id ?? null),
+                  },
+                ]
+              : []),
           ]}
         />
       )}

@@ -5,7 +5,9 @@
       "SeerialPlayerModule",
       "SeerialVolumeModule",
       "SeerialArtworkModule",
-      "SeerialBackdropModule"
+      "SeerialBackdropModule",
+      "SeerialTextBlurModule",
+      "SeerialFadeEdgeModule"
     ]
   }
 }

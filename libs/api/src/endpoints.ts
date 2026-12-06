@@ -15,10 +15,14 @@ export const API = {
         remainingVideos: (id: string) => `/movies/${id}/remaining-videos`,
     },
     videoStreaming: {
-        transcodedUrl: '/video-streaming/transcoded-url',
+        speedTest: '/video-streaming/speed-test',
+        sessions: '/video-streaming/sessions',
+        session: (id: string) => `/video-streaming/sessions/${id}`,
+        sessionQuality: (id: string) => `/video-streaming/sessions/${id}/quality`,
+        sessionSubtitle: (id: string, streamIndex: number) =>
+            `/video-streaming/sessions/${id}/subtitles/${streamIndex}`,
         passthroughUrl: '/video-streaming/passthrough-url',
         subtitleUrl: '/video-streaming/subtitle-url',
-        transcoded: '/video-streaming/transcoded',
         passthrough: '/video-streaming/passthrough',
     },
     videos: {
@@ -32,6 +36,7 @@ export const API = {
         setWatchState: (id: string) => `/videos/${id}/watch-state`,
         trackSelection: (id: string) => `/videos/${id}/track-selection`,
         chapterThumbnails: (id: string) => `/videos/${id}/chapter-thumbnails`,
+        segments: (id: string) => `/videos/${id}/segments`,
         thumbnail: '/videos/thumbnail',
         subtitles: '/videos/subtitles',
     },

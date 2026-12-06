@@ -2,10 +2,22 @@
  * Shared Axios clients and request helpers.
  */
 
-import axios, { AxiosHeaders, type AxiosInstance } from 'axios'
+import axios, { AxiosHeaders, type AxiosAdapter, type AxiosInstance } from 'axios'
 import { API, type HttpMethod } from './endpoints'
 
 export const DEFAULT_API_BASE_URL = '/api'
+
+export type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'axios'
+
+declare module 'axios' {
+    interface AxiosRequestConfig {
+        /** For clients with an adapter of their own: ask the server, never what they keep */
+        seerialRemote?: boolean
+    }
+}
+
+/** The adapter axios would use, for clients that put one of their own in front of it. */
+export const defaultHttpAdapter = (): AxiosAdapter => axios.getAdapter(axios.defaults.adapter)
 
 let apiBaseUrlResolver: (() => string) | null = null
 
@@ -404,16 +416,116 @@ export async function getSignedExternalSubtitleUrl(request: {
     return response ? `/api${response}` : ''
 }
 
-export async function getSignedVideoStreamUrlTranscoded(
-    request: SignedStreamUrlRequest,
-): Promise<string> {
-    const response = await authenticatedFetch<string>(
-        API.videoStreaming.transcodedUrl,
+export type VideoPlaybackMode = 'direct' | 'remux' | 'transcode'
+
+export interface VideoPlaybackSessionRequest {
+    videoId: string
+    /** ffprobe stream index of the audio track */
+    audioTrack?: number
+    /** ffmpeg codec names the player supports. Without them, any. */
+    videoCodecs?: string[]
+    audioCodecs?: string[]
+    /** Audio codecs the output of the client cannot take: converted by the server */
+    excludedAudioCodecs?: string[]
+    maxHeight?: number
+    /** kbps */
+    maxBitrate?: number
+    /** Lightest delivery to consider */
+    minimumMode?: VideoPlaybackMode
+    /** Session this one replaces */
+    replaces?: string
+}
+
+export interface VideoPlaybackSession {
+    mode: VideoPlaybackMode
+    url: string
+    /** null when direct: nothing runs on the server */
+    sessionId: string | null
+    /** kbps of what is sent, 0 when unknown */
+    bitrate: number
+    /** kbps of the original file */
+    sourceBitrate: number
+}
+
+/** Ignored at the start of a download: it is still speeding up */
+const SPEED_TEST_WARMUP_MS = 500
+
+/**
+ * Download speed from the server, in kbps: what it delivers during a few seconds. undefined when it
+ * cannot be measured.
+ */
+export async function measureConnectionSpeed(durationMs = 3000): Promise<number | undefined> {
+    const controller = new AbortController()
+    const samples: Array<{ at: number; loaded: number }> = []
+    let timeout: ReturnType<typeof setTimeout> | undefined
+
+    try {
+        await apiClient.get(API.videoStreaming.speedTest, {
+            responseType: 'blob',
+            signal: controller.signal,
+            onDownloadProgress: (event) => {
+                // Counted from the first byte: the latency of the request is not bandwidth
+                timeout ??= setTimeout(() => controller.abort(), durationMs)
+                samples.push({ at: performance.now(), loaded: event.loaded })
+            },
+        })
+    } catch {
+        // Hanging up is how the test ends
+    } finally {
+        clearTimeout(timeout)
+    }
+
+    const last = samples[samples.length - 1]
+    if (!last) return undefined
+    const warm = samples.find((sample) => sample.at - samples[0].at >= SPEED_TEST_WARMUP_MS)
+    // A very fast connection finishes the download before warming up
+    const first = warm && warm !== last ? warm : samples[0]
+    const elapsed = last.at - first.at
+    return elapsed > 0 ? Math.round(((last.loaded - first.loaded) * 8) / elapsed) : undefined
+}
+
+export async function createVideoPlaybackSession(
+    request: VideoPlaybackSessionRequest,
+): Promise<VideoPlaybackSession> {
+    const session = await authenticatedFetch<VideoPlaybackSession>(
+        API.videoStreaming.sessions,
         'POST',
         request,
     )
 
-    return response ? `/api${response}` : ''
+    return { ...session, url: `/api${session.url}` }
+}
+
+/**
+ * Raises or lowers the quality of a transcoding session while it plays. Resolves with the kbps
+ * being sent.
+ */
+export async function setVideoSessionQuality(
+    sessionId: string,
+    maxBitrate: number,
+): Promise<number> {
+    return authenticatedFetch<number>(API.videoStreaming.sessionQuality(sessionId), 'POST', {
+        maxBitrate,
+    })
+}
+
+export async function closeVideoPlaybackSession(sessionId: string): Promise<void> {
+    await authenticatedFetch<boolean>(API.videoStreaming.session(sessionId), 'DELETE')
+}
+
+/**
+ * Subtitle track of the file of a session, extracted by the server. Ask again until `url` is set.
+ */
+export async function getVideoSessionSubtitle(
+    sessionId: string,
+    streamIndex: number,
+): Promise<{ ready: boolean; url: string | null }> {
+    const subtitle = await authenticatedFetch<{ ready: boolean; url: string | null }>(
+        API.videoStreaming.sessionSubtitle(sessionId, streamIndex),
+        'POST',
+    )
+
+    return { ready: subtitle.ready, url: subtitle.url ? `/api${subtitle.url}` : null }
 }
 
 interface SignedAudioStreamUrlRequest {

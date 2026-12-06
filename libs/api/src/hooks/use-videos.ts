@@ -34,6 +34,13 @@ export const useGetVideoChapterThumbnails = <TResponse = unknown>(
         options,
     )
 
+/** Intro, recap, credits and preview of a video (from TheIntroDB), or null when unknown */
+export const useGetVideoSegments = <TResponse = unknown>(
+    videoId: string,
+    options?: QueryHookOptions<TResponse>,
+): ApiQueryResult<TResponse> =>
+    useApiQuery<TResponse>(['videos', 'segments', videoId], API.videos.segments(videoId), options)
+
 export const useUpdateVideo = <TResponse = unknown, TBody = unknown>(
     videoId: string,
     options?: MutationHookOptions<TResponse, TBody>,

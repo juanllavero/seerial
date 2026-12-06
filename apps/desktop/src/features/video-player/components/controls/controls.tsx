@@ -4,6 +4,7 @@ import { useServerStore } from '@seerial/stores';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { shallow } from 'zustand/shallow';
+import { downloadedVideo } from '@/features/downloads/catalog';
 import { Tertiary } from '@/shared/components/text';
 import FlexBox from '@/shared/components/ui/flex-box';
 import { useMpvPlayer } from '../../hooks/use-mpv-player';
@@ -82,7 +83,7 @@ function Controls({
 
   // Get playback config
   const { data: playBackInfo } = useGetVideoPlaybackInfo<PlayBackInfo>(video.id, {
-    enabled: !!video.id && serverUrl !== '',
+    enabled: !!video.id && (serverUrl !== '' || !!downloadedVideo(video.id)),
   });
 
   const watchedList = video?.watchLists?.find((list) => list.userId === user?.id);

@@ -1,5 +1,6 @@
 import {
   getSignedExternalSubtitleUrl,
+  getVideoSessionSubtitle,
   useGetVideoPlaybackInfo,
   useSetVideoTrackSelection,
 } from '@seerial/api';
@@ -15,8 +16,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { invoke } from '@tauri-apps/api/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { downloadedVideo } from '@/features/downloads/catalog';
 import { changeAudioWithDelay } from '@/shared/utils/playback-delay';
 import { useMpvPlayer } from './use-mpv-player';
+import type { PlaybackDelivery } from './use-playback-delivery';
+
+/** The server has to read the whole file to extract a subtitle track. */
+const SUBTITLE_POLL_MS = 2000;
 
 interface Selection {
   videoId: string;
@@ -42,12 +48,19 @@ export interface TrackSelection {
  * It must live in the player page: the controls (and their menus) are unmounted every time they
  * hide, so a choice kept there would be lost and replaced by the default one.
  */
-export function useTrackSelection(video: Video | undefined, videoLoaded: boolean): TrackSelection {
+export function useTrackSelection(
+  video: Video | undefined,
+  videoLoaded: boolean,
+  /** Only for videos the server can convert: loose files always play as they are */
+  delivery?: PlaybackDelivery,
+  /** Loads the video again: a converted stream only carries the audio it was asked for */
+  restartPlayback?: () => Promise<void>,
+): TrackSelection {
   const { i18n } = useTranslation();
   const mpv = useMpvPlayer();
   const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
   const { data: playBackInfo } = useGetVideoPlaybackInfo<PlayBackInfo>(video?.id ?? '', {
-    enabled: !!video?.id && serverUrl !== '',
+    enabled: !!video?.id && (serverUrl !== '' || !!downloadedVideo(video.id)),
   });
   // The track choice belongs to the user: it never changes what other users get
   const { mutate: saveSelection } = useSetVideoTrackSelection<
@@ -70,10 +83,27 @@ export function useTrackSelection(video: Video | undefined, videoLoaded: boolean
   subtitleTracksRef.current = subtitleTracks;
   // mpv id of each subtitle file added to the current load, by the id of its track
   const externalIdsRef = useRef(new Map<number, number>());
+  /** Number of the latest subtitle shown: an extraction that ends later is dropped */
+  const subtitleRequestRef = useRef(0);
+  const directSessionRef = useRef<string | null>(null);
+  const sessionIdRef = delivery?.sessionIdRef ?? directSessionRef;
+  const needsConversion = delivery?.needsConversion;
+  const setAudio = delivery?.setAudio;
+  // Through a ref: a new callback must not apply the tracks again
+  const restartPlaybackRef = useRef(restartPlayback);
+  restartPlaybackRef.current = restartPlayback;
+
+  useEffect(
+    () => () => {
+      subtitleRequestRef.current++;
+    },
+    [],
+  );
 
   useEffect(() => {
     selectionRef.current = selection;
-  }, [selection]);
+    if (selection) setAudio?.(selection.audio);
+  }, [selection, setAudio]);
 
   // The cached videos still hold the previous tracks and position, and the next playback would
   // start from them. Dropped on leaving the player: refetching while playing would reload it.
@@ -99,18 +129,56 @@ export function useTrackSelection(video: Video | undefined, videoLoaded: boolean
     setSelection(initial);
   }, [video, playbackConfig, i18n.language]);
 
+  /** Subtitle of the file, taken out by the server: converted streams carry none. */
+  const loadSessionSubtitle = useCallback(
+    async (sessionId: string, track: SubtitleTrack, request: number) => {
+      const poll = async (): Promise<number | undefined> => {
+        if (request !== subtitleRequestRef.current) return undefined;
+        const { url } = await getVideoSessionSubtitle(sessionId, track.id);
+        if (!url) {
+          await new Promise<void>((resolve) => setTimeout(resolve, SUBTITLE_POLL_MS));
+          return poll();
+        }
+        if (request !== subtitleRequestRef.current) return undefined;
+        const mpvId = await mpv.addExternalSubtitle(
+          `${serverUrl}${url}`,
+          track.title || track.languageTag,
+          track.languageTag,
+        );
+        if (mpvId === null) return undefined;
+        externalIdsRef.current.set(track.id, mpvId);
+        return mpvId;
+      };
+      return poll();
+    },
+    [serverUrl, mpv.addExternalSubtitle],
+  );
+
   const showSubtitle = useCallback(
     async (track: SubtitleTrack | null) => {
-      if (!track?.externalFile) {
+      const request = ++subtitleRequestRef.current;
+      const sessionId = sessionIdRef.current;
+      if (!track || (!track.externalFile && !sessionId)) {
         await mpv.setSubtitleTrack(track?.id ?? 0);
         return;
       }
-      const mpvId = externalIdsRef.current.get(track.id);
-      // A file mpv could not read shows nothing rather than another track
-      if (mpvId === undefined) await mpv.setSubtitleTrack(0);
-      else await mpv.setExternalSubtitleTrack(mpvId);
+
+      let mpvId = externalIdsRef.current.get(track.id);
+      if (mpvId === undefined) {
+        // Nothing, rather than another track, until (or unless) the file can be read
+        await mpv.setSubtitleTrack(0);
+        if (track.externalFile || !sessionId) return;
+        try {
+          mpvId = await loadSessionSubtitle(sessionId, track, request);
+        } catch (error) {
+          console.error('Could not load the subtitle track', error);
+        }
+      }
+      if (mpvId !== undefined && request === subtitleRequestRef.current) {
+        await mpv.setExternalSubtitleTrack(mpvId);
+      }
     },
-    [mpv.setSubtitleTrack, mpv.setExternalSubtitleTrack],
+    [mpv.setSubtitleTrack, mpv.setExternalSubtitleTrack, loadSessionSubtitle, sessionIdRef],
   );
 
   /** Hands mpv the subtitle files next to the video: it only opens the streams of the file. */
@@ -122,10 +190,14 @@ export function useTrackSelection(video: Video | undefined, videoLoaded: boolean
       for (const track of tracks) {
         if (!track.externalFile) continue;
         try {
-          const url = await getSignedExternalSubtitleUrl({ videoId, file: track.externalFile });
-          if (!url) continue;
+          // The copy of a downloaded video, or the one of the server
+          const local = downloadedVideo(videoId)?.subtitles?.[track.externalFile];
+          const url = local
+            ? ''
+            : await getSignedExternalSubtitleUrl({ videoId, file: track.externalFile });
+          if (!local && !url) continue;
           const mpvId = await mpv.addExternalSubtitle(
-            `${serverUrl}${url}`,
+            local ?? `${serverUrl}${url}`,
             track.title || track.externalFile,
             track.languageTag,
           );
@@ -144,19 +216,35 @@ export function useTrackSelection(video: Video | undefined, videoLoaded: boolean
     const chosen = selectionRef.current;
     if (!videoLoaded || !isReady || !chosen) return;
 
+    // The original file with audio the receiver cannot decode: load it again, converted
+    if (sessionIdRef.current === null && needsConversion?.(chosen.audio?.codec)) {
+      void restartPlaybackRef.current?.();
+      return;
+    }
+
     void (async () => {
       try {
         await addExternalSubtitles(chosen.videoId, subtitleTracksRef.current ?? []);
         const audio = chosen.audio;
-        if (audio) await changeAudioWithDelay(() => mpv.setAudioTrack(audio.id));
+        const converted = sessionIdRef.current !== null;
+        if (audio && !converted) await changeAudioWithDelay(() => mpv.setAudioTrack(audio.id));
         // The latest choice: the user may have picked another one while the files were added
         await showSubtitle(selectionRef.current?.subtitle ?? null);
-        setTitles(await invoke<TrackTitles>('get_track_titles'));
+        // A converted stream has no titles: keep those of the file, if it was ever opened
+        if (!converted) setTitles(await invoke<TrackTitles>('get_track_titles'));
       } catch (error) {
         console.error('Could not apply the selected tracks', error);
       }
     })();
-  }, [videoLoaded, isReady, addExternalSubtitles, mpv.setAudioTrack, showSubtitle]);
+  }, [
+    videoLoaded,
+    isReady,
+    addExternalSubtitles,
+    mpv.setAudioTrack,
+    showSubtitle,
+    sessionIdRef,
+    needsConversion,
+  ]);
 
   const chooseAudio = useCallback(
     async (track: AudioTrack) => {
@@ -172,13 +260,15 @@ export function useTrackSelection(video: Video | undefined, videoLoaded: boolean
           ? (subtitleTracks?.[subtitleIndex] ?? null)
           : null;
 
-      setSelection((previous) => ({
+      const next: Selection = {
         videoId: video.id,
         audio: track,
-        subtitle: subtitleIndex === undefined ? (previous?.subtitle ?? null) : subtitle,
-      }));
-      await changeAudioWithDelay(() => mpv.setAudioTrack(track.id));
-      if (subtitleIndex !== undefined) await showSubtitle(subtitle);
+        subtitle: subtitleIndex === undefined ? (selectionRef.current?.subtitle ?? null) : subtitle,
+      };
+      // At once: a restart reads them before the next render
+      selectionRef.current = next;
+      setAudio?.(track);
+      setSelection(next);
 
       const audioIndex = (video.audioTracks ?? []).findIndex((t) => t.id === track.id);
       if (audioIndex !== -1) {
@@ -188,6 +278,13 @@ export function useTrackSelection(video: Video | undefined, videoLoaded: boolean
           ...(subtitleIndex !== undefined && { selectedSubtitleTrack: subtitleIndex }),
         });
       }
+
+      if (sessionIdRef.current !== null || needsConversion?.(track.codec)) {
+        await restartPlaybackRef.current?.();
+        return;
+      }
+      await changeAudioWithDelay(() => mpv.setAudioTrack(track.id));
+      if (subtitleIndex !== undefined) await showSubtitle(subtitle);
     },
     [
       video,
@@ -197,6 +294,9 @@ export function useTrackSelection(video: Video | undefined, videoLoaded: boolean
       mpv.setAudioTrack,
       showSubtitle,
       saveSelection,
+      sessionIdRef,
+      setAudio,
+      needsConversion,
     ],
   );
 

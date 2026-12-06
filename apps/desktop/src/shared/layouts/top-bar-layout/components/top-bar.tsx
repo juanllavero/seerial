@@ -3,16 +3,19 @@ import { useGetLibraries } from '@seerial/api';
 import { type Library, LibraryTypes } from '@seerial/domain';
 import { useServerStore } from '@seerial/stores';
 import { AnimatePresence, domAnimation, LazyMotion, m } from 'framer-motion';
-import { ChevronUp, Search, Settings } from 'lucide-react';
+import { ChevronUp, Download, Search, Settings } from 'lucide-react';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
+import { useDownloadsStore } from '@/features/downloads/catalog';
+import { isDownloadsPath } from '@/features/downloads/scope';
 import { SettingsPanel } from '@/features/settings';
 import { NavigationButton, NavigationContainer } from '@/shared/components/navigation';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
 import LibrariesList, { type TopBarSubmenuItem } from './libraries-list';
 
 const AUTO_OPEN_DELAY_MS = 1000;
+const DOWNLOADS_BUTTON_KEY = 'top-bar-downloads';
 
 const LIBRARY_TYPE_BUTTONS = {
   [LibraryTypes.MOVIES]: NavigationFocusKeys.topBar.movies,
@@ -36,6 +39,7 @@ function getActiveButtonKeyForPath(pathname: string): string {
   if (segment === LibraryTypes.SHOWS) return NavigationFocusKeys.topBar.shows;
   if (isMusicPath(pathname)) return NavigationFocusKeys.topBar.music;
   if (pathname === '/search') return NavigationFocusKeys.topBar.search;
+  if (isDownloadsPath(pathname)) return DOWNLOADS_BUTTON_KEY;
 
   return NavigationFocusKeys.topBar.home;
 }
@@ -63,6 +67,7 @@ function TopBar() {
   const isInsideTopBarRef = useRef(false);
 
   const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
+  const hasDownloads = useDownloadsStore((state) => Object.keys(state.catalog.entries).length > 0);
 
   const { data: libraries } = useGetLibraries<Library[]>({
     enabled: serverUrl !== '',
@@ -304,6 +309,17 @@ function TopBar() {
                 >
                   <Search size={'3dvh'} />
                 </NavigationButton>
+                {hasDownloads && (
+                  <NavigationButton
+                    customKey={DOWNLOADS_BUTTON_KEY}
+                    selected={isDownloadsPath(pathname)}
+                    onFocus={handleNonLibraryFocus}
+                    onClick={() => navigate('/downloads')}
+                    variant="ghost"
+                  >
+                    <Download size={'3dvh'} />
+                  </NavigationButton>
+                )}
               </m.div>
             )}
           </AnimatePresence>

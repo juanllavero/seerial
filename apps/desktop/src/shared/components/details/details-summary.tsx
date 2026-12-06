@@ -1,6 +1,7 @@
 import type { DetailsData, MediaFormatBadge } from '@seerial/domain';
 import { useCallback, useState } from 'react';
 import { useRelatedContent } from '@/features/details';
+import DownloadBadge from '@/features/downloads/components/download-badge';
 import { NavigationButton } from '@/shared/components/navigation';
 import FlexBox from '@/shared/components/ui/flex-box';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
@@ -15,6 +16,7 @@ interface DetailsSummaryProps {
   durationInfo?: number;
   timeWatchedInfo?: number;
   mediaFormatBadges?: MediaFormatBadge[];
+  downloadKeys?: string[];
   customDescription?: string;
   clickableDescription?: boolean;
   onDescriptionClick?: () => void;
@@ -27,6 +29,7 @@ function DetailsSummary({
   durationInfo,
   timeWatchedInfo,
   mediaFormatBadges,
+  downloadKeys,
   customDescription,
   clickableDescription = false,
   onDescriptionClick,
@@ -71,6 +74,8 @@ function DetailsSummary({
               timeWatchedInfo={timeWatchedInfo}
             />
           )}
+
+          {!!downloadKeys?.length && <DownloadBadge keys={downloadKeys} />}
         </FlexBox>
       ) : null}
 

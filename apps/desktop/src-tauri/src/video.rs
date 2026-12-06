@@ -171,6 +171,10 @@ pub struct PlaybackStatus {
     pub seeking: bool,
     pub idle_active: bool,
     pub eof_reached: bool,
+    /// Seconds buffered ahead of the position
+    pub cache_duration: Option<f64>,
+    /// Frames dropped since the file was loaded (slow decoding or rendering)
+    pub dropped_frames: i64,
 }
 
 #[derive(serde::Deserialize, Debug)]
@@ -223,6 +227,8 @@ pub struct MacVideo {
     pub app: Option<AppHandle>,
     pub parent: usize,
     pub child: usize,
+    /// Number of the mpv instance: a window watch of a previous one must not attach anything
+    pub generation: u64,
 }
 
 pub struct MpvState {
@@ -231,6 +237,8 @@ pub struct MpvState {
     /// Audio passthrough preference. `stop` recreates the mpv instance, so it has to be
     /// remembered here and re-applied to every new instance.
     pub exclusive_audio: Arc<AtomicBool>,
+    /// mpv `audio-spdif` list: what the receiver decodes. Remembered for the same reason.
+    pub passthrough_codecs: Arc<Mutex<String>>,
     #[cfg(target_os = "macos")]
     pub mac: Arc<Mutex<MacVideo>>,
 }
@@ -242,6 +250,7 @@ impl MpvState {
             mpv: Arc::new(Mutex::new(Some(mpv))),
             window_id: Arc::new(Mutex::new(None)),
             exclusive_audio: Arc::new(AtomicBool::new(false)),
+            passthrough_codecs: Arc::new(Mutex::new(PASSTHROUGH_CODECS.to_string())),
             #[cfg(target_os = "macos")]
             mac: Arc::new(Mutex::new(MacVideo::default())),
         }
@@ -262,13 +271,17 @@ impl MpvState {
     #[cfg(target_os = "macos")]
     pub fn macos_watch(&self) {
         let mac = self.mac.clone();
+        let Ok(generation) = mac.lock().map(|m| m.generation) else { return };
         std::thread::spawn(move || {
             for _ in 0..200 {
                 std::thread::sleep(std::time::Duration::from_millis(50));
-                let (app, parent, current) = match mac.lock() {
-                    Ok(m) => (m.app.clone(), m.parent, m.child),
+                let (app, parent, current, latest) = match mac.lock() {
+                    Ok(m) => (m.app.clone(), m.parent, m.child, m.generation),
                     Err(_) => return,
                 };
+                if latest != generation {
+                    return; // that mpv instance is gone
+                }
                 if current != 0 {
                     return; // already attached to this mpv instance
                 }
@@ -277,6 +290,10 @@ impl MpvState {
                 let (tx, rx) = std::sync::mpsc::channel::<bool>();
                 let mac2 = mac.clone();
                 let queued = app.run_on_main_thread(move || {
+                    if !mac2.lock().is_ok_and(|m| m.generation == generation) {
+                        let _ = tx.send(false);
+                        return;
+                    }
                     let found = unsafe {
                         crate::macos_video::find_mpv_window(parent as *mut _).map(|w| {
                             crate::macos_video::attach_child(parent as *mut _, w);
@@ -284,8 +301,19 @@ impl MpvState {
                         })
                     };
                     if let Some(w) = found {
-                        if let Ok(mut m) = mac2.lock() {
-                            m.child = w;
+                        let stale = match mac2.lock() {
+                            Ok(mut m) if m.generation == generation => {
+                                m.child = w;
+                                false
+                            }
+                            _ => true,
+                        };
+                        // Replaced while attaching: mpv cannot destroy the window before this
+                        // main thread closure ends, so it is still safe to release it
+                        if stale {
+                            unsafe {
+                                crate::macos_video::detach_child(parent as *mut _, w as *mut _)
+                            };
                         }
                     }
                     let _ = tx.send(found.is_some());
@@ -314,6 +342,7 @@ impl MpvState {
     fn macos_detach(&self) {
         let (app, parent, child) = match self.mac.lock() {
             Ok(mut m) => {
+                m.generation += 1;
                 let child = std::mem::take(&mut m.child);
                 (m.app.clone(), m.parent, child)
             }
@@ -387,6 +416,11 @@ impl MpvState {
                 init.set_property("force-window", "no")?;
             }
 
+            // Network streams: a bigger buffer rides out the dips of the connection (150 MB is only
+            // 15 s of a 4K film), and refilling a few seconds avoids stalling again at once
+            init.set_property("demuxer-max-bytes", "400MiB")?;
+            init.set_property("cache-pause-wait", "3")?;
+
             init.set_property("idle", "once")?;
             init.set_property("keep-open", "always")?;
             init.set_property("cursor-autohide", "100")?;
@@ -429,7 +463,8 @@ impl MpvState {
 
         // A fresh instance knows nothing about the user's audio passthrough preference
         if self.exclusive_audio.load(Ordering::SeqCst) {
-            let _ = apply_audio_passthrough(&new_mpv, true);
+            let codecs = self.passthrough_codecs.lock().map_err(|e| e.to_string())?;
+            let _ = apply_audio_passthrough(&new_mpv, true, &codecs);
         }
 
         let old_mpv = mpv_guard.replace(new_mpv);
@@ -542,10 +577,14 @@ pub fn load_url(
     url: String,
     gain_db: Option<f64>,
 ) -> Result<(), String> {
-    // Basic URL validation
-    if !url.starts_with("http://") && !url.starts_with("https://") {
-        return Err("Invalid URL: must start with http:// or https://".to_string());
-    }
+    // A stream of the server, or a downloaded file (mpv splits its arguments by spaces: quoted)
+    let target = if url.starts_with("http://") || url.starts_with("https://") {
+        url.clone()
+    } else if std::path::Path::new(&url).is_absolute() && std::path::Path::new(&url).is_file() {
+        quote_mpv_arg(&url)
+    } else {
+        return Err("Invalid URL: neither an address nor a file".to_string());
+    };
 
     // Fixed gain on top of the volume slider, used to make a song as loud as its Dolby Atmos
     // version. It is reset on every load so it never leaks into the next file, and it only
@@ -554,7 +593,7 @@ pub fn load_url(
 
     let result = state.with_mpv(|mpv| {
         mpv.set_property("volume-gain", gain)?;
-        mpv.command("loadfile", &[url.as_str(), "replace"])
+        mpv.command("loadfile", &[target.as_str(), "replace"])
     });
     #[cfg(target_os = "macos")]
     state.macos_watch();
@@ -599,6 +638,9 @@ pub fn get_playback_status(state: State<MpvState>) -> Result<PlaybackStatus, Str
             seeking: mpv.get_property("seeking").unwrap_or(false),
             idle_active: mpv.get_property("idle-active").unwrap_or(false),
             eof_reached: mpv.get_property("eof-reached").unwrap_or(false),
+            cache_duration: mpv.get_property("demuxer-cache-duration").ok(),
+            dropped_frames: mpv.get_property::<i64>("decoder-frame-drop-count").unwrap_or(0)
+                + mpv.get_property::<i64>("frame-drop-count").unwrap_or(0),
         })
     })
 }
@@ -693,7 +735,8 @@ pub fn add_external_subtitle(
     title: Option<String>,
     language: Option<String>,
 ) -> Result<Option<i64>, String> {
-    if !url.starts_with("http://") && !url.starts_with("https://") {
+    let remote = url.starts_with("http://") || url.starts_with("https://");
+    if !remote && !std::path::Path::new(&url).is_file() {
         return Err("Invalid URL: must start with http:// or https://".to_string());
     }
 
@@ -794,9 +837,24 @@ pub fn set_audio_normalize(state: State<MpvState>, enabled: bool) -> Result<(), 
 /// (AC3, DTS, E-AC3, DTS-HD MA, TrueHD). When disabled, MPV decodes internally.
 #[cfg_attr(not(target_os = "macos"), tauri::command)]
 #[cfg_attr(target_os = "macos", tauri::command(async))]
-pub fn set_audio_exclusive(state: State<MpvState>, enabled: bool) -> Result<(), String> {
+pub fn set_audio_exclusive(
+    state: State<MpvState>,
+    enabled: bool,
+    codecs: Option<Vec<String>>,
+) -> Result<(), String> {
+    let list = match codecs {
+        Some(codecs) => codecs
+            .iter()
+            .map(String::as_str)
+            .filter(|codec| PASSTHROUGH_CODECS.split(',').any(|known| known == *codec))
+            .collect::<Vec<_>>()
+            .join(","),
+        None => PASSTHROUGH_CODECS.to_string(),
+    };
     state.exclusive_audio.store(enabled, Ordering::SeqCst);
-    state.with_mpv(|mpv| apply_audio_passthrough(mpv, enabled))
+    // Released before using mpv: recreating the instance locks them in the opposite order
+    *state.passthrough_codecs.lock().map_err(|e| e.to_string())? = list.clone();
+    state.with_mpv(|mpv| apply_audio_passthrough(mpv, enabled, &list))
 }
 
 /// Keeps sending silence to the audio device while paused, so a receiver can lock onto the format
@@ -836,11 +894,15 @@ pub fn get_audio_output_format(state: State<MpvState>) -> Result<String, String>
 /// Dolby Digital Plus/Atmos (JOC) and DTS-HD also covers DTS:X. `dts-hd` implies the DTS core.
 const PASSTHROUGH_CODECS: &str = "ac3,eac3,dts,dts-hd,truehd";
 
-fn apply_audio_passthrough(mpv: &Mpv, enabled: bool) -> Result<(), libmpv2::Error> {
+fn apply_audio_passthrough(
+    mpv: &Mpv,
+    enabled: bool,
+    codecs: &str,
+) -> Result<(), libmpv2::Error> {
     // Passthrough needs exclusive access to the device (WASAPI exclusive / CoreAudio hog mode),
     // and must not be combined with audio filters that would force a decode.
     mpv.set_property("audio-exclusive", enabled)?;
-    mpv.set_property("audio-spdif", if enabled { PASSTHROUGH_CODECS } else { "" })?;
+    mpv.set_property("audio-spdif", if enabled { codecs } else { "" })?;
     if enabled {
         mpv.set_property("af", "")?;
     }

@@ -23,6 +23,8 @@ import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { shallow } from 'zustand/shallow';
+import { movieActions } from '@/features/downloads/actions';
+import { videoKey } from '@/features/downloads/types';
 import DetailsBackgroundLayers from '@/shared/components/details/details-background-layers';
 import DetailsBackgroundPlayback from '@/shared/components/details/details-background-playback';
 import DetailsInfo from '@/shared/components/details/details-info';
@@ -193,6 +195,7 @@ function MovieDetails({ movie, isLoading, details, collectionId, libraryType }: 
           expandedTitle={details?.title ?? movie?.name}
           cast={movie?.cast}
           video={effectiveVideo ?? undefined}
+          downloadKeys={selectedVideo ? [videoKey(selectedVideo.id)] : undefined}
           credits={[
             { labelKey: 'directedBy', names: movie?.directedBy },
             { labelKey: 'writtenBy', names: movie?.writtenBy },
@@ -229,6 +232,10 @@ function MovieDetails({ movie, isLoading, details, collectionId, libraryType }: 
             preferSubLan: library?.preferSubLan ?? '',
             subsMode: library?.subsMode ?? 'autoSubs',
           }}
+          actions={movieActions(movie, effectiveVideo).map(({ label, run }) => ({
+            label,
+            run: async () => run(),
+          }))}
           onVideoChange={(video) =>
             setResolvedVideoData((prev) => new Map(prev).set(video.id, video))
           }
