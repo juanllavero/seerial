@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import { sessionCookie } from '@/utils/session-token';
 
 /**
  * Middleware that checks if the auth middleware flagged a near-expiry token
@@ -18,17 +19,7 @@ export function tokenRefreshMiddleware(req: Request, res: Response, next: NextFu
         if (newToken) {
             res.setHeader('X-New-Token', newToken);
 
-            const cookie = [
-                `token=${newToken}`,
-                'HttpOnly',
-                'Path=/',
-                'SameSite=Lax',
-                process.env.NODE_ENV === 'production' ? 'Secure' : null,
-            ]
-                .filter(Boolean)
-                .join('; ');
-
-            res.setHeader('Set-Cookie', cookie);
+            res.setHeader('Set-Cookie', sessionCookie(newToken));
         }
 
         return originalJson(body);

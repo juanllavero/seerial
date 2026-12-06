@@ -1,11 +1,10 @@
 import type { User } from '@seerial/domain';
-import jwt from 'jsonwebtoken';
 import { Body, Controller, Delete, Get, Patch, Path, Post, Route, Security, Tags } from '@tsoa/runtime';
 import { useCases } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { BadRequestException } from '@/api/v1/shared/infrastructure/web/exceptions/HTTPExceptions';
 import { ApiResponse } from '@/api/v1/shared/infrastructure/web/http/APIResponse';
 import { messages } from '@/config/messages';
-import { getJwtSecret } from '@/utils/jwt-secret';
+import { sessionCookie, signSessionToken } from '@/utils/session-token';
 import type {
   CreateUserDTO,
   LoginDTO,
@@ -48,16 +47,12 @@ export class UsersController extends Controller {
   ): Promise<ApiResponse<{ token: string; user: UserDTO }>> {
     const user = await useCases.createUser().execute(body);
     // Generate token for auto-login after user creation
-    const token = jwt.sign(
-      {
-        userId: user.id,
-        username: user.username,
-        type: user.type,
-        tokenVersion: (user as unknown as { tokenVersion: number }).tokenVersion ?? 0,
-      },
-      getJwtSecret(),
-      { expiresIn: '30d' },
-    );
+    const token = signSessionToken({
+      id: user.id,
+      username: user.username,
+      type: user.type,
+      tokenVersion: (user as unknown as { tokenVersion: number }).tokenVersion,
+    });
     return ApiResponse.success({ token, user: mapUserToDTO(user) }, messages.success.create);
   }
 
@@ -132,17 +127,7 @@ export class UsersController extends Controller {
       throw new BadRequestException(messages.errors.server.userNotAuthenticated);
     }
 
-    const cookie = [
-      `token=${result.token}`,
-      'HttpOnly',
-      'Path=/',
-      'SameSite=Lax',
-      process.env.NODE_ENV === 'production' ? 'Secure' : null,
-    ]
-      .filter(Boolean)
-      .join('; ');
-
-    this.setHeader('Set-Cookie', cookie);
+    this.setHeader('Set-Cookie', sessionCookie(result.token));
 
     return ApiResponse.success(
       {

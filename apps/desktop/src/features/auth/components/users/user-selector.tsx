@@ -138,7 +138,7 @@ function UserSelector({ server, users, onServerChange, onLogin }: UserSelectorPr
         username: loginUsername,
         password: loginPassword ?? '',
       });
-      setCookie('token', response.token ?? '', 90);
+      setCookie('token', response.token ?? '', 365);
       if (response.user) {
         onLogin(response.user);
       }
@@ -167,7 +167,7 @@ function UserSelector({ server, users, onServerChange, onLogin }: UserSelectorPr
         password: newPassword,
         type: newUserType,
       });
-      setCookie('token', response.token ?? '', 90);
+      setCookie('token', response.token ?? '', 365);
       if (response.user) {
         onLogin(response.user);
       }

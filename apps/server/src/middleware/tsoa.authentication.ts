@@ -14,6 +14,11 @@ import { messages } from '@/config/messages';
 import { UserType } from '@/utils/constants';
 import { getJwtSecret } from '@/utils/jwt-secret';
 import { isLocalNetworkAddress } from '@/utils/remoteAccess';
+import {
+  SESSION_TOKEN_RENEW_AFTER_SECONDS,
+  SESSION_TOKEN_TTL_SECONDS,
+  signSessionToken,
+} from '@/utils/session-token';
 import logger from '../utils/logger';
 
 /**
@@ -63,13 +68,10 @@ function getTokenFromRequest(request: Request): string | null {
   return token;
 }
 
-const TOKEN_REFRESH_THRESHOLD_DAYS = 10;
-const SECONDS_PER_DAY = 86400;
-
 /**
- * If the decoded token expires in fewer than TOKEN_REFRESH_THRESHOLD_DAYS days,
- * signs a fresh 30-day token and attaches it to the request so the
- * tokenRefreshMiddleware can forward it to the client.
+ * Sliding session: once the token is older than a day, signs a fresh one and attaches it to the
+ * request so the tokenRefreshMiddleware can forward it to the client. Tokens issued with the old,
+ * shorter lifetime are renewed too, since their remaining time is below the maximum.
  */
 function maybeAttachRefreshedToken(
   request: Request,
@@ -84,19 +86,9 @@ function maybeAttachRefreshedToken(
 ): void {
   if (!decoded.exp) return;
   const secondsRemaining = decoded.exp - Math.floor(Date.now() / 1000);
-  if (secondsRemaining > TOKEN_REFRESH_THRESHOLD_DAYS * SECONDS_PER_DAY) return;
+  if (secondsRemaining > SESSION_TOKEN_TTL_SECONDS - SESSION_TOKEN_RENEW_AFTER_SECONDS) return;
 
-  const newToken = jwt.sign(
-    {
-      userId: user.id,
-      username: user.username,
-      type: user.type,
-      tokenVersion: user.tokenVersion,
-    },
-    getJwtSecret(),
-    { expiresIn: '30d' },
-  );
-  request.refreshedToken = newToken;
+  request.refreshedToken = signSessionToken(user);
 }
 
 async function authenticateFull(request: Request): Promise<UserDTO> {

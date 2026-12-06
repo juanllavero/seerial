@@ -21,6 +21,20 @@ interface UserSelectorProps {
   onLogin: (user: BasicUser) => void;
 }
 
+
+/**
+ * Fallback for when the browser drops the cookie: the client sends this token as a Bearer instead.
+ * Done after `onLogin`, which clears any previous token.
+ */
+function keepToken(token: string | undefined) {
+  if (!token) return;
+  try {
+    localStorage.setItem('auth:token', token);
+  } catch {
+    /* ignore */
+  }
+}
+
 function UserSelector({ server, users, onServerChange, onLogin }: UserSelectorProps) {
   const navigate = useNavigate();
   const [view, setView] = useState<View>(users.length > 0 ? 'profiles' : 'manual');
@@ -49,10 +63,11 @@ function UserSelector({ server, users, onServerChange, onLogin }: UserSelectorPr
         username: loginUsername,
         password: loginPassword ?? '',
       });
-      setCookie('token', response.token ?? '', 90);
+      setCookie('token', response.token ?? '', 365);
       if (response.user) {
         onLogin(response.user);
       }
+      keepToken(response.token);
       navigate('/home');
     } catch {
       showError(t('wrongPassword'));
@@ -77,10 +92,11 @@ function UserSelector({ server, users, onServerChange, onLogin }: UserSelectorPr
         password: newPassword,
         type: newUserType,
       });
-      setCookie('token', response.token ?? '', 90);
+      setCookie('token', response.token ?? '', 365);
       if (response.user) {
         onLogin(response.user);
       }
+      keepToken(response.token);
       navigate('/home');
     } catch {
       showError(t('createUserError'));
