@@ -97,7 +97,7 @@ function SongCard({
           {/* Lowered so the baseline of the logo matches the title's: its box includes the
               descender of the "y", which leaves the wordmark high when the boxes are centered */}
           <FlexBox align="center" style={{ position: 'relative', top: '0.3dvh' }}>
-            {!!song.hasDolbyAtmos && <DolbyAtmosBadge height="1.5dvh" />}
+            {!!song.hasDolbyAtmos && <DolbyAtmosBadge height="1.2dvh" />}
           </FlexBox>
         </FlexBox>
         <FlexBox gap={1.5} align="center" items="center">

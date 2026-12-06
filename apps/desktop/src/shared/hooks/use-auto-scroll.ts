@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import {
   getScrollDestination,
   scrollSmoothlyTo,
@@ -255,6 +255,55 @@ export function useAutoScroll({
   const lastFocusedIdRef = useRef<string | undefined>(undefined);
   const lastIsRestoringFocusRef = useRef<boolean | undefined>(undefined);
 
+  const scrollToFocused = (
+    currentFocusedElementId: string,
+    restoring: boolean,
+  ): boolean => {
+    const container = containerRef.current;
+    if (!container) {
+      if (debug) console.log('[useAutoScroll] containerRef.current is null');
+      return false;
+    }
+
+    const focusedElement = findFocusedElement(container, currentFocusedElementId, debug);
+    if (!focusedElement) {
+      return false;
+    }
+
+    const targetScrollTop = calculateScrollStartMode(focusedElement, container, scrollMode);
+    const targetScrollLeft = calculateScrollLeftMode(focusedElement, container, scrollMode);
+
+    logScrollTarget(scrollAxis, targetScrollTop, targetScrollLeft, scrollMode, restoring, debug);
+
+    applyContainerScroll(container, scrollAxis, targetScrollTop, targetScrollLeft, restoring);
+
+    // Mark as processed only after scroll is actually applied.
+    // This avoids skipping the first user navigation when a previous timeout
+    // was canceled by an intermediate render (e.g. isRestoringFocus flip).
+    lastFocusedIdRef.current = currentFocusedElementId;
+    lastIsRestoringFocusRef.current = restoring;
+    return true;
+  };
+
+  // Coming back to a screen: the position is applied before the browser paints, so the content
+  // above the focused element is never seen for a frame (and never takes part in the navigation)
+  useLayoutEffect(() => {
+    if (!isRestoringFocus || !focusedElementId) return;
+    if (
+      shouldSkipAutoScroll(
+        focusedElementId,
+        containerRef.current,
+        lastFocusedIdRef.current,
+        isRestoringFocus,
+        lastIsRestoringFocusRef.current,
+        debug,
+      )
+    ) {
+      return;
+    }
+    scrollToFocused(focusedElementId, true);
+  });
+
   useEffect(() => {
     if (
       shouldSkipAutoScroll(
@@ -280,42 +329,7 @@ export function useAutoScroll({
       );
 
     const timeoutId = setTimeout(() => {
-      const container = containerRef.current;
-      if (!container) {
-        if (debug) console.log('[useAutoScroll] Timeout: containerRef.current is null');
-        return;
-      }
-
-      const focusedElement = findFocusedElement(container, currentFocusedElementId, debug);
-      if (!focusedElement) {
-        return;
-      }
-
-      const targetScrollTop = calculateScrollStartMode(focusedElement, container, scrollMode);
-      const targetScrollLeft = calculateScrollLeftMode(focusedElement, container, scrollMode);
-
-      logScrollTarget(
-        scrollAxis,
-        targetScrollTop,
-        targetScrollLeft,
-        scrollMode,
-        isRestoringFocus,
-        debug,
-      );
-
-      applyContainerScroll(
-        container,
-        scrollAxis,
-        targetScrollTop,
-        targetScrollLeft,
-        isRestoringFocus,
-      );
-
-      // Mark as processed only after scroll is actually applied.
-      // This avoids skipping the first user navigation when a previous timeout
-      // was canceled by an intermediate render (e.g. isRestoringFocus flip).
-      lastFocusedIdRef.current = currentFocusedElementId;
-      lastIsRestoringFocusRef.current = isRestoringFocus;
+      scrollToFocused(currentFocusedElementId, isRestoringFocus);
     }, 0);
 
     return () => clearTimeout(timeoutId);

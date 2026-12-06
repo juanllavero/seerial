@@ -1,6 +1,5 @@
 import type { User } from '@seerial/domain';
 import bcrypt from 'bcrypt';
-import jwt from 'jsonwebtoken';
 import { In } from 'typeorm';
 import { BaseRepository } from '@/api/v1/base-repository/BaseRepository';
 import { LibraryModel } from '@/api/v1/libraries/infrastructure/persistence/models/LibraryModel';
@@ -14,7 +13,7 @@ import {
 import { messages } from '@/config/messages';
 import { GenericRepositoryHelper } from '@/helpers/GenericRepositoryHelper';
 import { UserType } from '@/utils/constants';
-import { getJwtSecret } from '@/utils/jwt-secret';
+import { signSessionToken } from '@/utils/session-token';
 import type { UsersRepositoryPort } from '../../../application/ports/UsersRepositoryPort';
 import { UserLibraryModel } from '../models/UserLibraryModel';
 import { UserPlayListModel } from '../models/UserPlayListModel';
@@ -57,16 +56,7 @@ export class UsersRepositoryImpl extends BaseRepository implements UsersReposito
     }
 
     // Generate JWT
-    const token = jwt.sign(
-      {
-        userId: user.id,
-        username: user.username,
-        type: user.type,
-        tokenVersion: user.tokenVersion,
-      },
-      getJwtSecret(),
-      { expiresIn: '30d' },
-    );
+    const token = signSessionToken(user);
 
     const safeUser = await UserModel.findOne({
       where: { id: user.id },

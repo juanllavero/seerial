@@ -1,5 +1,5 @@
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavigationScrollView } from '@/shared/components/navigation';
 import FlexBox from '@/shared/components/ui/flex-box';
@@ -49,6 +49,7 @@ function DetailsInfo({
   video,
   credits,
   onDescriptionExpandedChange,
+  moreInfoRequest = 0,
 }: DetailsInfoProps) {
   const { isWatched, hideUnwatchedThumbnails, hideButtons, logoHeight, descriptionMaxWidth } =
     displayOptions ?? {};
@@ -83,12 +84,19 @@ function DetailsInfo({
     [castMembers],
   );
 
+  // Opened from the options menu: there may be no description button to go back to
+  const openedFromMenuRef = useRef(false);
+
   const closeExpandedDescription = useCallback(() => {
     setIsDescriptionExpanded(false);
     onDescriptionExpandedChange?.(false);
 
+    const focusKey = openedFromMenuRef.current
+      ? NavigationFocusKeys.details.playButton
+      : NavigationFocusKeys.details.descriptionButton;
+    openedFromMenuRef.current = false;
     requestAnimationFrame(() => {
-      setFocus(NavigationFocusKeys.details.descriptionButton);
+      setFocus(focusKey);
     });
   }, [onDescriptionExpandedChange]);
 
@@ -100,6 +108,14 @@ function DetailsInfo({
     setIsDescriptionExpanded(true);
     onDescriptionExpandedChange?.(true);
   }, [descriptionText, onDescriptionExpandedChange]);
+
+  // Requested from the options menu: it also works for content without description
+  useEffect(() => {
+    if (moreInfoRequest === 0) return;
+    openedFromMenuRef.current = true;
+    setIsDescriptionExpanded(true);
+    onDescriptionExpandedChange?.(true);
+  }, [moreInfoRequest, onDescriptionExpandedChange]);
 
   useKeyboardBack({
     enabled: enableKeyboardBack,

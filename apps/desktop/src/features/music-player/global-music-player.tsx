@@ -359,6 +359,22 @@ function GlobalMusicPlayer() {
     setIsQueueMenuOpen(false);
   }, [isExpanded, isShown]);
 
+  // The player also closes by itself (the queue ran out), not only through back/stop: wherever it
+  // closes, the focus goes back to where it was before opening it
+  const wasOpenRef = useRef(false);
+  useEffect(() => {
+    const isOpen = isShown && isExpanded;
+    const justClosed = wasOpenRef.current && !isOpen;
+    wasOpenRef.current = isOpen;
+    if (!justClosed) return;
+
+    const keyToRestore = previousFocusKeyRef.current;
+    const focusTimer = window.setTimeout(() => {
+      setFocus(keyToRestore ?? NavigationFocusKeys.topBar.settings);
+    }, 280);
+    return () => window.clearTimeout(focusTimer);
+  }, [isExpanded, isShown]);
+
   const handleStop = useCallback(() => {
     stopPlayback();
     setShowKaraokeMixer(false);

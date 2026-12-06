@@ -294,6 +294,7 @@ export const es = {
     markSeriesWatched: 'Marcar serie como vista',
     trackNumber: 'Pista {{number}}',
     options: 'Opciones',
+    moreInfo: 'Más información',
     changeWithArrows: 'Cambia cada valor con ← →',
     color: 'Color',
     size: 'Tamaño',

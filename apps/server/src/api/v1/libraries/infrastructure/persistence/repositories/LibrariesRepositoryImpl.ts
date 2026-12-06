@@ -14,6 +14,7 @@ import { SeasonModel } from '@/api/v1/seasons/infrastructure/persistence/models/
 import { SeriesModel } from '@/api/v1/series/infrastructure/persistence/models/SeriesModel';
 import { DatabaseManager } from '@/api/v1/shared/infrastructure/persistence/DatabaseManager';
 import { NotFoundException } from '@/api/v1/shared/infrastructure/web/exceptions/HTTPExceptions';
+import { SongModel } from '@/api/v1/songs/infrastructure/persistence/models/SongModel';
 import { VideoModel } from '@/api/v1/videos/infrastructure/persistence/models/VideoModel';
 import { WatchListModel } from '@/api/v1/watch-lists/infrastructure/persistence/models/WatchListModel';
 import { messages } from '@/config/messages';
@@ -981,6 +982,18 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
     return Math.max(runtimeStats.totalEpisodes - runtimeStats.watchedEpisodes, 0);
   }
 
+  /** Ids of the albums with at least one Dolby Atmos song */
+  private async loadAtmosAlbumIds(): Promise<Set<string>> {
+    const rows = await SongModel.createQueryBuilder('song')
+      .select('song.albumId', 'albumId')
+      .where('song.hasDolbyAtmos = 1')
+      .andWhere('song.albumId IS NOT NULL')
+      .groupBy('song.albumId')
+      .getRawMany<{ albumId: string }>();
+
+    return new Set(rows.map((row) => row.albumId));
+  }
+
   private async buildAlbumItems(
     library: LibraryContentSource,
     collectionAlbumIds: Set<string>,
@@ -991,6 +1004,8 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
       { libraryId: library.id, albumCount: library.albums?.length || 0 },
       () => (library.albums || []).filter((album) => !collectionAlbumIds.has(album.id)),
     );
+
+    const atmosAlbumIds = await this.loadAtmosAlbumIds();
 
     const items = await Promise.all(
       filteredAlbums.map(async (album) => {
@@ -1010,6 +1025,7 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
           order: album.order,
           watched: false,
           remainingItems: 0,
+          hasDolbyAtmos: atmosAlbumIds.has(album.id),
           analyzingFiles: false,
           type: 'album' as const,
           collectionId: album.collectionId ?? undefined,

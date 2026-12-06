@@ -268,6 +268,7 @@ function SeriesDetails({
   const [isBackgroundVideoVisible, setIsBackgroundVideoVisible] = useState(false);
   const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
+  const [moreInfoRequest, setMoreInfoRequest] = useState(0);
   const prevSelectedSeasonIdRef = useRef<string | null>(null);
   const isMarkingWatchedRef = useRef(false);
   const [hideUnwatchedThumbnails, setHideUnwatchedThumbnails] = useLocalStorage<boolean>(
@@ -507,6 +508,7 @@ function SeriesDetails({
           handlePlayFromStart={handlePlayFromStart}
           handleMarkWatched={handleMarkWatched}
           handleToggleHideThumbnails={handleToggleHideThumbnails}
+          moreInfoRequest={moreInfoRequest}
           handleMoreOptions={() => setIsOptionsOpen(true)}
           displayOptions={{
             isWatched,
@@ -559,6 +561,7 @@ function SeriesDetails({
               ({ label, run }) => ({ label, run: async () => run() }),
             ),
           ]}
+          onShowMoreInfo={() => setMoreInfoRequest((request) => request + 1)}
           onVideoChange={(video) =>
             setResolvedVideoData((prev) => new Map(prev).set(video.id, video))
           }
