@@ -120,9 +120,11 @@ interface RowProps {
   square?: boolean;
   focused: string | undefined;
   onFocus: (focusKey: string) => void;
+  /** The first row: "up" from it reaches the buttons above the lists */
+  first: boolean;
 }
 
-function Row({ title, cards, square, focused, onFocus }: RowProps) {
+function Row({ title, cards, square, focused, onFocus, first }: RowProps) {
   const navigate = useNavigate();
 
   return (
@@ -145,6 +147,12 @@ function Row({ title, cards, square, focused, onFocus }: RowProps) {
               width="25vh"
               aspectRatio={square ? '1' : '2/3'}
               onFocus={() => onFocus(card.focusKey)}
+              // By position alone the focus would jump over the buttons to the top bar
+              onArrowPress={(direction) => {
+                if (!first || direction !== 'up') return true;
+                setFocus(DELETE_KEY);
+                return false;
+              }}
               action={() => {
                 // Nothing to open until something of it is on the device
                 if (!card.ready) return;
@@ -210,6 +218,22 @@ function DownloadsPage() {
   const usedShare = space ? ((space.total - space.free) / space.total) * 100 : 0;
   const downloadsShare = space ? (used / space.total) * 100 : 0;
   const rowProps = { focused, onFocus: handleFocus };
+  const firstRow = [rows.movies, rows.series, rows.music].find((cards) => cards.length > 0);
+
+  /** Arrows of the buttons above the lists: down to the cards, up to the top bar. */
+  const handleHeaderArrow = (direction: string) => {
+    if (direction === 'down') {
+      const cards = [...rows.movies, ...rows.series, ...rows.music];
+      const target = cards.find((card) => card.focusKey === lastFocusedCard) ?? cards[0];
+      if (target) setFocus(target.focusKey);
+      return false;
+    }
+    if (direction === 'up') {
+      if (!offline) setFocus(NavigationFocusKeys.topBar.container);
+      return false;
+    }
+    return true;
+  };
 
   return (
     // Above the gradient of the layout, which would cover the page
@@ -239,12 +263,14 @@ function DownloadsPage() {
           text={t('removeAllDownloads')}
           disabled={!count}
           onClick={() => setConfirmDelete(true)}
+          onArrowPress={handleHeaderArrow}
         />
         {!hasSession && (
           <NavigationButton
             icon={<LogIn size="2.6dvh" />}
             text={t('goToLogin')}
             onClick={() => navigate('/login', { state: { fromDownloads: true } })}
+            onArrowPress={handleHeaderArrow}
           />
         )}
       </div>
@@ -259,10 +285,30 @@ function DownloadsPage() {
         focusedElementId={focused}
         isRestoringFocus={false}
       >
-        {rows.movies.length > 0 && <Row title={t('movies')} cards={rows.movies} {...rowProps} />}
-        {rows.series.length > 0 && <Row title={t('shows')} cards={rows.series} {...rowProps} />}
+        {rows.movies.length > 0 && (
+          <Row
+            title={t('movies')}
+            cards={rows.movies}
+            first={firstRow === rows.movies}
+            {...rowProps}
+          />
+        )}
+        {rows.series.length > 0 && (
+          <Row
+            title={t('shows')}
+            cards={rows.series}
+            first={firstRow === rows.series}
+            {...rowProps}
+          />
+        )}
         {rows.music.length > 0 && (
-          <Row title={t('music')} cards={rows.music} square {...rowProps} />
+          <Row
+            title={t('music')}
+            cards={rows.music}
+            square
+            first={firstRow === rows.music}
+            {...rowProps}
+          />
         )}
       </NavigationScrollView>
 
