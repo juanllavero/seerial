@@ -3,6 +3,7 @@ import type { Chapter } from '@seerial/domain';
 import { useServerStore } from '@seerial/stores';
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
+import { useConnectivityStore } from '@/features/downloads/connectivity-store';
 
 const POSITION_POLL_INTERVAL_MS = 1000;
 const THUMBNAILS_POLL_INTERVAL_MS = 2000;
@@ -11,7 +12,7 @@ export function useChapterThumbnails(videoId: string) {
   const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
 
   const { data: chapters } = useGetVideoChapterThumbnails<Chapter[]>(videoId, {
-    enabled: !!videoId && serverUrl !== '',
+    enabled: !!videoId && serverUrl !== '' && !useConnectivityStore.getState().offline,
     staleTime: Number.POSITIVE_INFINITY,
     // Thumbnails show up as the server generates them
     refetchInterval: (query) =>

@@ -2,10 +2,13 @@ import { useGetVideo, useUpdateVideoWatchState } from '@seerial/api';
 import type { Video } from '@seerial/domain';
 import { useServerStore } from '@seerial/stores';
 import { useQueryClient } from '@tanstack/react-query';
-import { memo, useCallback, useEffect, useReducer, useRef } from 'react';
+import { memo, useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { useSeriesDetailsFocusStore } from '@/features/details/series/stores/series-details-focus.store';
+import { downloadedVideo, useDownloadsStore } from '@/features/downloads/catalog';
+import LocalScope from '@/features/downloads/components/local-scope';
+import { isLocalScreen } from '@/features/downloads/scope';
 import { VideoPlayer } from '@/features/video-player';
 import { useMpvPlayer } from '@/features/video-player/hooks/use-mpv-player';
 import { useNextEpisode } from '@/features/video-player/hooks/use-next-episode';
@@ -249,7 +252,7 @@ function useVideoPlayerPageController({
   }, [videoLoaded, video, currentUserId, updateWatchState]);
 
   useEffect(() => {
-    if (!video || !serverUrl) {
+    if (!video || (!serverUrl && !downloadedVideo(video.id))) {
       return;
     }
 
@@ -654,10 +657,13 @@ function VideoPlayerPage() {
   const { videoId } = useParams();
   const navigate = useNavigate();
   const fromStart = !!useLocation().state?.fromStart;
-  const { serverUrl, currentUserId } = useServerStore((state) => ({
+  const { serverUrl, sessionUserId } = useServerStore((state) => ({
     serverUrl: state.selectedServer?.url ?? '',
-    currentUserId: state.currentUser?.id,
+    sessionUserId: state.currentUser?.id,
   }));
+  // Without a session, a downloaded video keeps the progress of the last user
+  const lastUserId = useDownloadsStore((state) => state.catalog.lastUserId);
+  const currentUserId = sessionUserId ?? lastUserId;
 
   const reapplyAppSettings = useAppSettingsMpv();
   const delivery = usePlaybackDelivery(serverUrl);
@@ -668,7 +674,7 @@ function VideoPlayerPage() {
     isLoading: loadingVideo,
     isError: videoFailedToLoad,
   } = useGetVideo<Video>(videoId ?? '', {
-    enabled: !!videoId && serverUrl !== '',
+    enabled: !!videoId && (serverUrl !== '' || !!downloadedVideo(videoId)),
   });
   const nextEpisode = useNextEpisode(video);
   const autoplayNext = useSettingsStore((state) => state.settings.autoplayNext);
@@ -800,7 +806,13 @@ function VideoPlayerPage() {
 /** A new video is a new page: its player state starts from scratch, as when opened from the app. */
 function VideoPlayerRoute() {
   const { videoId } = useParams();
-  return <VideoPlayerPage key={videoId} />;
+  const { pathname } = useLocation();
+  // A downloaded video is played with its own data: tracks and progress of the local file.
+  // Decided once per video: finishing a download must not remount the player
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the path only changes with the video
+  const local = useMemo(() => isLocalScreen(pathname), [videoId]);
+  const page = <VideoPlayerPage key={videoId} />;
+  return local ? <LocalScope key={videoId}>{page}</LocalScope> : page;
 }
 
 export default memo(VideoPlayerRoute);

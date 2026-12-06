@@ -2,6 +2,7 @@ import { useGradientStore } from '@seerial/stores';
 import { AnimatePresence, domAnimation, LazyMotion, m } from 'framer-motion';
 import { memo, type ReactElement, useEffect, useReducer, useRef } from 'react';
 import { useLocation, useMatch, useOutlet } from 'react-router-dom';
+import { useConnectivityStore } from '@/features/downloads/connectivity-store';
 import { GradientBackground } from '@/shared/components/backgrounds';
 import TopBar from './components/top-bar';
 
@@ -84,7 +85,16 @@ const TopBarLayout = () => {
   const isSeriesDetails = useMatch('details/series/:seriesId');
   const isAlbumDetails = useMatch('details/album/:albumId');
   const isCollectionDetails = useMatch('details/collection/:collectionId/:type');
-  const hideTopBar = !!(isMovieDetails || isSeriesDetails || isAlbumDetails || isCollectionDetails);
+  const isDownloadDetails = useMatch('downloads/details/:type/:id');
+  const hideTopBar = !!(
+    isMovieDetails ||
+    isSeriesDetails ||
+    isAlbumDetails ||
+    isCollectionDetails ||
+    isDownloadDetails
+  );
+  // Without connection there is nowhere to go from the downloads: no bar, no settings
+  const offline = useConnectivityStore((state) => state.offline);
 
   useEffect(() => {
     const previousPathname = previousPathnameRef.current;
@@ -130,7 +140,7 @@ const TopBarLayout = () => {
         style={{ backgroundColor: 'var(--seerial-app-shell-background, black)' }}
       >
         <GradientBackground imageSrc={gradientImageSrc} index={0} />
-        {!renderedHideTopBar && <TopBar />}
+        {!renderedHideTopBar && !offline && <TopBar />}
 
         <AnimatePresence mode="wait" initial={false} onExitComplete={handleExitComplete}>
           {isPageVisible && (

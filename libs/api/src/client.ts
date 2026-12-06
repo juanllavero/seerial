@@ -2,10 +2,22 @@
  * Shared Axios clients and request helpers.
  */
 
-import axios, { AxiosHeaders, type AxiosInstance } from 'axios'
+import axios, { AxiosHeaders, type AxiosAdapter, type AxiosInstance } from 'axios'
 import { API, type HttpMethod } from './endpoints'
 
 export const DEFAULT_API_BASE_URL = '/api'
+
+export type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'axios'
+
+declare module 'axios' {
+    interface AxiosRequestConfig {
+        /** For clients with an adapter of their own: ask the server, never what they keep */
+        seerialRemote?: boolean
+    }
+}
+
+/** The adapter axios would use, for clients that put one of their own in front of it. */
+export const defaultHttpAdapter = (): AxiosAdapter => axios.getAdapter(axios.defaults.adapter)
 
 let apiBaseUrlResolver: (() => string) | null = null
 

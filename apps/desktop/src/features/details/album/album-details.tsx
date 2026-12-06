@@ -1,17 +1,20 @@
 import { useGetAnimatedArtwork } from '@seerial/api';
 import { type Album, type DetailsData, formatDate, type LibraryType } from '@seerial/domain';
 import { useGradientStore, useMusicStore, useServerStore } from '@seerial/stores';
-import { PlayIcon, Shuffle } from 'lucide-react';
+import { Ellipsis, PlayIcon, Shuffle } from 'lucide-react';
 import { memo, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { shallow } from 'zustand/shallow';
 import { DetailsWithRelatedContent, useRelatedContent } from '@/features/details';
+import { albumActions } from '@/features/downloads/actions';
+import { songKey } from '@/features/downloads/types';
 import AppAlertDialog from '@/shared/components/app-alert-dialog';
 import BackgroundImage from '@/shared/components/backgrounds/background-image';
 import DetailsInfo from '@/shared/components/details/details-info';
 import { NavigationButton, NavigationScrollView } from '@/shared/components/navigation';
 import Page from '@/shared/components/page';
+import CardContextMenu from '@/shared/components/ui/card-context-menu';
 import FlexBox from '@/shared/components/ui/flex-box';
 import Image from '@/shared/components/ui/image';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
@@ -107,6 +110,34 @@ interface AlbumDetailsContentProps {
   keepSongOrder?: boolean;
 }
 
+const MORE_OPTIONS_KEY = 'album-more-options';
+
+function AlbumMoreOptions({ album, isPlaylist }: { album: Album; isPlaylist: boolean }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <NavigationButton
+        customKey={MORE_OPTIONS_KEY}
+        text={t('moreButton')}
+        icon={<Ellipsis size={'3dvh'} />}
+        onClick={() => setOpen(true)}
+        hideText
+        animateText
+      />
+      {open && (
+        <CardContextMenu
+          title={album.title}
+          previousFocusKey={MORE_OPTIONS_KEY}
+          onClose={() => setOpen(false)}
+          items={albumActions(album, isPlaylist).map(({ label, run }) => ({ label, action: run }))}
+        />
+      )}
+    </>
+  );
+}
+
 function AlbumDetailsContent({
   album,
   details,
@@ -193,6 +224,7 @@ function AlbumDetailsContent({
             infoItems={
               details?.year || album?.year ? [formatDate(details?.year ?? album?.year ?? '')] : []
             }
+            downloadKeys={album?.songs?.flatMap((song) => (song.id ? [songKey(song.id)] : []))}
             displayOptions={{
               hideButtons: true,
             }}
@@ -222,6 +254,7 @@ function AlbumDetailsContent({
               hideText
               animateText
             />
+            {!!album && <AlbumMoreOptions album={album} isPlaylist={!!keepSongOrder} />}
           </FlexBox>
 
           {!!album && (

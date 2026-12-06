@@ -16,6 +16,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { invoke } from '@tauri-apps/api/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { downloadedVideo } from '@/features/downloads/catalog';
 import { changeAudioWithDelay } from '@/shared/utils/playback-delay';
 import { useMpvPlayer } from './use-mpv-player';
 import type { PlaybackDelivery } from './use-playback-delivery';
@@ -59,7 +60,7 @@ export function useTrackSelection(
   const mpv = useMpvPlayer();
   const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
   const { data: playBackInfo } = useGetVideoPlaybackInfo<PlayBackInfo>(video?.id ?? '', {
-    enabled: !!video?.id && serverUrl !== '',
+    enabled: !!video?.id && (serverUrl !== '' || !!downloadedVideo(video.id)),
   });
   // The track choice belongs to the user: it never changes what other users get
   const { mutate: saveSelection } = useSetVideoTrackSelection<
@@ -189,10 +190,14 @@ export function useTrackSelection(
       for (const track of tracks) {
         if (!track.externalFile) continue;
         try {
-          const url = await getSignedExternalSubtitleUrl({ videoId, file: track.externalFile });
-          if (!url) continue;
+          // The copy of a downloaded video, or the one of the server
+          const local = downloadedVideo(videoId)?.subtitles?.[track.externalFile];
+          const url = local
+            ? ''
+            : await getSignedExternalSubtitleUrl({ videoId, file: track.externalFile });
+          if (!local && !url) continue;
           const mpvId = await mpv.addExternalSubtitle(
-            `${serverUrl}${url}`,
+            local ?? `${serverUrl}${url}`,
             track.title || track.externalFile,
             track.languageTag,
           );

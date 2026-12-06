@@ -29,6 +29,8 @@ import EpisodesList, {
 } from '@/features/details/series/components/episodes-list';
 import SeasonSelector from '@/features/details/series/components/season-selector';
 import { useSeriesDetailsFocusStore } from '@/features/details/series/stores/series-details-focus.store';
+import { seriesActions } from '@/features/downloads/actions';
+import { videoKey } from '@/features/downloads/types';
 import DetailsBackgroundLayers from '@/shared/components/details/details-background-layers';
 import DetailsBackgroundPlayback from '@/shared/components/details/details-background-playback';
 import DetailsInfo from '@/shared/components/details/details-info';
@@ -484,6 +486,9 @@ function SeriesDetails({
           expandedImageSrc={selectedEpisode?.video.imgSrc ?? selectedSeason?.backgroundSrc}
           cast={series?.cast}
           video={episodeForTrackInfo?.video}
+          downloadKeys={
+            selectedEpisode?.video?.id ? [videoKey(selectedEpisode.video.id)] : undefined
+          }
           credits={[
             { labelKey: 'directedBy', names: selectedEpisode?.directedBy },
             { labelKey: 'writtenBy', names: selectedEpisode?.writtenBy },
@@ -550,6 +555,9 @@ function SeriesDetails({
               label: t('markSeriesWatched'),
               run: () => refreshAfterMarking(markSeriesWatched),
             },
+            ...seriesActions(series, selectedSeason ?? undefined, selectedEpisode ?? undefined).map(
+              ({ label, run }) => ({ label, run: async () => run() }),
+            ),
           ]}
           onVideoChange={(video) =>
             setResolvedVideoData((prev) => new Map(prev).set(video.id, video))

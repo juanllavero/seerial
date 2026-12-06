@@ -4,6 +4,7 @@
 mod video;
 mod audio;
 mod image_cache;
+mod downloads;
 mod discovery;
 mod shared_storage;
 #[cfg(target_os = "macos")]
@@ -85,6 +86,11 @@ async fn main() {
         .manage(mpv_state)
         .manage(karaoke_state)
         .manage(image_cache::ImageCacheState::default())
+        .plugin(tauri_plugin_dialog::init())
+        .manage(downloads::DownloadState::default())
+        .register_uri_scheme_protocol(downloads::SCHEME, |context, request| {
+            downloads::handle(context.app_handle(), request.uri().path())
+        })
         .register_asynchronous_uri_scheme_protocol(image_cache::SCHEME, |context, request, responder| {
             let app = context.app_handle().clone();
             let query = request.uri().query().unwrap_or_default().to_string();
@@ -145,6 +151,18 @@ async fn main() {
             let _ = (window, event);
         })
         .invoke_handler(tauri::generate_handler![
+            downloads::downloads_load,
+            downloads::downloads_save,
+            downloads::downloads_default_folder,
+            downloads::downloads_pick_folder,
+            downloads::downloads_disk_space,
+            downloads::downloads_delete_files,
+            downloads::downloads_file_exists,
+            downloads::downloads_delete_partial,
+            downloads::downloads_fetch,
+            downloads::downloads_cancel,
+            downloads::downloads_image,
+            downloads::downloads_delete_images,
             // --- MPV Commands (Video and Normal Playback) ---
             embed_mpv,
             play,

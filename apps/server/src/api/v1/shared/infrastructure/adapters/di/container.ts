@@ -166,6 +166,7 @@ import { RemoveVideoFromWatchListUseCase } from '@/api/v1/watch-lists/applicatio
 import { UpdateWatchStateUseCase } from '@/api/v1/watch-lists/application/usecases/UpdateWatchStateUseCase';
 import { WatchListRepositoryImpl } from '@/api/v1/watch-lists/infrastructure/persistence/repositories/WatchListRepositoryImpl';
 import { AudioProcessingServiceImpl } from '../../../../songs/infrastructure/services/AudioProcessingServiceImpl';
+import { OfflineMediaService } from '../../../../videos/infrastructure/services/offline/OfflineMediaService';
 import { HlsSessionManager } from '../../../../videos/infrastructure/services/transcoding/HlsSessionManager';
 import { VideoProcessingServiceImpl } from '../../../../videos/infrastructure/services/VideoProcessingServiceImpl';
 import { ExternalSearchService } from '../../services/ExternalSearchService';
@@ -195,6 +196,7 @@ export const externalSearchService = new ExternalSearchService();
 export const localLibrarySearchService = new LocalLibrarySearchService();
 export const videoProcessingService = new VideoProcessingServiceImpl();
 export const videoTranscodingService = new HlsSessionManager();
+export const offlineMediaService = new OfflineMediaService();
 export const imageProcessingService = new ImageProcessingServiceImpl(fileSystemService);
 export const contentCleanupService = new ContentCleanupService(fileSystemService);
 

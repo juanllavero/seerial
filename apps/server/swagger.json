@@ -254,13 +254,19 @@
 						"type": "number",
 						"format": "double",
 						"description": "kbps of what is sent, 0 when unknown"
+					},
+					"sourceBitrate": {
+						"type": "number",
+						"format": "double",
+						"description": "kbps of the original file"
 					}
 				},
 				"required": [
 					"mode",
 					"url",
 					"sessionId",
-					"bitrate"
+					"bitrate",
+					"sourceBitrate"
 				],
 				"type": "object",
 				"additionalProperties": false
@@ -354,6 +360,47 @@
 				},
 				"required": [
 					"videoId"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse_number_": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"type": "number",
+						"format": "double",
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"SessionQualityDTO": {
+				"properties": {
+					"maxBitrate": {
+						"type": "number",
+						"format": "double",
+						"description": "kbps the connection allows"
+					}
+				},
+				"required": [
+					"maxBitrate"
 				],
 				"type": "object",
 				"additionalProperties": false
@@ -1904,6 +1951,162 @@
 					"message",
 					"data",
 					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"OfflineOptionDTO": {
+				"properties": {
+					"quality": {
+						"type": "string",
+						"enum": [
+							"original",
+							"2160p",
+							"1080p",
+							"720p"
+						]
+					},
+					"size": {
+						"type": "number",
+						"format": "double",
+						"description": "Bytes, estimated for the converted ones"
+					}
+				},
+				"required": [
+					"quality",
+					"size"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse_OfflineOptionDTO-Array_": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"items": {
+							"$ref": "#/components/schemas/OfflineOptionDTO"
+						},
+						"type": "array",
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"OfflineFileDTO": {
+				"properties": {
+					"jobId": {
+						"type": "string",
+						"nullable": true,
+						"description": "Converting: ask the job until it is ready. null when the file can be downloaded right away."
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"queued",
+							"processing",
+							"ready",
+							"error"
+						]
+					},
+					"progress": {
+						"type": "number",
+						"format": "double",
+						"description": "Of the conversion, 0 to 1"
+					},
+					"url": {
+						"type": "string",
+						"nullable": true,
+						"description": "Where to download it from, once ready. Relative to the API, valid for a day."
+					},
+					"size": {
+						"type": "number",
+						"format": "double"
+					},
+					"extension": {
+						"type": "string"
+					},
+					"tracks": {
+						"properties": {},
+						"additionalProperties": {
+							"type": "number",
+							"format": "double"
+						},
+						"type": "object",
+						"description": "New stream index of each audio and subtitle track, by its index in the original"
+					}
+				},
+				"required": [
+					"jobId",
+					"status",
+					"progress",
+					"url",
+					"size",
+					"extension",
+					"tracks"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ApiResponse_OfflineFileDTO_": {
+				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/OfflineFileDTO"
+							}
+						],
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"OfflineRequestDTO": {
+				"properties": {
+					"quality": {
+						"type": "string",
+						"enum": [
+							"original",
+							"2160p",
+							"1080p",
+							"720p"
+						]
+					}
+				},
+				"required": [
+					"quality"
 				],
 				"type": "object",
 				"additionalProperties": false
@@ -4670,33 +4873,6 @@
 							"$ref": "#/components/schemas/MovieResult"
 						},
 						"type": "array",
-						"nullable": true
-					},
-					"timestamp": {
-						"type": "string"
-					}
-				},
-				"required": [
-					"success",
-					"message",
-					"data",
-					"timestamp"
-				],
-				"type": "object",
-				"additionalProperties": false
-			},
-			"ApiResponse_number_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
-				"properties": {
-					"success": {
-						"type": "boolean"
-					},
-					"message": {
-						"type": "string"
-					},
-					"data": {
-						"type": "number",
-						"format": "double",
 						"nullable": true
 					},
 					"timestamp": {
@@ -7838,6 +8014,52 @@
 				"parameters": []
 			}
 		},
+		"/video-streaming/sessions/{sessionId}/quality": {
+			"post": {
+				"operationId": "ChangeSessionQuality",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_number_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Raise or lower the quality of a transcoding session without reloading the player. Returns the\nkbps being sent.",
+				"tags": [
+					"Video Streaming"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "sessionId",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SessionQualityDTO"
+							}
+						}
+					}
+				}
+			}
+		},
 		"/video-streaming/sessions/{sessionId}": {
 			"delete": {
 				"operationId": "ClosePlaybackSession",
@@ -8536,6 +8758,209 @@
 						}
 					}
 				]
+			}
+		},
+		"/offline/videos/{videoId}/options": {
+			"get": {
+				"operationId": "GetOptions",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_OfflineOptionDTO-Array_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Qualities a video can be downloaded in, with their sizes",
+				"tags": [
+					"Offline"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "videoId",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
+		"/offline/videos/{videoId}": {
+			"post": {
+				"operationId": "RequestVideo",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_OfflineFileDTO_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Ask for a video: the original right away, a converted one as a job",
+				"tags": [
+					"Offline"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "videoId",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/OfflineRequestDTO"
+							}
+						}
+					}
+				}
+			}
+		},
+		"/offline/jobs/{jobId}": {
+			"get": {
+				"operationId": "GetJob",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_OfflineFileDTO_"
+								}
+							}
+						}
+					}
+				},
+				"tags": [
+					"Offline"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "jobId",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			},
+			"delete": {
+				"operationId": "DeleteJob",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_boolean_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Cancel a conversion, or remove its file once downloaded",
+				"tags": [
+					"Offline"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "jobId",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
+		"/offline/songs/{songId}": {
+			"post": {
+				"operationId": "RequestSong",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_OfflineFileDTO_"
+								}
+							}
+						}
+					}
+				},
+				"description": "The original file of a song",
+				"tags": [
+					"Offline"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "songId",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
+		"/offline/file": {
+			"get": {
+				"operationId": "DownloadFile",
+				"responses": {
+					"204": {
+						"description": "No content"
+					}
+				},
+				"description": "Download of a signed URL, resumable with ranges",
+				"tags": [
+					"Offline"
+				],
+				"security": [],
+				"parameters": []
 			}
 		},
 		"/users": {

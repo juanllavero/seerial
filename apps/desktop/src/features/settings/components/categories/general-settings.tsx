@@ -1,5 +1,7 @@
+import { invoke } from '@tauri-apps/api/core';
 import { memo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useDownloadsStore } from '@/features/downloads/catalog';
 import langs from '@/shared/localization/langs';
 import {
   type CardRoundness,
@@ -7,6 +9,7 @@ import {
   type ThemeMusicVolume,
   useSettingsStore,
 } from '@/shared/stores';
+import SettingAction from '../controls/setting-action';
 import SettingCheckbox from '../controls/setting-checkbox';
 import SettingSelect from '../controls/setting-select';
 import SettingSlider from '../controls/setting-slider';
@@ -50,6 +53,12 @@ function GeneralSettings() {
     value: v,
   }));
 
+  const downloadFolder = useDownloadsStore((s) => s.catalog.folder || s.defaultFolder);
+  const chooseDownloadFolder = useCallback(async () => {
+    const folder = await invoke<string | null>('downloads_pick_folder');
+    if (folder) useDownloadsStore.getState().update((catalog) => ({ ...catalog, folder }));
+  }, []);
+
   const handleLanguageChange = useCallback(
     (value: string) => {
       updateSetting('language', value);
@@ -60,6 +69,13 @@ function GeneralSettings() {
 
   return (
     <div className="flex flex-col gap-1">
+      <SettingAction
+        focusKey="settings-general-downloadFolder"
+        label={t('downloadFolder')}
+        description={t('downloadFolderDesc')}
+        value={downloadFolder}
+        onPress={() => void chooseDownloadFolder()}
+      />
       <SettingSelect
         focusKey="settings-general-language"
         label={t('language')}

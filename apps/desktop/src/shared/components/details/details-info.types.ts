@@ -31,6 +31,8 @@ export interface DetailsInfoProps {
   handleMarkWatched?: () => void;
   handleToggleHideThumbnails?: () => void;
   videoInfo?: string;
+  /** Downloads of what is shown: their icon goes in the info row */
+  downloadKeys?: string[];
   /** Format logos (HDR, DTS-HD, Dolby Atmos) shown in the info row under the title. */
   mediaFormatBadges?: MediaFormatBadge[];
   audioInfo?: string;

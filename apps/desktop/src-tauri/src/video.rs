@@ -577,10 +577,14 @@ pub fn load_url(
     url: String,
     gain_db: Option<f64>,
 ) -> Result<(), String> {
-    // Basic URL validation
-    if !url.starts_with("http://") && !url.starts_with("https://") {
-        return Err("Invalid URL: must start with http:// or https://".to_string());
-    }
+    // A stream of the server, or a downloaded file (mpv splits its arguments by spaces: quoted)
+    let target = if url.starts_with("http://") || url.starts_with("https://") {
+        url.clone()
+    } else if std::path::Path::new(&url).is_absolute() && std::path::Path::new(&url).is_file() {
+        quote_mpv_arg(&url)
+    } else {
+        return Err("Invalid URL: neither an address nor a file".to_string());
+    };
 
     // Fixed gain on top of the volume slider, used to make a song as loud as its Dolby Atmos
     // version. It is reset on every load so it never leaks into the next file, and it only
@@ -589,7 +593,7 @@ pub fn load_url(
 
     let result = state.with_mpv(|mpv| {
         mpv.set_property("volume-gain", gain)?;
-        mpv.command("loadfile", &[url.as_str(), "replace"])
+        mpv.command("loadfile", &[target.as_str(), "replace"])
     });
     #[cfg(target_os = "macos")]
     state.macos_watch();
@@ -731,7 +735,8 @@ pub fn add_external_subtitle(
     title: Option<String>,
     language: Option<String>,
 ) -> Result<Option<i64>, String> {
-    if !url.starts_with("http://") && !url.starts_with("https://") {
+    let remote = url.starts_with("http://") || url.starts_with("https://");
+    if !remote && !std::path::Path::new(&url).is_file() {
         return Err("Invalid URL: must start with http:// or https://".to_string());
     }
 

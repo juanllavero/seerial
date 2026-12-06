@@ -36,6 +36,7 @@ function DetailsInfo({
   handleMarkWatched,
   handleToggleHideThumbnails,
   videoInfo,
+  downloadKeys,
   mediaFormatBadges,
   audioInfo,
   subtitleInfo,
@@ -227,6 +228,7 @@ function DetailsInfo({
         durationInfo={durationInfo}
         timeWatchedInfo={timeWatchedInfo}
         mediaFormatBadges={mediaFormatBadges}
+        downloadKeys={downloadKeys}
         customDescription={customDescription}
         clickableDescription={!hideButtons}
         onDescriptionClick={openExpandedDescription}

@@ -7,7 +7,10 @@ import {
   type VideoPlaybackMode,
 } from '@seerial/api';
 import type { AudioTrack, Video } from '@seerial/domain';
+import { invoke } from '@tauri-apps/api/core';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { downloadedVideo } from '@/features/downloads/catalog';
+import { useConnectivityStore } from '@/features/downloads/connectivity-store';
 import { useSettingsStore } from '@/shared/stores/settings.store';
 import { unsupportedReceiverCodecs } from '@/shared/utils/receiver-formats';
 import {
@@ -52,6 +55,8 @@ export function usePlaybackDelivery(serverUrl: string) {
   /** Delivery in use before the last downgrade, to go back to it if the server refuses */
   const previousRef = useRef<{ constraints: DeliveryConstraints; mode: VideoPlaybackMode }>(null);
   const closedRef = useRef(false);
+  /** Playing a downloaded file */
+  const localRef = useRef(false);
   /** kbps of what is being sent */
   const deliveredRef = useRef<number | undefined>(undefined);
   /** The connection has to be measured (again) before the next stream */
@@ -111,6 +116,7 @@ export function usePlaybackDelivery(serverUrl: string) {
     (codec: string | undefined): boolean =>
       !directPlay &&
       !conversionFailedRef.current &&
+      !localRef.current &&
       !!codec &&
       excludedAudio.includes(codec.toLowerCase()),
     [directPlay, excludedAudio],
@@ -121,6 +127,17 @@ export function usePlaybackDelivery(serverUrl: string) {
   /** URL to hand to the player. */
   const open = useCallback(
     async (video: Video): Promise<string> => {
+      // The downloaded file, with or without connection
+      const downloaded = downloadedVideo(video.id)?.path;
+      localRef.current =
+        !!downloaded && (await invoke<boolean>('downloads_file_exists', { path: downloaded }));
+      if (downloaded && localRef.current) {
+        modeRef.current = 'direct';
+        close();
+        return downloaded;
+      }
+      if (useConnectivityStore.getState().offline) throw new Error('Not downloaded');
+
       const openFile = async (): Promise<string> => {
         modeRef.current = 'direct';
         close();
@@ -197,7 +214,7 @@ export function usePlaybackDelivery(serverUrl: string) {
   const downgrade = useCallback(
     (problem: PlaybackProblem): boolean => {
       // Once refused, the server is not asked again for this video
-      if (directPlay || refusedRef.current) return false;
+      if (directPlay || refusedRef.current || localRef.current) return false;
       const next = nextDelivery(
         constraintsRef.current,
         modeRef.current,

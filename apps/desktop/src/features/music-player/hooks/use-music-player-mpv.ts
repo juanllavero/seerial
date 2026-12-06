@@ -4,6 +4,7 @@ import { useMusicStore, useServerStore } from '@seerial/stores';
 import { invoke } from '@tauri-apps/api/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { shallow } from 'zustand/shallow';
+import { downloadedSongFile } from '@/features/downloads/songs';
 import { useSettingsStore } from '@/shared/stores';
 import {
   cancelPlaybackHold,
@@ -511,11 +512,10 @@ export function useMusicPlayerMpv({
       resume?: PlaybackResumeState,
       gainDb = 0,
     ): Promise<boolean> => {
-      const signedUrl = await getSignedSongStreamUrl({
-        filePath,
-        expiresIn: '10m',
-        isDesktop: true,
-      });
+      // A downloaded song plays from the device
+      const local = downloadedSongFile(filePath);
+      const signedUrl =
+        local ?? (await getSignedSongStreamUrl({ filePath, expiresIn: '10m', isDesktop: true }));
 
       if (!signedUrl || attempt !== loadAttemptRef.current) {
         return false;
@@ -537,7 +537,7 @@ export function useMusicPlayerMpv({
         codecs: receiverFormats,
       }).catch(console.error);
 
-      await invoke('load_url', { url: `${serverUrl}${signedUrl}`, gainDb });
+      await invoke('load_url', { url: local ?? `${serverUrl}${signedUrl}`, gainDb });
 
       const ready = await waitForAudioReady(LOAD_TIMEOUT_MS);
       if (!ready || attempt !== loadAttemptRef.current) {
@@ -565,7 +565,8 @@ export function useMusicPlayerMpv({
   );
 
   const loadCurrentSong = useCallback(async () => {
-    if (!currentSong || !serverUrl || !isShown || playbackBackend !== 'mpv') {
+    const downloaded = !!currentSong && !!downloadedSongFile(currentSong.fileSrc);
+    if (!currentSong || (!serverUrl && !downloaded) || !isShown || playbackBackend !== 'mpv') {
       return;
     }
 

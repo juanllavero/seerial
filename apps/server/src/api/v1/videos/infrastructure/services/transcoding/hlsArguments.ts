@@ -116,11 +116,11 @@ const TONE_MAP_FILTERS = [
 ];
 
 /** HDR survives only in HEVC: a profile that fell back to H.264 maps it to SDR. */
-function keepsHdr(run: HlsRun, profile: TranscodeProfile): boolean {
+function keepsHdr(run: VideoEncoding, profile: TranscodeProfile): boolean {
   return !!run.plan.video?.hdr && profile.encoder.startsWith('hevc_');
 }
 
-function videoFilters(run: HlsRun, profile: TranscodeProfile): string {
+function videoFilters(run: VideoEncoding, profile: TranscodeProfile): string {
   const { width, height } = run.plan.video as NonNullable<PlaybackPlan['video']>;
   const hdr = keepsHdr(run, profile);
   const toneMap = !hdr && run.source.video.hdr && run.toneMapping;
@@ -147,7 +147,7 @@ function videoFilters(run: HlsRun, profile: TranscodeProfile): string {
   return filters.join(',');
 }
 
-function decodeArgs(profile: TranscodeProfile | undefined): string[] {
+export function decodeArgs(profile: TranscodeProfile | undefined): string[] {
   if (!profile) return [];
   const args = profile.encoder.endsWith('_vaapi') ? ['-vaapi_device', VAAPI_DEVICE] : [];
   if (profile.decode === 'cuda') args.push('-hwaccel', 'cuda', '-hwaccel_output_format', 'cuda');
@@ -155,7 +155,10 @@ function decodeArgs(profile: TranscodeProfile | undefined): string[] {
   return args;
 }
 
-function videoArgs(run: HlsRun): string[] {
+/** What the video needs to be encoded, whether to segments or to a single file. */
+export type VideoEncoding = Pick<HlsRun, 'source' | 'plan' | 'profile' | 'preset' | 'toneMapping'>;
+
+export function videoArgs(run: VideoEncoding): string[] {
   const { plan, profile, preset } = run;
   if (plan.mode !== 'transcode' || !plan.video || !profile) return ['-c:v', 'copy'];
 
@@ -173,9 +176,6 @@ function videoArgs(run: HlsRun): string[] {
     `${bitrate}k`,
     '-bufsize',
     `${bitrate * 2}k`,
-    // A keyframe exactly where each segment of the playlist starts (t counts from the seek point)
-    '-force_key_frames',
-    `expr:gte(t,n_forced*${TRANSCODE_SEGMENT_SECONDS})`,
   ];
 }
 
@@ -215,7 +215,11 @@ export function buildHlsArguments(run: HlsRun): string[] {
   if (coarse) args.push('-ss', trimAt.toFixed(3), '-output_ts_offset', trimAt.toFixed(3));
   args.push('-map', '0:v:0');
   if (plan.audio) args.push('-map', `0:${plan.audio.index}`);
-  args.push(...videoArgs(run), ...audioArgs(plan), '-sn', '-dn');
+  args.push(...videoArgs(run));
+  // A keyframe exactly where each segment of the playlist starts (t counts from the seek point)
+  if (!copyVideo)
+    args.push('-force_key_frames', `expr:gte(t,n_forced*${TRANSCODE_SEGMENT_SECONDS})`);
+  args.push(...audioArgs(plan), '-sn', '-dn');
 
   // Cut points counted from the first frame of this run
   const cuts = boundaries.slice(startSegment + 1).map((time) => (time - start).toFixed(3));

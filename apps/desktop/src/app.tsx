@@ -5,6 +5,8 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
+import { initializeDownloads } from '@/features/downloads';
+import DownloadDialog from '@/features/downloads/components/download-dialog';
 import { GlobalMusicPlayer } from '@/features/music-player';
 import { UpdatePrompt } from '@/features/updater';
 import { useFeedbackSounds } from '@/shared/hooks/use-feedback-sounds';
@@ -13,11 +15,19 @@ import { rememberCurrentAccount } from './shared/accounts/saved-accounts';
 import './shared/localization/i18n';
 import './shared/styles/react-doctor-fixes.css';
 
+// Before any request: without connection they are answered from the downloads
+void initializeDownloads().catch(console.error);
+
 // Data already seen stays in memory half an hour: coming back to a screen shows it at once, while it
 // is refreshed behind
 seerialQueryClient.setDefaultOptions({
   ...seerialQueryClient.getDefaultOptions(),
-  queries: { ...seerialQueryClient.getDefaultOptions().queries, gcTime: 30 * 60 * 1000 },
+  queries: {
+    ...seerialQueryClient.getDefaultOptions().queries,
+    gcTime: 30 * 60 * 1000,
+    // Without network the downloads still answer
+    networkMode: 'always',
+  },
 });
 
 // Clear session and redirect to login whenever the server returns 401
@@ -57,6 +67,7 @@ function App() {
       <GlobalMusicPlayer />
       {/* Silent search for updates: asks the user after the intro if there is one */}
       <UpdatePrompt />
+      <DownloadDialog />
     </BrowserRouter>
   );
 }
