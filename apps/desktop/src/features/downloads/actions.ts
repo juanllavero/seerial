@@ -1,6 +1,7 @@
 /** Entries of the "more options" menus. */
 import type { Album, Episode, Movie, PlayList, Season, Series, Song, Video } from '@seerial/domain';
 import i18next from 'i18next';
+import { NavigationFocusKeys } from '@/shared/navigation/constants';
 import { getCatalog } from './catalog';
 import { addAlbum, addEpisodes, addMovie, addPlaylist, episodesOf } from './collect';
 import { useConnectivityStore } from './connectivity-store';
@@ -44,6 +45,7 @@ export function movieActions(movie: Movie | undefined, video: Video | null | und
     askQuality({
       title: movie.name,
       videoIds: [video.id],
+      focusKey: NavigationFocusKeys.details.optionsButton,
       start: (quality) => addMovie(movie.id, video.id, quality),
     }),
   );
@@ -67,6 +69,7 @@ export function seriesActions(
       askQuality({
         title,
         videoIds: ids,
+        focusKey: NavigationFocusKeys.details.optionsButton,
         start: (quality) => addEpisodes(series.id, episodeScope, quality),
       }),
     );

@@ -112,7 +112,14 @@ interface AlbumDetailsContentProps {
 
 const MORE_OPTIONS_KEY = 'album-more-options';
 
-function AlbumMoreOptions({ album, isPlaylist }: { album: Album; isPlaylist: boolean }) {
+interface AlbumMoreOptionsProps {
+  album: Album;
+  isPlaylist: boolean;
+  /** Opens the related content: this is the last button of the row */
+  onRight?: () => void;
+}
+
+function AlbumMoreOptions({ album, isPlaylist, onRight }: AlbumMoreOptionsProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
 
@@ -123,6 +130,13 @@ function AlbumMoreOptions({ album, isPlaylist }: { album: Album; isPlaylist: boo
         text={t('moreButton')}
         icon={<Ellipsis size={'3dvh'} />}
         onClick={() => setOpen(true)}
+        onArrowPress={(direction) => {
+          if (direction === 'right' && onRight) {
+            onRight();
+            return false;
+          }
+          return true;
+        }}
         hideText
         animateText
       />
@@ -244,17 +258,16 @@ function AlbumDetailsContent({
               text={t('shuffle')}
               icon={<Shuffle size={'3dvh'} />}
               onClick={() => playAlbum(true)}
-              onArrowPress={(direction) => {
-                if (direction === 'right' && hasRelatedContent) {
-                  navigateToRelated();
-                  return false;
-                }
-                return true;
-              }}
               hideText
               animateText
             />
-            {!!album && <AlbumMoreOptions album={album} isPlaylist={!!keepSongOrder} />}
+            {!!album && (
+              <AlbumMoreOptions
+                album={album}
+                isPlaylist={!!keepSongOrder}
+                onRight={hasRelatedContent ? navigateToRelated : undefined}
+              />
+            )}
           </FlexBox>
 
           {!!album && (

@@ -1,4 +1,5 @@
-import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
+import { getCurrentFocusKey, setFocus } from '@noriginmedia/norigin-spatial-navigation';
+import { type DetailsData, type LibraryType, LibraryTypes } from '@seerial/domain';
 import { useServerStore } from '@seerial/stores';
 import { LogIn, Trash2 } from 'lucide-react';
 import { memo, useEffect, useMemo, useState } from 'react';
@@ -7,109 +8,153 @@ import { useNavigate } from 'react-router';
 import AppAlertDialog from '@/shared/components/app-alert-dialog';
 import { NavigationButton, NavigationScrollView } from '@/shared/components/navigation';
 import { ListTitle, Tertiary } from '@/shared/components/text';
-import Image from '@/shared/components/ui/image';
+import ContentCard from '@/shared/components/ui/content-card';
+import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
+import { NavigationFocusKeys } from '@/shared/navigation/constants';
 import { downloadsFolder, useDownloadsStore } from '../catalog';
 import { useConnectivityStore } from '../connectivity-store';
+import { albumDetails, movieDetails, seriesDetails } from '../details';
 import { formatBytes, getDiskSpace } from '../format';
 import { removeDownloads } from '../queue';
 import type { Catalog } from '../types';
-import DownloadBadge from './download-badge';
+import { type DownloadSummary, summarize } from '../use-download-summary';
+
+const DELETE_KEY = 'downloads-delete';
+const CARD_PREFIX = 'download-card-';
+/** Card to come back to after visiting one of them */
+let lastFocusedCard: string | undefined;
 
 interface Card {
-  id: string;
+  focusKey: string;
   title: string;
   image: string;
   path: string;
-  keys: string[];
+  libraryType: LibraryType;
+  details?: DetailsData;
+  summary: DownloadSummary;
+  /** Something of it is on the device */
+  ready: boolean;
 }
+
+type CardData = Omit<Card, 'focusKey' | 'summary' | 'ready'>;
 
 function buildRows(catalog: Catalog) {
   const entries = Object.values(catalog.entries);
-  const keysOf = (match: (entry: (typeof entries)[number]) => boolean) =>
-    entries.filter(match).map((entry) => entry.key);
   const cards = <T,>(
+    section: string,
     records: Record<string, T>,
-    build: (id: string, record: T) => Omit<Card, 'id'>,
+    match: (id: string) => (entry: (typeof entries)[number]) => boolean,
+    build: (id: string, record: T) => CardData,
   ): Card[] =>
-    Object.entries(records)
-      .map(([id, record]) => ({ id, ...build(id, record) }))
-      .filter((card) => card.keys.length > 0);
+    Object.entries(records).flatMap(([id, record]) => {
+      const keys = entries.filter(match(id)).map((entry) => entry.key);
+      if (!keys.length) return [];
+      return [
+        {
+          ...build(id, record),
+          focusKey: `${CARD_PREFIX}${section}-${id}`,
+          summary: summarize(catalog.entries, keys),
+          ready: keys.some((key) => catalog.entries[key]?.status === 'done'),
+        },
+      ];
+    });
 
   return {
-    movies: cards(catalog.movies, (id, movie) => ({
-      title: movie.name,
-      image: movie.coverSrc,
-      path: `/downloads/details/movie/${id}`,
-      keys: keysOf((entry) => entry.movieId === id),
-    })),
-    series: cards(catalog.series, (id, series) => ({
-      title: series.name,
-      image: series.coverSrc,
-      path: `/downloads/details/series/${id}`,
-      keys: keysOf((entry) => entry.seriesId === id),
-    })),
+    movies: cards(
+      'movie',
+      catalog.movies,
+      (id) => (entry) => entry.movieId === id,
+      (id, movie) => ({
+        title: movie.name,
+        image: movie.coverSrc,
+        path: `/downloads/details/movie/${id}`,
+        libraryType: LibraryTypes.MOVIES,
+        details: movieDetails(movie),
+      }),
+    ),
+    series: cards(
+      'series',
+      catalog.series,
+      (id) => (entry) => entry.seriesId === id,
+      (id, series) => ({
+        title: series.name,
+        image: series.coverSrc,
+        path: `/downloads/details/series/${id}`,
+        libraryType: LibraryTypes.SHOWS,
+        details: seriesDetails(series),
+      }),
+    ),
     music: [
-      ...cards(catalog.albums, (id, album) => ({
-        title: album.title,
-        image: album.coverSrc,
-        path: `/downloads/details/album/${id}`,
+      ...cards(
+        'album',
+        catalog.albums,
         // Songs that only came with a playlist show in the playlist
-        keys: keysOf((entry) => entry.albumId === id && !!entry.inAlbum),
-      })),
-      ...cards(catalog.playlists, (id, playlist) => ({
-        title: playlist.title,
-        image: playlist.coverSrc || (playlist.images?.[0] ?? ''),
-        path: `/downloads/details/playlist/${id}`,
-        keys: keysOf((entry) => entry.playlistIds.includes(id)),
-      })),
+        (id) => (entry) => entry.albumId === id && !!entry.inAlbum,
+        (id, album) => ({
+          title: album.title,
+          image: album.coverSrc,
+          path: `/downloads/details/album/${id}`,
+          libraryType: LibraryTypes.MUSIC,
+          details: albumDetails(album),
+        }),
+      ),
+      ...cards(
+        'playlist',
+        catalog.playlists,
+        (id) => (entry) => entry.playlistIds.includes(id),
+        // The playlist screen builds its own header
+        (id, playlist) => ({
+          title: playlist.title,
+          image: playlist.coverSrc || (playlist.images?.[0] ?? ''),
+          path: `/downloads/details/playlist/${id}`,
+          libraryType: LibraryTypes.MUSIC,
+        }),
+      ),
     ],
   };
 }
 
-function Row({ title, cards, square }: { title: string; cards: Card[]; square?: boolean }) {
+interface RowProps {
+  title: string;
+  cards: Card[];
+  square?: boolean;
+  focused: string | undefined;
+  onFocus: (focusKey: string) => void;
+}
+
+function Row({ title, cards, square, focused, onFocus }: RowProps) {
   const navigate = useNavigate();
-  const [focused, setFocused] = useState<string>();
-  const catalog = useDownloadsStore((state) => state.catalog);
 
   return (
-    <div className="flex w-full flex-col gap-[1.5dvh]">
+    <div className="flex w-full min-w-0 shrink-0 flex-col gap-[1.5dvh]">
       <ListTitle>{title}</ListTitle>
       <NavigationScrollView
         direction="horizontal"
+        className="w-full min-w-0 gap-5 py-[1dvh]"
         scrollMode="center"
-        className="w-full gap-6 px-[4rem] py-[1dvh]"
         focusedElementId={focused}
         isRestoringFocus={false}
       >
-        {cards.map((card) => {
-          const ready = card.keys.some((key) => catalog.entries[key]?.status === 'done');
-          const focusKey = `download-card-${card.id}`;
-          return (
-            <NavigationButton
-              key={card.id}
-              customKey={focusKey}
-              variant="ghost"
-              className="h-auto! max-h-none! w-[20dvh] shrink-0 flex-col rounded-xl! p-2!"
-              onFocus={() => setFocused(focusKey)}
-              // Nothing to open until something of it is on the device
-              onClick={() => ready && navigate(card.path)}
-            >
-              <div className={`flex w-full flex-col gap-2 ${ready ? '' : 'opacity-50'}`}>
-                <Image
-                  url={card.image}
-                  aspectRatio={square ? '1/1' : '2/3'}
-                  width="100%"
-                  tmdbSize="w500"
-                  className="rounded-lg"
-                />
-                <div className="flex items-center justify-center gap-2">
-                  <Tertiary className="truncate text-current!">{card.title}</Tertiary>
-                  <DownloadBadge keys={card.keys} />
-                </div>
-              </div>
-            </NavigationButton>
-          );
-        })}
+        {cards.map((card) => (
+          <div key={card.focusKey} className={`shrink-0 ${card.ready ? '' : 'opacity-50'}`}>
+            <ContentCard
+              customKey={card.focusKey}
+              title={card.title}
+              subtitle={typeof card.summary === 'number' ? `${card.summary}%` : undefined}
+              imgSrc={card.image ?? ''}
+              width="25vh"
+              aspectRatio={square ? '1' : '2/3'}
+              onFocus={() => onFocus(card.focusKey)}
+              action={() => {
+                // Nothing to open until something of it is on the device
+                if (!card.ready) return;
+                navigate(card.path, {
+                  state: { cachedDetails: card.details, libraryType: card.libraryType },
+                });
+              }}
+            />
+          </div>
+        ))}
       </NavigationScrollView>
     </div>
   );
@@ -123,31 +168,53 @@ function DownloadsPage() {
   const hasSession = useServerStore((state) => !!state.currentUser && !!state.selectedServer);
   const [space, setSpace] = useState<{ free: number; total: number }>();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [focused, setFocused] = useState<string | undefined>(lastFocusedCard);
 
   const rows = useMemo(() => buildRows(catalog), [catalog]);
   const used = Object.values(catalog.entries).reduce((sum, entry) => sum + entry.size, 0);
   const count = Object.keys(catalog.entries).length;
+
+  const handleFocus = (focusKey: string) => {
+    lastFocusedCard = focusKey;
+    setFocused(focusKey);
+  };
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again when the downloads change
   useEffect(() => {
     getDiskSpace(downloadsFolder()).then(setSpace).catch(console.error);
   }, [used, count]);
 
-  // The first card, or the button when there is none
+  // The card left behind, the first one, or the button when there is none
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when the page opens
   useEffect(() => {
-    const first = [...rows.movies, ...rows.series, ...rows.music][0];
-    const focusKey = first ? `download-card-${first.id}` : 'downloads-delete';
-    const timeout = window.setTimeout(() => setFocus(focusKey), 100);
+    const cards = [...rows.movies, ...rows.series, ...rows.music];
+    const target =
+      cards.find((card) => card.focusKey === lastFocusedCard)?.focusKey ?? cards[0]?.focusKey;
+    if (target) setFocused(target);
+    const timeout = window.setTimeout(() => setFocus(target ?? DELETE_KEY), 100);
     return () => window.clearTimeout(timeout);
   }, []);
 
+  // As the other sections: from a card to the top bar, from there to the home
+  useKeyboardBack({
+    navigateOnBack: false,
+    enabled: !confirmDelete,
+    preAction: () => {
+      if (offline) return;
+      if (getCurrentFocusKey()?.startsWith(CARD_PREFIX)) {
+        setFocus(NavigationFocusKeys.topBar.container);
+      } else navigate('/home');
+    },
+  });
+
   const usedShare = space ? ((space.total - space.free) / space.total) * 100 : 0;
   const downloadsShare = space ? (used / space.total) * 100 : 0;
+  const rowProps = { focused, onFocus: handleFocus };
 
   return (
-    <div className="flex h-full w-full flex-col gap-[3dvh] overflow-y-auto py-[3dvh]">
-      <div className="flex items-center gap-6 px-[4rem]">
+    // Above the gradient of the layout, which would cover the page
+    <div className="relative z-10 flex h-full w-full flex-col gap-[3dvh] overflow-hidden pt-[2dvh]">
+      <div className="flex shrink-0 items-center gap-6 px-[4rem]">
         <div className="flex flex-1 flex-col gap-2">
           <div className="flex h-[1.2dvh] w-full overflow-hidden rounded-full bg-white/15">
             <div className="bg-(--app-color)" style={{ width: `${downloadsShare}%` }} />
@@ -167,7 +234,7 @@ function DownloadsPage() {
           )}
         </div>
         <NavigationButton
-          customKey="downloads-delete"
+          customKey={DELETE_KEY}
           icon={<Trash2 size="2.6dvh" />}
           text={t('removeAllDownloads')}
           disabled={!count}
@@ -185,20 +252,37 @@ function DownloadsPage() {
       {offline && <Tertiary className="px-[4rem] text-white/60">{t('offlineNotice')}</Tertiary>}
       {!count && <Tertiary className="px-[4rem]">{t('noDownloads')}</Tertiary>}
 
-      {rows.movies.length > 0 && <Row title={t('movies')} cards={rows.movies} />}
-      {rows.series.length > 0 && <Row title={t('shows')} cards={rows.series} />}
-      {rows.music.length > 0 && <Row title={t('music')} cards={rows.music} square />}
+      <NavigationScrollView
+        direction="vertical"
+        className="w-full min-h-0 flex-1 gap-6 pb-[5dvh]"
+        scrollMode="center"
+        focusedElementId={focused}
+        isRestoringFocus={false}
+      >
+        {rows.movies.length > 0 && <Row title={t('movies')} cards={rows.movies} {...rowProps} />}
+        {rows.series.length > 0 && <Row title={t('shows')} cards={rows.series} {...rowProps} />}
+        {rows.music.length > 0 && (
+          <Row title={t('music')} cards={rows.music} square {...rowProps} />
+        )}
+      </NavigationScrollView>
 
       <AppAlertDialog
         open={confirmDelete}
         title={t('removeAllDownloads')}
         description={t('removeAllDownloadsConfirm')}
-        secondaryAction={{ label: t('cancel'), onPress: () => setConfirmDelete(false) }}
+        secondaryAction={{
+          label: t('cancel'),
+          onPress: () => {
+            setConfirmDelete(false);
+            setTimeout(() => setFocus(DELETE_KEY), 50);
+          },
+        }}
         primaryAction={{
           label: t('removeAllDownloads'),
           onPress: () => {
             setConfirmDelete(false);
             void removeDownloads(Object.keys(catalog.entries)).catch(console.error);
+            setTimeout(() => setFocus(NavigationFocusKeys.topBar.container), 50);
           },
         }}
       />

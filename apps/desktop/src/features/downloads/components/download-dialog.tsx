@@ -1,6 +1,6 @@
-import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
+import { getCurrentFocusKey, setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { apiClient, unwrapApiPayload } from '@seerial/api';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import AppAlertDialog from '@/shared/components/app-alert-dialog';
 import CardContextMenu from '@/shared/components/ui/card-context-menu';
@@ -71,9 +71,15 @@ function DownloadDialog() {
     };
   }, [request]);
 
-  const close = () => {
-    useDownloadDialogStore.setState({ request: null });
-    const focusKey = request?.focusKey;
+  const close = () => useDownloadDialogStore.setState({ request: null });
+
+  // What had the focus when an error showed up gets it back
+  const focusBeforeError = useRef<string | null>(null);
+  if (error && focusBeforeError.current === null) focusBeforeError.current = getCurrentFocusKey();
+  const closeError = () => {
+    useDownloadDialogStore.setState({ error: null });
+    const focusKey = focusBeforeError.current;
+    focusBeforeError.current = null;
     if (focusKey) setTimeout(() => setFocus(focusKey), 50);
   };
 
@@ -83,6 +89,7 @@ function DownloadDialog() {
     <>
       {!!request && !!options && (
         <CardContextMenu
+          previousFocusKey={request.focusKey}
           title={
             free === undefined
               ? request.title
@@ -111,7 +118,7 @@ function DownloadDialog() {
         description={error ? t(error) : ''}
         primaryAction={{
           label: 'OK',
-          onPress: () => useDownloadDialogStore.setState({ error: null }),
+          onPress: closeError,
         }}
       />
     </>
