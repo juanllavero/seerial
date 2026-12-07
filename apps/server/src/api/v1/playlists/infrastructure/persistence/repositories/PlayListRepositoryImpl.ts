@@ -19,15 +19,16 @@ const SONG_RELATIONS = ['items', 'items.song', 'items.song.album'];
  */
 class PlayListHelper extends GenericRepositoryHelper<PlayListModel, PlayList> {
   /**
-   * Alphabetical by song title unless the playlist was manually reordered,
-   * in which case the stored position wins.
+   * File order (path, numeric-aware so "2 - x" goes before "10 - y") unless the playlist
+   * was manually reordered, in which case the stored position wins.
    */
   static sortItems(items: PlayListItemModel[], customOrder: boolean): PlayListItemModel[] {
     const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
     return [...items].sort((a, b) =>
       customOrder
         ? a.position - b.position
-        : collator.compare(a.song?.title ?? '', b.song?.title ?? ''),
+        : collator.compare(a.song?.fileSrc ?? '', b.song?.fileSrc ?? '') ||
+          collator.compare(a.song?.title ?? '', b.song?.title ?? ''),
     );
   }
 
