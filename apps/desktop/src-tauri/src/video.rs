@@ -903,6 +903,9 @@ fn apply_audio_passthrough(
     // and must not be combined with audio filters that would force a decode.
     mpv.set_property("audio-exclusive", enabled)?;
     mpv.set_property("audio-spdif", if enabled { codecs } else { "" })?;
+    // Keeps the stream fed with silence while paused/seeking so the receiver doesn't drop the
+    // decoder connection (audio cut-outs after pause/seek).
+    mpv.set_property("audio-stream-silence", if enabled { "yes" } else { "no" })?;
     if enabled {
         mpv.set_property("af", "")?;
     }
