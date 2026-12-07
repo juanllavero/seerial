@@ -71,19 +71,47 @@ describe('lyrics parser', () => {
     expect(buildLyricsFromTtml(ttml)[0].plainText?.original).toBe("Rock & roll 'n' blues");
   });
 
-  it('shows a line-level transliteration under a word-timed line', () => {
-    const ttml =
-      '<tt xmlns="http://www.w3.org/ns/ttml" itunes:timing="Word"><head><metadata>' +
-      '<iTunesMetadata><transliterations><transliteration xml:lang="ja-Latn">' +
-      '<text for="L1">ai no netabare</text></transliteration></transliterations>' +
-      '</iTunesMetadata></metadata></head><body><div>' +
-      '<p begin="1.0" end="3.0" itunes:key="L1"><span begin="1.0" end="2.0">愛の</span>' +
-      '<span begin="2.0" end="3.0">ネタバレ</span></p></div></body></tt>';
+  const wordTimedWithLineTransliteration = (pronunciation: string) =>
+    '<tt xmlns="http://www.w3.org/ns/ttml" itunes:timing="Word"><head><metadata>' +
+    '<iTunesMetadata><transliterations><transliteration xml:lang="ja-Latn">' +
+    `<text for="L1">${pronunciation}</text></transliteration></transliterations>` +
+    '</iTunesMetadata></metadata></head><body><div>' +
+    '<p begin="1.0" end="3.0" itunes:key="L1"><span begin="1.0" end="2.0">愛の</span>' +
+    '<span begin="2.0" end="3.0">ネタバレ</span></p></div></body></tt>';
 
-    const [line] = buildLyricsFromTtml(ttml);
+  it('syncs a line-level transliteration with the words of a word-timed line', () => {
+    const [line] = buildLyricsFromTtml(wordTimedWithLineTransliteration('ai no netabare'));
+
     expect(line.words?.original.map((word) => word.text)).toEqual(['愛の', 'ネタバレ']);
+    expect(line.words?.pronunciation).toEqual([
+      { text: 'ai no ', startTime: 1, endTime: 2 },
+      { text: 'netabare', startTime: 2, endTime: 3 },
+    ]);
+    expect(line.plainText).toBeUndefined();
+  });
+
+  it('falls back to an unsynced row when the transliteration cannot be aligned', () => {
+    const [line] = buildLyricsFromTtml(wordTimedWithLineTransliteration('zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz'));
+
     expect(line.words?.pronunciation).toBeUndefined();
-    expect(line.plainText).toEqual({ pronunciation: 'ai no netabare' });
+    expect(line.plainText).toEqual({ pronunciation: 'zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz' });
+  });
+
+  it('shows no transliteration for a line that is the same as the original', () => {
+    const ttml =
+      '<tt xmlns="http://www.w3.org/ns/ttml" itunes:timing="Line"><head><metadata>' +
+      '<iTunesMetadata><transliterations><transliteration xml:lang="ja-Latn">' +
+      '<text for="L1">I wonder not yet</text><text for="L2">dono michi ni suru ka</text>' +
+      '</transliteration></transliterations></iTunesMetadata></metadata></head><body><div>' +
+      '<p begin="1.0" end="3.0" itunes:key="L1">I wonder not yet</p>' +
+      '<p begin="3.0" end="5.0" itunes:key="L2">どの道にするか</p></div></body></tt>';
+
+    const [english, japanese] = buildLyricsFromTtml(ttml);
+    expect(english.plainText).toEqual({ original: 'I wonder not yet' });
+    expect(japanese.plainText).toEqual({
+      original: 'どの道にするか',
+      pronunciation: 'dono michi ni suru ka',
+    });
   });
 
   it('keeps the transliteration aligned when a syllable has an empty self-closing span', () => {

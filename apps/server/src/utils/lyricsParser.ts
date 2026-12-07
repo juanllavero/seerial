@@ -1,5 +1,15 @@
 import type { EnhancedLyricsLine, LyricsLine, LyricWord, PlainLyricsLine } from '@seerial/domain';
 
+import { alignTransliteration } from './transliterationAlignment';
+
+// ─── Text Helpers ─────────────────────────────────────────────────────────────
+
+/** Same text apart from spacing, letter case and full-width forms. */
+function isSameText(a: string, b: string): boolean {
+  const normalize = (value: string) => value.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+  return normalize(a) === normalize(b);
+}
+
 // ─── Time Helpers ──────────────────────────────────────────────────────────────
 
 /** Parses `MM:SS.ms` (LRC) to seconds. */
@@ -318,7 +328,14 @@ function buildEnhancedLine(
   pron: RawLrcLine | undefined,
   trans: string | undefined,
 ): LyricsLine {
-  const pronWords = pron?.words?.length ? mapByOrigTiming(orig.words, pron.words) : undefined;
+  const pronWords =
+    pron?.words?.length &&
+    !isSameText(
+      orig.words.map((w) => w.text).join(''),
+      pron.words.map((w) => w.text).join(''),
+    )
+      ? mapByOrigTiming(orig.words, pron.words)
+      : undefined;
   const words: EnhancedLyricsLine = {
     original: orig.words,
     ...(pronWords?.length ? { pronunciation: pronWords } : {}),
@@ -340,7 +357,7 @@ function buildPlainLine(
     pron?.text ?? (pron?.words?.length ? pron.words.map((w) => w.text).join('') : undefined);
   const plainText: PlainLyricsLine = {
     original: orig.text,
-    ...(pronText ? { pronunciation: pronText } : {}),
+    ...(pronText && !isSameText(orig.text, pronText) ? { pronunciation: pronText } : {}),
   };
   return {
     agent: 'v1',
@@ -374,7 +391,10 @@ function buildTtmlLine(
   pronMap: Map<string, TtmlPronunciation>,
   translation: string | undefined,
 ): LyricsLine {
-  const pron = pronMap.get(bl.lineId);
+  const originalText = bl.text ?? bl.words.map((word) => word.text).join('');
+  const rawPron = pronMap.get(bl.lineId);
+  // A line whose transliteration is the line itself (English lines of a Japanese song) has none.
+  const pron = rawPron && !isSameText(originalText, rawPron.text) ? rawPron : undefined;
 
   if (bl.text && bl.words.length === 0) {
     const plainText: PlainLyricsLine = {
@@ -389,7 +409,13 @@ function buildTtmlLine(
     };
   }
 
-  const pronunciation = pron?.words.length ? mapByOrigTiming(bl.words, pron.words) : undefined;
+  // Timed transliteration words are paired with the original ones; a line-level one is split
+  // among them so it syncs and sits under each word like the timed kind.
+  const pronunciation = pron?.words.length
+    ? mapByOrigTiming(bl.words, pron.words)
+    : pron
+      ? (alignTransliteration(bl.words, pron.text) ?? undefined)
+      : undefined;
   const words: EnhancedLyricsLine = {
     original: bl.words,
     ...(pronunciation?.length ? { pronunciation } : {}),
@@ -399,7 +425,7 @@ function buildTtmlLine(
     agent: bl.agent,
     startTime: bl.startTime,
     words,
-    // A transliteration that is not timed per word is shown as an unsynced row under the line.
+    // When it cannot be aligned with the words, it is shown as an unsynced row under the line.
     ...(pron?.text && !pronunciation?.length ? { plainText: { pronunciation: pron.text } } : {}),
     ...(translation ? { translation } : {}),
   };
