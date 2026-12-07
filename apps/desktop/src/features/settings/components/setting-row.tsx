@@ -25,12 +25,13 @@ function SettingRow({
       onArrowPress={onArrowPress}
       onClick={onClick}
     >
+      {/* divs: a global rule colours every span, which would not follow the focus colour */}
       <div className="flex w-full items-center justify-between gap-4">
         <div className="flex flex-col gap-0.5">
-          <span className="text-sm font-medium">{label}</span>
-          {description && <span className="text-xs text-white/40">{description}</span>}
+          <div className="text-sm font-medium">{label}</div>
+          {description && <div className="text-xs text-white/40">{description}</div>}
         </div>
-        <span className="shrink-0 text-white/60">{value}</span>
+        <div className="shrink-0 text-white/60">{value}</div>
       </div>
     </NavigationButton>
   );

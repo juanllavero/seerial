@@ -375,7 +375,7 @@ function LibraryContent({
             title={item.title}
             subtitle={getCardSubtitle(item, libraryType, t)}
             {...(showWatchIndicator ? getCardWatchIndicator(item) : {})}
-            hasDolbyAtmos={item.type === 'album' && !!item.hasDolbyAtmos}
+            hasDolbyAtmos={(item.type === 'album' || item.type === 'collection') && !!item.hasDolbyAtmos}
             width={cardWidth}
             onFocus={() => handleFocus(item)}
             aspectRatio={getItemAspectRatio(isMusicLibrary, item.type)}

@@ -148,12 +148,6 @@ function KaraokeMixSlider({ label, value, onChange }: KaraokeMixSliderProps) {
   );
 }
 
-function KaraokeLoadingIcon() {
-  return (
-    <span className="inline-block size-[2.2dvh] animate-spin rounded-full border-2 border-current" />
-  );
-}
-
 function MusicPlayerControlsContent({
   playerUi,
   currentTime,
@@ -247,7 +241,6 @@ function MusicPlayerControlsContent({
     shouldShowKaraokeButton,
     isKaraokeActive,
     isKaraokeReady,
-    isKaraokePreparing,
   } = karaokeUi;
   const { isAtmosActive, isAtmosAvailable } = atmosUi;
   const {
@@ -361,41 +354,45 @@ function MusicPlayerControlsContent({
                 </NavigationButton>
               )}
 
-              {!!shouldShowKaraokeButton && (
+              {/* Options that are not available are not shown (instead of a disabled button) */}
+              {!!shouldShowKaraokeButton && !!isKaraokeReady && (
                 <NavigationButton
                   customKey={NavigationFocusKeys.player.karaokeButton}
                   title={t('karaokeMix')}
                   hideText
                   selected={showKaraokeMixer || isKaraokeActive}
-                  disabled={!isKaraokeReady}
                   onClick={toggleKaraokeMixer}
                 >
-                  {isKaraokePreparing ? <KaraokeLoadingIcon /> : <AudioLines size={'2dvh'} />}
+                  <AudioLines size={'2dvh'} />
                 </NavigationButton>
               )}
 
-              <NavigationButton
-                customKey={NavigationFocusKeys.player.lyricsButton}
-                title={t('lyrics')}
-                hideText
-                disabled={isLyricsButtonDisabled}
-                onClick={() => {
-                  if (showLyrics) {
-                    setIsLyricsOptionsOpen(false);
-                  }
+              {!isLyricsButtonDisabled && (
+                <NavigationButton
+                  customKey={NavigationFocusKeys.player.lyricsButton}
+                  title={t('lyrics')}
+                  hideText
+                  onClick={() => {
+                    if (showLyrics) {
+                      setIsLyricsOptionsOpen(false);
+                    }
 
-                  setShowLyrics(!showLyrics);
-                }}
-              >
-                <MicVocal stroke={showLyrics ? 'var(--app-color)' : 'currentColor'} size={'2dvh'} />
-              </NavigationButton>
+                    setShowLyrics(!showLyrics);
+                  }}
+                >
+                  <MicVocal
+                    stroke={showLyrics ? 'var(--app-color)' : 'currentColor'}
+                    size={'2dvh'}
+                  />
+                </NavigationButton>
+              )}
+              {!isLyricsOptionsButtonDisabled && !!hasLyrics && (
               <div className="relative">
                 <NavigationButton
                   customKey={NavigationFocusKeys.player.lyricsOptionsButton}
                   title={t('lyricsOptions')}
                   hideText
                   selected={isLyricsOptionsOpen}
-                  disabled={isLyricsOptionsButtonDisabled || !hasLyrics}
                   onClick={() => {
                     setIsLyricsOptionsOpen((currentValue) => !currentValue);
                   }}
@@ -404,7 +401,7 @@ function MusicPlayerControlsContent({
                 </NavigationButton>
 
                 <AnimatePresence initial={false}>
-                  {isLyricsOptionsOpen && !isLyricsOptionsButtonDisabled && !!hasLyrics && (
+                  {isLyricsOptionsOpen && (
                     <m.div
                       key="lyrics-options-menu"
                       initial={{ opacity: 0, y: 16 }}
@@ -438,6 +435,7 @@ function MusicPlayerControlsContent({
                   )}
                 </AnimatePresence>
               </div>
+              )}
 
               <NavigationButton
                 customKey={NavigationFocusKeys.player.coverStyleButton}

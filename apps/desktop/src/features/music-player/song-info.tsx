@@ -1,6 +1,7 @@
 import { useMusicStore } from '@seerial/stores';
 import { memo, useMemo } from 'react';
 import { shallow } from 'zustand/shallow';
+import MarqueeText from '@/shared/components/text/marquee-text';
 import DolbyAtmosBadge from '@/shared/components/ui/dolby-atmos-badge';
 import FlexBox from '@/shared/components/ui/flex-box';
 import AnimatedSoundBars from './animated-sound-bars';
@@ -49,8 +50,9 @@ const SongInfo = () => {
       <div className="relative inline-flex items-center justify-center">
         <AnimatedSoundBars isPlaying={isPlaying} />
 
-        <h2 className="text-[2.6vh] font-semibold line-clamp-1 drop-shadow-lg">
-          {currentSong.title}
+        {/* A title that does not fit scrolls in a loop instead of being cut with "..." */}
+        <h2 className="max-w-[30dvw] text-[2.6vh] font-semibold drop-shadow-lg">
+          <MarqueeText text={currentSong.title} />
         </h2>
       </div>
       <span

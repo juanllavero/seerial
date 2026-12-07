@@ -30,7 +30,18 @@ interface LyricsLineState {
   style: CSSProperties;
 }
 
-const UPCOMING_LINE_OFFSET_VH = 18;
+/**
+ * Where the top of the line that follows the current one starts, always: a bit above the timeline.
+ * The current line is centered, but it never reaches below `CURRENT_LINE_GAP_VH` above this point
+ * (a tall line grows upwards), so it cannot overlap the next one.
+ */
+const NEXT_LINE_TOP_VH = 74;
+const CURRENT_LINE_GAP_VH = 3;
+/** The top of the current line never goes above this, however tall it is */
+const CURRENT_LINE_MIN_TOP_VH = 3;
+/** Estimated height of a line (per unit of weight) and space between them, for those after the next */
+const UPCOMING_LINE_HEIGHT_VH_PER_WEIGHT = 6;
+const UPCOMING_LINE_GAP_VH = 2;
 const PREVIOUS_LINE_EXIT_OFFSET_VH = 16;
 const PAST_LINE_EXIT_OFFSET_VH = 24;
 
@@ -60,27 +71,23 @@ function getGroupHeightWeight(group: LyricGroup) {
   return weight;
 }
 
+/**
+ * Top of each line after the current one, in vh from the top of the lyrics. The next line always
+ * starts at `NEXT_LINE_TOP_VH`; the ones after it follow, below.
+ */
 function buildUpcomingLineOffsets(lyricGroups: LyricGroup[], currentLineIndex: number) {
-  const offsets = lyricGroups.map(() => 0);
+  const tops = lyricGroups.map(() => 0);
   const anchorIndex = currentLineIndex >= 0 ? currentLineIndex : -1;
-  let accumulatedOffset = 0;
+  let top = NEXT_LINE_TOP_VH;
 
   for (let index = anchorIndex + 1; index < lyricGroups.length; index += 1) {
-    if (index === 0) {
-      accumulatedOffset += UPCOMING_LINE_OFFSET_VH;
-      offsets[index] = accumulatedOffset;
-      continue;
-    }
-
-    const previousWeight = getGroupHeightWeight(lyricGroups[index - 1]);
-    const currentWeight = getGroupHeightWeight(lyricGroups[index]);
-    const weightedGap = UPCOMING_LINE_OFFSET_VH * ((previousWeight + currentWeight) / 2);
-
-    accumulatedOffset += weightedGap;
-    offsets[index] = accumulatedOffset;
+    tops[index] = top;
+    top +=
+      getGroupHeightWeight(lyricGroups[index]) * UPCOMING_LINE_HEIGHT_VH_PER_WEIGHT +
+      UPCOMING_LINE_GAP_VH;
   }
 
-  return offsets;
+  return tops;
 }
 
 function getLyricsLineState(
@@ -94,7 +101,9 @@ function getLyricsLineState(
   const isPreviousLine = currentLineIndex > 0 && index === currentLineIndex - 1;
   const isPastLine = currentLineIndex >= 0 && index < currentLineIndex;
 
-  let offsetY = relativeIndex > 0 ? upcomingOffsetY : relativeIndex * UPCOMING_LINE_OFFSET_VH;
+  // Vertical position (translateY from the top of the lyrics). `%` is the height of the line itself.
+  // Upcoming lines hang from their top, so the next one starts at the same height whatever its size.
+  let translateY = `${upcomingOffsetY}vh`;
   let opacity = 0;
   let scale = 0.96;
   let blurPx = 0;
@@ -103,7 +112,8 @@ function getLyricsLineState(
   let groupClass = 'gap-[0.95vh]';
 
   if (isCurrentLine) {
-    offsetY = 0;
+    // Centered, unless it is so tall that it would reach the next line: then it grows upwards
+    translateY = `max(${CURRENT_LINE_MIN_TOP_VH}vh, min(calc(50vh - 50%), calc(${NEXT_LINE_TOP_VH - CURRENT_LINE_GAP_VH}vh - 100%)))`;
     opacity = 1;
     scale = 1;
     blurPx = 0;
@@ -111,7 +121,7 @@ function getLyricsLineState(
     textClass = 'text-white';
     groupClass = 'gap-0';
   } else if (isPreviousLine) {
-    offsetY = -PREVIOUS_LINE_EXIT_OFFSET_VH;
+    translateY = `calc(50vh - 50% - ${PREVIOUS_LINE_EXIT_OFFSET_VH}vh)`;
     opacity = 0;
     scale = 0.985;
     blurPx = 2;
@@ -119,7 +129,7 @@ function getLyricsLineState(
     textClass = 'text-neutral-300';
     groupClass = 'gap-[1vh]';
   } else if (isPastLine) {
-    offsetY = -PAST_LINE_EXIT_OFFSET_VH;
+    translateY = `calc(50vh - 50% - ${PAST_LINE_EXIT_OFFSET_VH}vh)`;
     opacity = 0;
     scale = 0.97;
     blurPx = 4;
@@ -150,11 +160,11 @@ function getLyricsLineState(
     groupClass,
     isCurrentLine,
     style: {
-      top: '50%',
+      top: 0,
       opacity,
       zIndex,
       filter: blurPx > 0 ? `blur(${blurPx}px)` : 'none',
-      transform: `translate3d(0, calc(${offsetY}vh - 50%), 0) scale(${scale})`,
+      transform: `translate3d(0, ${translateY}, 0) scale(${scale})`,
     },
   };
 }

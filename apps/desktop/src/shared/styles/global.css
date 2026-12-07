@@ -319,3 +319,27 @@ html.cursor-idle,
 html.cursor-idle * {
 	cursor: none !important;
 }
+
+/* Text that does not fit scrolls from right to left in a loop (see MarqueeText).
+   The track holds the text twice, so the copy that comes in on the right is the one that went out
+   on the left. */
+@keyframes marquee-scroll {
+	from {
+		transform: translateX(0);
+	}
+
+	to {
+		transform: translateX(var(--marquee-distance, -50%));
+	}
+}
+
+.marquee-track {
+	animation: marquee-scroll var(--marquee-duration, 12s) linear var(--marquee-delay, 2s) infinite;
+	will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.marquee-track {
+		animation: none;
+	}
+}
