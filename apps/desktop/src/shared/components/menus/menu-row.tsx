@@ -18,6 +18,7 @@ export default function MenuRow({
   badges = [],
   isSelected = false,
   onClick,
+  onArrowPress,
 }: {
   focusKey: string;
   label: string;
@@ -25,6 +26,7 @@ export default function MenuRow({
   badges?: string[];
   isSelected?: boolean;
   onClick: () => void;
+  onArrowPress?: (direction: string) => boolean | undefined;
 }) {
   return (
     <NavigationButton
@@ -33,6 +35,7 @@ export default function MenuRow({
       customKey={focusKey}
       className={`${MENU_ROW_CLASS} ${isSelected ? 'ring-2 ring-app-color' : ''}`}
       onClick={onClick}
+      onArrowPress={onArrowPress}
       onFocus={() => scrollFocusedRowIntoView(focusKey)}
     >
       {/* divs: a global rule colours every span, which would not follow the focus colour */}

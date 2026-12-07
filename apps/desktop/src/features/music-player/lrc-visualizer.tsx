@@ -1,4 +1,18 @@
-import type { LyricsLine } from '@seerial/domain';
+import {
+  buildLineCenters,
+  getLineDelayMs,
+  getLineOpacity,
+  getLineRole,
+  getSegmentTiming,
+  LINE_APPEARANCE,
+  LINE_MOVE_EASING,
+  type LineMotion,
+  type LineRole,
+  type LyricsLine,
+  RISE_OFFSET_UNITS,
+  SECONDARY_TEXT_COLOR,
+} from '@seerial/domain';
+import { useLineHeights, useLineMotion } from '@seerial/hooks';
 import { useMusicStore } from '@seerial/stores';
 import type { CSSProperties, WheelEvent } from 'react';
 import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
@@ -30,131 +44,75 @@ interface LyricsLineState {
   style: CSSProperties;
 }
 
-const UPCOMING_LINE_OFFSET_VH = 18;
-const PREVIOUS_LINE_EXIT_OFFSET_VH = 16;
-const PAST_LINE_EXIT_OFFSET_VH = 24;
+// ─── Layout and motion of the lines ─────────────────────────────────────────────────────────────
+//
+// The values (gap between lines, durations, easing, roles...) are shared with the web and the mobile
+// clients, so the three look and move the same: see `lyrics-motion` in @seerial/domain. Here a
+// distance unit is a `vh`.
 
-function getGroupHeightWeight(group: LyricGroup) {
-  // Count how many text lines this block has (minimum 1, maximum 3)
-  const lineCount = group.lines.length;
+const LINE_MOVE_EASING_CSS = `cubic-bezier(${LINE_MOVE_EASING.join(', ')})`;
 
-  // Check if the phrase is very long and likely wraps due to flex-wrap
-  const mainLineLength = group.lines[0]?.text.length || 0;
-  const isWrapping = mainLineLength > 28; // If more than 28 characters, assume it takes 2 lines
+/** Color of the text of a line, by role */
+const LINE_TEXT_CLASS: Record<LineRole, string> = {
+  current: 'text-white',
+  previous: 'text-neutral-300',
+  past: 'text-neutral-400',
+  next: 'text-neutral-100',
+  second: 'text-neutral-400',
+  waiting: 'text-neutral-400',
+};
 
-  // Assign a base weight based on the amount of information
-  let weight = 1.5; // Original only
-  if (lineCount === 2) weight = 1.5; // Original + Romaji
-  if (lineCount >= 3) weight = 2.2; // Original + Romaji + extra
+/**
+ * Space between the rows of a line (original, pronunciation, translation): `ROWS_GAP_UNITS` vh. The
+ * same for every role: if it changed when a line becomes the current one, its height would change at
+ * the moment the lines start to move, and the positions of the others (which depend on the heights)
+ * would shift in the middle of the animation.
+ */
+const ROWS_GAP_CLASS = 'gap-[1vh]';
 
-  // Aligned pronunciation pair (stacked original + romaji) needs extra room
-  if (group.lines[0]?.alignmentTrackWidths) weight += 0.8;
-
-  // Each extra row added outside of `lines` (bg vocals, translation, translated bg vocals)
-  if (group.backgroundVocals?.length) weight += 0.2;
-  if (group.translationText) weight += 0.3;
-  if (group.translationBackgroundVocals) weight += 0.6;
-  // If the line is very long, give it extra space so it doesn’t clash with the one below
-  if (isWrapping) weight += 0.6;
-
-  return weight;
-}
-
-function buildUpcomingLineOffsets(lyricGroups: LyricGroup[], currentLineIndex: number) {
-  const offsets = lyricGroups.map(() => 0);
-  const anchorIndex = currentLineIndex >= 0 ? currentLineIndex : -1;
-  let accumulatedOffset = 0;
-
-  for (let index = anchorIndex + 1; index < lyricGroups.length; index += 1) {
-    if (index === 0) {
-      accumulatedOffset += UPCOMING_LINE_OFFSET_VH;
-      offsets[index] = accumulatedOffset;
-      continue;
-    }
-
-    const previousWeight = getGroupHeightWeight(lyricGroups[index - 1]);
-    const currentWeight = getGroupHeightWeight(lyricGroups[index]);
-    const weightedGap = UPCOMING_LINE_OFFSET_VH * ((previousWeight + currentWeight) / 2);
-
-    accumulatedOffset += weightedGap;
-    offsets[index] = accumulatedOffset;
-  }
-
-  return offsets;
+/** translateY of each line to render, as a CSS value, by index (its center is placed at 50vh + ...) */
+function buildLinePositions(
+  lyricGroups: LyricGroup[],
+  currentLineIndex: number,
+  lineHeights: Record<number, number>,
+  from: number,
+  to: number,
+) {
+  return buildLineCenters(lyricGroups, currentLineIndex, lineHeights, from, to).map(
+    (center) => `calc(50vh + ${center.units}vh + ${center.px}px - 50%)`,
+  );
 }
 
 function getLyricsLineState(
   index: number,
   currentLineIndex: number,
-  upcomingOffsetY: number,
+  translateY: string,
+  motion: LineMotion,
 ): LyricsLineState {
-  const anchorIndex = currentLineIndex >= 0 ? currentLineIndex : -1;
-  const relativeIndex = index - anchorIndex;
-  const isCurrentLine = currentLineIndex >= 0 && index === currentLineIndex;
-  const isPreviousLine = currentLineIndex > 0 && index === currentLineIndex - 1;
-  const isPastLine = currentLineIndex >= 0 && index < currentLineIndex;
-
-  let offsetY = relativeIndex > 0 ? upcomingOffsetY : relativeIndex * UPCOMING_LINE_OFFSET_VH;
-  let opacity = 0;
-  let scale = 0.96;
-  let blurPx = 0;
-  let zIndex = Math.max(1, 20 - Math.abs(relativeIndex));
-  let textClass = 'text-neutral-400';
-  let groupClass = 'gap-[0.95vh]';
-
-  if (isCurrentLine) {
-    offsetY = 0;
-    opacity = 1;
-    scale = 1;
-    blurPx = 0;
-    zIndex = 40;
-    textClass = 'text-white';
-    groupClass = 'gap-0';
-  } else if (isPreviousLine) {
-    offsetY = -PREVIOUS_LINE_EXIT_OFFSET_VH;
-    opacity = 0;
-    scale = 0.985;
-    blurPx = 2;
-    zIndex = 30;
-    textClass = 'text-neutral-300';
-    groupClass = 'gap-[1vh]';
-  } else if (isPastLine) {
-    offsetY = -PAST_LINE_EXIT_OFFSET_VH;
-    opacity = 0;
-    scale = 0.97;
-    blurPx = 4;
-    zIndex = 10;
-  } else if (relativeIndex === 1) {
-    opacity = currentLineIndex < 0 ? 0.42 : 0.5;
-    scale = 0.995;
-    blurPx = 4;
-    zIndex = 25;
-    textClass = 'text-neutral-100';
-    groupClass = 'gap-[1vh]';
-  } else if (relativeIndex === 2) {
-    opacity = 0.2;
-    scale = 0.985;
-    blurPx = 4;
-    zIndex = 20;
-  } else if (relativeIndex > 2) {
-    opacity = 0.06;
-    scale = 0.97;
-    blurPx = 4;
-    zIndex = 5;
-  }
+  const role = getLineRole(index, currentLineIndex);
+  const appearance = LINE_APPEARANCE[role];
+  const opacity = getLineOpacity(role, currentLineIndex);
+  const delayMs = getLineDelayMs(role, index, currentLineIndex, motion.staggerMs);
 
   return {
-    containerClass:
-      'absolute inset-x-0 transition-[transform,opacity,filter] duration-500 ease-out will-change-transform',
-    textClass,
-    groupClass,
-    isCurrentLine,
+    containerClass: 'absolute inset-x-0 will-change-transform',
+    textClass: LINE_TEXT_CLASS[role],
+    groupClass: ROWS_GAP_CLASS,
+    isCurrentLine: role === 'current',
     style: {
-      top: '50%',
-      opacity,
-      zIndex,
-      filter: blurPx > 0 ? `blur(${blurPx}px)` : 'none',
-      transform: `translate3d(0, calc(${offsetY}vh - 50%), 0) scale(${scale})`,
+      top: 0,
+      opacity: motion.isReady ? opacity : 0,
+      zIndex: appearance.zIndex,
+      filter: appearance.blurPx > 0 ? `blur(${appearance.blurPx}px)` : 'none',
+      transform: `translate3d(0, ${translateY}, 0)`,
+      transition: motion.isReady
+        ? [
+            `transform ${motion.moveMs}ms ${LINE_MOVE_EASING_CSS} ${delayMs}ms`,
+            // The fades start with the move: the line that leaves fades out while it moves up
+            `opacity ${motion.fadeMs}ms ease-out ${delayMs}ms`,
+            `filter ${motion.fadeMs}ms ease-out ${delayMs}ms`,
+          ].join(', ')
+        : 'none',
     },
   };
 }
@@ -180,6 +138,8 @@ interface EnhancedSegmentProps {
   lineActivationAudioTime: number | null;
   // Wall-clock time (ms) at the moment this line became active
   lineActivationWallTime: number | null;
+  /** The original lyrics (not the pronunciation): they rise into place as they fill, and are whiter */
+  isOriginal: boolean;
 }
 
 interface GroupRenderState {
@@ -197,6 +157,80 @@ interface GroupRenderState {
   segActivationWallTime: number | null;
 }
 
+interface SegmentCss {
+  fill: string;
+  /**
+   * `null`: the piece is finished, so only its target is set (in place). Its transition is not
+   * touched: a rise that is still going on must reach its place smoothly, even when the fill is
+   * already complete or the line has passed. (Without a rise going on, it just stays in place.)
+   */
+  rise: string | null;
+}
+
+interface SegmentPlan {
+  /** What it looks like now */
+  initial: SegmentCss;
+  /** What it animates to, after `waitMs` */
+  next?: SegmentCss;
+  waitMs?: number;
+}
+
+/**
+ * How a synchronized piece of a line is drawn: filled (white, from left to right) and, for the original
+ * lyrics, risen (from below into its place, slower than the fill). When each thing happens is shared
+ * with the other clients (`getSegmentTiming`); here it becomes CSS.
+ */
+function planSegment(
+  segment: LyricSegment,
+  isCurrentLine: boolean,
+  isPastLine: boolean,
+  lineActivationAudioTime: number | null,
+  lineActivationWallTime: number | null,
+  isOriginal: boolean,
+): SegmentPlan {
+  const timing = getSegmentTiming(
+    segment,
+    isCurrentLine,
+    isPastLine,
+    lineActivationAudioTime,
+    lineActivationWallTime,
+    Date.now(),
+  );
+
+  const color = isOriginal ? '' : `color: ${SECONDARY_TEXT_COLOR};`;
+  const fill = (width: string, transition = 'none') =>
+    `${color} transition: ${transition}; width: ${width};`;
+  const rise = (offsetVh: number, transition = 'none') =>
+    `transform: translateY(${offsetVh}vh); transition: ${transition}; will-change: transform;`;
+
+  const done: SegmentCss = { fill: fill('100%'), rise: null };
+  const idle: SegmentCss = { fill: fill('0%'), rise: rise(RISE_OFFSET_UNITS) };
+  const animateTo = (fillRemainingMs: number, riseRemainingMs: number): SegmentCss => ({
+    fill: fill('100%', `width ${fillRemainingMs}ms linear`),
+    rise: rise(0, `transform ${riseRemainingMs}ms ease-out`),
+  });
+
+  if (timing.phase === 'done') return { initial: done };
+  if (timing.phase === 'idle') return { initial: idle };
+
+  if (timing.phase === 'running') {
+    return {
+      initial: {
+        fill: fill(`${Math.round(timing.fillProgress * 1000) / 10}%`),
+        rise: rise(RISE_OFFSET_UNITS * (1 - timing.riseProgress)),
+      },
+      next: animateTo(timing.fillRemainingMs, timing.riseRemainingMs),
+    };
+  }
+
+  // It has not started: it waits for its time
+  return {
+    initial: idle,
+    next: animateTo(timing.fillMs, timing.riseMs),
+    waitMs: timing.waitMs,
+  };
+}
+
 // Wall-clock-based scheduler: fires CSS animations via setTimeout so they continue
 // running even when audio is paused — matching Apple Music behaviour.
 // Does NOT receive currentTime, so it never re-renders on audio ticks.
@@ -207,71 +241,57 @@ const EnhancedSegment = memo(function EnhancedSegment({
   isPastLine,
   lineActivationAudioTime,
   lineActivationWallTime,
+  isOriginal,
 }: EnhancedSegmentProps) {
   const fillRef = useRef<HTMLSpanElement>(null);
+  const riseRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
-    const el = fillRef.current;
-    if (!el) return;
+    const fillElement = fillRef.current;
+    if (!fillElement) return;
 
-    if (isPastLine) {
-      el.style.cssText = 'transition: none; width: 100%;';
-      return;
-    }
+    const riseElement = isOriginal ? riseRef.current : null;
+    const apply = ({ fill, rise }: SegmentCss) => {
+      fillElement.style.cssText = fill;
+      if (!riseElement) return;
 
-    if (!isCurrentLine || lineActivationAudioTime === null || lineActivationWallTime === null) {
-      el.style.cssText = 'transition: none; width: 0%;';
-      return;
-    }
+      if (rise === null) riseElement.style.transform = 'translateY(0)';
+      else riseElement.style.cssText = rise;
+    };
 
-    // Compute audio position right now using wall-clock elapsed since activation.
-    // This works even during pause: the wall clock keeps ticking, which is exactly
-    // what we want — animations complete regardless of playback state.
-    const wallElapsedSec = (Date.now() - lineActivationWallTime) / 1000;
-    const audioNow = lineActivationAudioTime + wallElapsedSec;
+    const plan = planSegment(
+      segment,
+      isCurrentLine,
+      isPastLine,
+      lineActivationAudioTime,
+      lineActivationWallTime,
+      isOriginal,
+    );
+    apply(plan.initial);
 
-    const totalDurationSec = segment.endTime ? segment.endTime - segment.startTime : 0.3;
-    const totalDurationMs = totalDurationSec * 1000;
-    // Enforce a minimum visible duration so fast syllables never look like a snap
-    const animationDurationMs = Math.max(totalDurationMs, 150);
+    const { next, waitMs = 0 } = plan;
+    if (!next) return;
 
-    if (audioNow >= (segment.endTime ?? segment.startTime + totalDurationSec)) {
-      // Already past — snap to full instantly
-      el.style.cssText = 'transition: none; width: 100%;';
-      return;
-    }
-
-    if (audioNow >= segment.startTime) {
-      // Already mid-syllable: snap to current progress, animate the rest
-      const elapsed = audioNow - segment.startTime;
-      const progress = Math.min(elapsed / totalDurationSec, 1);
-      const remainingMs = Math.max((1 - progress) * animationDurationMs, 150);
-      const startPct = `${Math.round(progress * 1000) / 10}%`;
-
-      el.style.cssText = `transition: none; width: ${startPct};`;
-      requestAnimationFrame(() => {
-        el.style.cssText = `transition: width ${remainingMs}ms linear; width: 100%;`;
-      });
-      return;
-    }
-
-    // Syllable hasn't started yet: reset and schedule
-    el.style.cssText = 'transition: none; width: 0%;';
-
-    const delayMs = Math.max((segment.startTime - audioNow) * 1000, 0);
     const timerId = setTimeout(() => {
-      requestAnimationFrame(() => {
-        el.style.cssText = `transition: width ${animationDurationMs}ms linear; width: 100%;`;
-      });
-    }, delayMs);
+      requestAnimationFrame(() => apply(next));
+    }, waitMs);
 
     return () => clearTimeout(timerId);
-  }, [isCurrentLine, isPastLine, lineActivationAudioTime, lineActivationWallTime, segment]);
+  }, [
+    isCurrentLine,
+    isPastLine,
+    lineActivationAudioTime,
+    lineActivationWallTime,
+    segment,
+    isOriginal,
+  ]);
 
   return (
     <span
+      ref={riseRef}
       // whitespace-pre is key for keeping Asian characters properly aligned
       className={`relative inline-block align-bottom ${lineSizeClass} whitespace-pre`}
+      style={isOriginal ? { transform: `translateY(${RISE_OFFSET_UNITS}vh)` } : undefined}
     >
       {/* 1. Background layer (dimmed) */}
       <span className={isCurrentLine ? 'text-white/30!' : 'text-white/20'}>{segment.text}</span>
@@ -280,7 +300,7 @@ const EnhancedSegment = memo(function EnhancedSegment({
       <span
         ref={fillRef}
         className="absolute inset-y-0 left-0 overflow-hidden whitespace-pre text-white will-change-[width]"
-        style={{ width: '0%' }}
+        style={{ width: '0%', color: isOriginal ? undefined : SECONDARY_TEXT_COLOR }}
       >
         {segment.text}
       </span>
@@ -295,6 +315,7 @@ function renderEnhancedSegment(
   isPastLine: boolean,
   lineActivationAudioTime: number | null,
   lineActivationWallTime: number | null,
+  isOriginal: boolean,
 ) {
   return (
     <EnhancedSegment
@@ -305,6 +326,7 @@ function renderEnhancedSegment(
       isPastLine={isPastLine}
       lineActivationAudioTime={lineActivationAudioTime}
       lineActivationWallTime={lineActivationWallTime}
+      isOriginal={isOriginal}
     />
   );
 }
@@ -358,7 +380,7 @@ const AlignedPronunciationPair = memo(function AlignedPronunciationPair({
   const origSizeClass = getLineSizeClass(0);
   const pronSizeClass = getLineSizeClass(1);
 
-  const renderSegment = (segment: LyricSegment, sizeClass: string) =>
+  const renderSegment = (segment: LyricSegment, sizeClass: string, isOriginal: boolean) =>
     renderEnhancedSegment(
       segment,
       sizeClass,
@@ -366,6 +388,7 @@ const AlignedPronunciationPair = memo(function AlignedPronunciationPair({
       isPastLine,
       lineActivationAudioTime,
       lineActivationWallTime,
+      isOriginal,
     );
 
   // Each word is a column: its original text over its whole transliteration ("居る" over "iru"),
@@ -388,14 +411,14 @@ const AlignedPronunciationPair = memo(function AlignedPronunciationPair({
             >
               <div className="flex items-end pb-[0.2vh]">
                 {origSegments.length > 0 ? (
-                  origSegments.map((segment) => renderSegment(segment, origSizeClass))
+                  origSegments.map((segment) => renderSegment(segment, origSizeClass, true))
                 ) : (
                   <span className={origSizeClass}>&nbsp;</span>
                 )}
               </div>
               <div className="flex items-start">
                 {pronSegments.length > 0 ? (
-                  pronSegments.map((segment) => renderSegment(segment, pronSizeClass))
+                  pronSegments.map((segment) => renderSegment(segment, pronSizeClass, false))
                 ) : (
                   <span className={pronSizeClass}>&nbsp;</span>
                 )}
@@ -462,6 +485,8 @@ function renderLyricLine(
       <span
         key={`${line.text}-${lineIndex}`}
         className={`bg-transparent px-[1vh] leading-[1.2] whitespace-normal wrap-break-word transition-all duration-300 ease-out ${textClass} ${lineSizeClass}`}
+        // Not the original (the pronunciation): a little less white (the span rule beats classes)
+        style={lineIndex === 0 ? undefined : { color: SECONDARY_TEXT_COLOR }}
       >
         {line.text}
       </span>
@@ -486,6 +511,7 @@ function renderLyricLine(
               isPastLine,
               lineActivationAudioTime,
               lineActivationWallTime,
+              lineIndex === 0,
             ),
           )}
         </span>
@@ -516,6 +542,7 @@ function renderBackgroundVocals(
           isPastLine,
           lineActivationAudioTime,
           lineActivationWallTime,
+          true,
         ),
       )}
     </div>
@@ -530,14 +557,16 @@ function getGroupRenderState(
   group: LyricGroup,
   index: number,
   currentLineIndex: number,
-  upcomingOffsetY: number,
+  translateY: string,
+  motion: LineMotion,
   lineActivationAudioTime: number | null,
   lineActivationWallTime: number | null,
 ): GroupRenderState {
   const { containerClass, textClass, groupClass, isCurrentLine, style } = getLyricsLineState(
     index,
     currentLineIndex,
-    upcomingOffsetY,
+    translateY,
+    motion,
   );
   const isPastLine = currentLineIndex >= 0 && index < currentLineIndex;
   const isV2 = group.agent === 'v2';
@@ -637,6 +666,7 @@ const GroupOptionalRows = memo(function GroupOptionalRows({
         <span
           key="translation"
           className={`bg-transparent px-[1vh] leading-[1.3] whitespace-normal wrap-break-word transition-all duration-300 ease-out ${state.textClass} ${getLineSizeClass(2)}`}
+          style={{ color: SECONDARY_TEXT_COLOR }}
         >
           {group.translationText}
         </span>
@@ -645,6 +675,7 @@ const GroupOptionalRows = memo(function GroupOptionalRows({
         <span
           key="translation-bg-vocals"
           className={`bg-transparent px-[1vh] leading-normal whitespace-normal wrap-break-word opacity-75 transition-all duration-300 ease-out ${state.textClass} ${getLineSizeClass(2)}`}
+          style={{ color: SECONDARY_TEXT_COLOR }}
         >
           {group.translationBackgroundVocals}
         </span>
@@ -657,7 +688,9 @@ function renderLyricGroupItem(
   group: LyricGroup,
   index: number,
   currentLineIndex: number,
-  upcomingOffsetY: number,
+  translateY: string,
+  motion: LineMotion,
+  registerLine: (element: HTMLElement | null) => void,
   lineActivationAudioTime: number | null,
   lineActivationWallTime: number | null,
 ) {
@@ -665,7 +698,8 @@ function renderLyricGroupItem(
     group,
     index,
     currentLineIndex,
-    upcomingOffsetY,
+    translateY,
+    motion,
     lineActivationAudioTime,
     lineActivationWallTime,
   );
@@ -673,8 +707,9 @@ function renderLyricGroupItem(
   return (
     <div
       key={getGroupKey(group)}
+      ref={registerLine}
       data-line-index={index}
-      className={`${state.alignClass} transition-[max-height,opacity,transform,filter,margin] duration-500 ease-out ${state.containerClass}`}
+      className={`${state.alignClass} ${state.containerClass}`}
       style={state.style}
     >
       <div
@@ -685,6 +720,56 @@ function renderLyricGroupItem(
       </div>
     </div>
   );
+}
+
+/**
+ * The height of each rendered line, measured with a ResizeObserver. `registerLine` goes in the `ref`
+ * of each line. The state is shared with the other clients (`useLineHeights`).
+ */
+function useMeasuredLines(lyricGroups: LyricGroup[]) {
+  const { lineHeights, reportHeights } = useLineHeights(lyricGroups);
+  const observerRef = useRef<ResizeObserver | null>(null);
+
+  const registerLine = useCallback(
+    (element: HTMLElement | null) => {
+      if (!element) return;
+
+      if (!observerRef.current) {
+        observerRef.current = new ResizeObserver((entries) => {
+          const updates: { index: number; height: number }[] = [];
+
+          for (const entry of entries) {
+            const line = entry.target as HTMLElement;
+            // A line that has left reports no size
+            if (!line.isConnected) {
+              observerRef.current?.unobserve(line);
+              continue;
+            }
+
+            updates.push({
+              index: Number(line.dataset.lineIndex),
+              height: Math.round(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height),
+            });
+          }
+
+          reportHeights(updates);
+        });
+      }
+
+      observerRef.current.observe(element);
+    },
+    [reportHeights],
+  );
+
+  useEffect(
+    () => () => {
+      observerRef.current?.disconnect();
+      observerRef.current = null;
+    },
+    [],
+  );
+
+  return { lineHeights, registerLine };
 }
 
 function LRCVisualizer({
@@ -746,9 +831,23 @@ function LRCVisualizer({
   const lineActivationAudioTime = lineActivationRef.current?.audioTime ?? null;
   const lineActivationWallTime = lineActivationRef.current?.wallTime ?? null;
 
-  const upcomingLineOffsets = useMemo(
-    () => buildUpcomingLineOffsets(lyricGroups, currentLineIndex),
-    [currentLineIndex, lyricGroups],
+  const { lineHeights, registerLine } = useMeasuredLines(lyricGroups);
+  const { motion, firstRenderedLine, lastRenderedLine } = useLineMotion(
+    lyrics,
+    lyricGroups.length,
+    currentLineIndex,
+    lineHeights,
+  );
+  const linePositions = useMemo(
+    () =>
+      buildLinePositions(
+        lyricGroups,
+        currentLineIndex,
+        lineHeights,
+        firstRenderedLine,
+        lastRenderedLine,
+      ),
+    [lyricGroups, currentLineIndex, lineHeights, firstRenderedLine, lastRenderedLine],
   );
 
   const handleWheel = useCallback((event: WheelEvent<HTMLDivElement>) => {
@@ -780,16 +879,20 @@ function LRCVisualizer({
     >
       <div className="relative min-h-0 w-full flex-1 overflow-hidden" onWheel={handleWheel}>
         <div className="absolute inset-0 overflow-hidden px-[2.2vh]">
-          {lyricGroups.map((group, index) =>
-            renderLyricGroupItem(
+          {lyricGroups.slice(firstRenderedLine, lastRenderedLine + 1).map((group, offset) => {
+            const index = firstRenderedLine + offset;
+
+            return renderLyricGroupItem(
               group,
               index,
               currentLineIndex,
-              upcomingLineOffsets[index] ?? 0,
+              linePositions[index],
+              motion,
+              registerLine,
               lineActivationAudioTime,
               lineActivationWallTime,
-            ),
-          )}
+            );
+          })}
         </div>
       </div>
     </FlexBox>

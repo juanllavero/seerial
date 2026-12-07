@@ -402,6 +402,10 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
   ): Promise<LibraryItem[]> {
     const startedAt = this.startTiming();
 
+    // One grouped query for the whole library, only needed by music collections
+    const atmosCollectionIds =
+      type === LibraryTypes.MUSIC ? await this.loadAtmosCollectionIds(libraryId) : new Set<string>();
+
     const items: Array<LibraryItem | null> = await Promise.all(
       collections.map(async (collection) => {
         const collectionStartedAt = this.startTiming();
@@ -476,6 +480,7 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
             order: customOrderByCollectionId.get(collection.id) ?? 0,
             watched: collectionWatched,
             remainingItems: 0,
+            hasDolbyAtmos: atmosCollectionIds.has(collection.id),
             analyzingFiles: false,
             type: 'collection' as const,
             collectionId: collection.id,
@@ -992,6 +997,20 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
       .getRawMany<{ albumId: string }>();
 
     return new Set(rows.map((row) => row.albumId));
+  }
+
+  /** Ids of the collections of a library with at least one Dolby Atmos album */
+  private async loadAtmosCollectionIds(libraryId: string): Promise<Set<string>> {
+    const rows = await SongModel.createQueryBuilder('song')
+      .innerJoin('song.album', 'album')
+      .select('album.collectionId', 'collectionId')
+      .where('song.hasDolbyAtmos = 1')
+      .andWhere('album.libraryId = :libraryId', { libraryId })
+      .andWhere('album.collectionId IS NOT NULL')
+      .groupBy('album.collectionId')
+      .getRawMany<{ collectionId: string }>();
+
+    return new Set(rows.map((row) => row.collectionId));
   }
 
   private async buildAlbumItems(

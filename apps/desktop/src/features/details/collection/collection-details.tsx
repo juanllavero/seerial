@@ -747,7 +747,7 @@ function CollectionDetailsContent({
                     src={extra.src}
                     collectionId={collectionId}
                     title={extra.title}
-                    subtitle={extra.type}
+                    subtitle={t(`extraType.${extra.type}`, { defaultValue: extra.type })}
                     width="30vh"
                     onFocus={() => setLastFocusedElementId(`extra-${index}`)}
                     onArrowPress={

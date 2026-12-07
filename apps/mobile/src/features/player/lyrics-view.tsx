@@ -1,31 +1,44 @@
 import { useCatalogLyrics, useGetSongLyrics } from '@seerial/api';
 import {
   type AlignedPair,
+  buildLineCenters,
   buildLyricGroups,
+  getGroupHeightWeight,
+  getLineDelayMs,
+  getLineOpacity,
+  getLineRole,
   groupAlignedPairsIntoWords,
+  LINE_APPEARANCE,
+  LINE_MOVE_EASING,
+  type LineLength,
+  type LineMotion,
+  type LineRole,
   type LyricDisplayLine,
   type LyricGroup,
   type LyricSegment,
   type LyricsLine,
   type MusicTrack,
+  RISE_DURATION_FACTOR,
+  RISE_EASING,
+  RISE_MAX_DURATION_MS,
+  RISE_MIN_DURATION_MS,
+  RISE_OFFSET_UNITS,
+  SECONDARY_TEXT_COLOR,
+  UNMEASURED_LINE_UNITS_PER_WEIGHT,
 } from '@seerial/domain';
 import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { memo, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, {
-  cancelAnimation,
   Easing,
   FadeIn,
   FadeOut,
   type SharedValue,
-  scrollTo,
-  useAnimatedReaction,
-  useAnimatedRef,
-  useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
   withTiming,
 } from 'react-native-reanimated';
 import { isCatalogTrack } from '@/shared/catalog/catalog-tracks';
@@ -34,58 +47,72 @@ import { player } from '@/shared/player/player-controller';
 import { useSettingsStore } from '@/shared/settings/settings-store';
 import { FadeEdgeView, TextBlurView } from '../../../modules/seerial-player';
 import { useLyricsClock } from './use-lyrics-clock';
+import { useLineHeights, useLineMotion } from './use-lyrics-motion';
 
 /** Opacity of the part of a word that has not been sung yet */
 const DIMMED = 0.3;
-/** Pause the automatic scroll for a while after the user scrolls by hand */
-const MANUAL_SCROLL_PAUSE_MS = 3500;
-/** Apple Music moves fast at the start of a line change and settles slowly */
-const SCROLL_EASING = Easing.bezier(0.22, 1, 0.36, 1);
-const SCROLL_DURATION_MS = 750;
-const FADE = { duration: 450, easing: Easing.out(Easing.cubic) };
-/** Where the active line rests, as a fraction of the visible height */
-const ACTIVE_LINE_ANCHOR = 0.16;
-/** Lines this close to the active one are drawn blurred; the rest stay hidden */
-const BLUR_REACH = 5;
 /** Room on each side of the lines for the blur to spread into */
 const BLEED = 20;
 /** Space between the lines and the sides of the lyrics */
 const LINE_MARGIN = 24;
-function blurOpacity(distance: number) {
-  if (distance <= 1) return 0.8;
-  if (distance === 2) return 0.55;
-  if (distance === 3) return 0.38;
-  return 0.22;
-}
 
-/** The farther a line is, the blurrier */
-function blurRadius(distance: number) {
-  return Math.min(2 + distance * 1.5, 7);
+// The layout and the motion of the lines are the ones of the desktop and web clients (see
+// `lyrics-motion` in @seerial/domain). Distances there are in units: here a unit is the dp that make
+// the original lyrics (6.5 units in the desktop client) as big as they are on this screen.
+const ORIGINAL_FONT_SIZE = 30;
+const UNIT = ORIGINAL_FONT_SIZE / 6.5;
+
+const MOVE_EASING = Easing.bezier(...LINE_MOVE_EASING);
+/** CSS `ease-out`, as the desktop and web fades and rises */
+const EASE_OUT = Easing.bezier(...RISE_EASING);
+const RISE_OFFSET_DP = RISE_OFFSET_UNITS * UNIT;
+const riseCurve = Easing.bezierFn(...RISE_EASING);
+
+/** dp of a length given in units (settings) and dp (measured heights) */
+function toDp(length: LineLength) {
+  return length.units * UNIT + length.px;
 }
 
 // --- Words ------------------------------------------------------------------------------------
 
-/** A word of a synced line, lit up from left to right while it is sung (like desktop) */
+/**
+ * A word of a synced line, lit up from left to right while it is sung (like desktop). The original
+ * lyrics also rise from a little below into their place while they fill, slower than the fill, and
+ * the rise goes on even when the line has already passed.
+ */
 const LiveSegment = memo(function LiveSegment({
   segment,
   position,
   textStyle,
+  isOriginal,
 }: {
   segment: LyricSegment;
   position: SharedValue<number>;
   textStyle: object;
+  isOriginal: boolean;
 }) {
   const [width, setWidth] = useState(0);
   const start = segment.startTime;
   const end = Math.max(segment.endTime ?? start + 0.3, start + 0.12);
+  const fillMs = Math.max((end - start) * 1000, 150);
+  const riseMs = Math.min(
+    Math.max(fillMs * RISE_DURATION_FACTOR, RISE_MIN_DURATION_MS),
+    RISE_MAX_DURATION_MS,
+  );
 
   const clip = useAnimatedStyle(() => {
     const progress = (position.value - start) / (end - start);
     return { width: width * Math.min(1, Math.max(0, progress)) };
   });
 
+  const rise = useAnimatedStyle(() => {
+    if (!isOriginal) return {};
+    const progress = Math.min(1, Math.max(0, ((position.value - start) * 1000) / riseMs));
+    return { transform: [{ translateY: RISE_OFFSET_DP * (1 - riseCurve(progress)) }] };
+  });
+
   return (
-    <View>
+    <Animated.View style={rise}>
       <Text
         style={[textStyle, styles.dim]}
         onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
@@ -96,12 +123,17 @@ const LiveSegment = memo(function LiveSegment({
         <Text
           numberOfLines={1}
           ellipsizeMode="clip"
-          style={[textStyle, styles.lit, styles.clipText, { width: width + 4 }]}
+          style={[
+            textStyle,
+            isOriginal ? styles.lit : styles.litSecondary,
+            styles.clipText,
+            { width: width + 4 },
+          ]}
         >
           {segment.text}
         </Text>
       </Animated.View>
-    </View>
+    </Animated.View>
   );
 });
 
@@ -110,11 +142,13 @@ function Segments({
   textStyle,
   live,
   position,
+  isOriginal,
 }: {
   segments: LyricSegment[];
   textStyle: object;
   live: boolean;
   position: SharedValue<number>;
+  isOriginal: boolean;
 }) {
   return segments.map((segment, index) =>
     live ? (
@@ -123,9 +157,13 @@ function Segments({
         segment={segment}
         position={position}
         textStyle={textStyle}
+        isOriginal={isOriginal}
       />
     ) : (
-      <Text key={`${segment.startTime}-${index}`} style={[textStyle, styles.lit]}>
+      <Text
+        key={`${segment.startTime}-${index}`}
+        style={[textStyle, isOriginal ? styles.lit : styles.litSecondary]}
+      >
         {segment.text}
       </Text>
     ),
@@ -214,6 +252,7 @@ const LineContent = memo(function LineContent({ group, live, position }: Content
                     textStyle={styles.original}
                     live={live}
                     position={position}
+                    isOriginal
                   />
                 </View>
                 <View style={styles.row}>
@@ -222,6 +261,7 @@ const LineContent = memo(function LineContent({ group, live, position }: Content
                     textStyle={styles.pronunciation}
                     live={live}
                     position={position}
+                    isOriginal={false}
                   />
                 </View>
               </View>
@@ -232,12 +272,17 @@ const LineContent = memo(function LineContent({ group, live, position }: Content
 
       {rest.map((line, offset) => {
         const lineIndex = offset + restOffset;
-        const textStyle = lineIndex === 0 ? styles.original : styles.secondary;
+        const isOriginal = lineIndex === 0;
+        const textStyle = isOriginal ? styles.original : styles.secondary;
         if (!line.isEnhanced || line.segments.length === 0) {
           return (
             <Text
               key={`${lineIndex}-${line.text}`}
-              style={[textStyle, styles.lit, alignRight && styles.textRight]}
+              style={[
+                textStyle,
+                isOriginal ? styles.lit : styles.litSecondary,
+                alignRight && styles.textRight,
+              ]}
             >
               {line.text}
             </Text>
@@ -247,7 +292,13 @@ const LineContent = memo(function LineContent({ group, live, position }: Content
           <View key={`${lineIndex}-${line.text}`} style={[styles.words, rowAlign]}>
             {groupSegmentsIntoWords(line.segments).map((word) => (
               <View key={`${word[0].startTime}-${word[0].text}`} style={styles.row}>
-                <Segments segments={word} textStyle={textStyle} live={live} position={position} />
+                <Segments
+                  segments={word}
+                  textStyle={textStyle}
+                  live={live}
+                  position={position}
+                  isOriginal={isOriginal}
+                />
               </View>
             ))}
           </View>
@@ -263,6 +314,7 @@ const LineContent = memo(function LineContent({ group, live, position }: Content
                 textStyle={styles.backgroundText}
                 live={live}
                 position={position}
+                isOriginal
               />
             </View>
           ))}
@@ -270,7 +322,7 @@ const LineContent = memo(function LineContent({ group, live, position }: Content
       )}
 
       {!!group.translationText && (
-        <Text style={[styles.translation, styles.lit, alignRight && styles.textRight]}>
+        <Text style={[styles.translation, styles.litSecondary, alignRight && styles.textRight]}>
           {group.translationText}
           {group.translationBackgroundVocals ? ` ${group.translationBackgroundVocals}` : ''}
         </Text>
@@ -281,84 +333,181 @@ const LineContent = memo(function LineContent({ group, live, position }: Content
 
 // --- A line of the list -----------------------------------------------------------------------
 
-type LineState = 'past' | 'active' | 'next';
-
-interface RowProps {
+interface StageLineProps {
   group: LyricGroup;
-  state: LineState;
-  /** Lines between this one and the active one (0 for the active one) */
-  distance: number;
-  synced: boolean;
+  index: number;
+  role: LineRole;
+  /** Opacity of the line for its role (the same as in the desktop client) */
+  opacity: number;
+  /** Where the top of the line goes (dp from the top of the lyrics) */
+  y: number;
+  motion: LineMotion;
+  delayMs: number;
   position: SharedValue<number>;
+  onHeight: (index: number, height: number) => void;
   onPress: () => void;
 }
 
-const LyricRow = memo(function LyricRow({
+/**
+ * A line of synced lyrics. It is placed with a transform, and when its role changes it moves (and
+ * fades) after `delayMs`, so the lines move one after the other without waiting for each other.
+ * The current line is sharp; the next ones are blurred (a blurred copy); the one that leaves fades
+ * out while it moves up.
+ */
+const StageLine = memo(function StageLine({
   group,
-  state,
-  distance,
-  synced,
+  index,
+  role,
+  opacity,
+  y,
+  motion,
+  delayMs,
   position,
+  onHeight,
   onPress,
-}: RowProps) {
-  const alignRight = group.agent === 'v2';
+}: StageLineProps) {
+  const sharpTarget = role === 'current' ? 1 : 0;
+  const isUpcoming = role === 'next' || role === 'second' || role === 'waiting';
+  const blurTarget = isUpcoming ? opacity : 0;
 
-  // Past lines fade away; upcoming ones are blurred; the active one is sharp and fills word by
-  // word.
-  let sharp = 1;
-  let blur = 0;
-  let row = 1;
-  let scale = 1;
-  if (synced && state === 'next') {
-    sharp = 0;
-    blur = blurOpacity(distance);
-    scale = 0.94;
-  } else if (synced && state === 'past') {
-    row = 0;
-    scale = 0.94;
-  }
-
-  const sharpValue = useSharedValue(sharp);
-  const blurValue = useSharedValue(blur);
-  const rowValue = useSharedValue(row);
-  const scaleValue = useSharedValue(scale);
+  const yValue = useSharedValue(y);
+  const sharpValue = useSharedValue(motion.isReady ? sharpTarget : 0);
+  const blurValue = useSharedValue(motion.isReady ? blurTarget : 0);
 
   useEffect(() => {
-    sharpValue.value = withTiming(sharp, FADE);
-    blurValue.value = withTiming(blur, FADE);
-    rowValue.value = withTiming(row, FADE);
-    scaleValue.value = withTiming(scale, FADE);
-  }, [sharp, blur, row, scale, sharpValue, blurValue, rowValue, scaleValue]);
+    if (!motion.isReady) {
+      // Until the lines are measured they wait, invisible and still
+      yValue.value = y;
+      sharpValue.value = 0;
+      blurValue.value = 0;
+      return;
+    }
 
-  const rowStyle = useAnimatedStyle(() => ({
-    opacity: rowValue.value,
-    transform: [{ scale: scaleValue.value }],
-  }));
+    const fade = { duration: motion.fadeMs, easing: EASE_OUT };
+    yValue.value = withDelay(
+      delayMs,
+      withTiming(y, { duration: motion.moveMs, easing: MOVE_EASING }),
+    );
+    sharpValue.value = withDelay(delayMs, withTiming(sharpTarget, fade));
+    blurValue.value = withDelay(delayMs, withTiming(blurTarget, fade));
+  }, [motion, y, delayMs, sharpTarget, blurTarget, yValue, sharpValue, blurValue]);
+
+  const moveStyle = useAnimatedStyle(() => ({ transform: [{ translateY: yValue.value }] }));
   const sharpStyle = useAnimatedStyle(() => ({ opacity: sharpValue.value }));
   const blurStyle = useAnimatedStyle(() => ({ opacity: blurValue.value }));
 
-  const showBlurred = synced && state !== 'past' && distance <= BLUR_REACH;
+  const { blurPx, zIndex } = LINE_APPEARANCE[role];
+  // The line that leaves (and the current one) are still drawn sharp while they fade
+  const live = role === 'current' || role === 'previous';
+  // The blurred copy is there for the lines that are waiting, and for the current one while it
+  // fades out (when it becomes the current line, the blurred copy fades out as the sharp one comes in)
+  const hasBlurredCopy = isUpcoming || role === 'current';
 
   return (
-    <Pressable onPress={onPress}>
-      <Animated.View
-        style={[{ transformOrigin: alignRight ? 'right center' : 'left center' }, rowStyle]}
-      >
-        <Animated.View style={sharpStyle}>
-          <LineContent group={group} live={synced && state === 'active'} position={position} />
-        </Animated.View>
-
-        {showBlurred && (
-          <Animated.View pointerEvents="none" style={[styles.blurred, blurStyle]}>
-            <TextBlurView radius={blurRadius(distance)}>
-              <LineContent group={group} live={false} position={position} />
-            </TextBlurView>
+    <Animated.View style={[styles.stageLine, { zIndex }, moveStyle]}>
+      <Pressable onPress={onPress}>
+        <View onLayout={(event) => onHeight(index, Math.round(event.nativeEvent.layout.height))}>
+          <Animated.View style={sharpStyle}>
+            <LineContent group={group} live={live} position={position} />
           </Animated.View>
-        )}
-      </Animated.View>
-    </Pressable>
+
+          {hasBlurredCopy && (
+            <Animated.View pointerEvents="none" style={[styles.blurred, blurStyle]}>
+              <TextBlurView radius={blurPx || LINE_APPEARANCE.next.blurPx}>
+                <LineContent group={group} live={false} position={position} />
+              </TextBlurView>
+            </Animated.View>
+          )}
+        </View>
+      </Pressable>
+    </Animated.View>
   );
 });
+
+/** Synced lyrics: the current line is centered, the others hang above and below it */
+function SyncedLyrics({
+  lyrics,
+  groups,
+  activeIndex,
+  position,
+  viewportHeight,
+}: {
+  lyrics: LyricsLine[];
+  groups: LyricGroup[];
+  activeIndex: number;
+  position: SharedValue<number>;
+  viewportHeight: number;
+}) {
+  const { lineHeights, reportHeights } = useLineHeights(groups);
+  const { motion, firstRenderedLine, lastRenderedLine } = useLineMotion(
+    lyrics,
+    groups.length,
+    activeIndex,
+    lineHeights,
+  );
+
+  const centers = useMemo(
+    () => buildLineCenters(groups, activeIndex, lineHeights, firstRenderedLine, lastRenderedLine),
+    [groups, activeIndex, lineHeights, firstRenderedLine, lastRenderedLine],
+  );
+
+  const lines = [];
+  for (let index = firstRenderedLine; index <= lastRenderedLine; index += 1) {
+    const group = groups[index];
+    const center = centers[index];
+    if (!group || !center) continue;
+
+    const role = getLineRole(index, activeIndex);
+    const height =
+      lineHeights[index] ?? getGroupHeightWeight(group) * UNMEASURED_LINE_UNITS_PER_WEIGHT * UNIT;
+
+    lines.push(
+      <StageLine
+        key={`${group.time}-${index}`}
+        group={group}
+        index={index}
+        role={role}
+        opacity={getLineOpacity(role, activeIndex)}
+        y={viewportHeight / 2 + toDp(center) - height / 2}
+        motion={motion}
+        delayMs={getLineDelayMs(role, index, activeIndex, motion.staggerMs)}
+        position={position}
+        onHeight={(lineIndex, lineHeight) =>
+          reportHeights([{ index: lineIndex, height: lineHeight }])
+        }
+        onPress={() => void player.seek(group.time * 1000)}
+      />,
+    );
+  }
+
+  return <>{lines}</>;
+}
+
+/** Lyrics without timing: a plain list to read (and scroll) */
+function PlainLyrics({
+  groups,
+  position,
+}: {
+  groups: LyricGroup[];
+  position: SharedValue<number>;
+}) {
+  return (
+    <ScrollView
+      style={styles.scroll}
+      contentContainerStyle={styles.plainContent}
+      showsVerticalScrollIndicator={false}
+    >
+      {groups.map((group, index) => (
+        <LineContent
+          key={`${group.time}-${index}`}
+          group={group}
+          live={false}
+          position={position}
+        />
+      ))}
+    </ScrollView>
+  );
+}
 
 // --- Data -------------------------------------------------------------------------------------
 
@@ -463,10 +612,13 @@ function OptionsMenu({
 
 // --- View -------------------------------------------------------------------------------------
 
+const NO_LYRICS: LyricsLine[] = [];
+
 export function LyricsView({ track }: { track: MusicTrack }) {
   const showTranslation = useSettingsStore((state) => state.showLyricsTranslation);
   const showPronunciation = useSettingsStore((state) => state.showLyricsPronunciation);
   const { lyrics, isLoading } = useTrackLyrics(track);
+  const [viewportHeight, setViewportHeight] = useState(0);
 
   const hasPronunciation = useMemo(
     () =>
@@ -484,50 +636,6 @@ export function LyricsView({ track }: { track: MusicTrack }) {
   const isSynced = groups.some((group) => group.time > 0);
   const { position, activeIndex } = useLyricsClock(groups, isSynced);
 
-  const scrollRef = useAnimatedRef<Animated.ScrollView>();
-  const scrollY = useSharedValue(0);
-  const currentY = useSharedValue(0);
-  const offsets = useRef<number[]>([]);
-  const manualUntil = useRef(0);
-  const placed = useRef(false);
-  const [viewportHeight, setViewportHeight] = useState(0);
-  const [layoutVersion, setLayoutVersion] = useState(0);
-
-  const onScroll = useAnimatedScrollHandler({
-    onScroll: (event) => {
-      currentY.value = event.contentOffset.y;
-    },
-    onBeginDrag: () => {
-      cancelAnimation(scrollY);
-    },
-  });
-
-  // Our own animation drives the scroll position (with a custom easing)
-  useAnimatedReaction(
-    () => scrollY.value,
-    (value, previous) => {
-      if (previous !== null) scrollTo(scrollRef, 0, value, false);
-    },
-  );
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: layoutVersion re-places the line after the list changes size
-  useEffect(() => {
-    if (activeIndex < 0 || viewportHeight === 0 || Date.now() < manualUntil.current) return;
-    const y = offsets.current[activeIndex];
-    if (y === undefined) return;
-    const target = Math.max(y - viewportHeight * ACTIVE_LINE_ANCHOR, 0);
-
-    if (!placed.current) {
-      // First time: go straight to the line, no animation
-      placed.current = true;
-      scrollY.value = currentY.value;
-      scrollY.value = target;
-      return;
-    }
-    scrollY.value = currentY.value;
-    scrollY.value = withTiming(target, { duration: SCROLL_DURATION_MS, easing: SCROLL_EASING });
-  }, [activeIndex, viewportHeight, layoutVersion, scrollY, currentY]);
-
   if (isLoading) return <ActivityIndicator color="white" style={styles.loading} />;
   if (groups.length === 0) {
     return (
@@ -543,41 +651,19 @@ export function LyricsView({ track }: { track: MusicTrack }) {
       onLayout={(event) => setViewportHeight(event.nativeEvent.layout.height)}
     >
       <FadeEdgeView fadeHeight={96} style={styles.root}>
-        <Animated.ScrollView
-          ref={scrollRef}
-          style={styles.scroll}
-          contentContainerStyle={[styles.content, { paddingBottom: viewportHeight }]}
-          showsVerticalScrollIndicator={false}
-          scrollEventThrottle={16}
-          onScroll={onScroll}
-          onScrollBeginDrag={() => {
-            manualUntil.current = Date.now() + MANUAL_SCROLL_PAUSE_MS;
-          }}
-        >
-          <View style={styles.list} onLayout={() => setLayoutVersion((version) => version + 1)}>
-            {groups.map((group, index) => (
-              <View
-                key={`${group.time}-${index}`}
-                onLayout={(event) => {
-                  offsets.current[index] = event.nativeEvent.layout.y;
-                }}
-              >
-                <LyricRow
-                  group={group}
-                  synced={isSynced}
-                  state={index === activeIndex ? 'active' : index < activeIndex ? 'past' : 'next'}
-                  distance={Math.max(0, index - Math.max(activeIndex, 0))}
-                  position={position}
-                  onPress={() => {
-                    if (!isSynced) return;
-                    manualUntil.current = 0;
-                    void player.seek(group.time * 1000);
-                  }}
-                />
-              </View>
-            ))}
-          </View>
-        </Animated.ScrollView>
+        {isSynced ? (
+          viewportHeight > 0 && (
+            <SyncedLyrics
+              lyrics={lyrics ?? NO_LYRICS}
+              groups={groups}
+              activeIndex={activeIndex}
+              position={position}
+              viewportHeight={viewportHeight}
+            />
+          )
+        ) : (
+          <PlainLyrics groups={groups} position={position} />
+        )}
       </FadeEdgeView>
 
       <OptionsMenu hasPronunciation={hasPronunciation} hasTranslation={hasTranslation} />
@@ -594,12 +680,19 @@ const styles = StyleSheet.create({
   scroll: {
     flex: 1,
   },
-  content: {
-    paddingTop: 8,
-  },
-  list: {
-    gap: 26,
+  // Lines of the stage: each one is placed with a transform from the top
+  stageLine: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
     paddingHorizontal: BLEED,
+  },
+  plainContent: {
+    paddingHorizontal: BLEED,
+    paddingTop: 8,
+    paddingBottom: 120,
+    gap: 26,
   },
   loading: {
     flex: 1,
@@ -666,6 +759,10 @@ const styles = StyleSheet.create({
   lit: {
     color: 'white',
   },
+  // Pronunciation and translation are a little less white than the original lyrics
+  litSecondary: {
+    color: SECONDARY_TEXT_COLOR,
+  },
   original: {
     fontSize: 30,
     lineHeight: 38,
@@ -693,7 +790,6 @@ const styles = StyleSheet.create({
     fontSize: 18,
     lineHeight: 23,
     fontWeight: '600',
-    opacity: 0.75,
   },
   optionsButton: {
     position: 'absolute',

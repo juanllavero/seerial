@@ -84,12 +84,14 @@ const TopBarLayout = () => {
   const isMovieDetails = useMatch('details/movie/:movieId');
   const isSeriesDetails = useMatch('details/series/:seriesId');
   const isAlbumDetails = useMatch('details/album/:albumId');
+  const isPlaylistDetails = useMatch('details/playlist/:playlistId');
   const isCollectionDetails = useMatch('details/collection/:collectionId/:type');
   const isDownloadDetails = useMatch('downloads/details/:type/:id');
   const hideTopBar = !!(
     isMovieDetails ||
     isSeriesDetails ||
     isAlbumDetails ||
+    isPlaylistDetails ||
     isCollectionDetails ||
     isDownloadDetails
   );

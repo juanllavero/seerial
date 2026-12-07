@@ -129,7 +129,7 @@ const ExpandedMobileMusicControls = forwardRef<HTMLDivElement, ExpandedMobileMus
           <div className="mb-8 text-left">
             <h2 className="mb-2 text-3xl font-black text-white">{currentSong?.title}</h2>
             <p className="mb-2 text-lg font-semibold text-gray-200">{album?.title}</p>
-            <div className="mb-6 h-3"></div>
+            <div className="mb-6 h-3" />
 
             {/* Progress Slider */}
             <div className="mb-2">
@@ -205,18 +205,20 @@ const ExpandedMobileMusicControls = forwardRef<HTMLDivElement, ExpandedMobileMus
 
           {/* Controles secundarios */}
           <div className="flex items-center justify-between">
-            <Button
-              variant="ghost"
-              size="icon"
-              disabled={lyrics.length === 0}
-              className="rounded-full text-white hover:bg-white/20"
-              onClick={() => setShowLyrics(!showLyrics)}
-            >
-              <MicVocal
-                className="h-5 w-5"
-                style={{ color: showLyrics ? 'var(--app-color)' : '' }}
-              />
-            </Button>
+            {/* Options that are not available are not shown (instead of a disabled button) */}
+            {lyrics.length > 0 && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="rounded-full text-white hover:bg-white/20"
+                onClick={() => setShowLyrics(!showLyrics)}
+              >
+                <MicVocal
+                  className="h-5 w-5"
+                  style={{ color: showLyrics ? 'var(--app-color)' : '' }}
+                />
+              </Button>
+            )}
 
             <Button
               variant="ghost"

@@ -38,7 +38,7 @@ export class PlayListModel extends BaseEntity {
   @Column({ type: 'integer', nullable: false, default: 0 })
   order!: number;
 
-  /** False: songs are listed alphabetically. True: songs follow the manual `position` order. */
+  /** False: songs follow the file order (path, numeric-aware). True: songs follow the manual `position` order. */
   @Column({ type: 'boolean', nullable: false, default: false })
   customOrder!: boolean;
 
