@@ -70,6 +70,29 @@ describe('lyrics parser', () => {
     ]);
   });
 
+  it('ignores the byte order mark of the translation (and of the lyrics)', () => {
+    const ttml =
+      '﻿<tt xmlns="http://www.w3.org/ns/ttml" itunes:timing="Line"><body><div>' +
+      '<p begin="1.0" end="3.0" itunes:key="L1">First</p>' +
+      '<p begin="3.0" end="5.0" itunes:key="L2">Second</p></div></body></tt>';
+    const translation = '﻿[00:01.00]Primera\n[00:03.00]Segunda\n';
+
+    expect(buildLyricsFromTtml(ttml, translation).map((line) => line.translation)).toEqual([
+      'Primera',
+      'Segunda',
+    ]);
+  });
+
+  it('ignores the byte order mark of an untimed translation', () => {
+    const ttml =
+      '<tt xmlns="http://www.w3.org/ns/ttml" itunes:timing="None"><body>' +
+      '<div><p>Uno</p><p>Dos</p></div></body></tt>';
+
+    expect(buildLyricsFromTtml(ttml, '﻿Primera\nSegunda\n').map((line) => line.translation)).toEqual(
+      ['Primera', 'Segunda'],
+    );
+  });
+
   it('keeps the lines of a synced TTML that has no itunes:key', () => {
     const ttml =
       '<tt xmlns="http://www.w3.org/ns/ttml" itunes:timing="Line"><body><div>' +

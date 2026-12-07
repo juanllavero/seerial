@@ -73,9 +73,14 @@ function parseElrcWords(rest: string): LyricWord[] {
   return words;
 }
 
+/** A byte order mark at the start of a file is not part of its text (Node keeps it when reading) */
+function stripBom(text: string): string {
+  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+}
+
 function parseLrc(content: string): RawLrcLine[] {
   const result: RawLrcLine[] = [];
-  for (const raw of content.split(/\r?\n/)) {
+  for (const raw of stripBom(content).split(/\r?\n/)) {
     const m = LRC_LINE_RE.exec(raw);
     if (!m) continue;
     const startTime = parseLrcTime(m[1]);
@@ -398,7 +403,7 @@ function parseTtmlTranslation(translationContent: string): string[] {
   const timed = parseLrc(translationContent);
   // A translation of an unsynced TTML has no timestamps: one translated line per text line.
   if (timed.length === 0) {
-    return translationContent
+    return stripBom(translationContent)
       .split(/\r?\n/)
       .map((line) => line.trim())
       .filter(Boolean);
@@ -470,7 +475,7 @@ export function buildLyricsFromTtml(
   translationContent?: string,
 ): LyricsLine[] {
   // Files saved from a JSON string keep its escaped quotes (begin=\"1.0\")
-  const content = ttmlContent.replace(/\\"/g, '"');
+  const content = stripBom(ttmlContent).replace(/\\"/g, '"');
   const bodyLines = parseTtmlBody(content);
   const pronMap = pronunciationByLine(bodyLines, parseTtmlPronunciation(content));
   const transTextLines = translationContent ? parseTtmlTranslation(translationContent) : [];
