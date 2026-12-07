@@ -227,8 +227,18 @@ export async function findLyricsForSong(songId: string): Promise<LyricsLine[]> {
       return [];
     }
 
-    mediaDetailsLogger.debug(
-      { songId, lineCount: lines.length },
+    mediaDetailsLogger.info(
+      {
+        songId,
+        song: path.basename(song.fileSrc),
+        lyricsFile: ttmlOriginal ?? lrcFiles.find((f) => matchLang(f) === 'original'),
+        translationFile: firstTranslation,
+        lineCount: lines.length,
+        pronunciationLines: lines.filter(
+          (line) => line.words?.pronunciation?.length || line.plainText?.pronunciation,
+        ).length,
+        translatedLines: lines.filter((line) => line.translation).length,
+      },
       'Resolved and parsed lyrics for song',
     );
 
