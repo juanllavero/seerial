@@ -147,6 +147,7 @@ export async function findMediaBackground(
  * Priority:
  * 1. TTML original → parse words + pronunciation from TTML, attach .lrc translations.
  * 2. LRC original  → parse (E)LRC, attach .pronunciation.lrc and first .lrc translation.
+ *    Also used when the TTML has no readable lyric lines.
  *
  * @param songId - The ID of the song.
  * @returns A promise resolving to a flat array of `LyricsLine` objects.
@@ -175,7 +176,7 @@ export async function findLyricsForSong(songId: string): Promise<LyricsLine[]> {
     const lrcFiles = filesInDir.filter(isLrc);
     const firstTranslation = lrcFiles.find((f) => isTranslation(matchLang(f)));
 
-    let lines: LyricsLine[];
+    let lines: LyricsLine[] = [];
 
     if (ttmlOriginal) {
       const [ttmlContent, translationContent] = await Promise.all([
@@ -185,13 +186,23 @@ export async function findLyricsForSong(songId: string): Promise<LyricsLine[]> {
           : Promise.resolve(undefined),
       ]);
       lines = buildLyricsFromTtml(ttmlContent, translationContent);
-    } else {
+      if (lines.length === 0) {
+        mediaDetailsLogger.warn(
+          { songId, ttmlOriginal },
+          'The TTML has no readable lyric lines; trying the LRC next to it',
+        );
+      }
+    }
+
+    if (lines.length === 0) {
       const lrcOriginal = lrcFiles.find((f) => matchLang(f) === 'original');
       if (!lrcOriginal) {
-        mediaDetailsLogger.warn(
-          { songId, songFileSrc: song.fileSrc, lyricCandidates },
-          'No lyric files matched the song basename',
-        );
+        if (!ttmlOriginal) {
+          mediaDetailsLogger.warn(
+            { songId, songFileSrc: song.fileSrc, lyricCandidates },
+            'No lyric files matched the song basename',
+          );
+        }
         return [];
       }
 

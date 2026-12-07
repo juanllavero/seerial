@@ -207,6 +207,11 @@ function buildDisplayLines(line: LyricsLine, showPronunciation: boolean): LyricD
 
   if (line.words) {
     buildEnhancedWordLines(line.words, showPronunciation, out);
+
+    // A transliteration that is not timed per word (line-level) goes as an unsynced row below.
+    if (showPronunciation && !line.words.pronunciation?.length && line.plainText?.pronunciation) {
+      out.push({ text: line.plainText.pronunciation, isEnhanced: false, segments: [] });
+    }
   } else if (line.plainText) {
     buildPlainTextLines(line.plainText, showPronunciation, out);
   }
