@@ -6,7 +6,8 @@ import { alignTransliteration } from './transliterationAlignment';
 
 /** Same text apart from spacing, letter case and full-width forms. */
 function isSameText(a: string, b: string): boolean {
-  const normalize = (value: string) => value.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+  const normalize = (value: string) =>
+    value.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
   return normalize(a) === normalize(b);
 }
 
@@ -251,13 +252,18 @@ interface TtmlPronunciation {
  * Extracts the first transliteration block and returns a map of
  * `lineId → pronunciation`.
  */
-function parseTtmlPronunciation(content: string): Map<string, TtmlPronunciation> {
+function parseTtmlPronunciation(content: string): {
+  map: Map<string, TtmlPronunciation>;
+  /** In file order, `undefined` for a line with no transliteration. */
+  ordered: (TtmlPronunciation | undefined)[];
+} {
   const map = new Map<string, TtmlPronunciation>();
+  const ordered: (TtmlPronunciation | undefined)[] = [];
   const transM = /<transliterations>([\s\S]*?)<\/transliterations>/.exec(content);
-  if (!transM) return map;
+  if (!transM) return { map, ordered };
 
   const firstM = /<transliteration\b[^>]*>([\s\S]*?)<\/transliteration>/.exec(transM[1]);
-  if (!firstM) return map;
+  if (!firstM) return { map, ordered };
 
   for (const m of firstM[1].matchAll(/<text\b([^>]*)>([\s\S]*?)<\/text>/g)) {
     const lineRef = xmlAttr(m[1], 'for');
@@ -275,9 +281,31 @@ function parseTtmlPronunciation(content: string): Map<string, TtmlPronunciation>
               .replace(/\s+/g, ' ')
               .trim(),
           );
-    if (text) map.set(lineRef, { words, text });
+    const pronunciation = text ? { words, text } : undefined;
+    ordered.push(pronunciation);
+    if (pronunciation) map.set(lineRef, pronunciation);
   }
-  return map;
+  return { map, ordered };
+}
+
+/**
+ * Transliteration of each body line, by line id. Some files number the lines of the transliteration
+ * differently from the lines of the body (L1… against L60991…), so no id matches; when that happens
+ * and there is one transliteration per line, they are paired in file order.
+ */
+function pronunciationByLine(
+  bodyLines: TtmlBodyLine[],
+  { map, ordered }: ReturnType<typeof parseTtmlPronunciation>,
+): Map<string, TtmlPronunciation> {
+  const matched = bodyLines.filter((line) => map.has(line.lineId)).length;
+  if (matched > 0 || ordered.length !== bodyLines.length) return map;
+
+  const byOrder = new Map<string, TtmlPronunciation>();
+  bodyLines.forEach((line, index) => {
+    const pronunciation = ordered[index];
+    if (pronunciation) byOrder.set(line.lineId, pronunciation);
+  });
+  return byOrder;
 }
 
 // ─── Merge Helpers ────────────────────────────────────────────────────────────
@@ -330,10 +358,7 @@ function buildEnhancedLine(
 ): LyricsLine {
   const pronWords =
     pron?.words?.length &&
-    !isSameText(
-      orig.words.map((w) => w.text).join(''),
-      pron.words.map((w) => w.text).join(''),
-    )
+    !isSameText(orig.words.map((w) => w.text).join(''), pron.words.map((w) => w.text).join(''))
       ? mapByOrigTiming(orig.words, pron.words)
       : undefined;
   const words: EnhancedLyricsLine = {
@@ -447,7 +472,7 @@ export function buildLyricsFromTtml(
   // Files saved from a JSON string keep its escaped quotes (begin=\"1.0\")
   const content = ttmlContent.replace(/\\"/g, '"');
   const bodyLines = parseTtmlBody(content);
-  const pronMap = parseTtmlPronunciation(content);
+  const pronMap = pronunciationByLine(bodyLines, parseTtmlPronunciation(content));
   const transTextLines = translationContent ? parseTtmlTranslation(translationContent) : [];
 
   const result: LyricsLine[] = [];

@@ -40,10 +40,40 @@ describe('lyrics parser', () => {
     ]);
   });
 
+  it('pairs the transliteration by order when its ids do not match those of the lines', () => {
+    const ttml =
+      '<tt xmlns="http://www.w3.org/ns/ttml" itunes:timing="Line"><head><metadata>' +
+      '<iTunesMetadata><transliterations><transliteration xml:lang="ja-Latn">' +
+      '<text for="L60991">sayonara arigatou</text><text for="L60992">kanashimi yori</text>' +
+      '</transliteration></transliterations></iTunesMetadata></metadata></head><body><div>' +
+      '<p begin="1.0" end="3.0" itunes:key="L1">さよなら ありがとう</p>' +
+      '<p begin="3.0" end="5.0" itunes:key="L2">悲しみより</p></div></body></tt>';
+
+    expect(buildLyricsFromTtml(ttml).map((line) => line.plainText?.pronunciation)).toEqual([
+      'sayonara arigatou',
+      'kanashimi yori',
+    ]);
+  });
+
+  it('does not pair by order when some ids match', () => {
+    const ttml =
+      '<tt xmlns="http://www.w3.org/ns/ttml" itunes:timing="Line"><head><metadata>' +
+      '<iTunesMetadata><transliterations><transliteration xml:lang="ja-Latn">' +
+      '<text for="L2">kanashimi yori</text><text for="L9">sayonara</text>' +
+      '</transliteration></transliterations></iTunesMetadata></metadata></head><body><div>' +
+      '<p begin="1.0" end="3.0" itunes:key="L1">さよなら</p>' +
+      '<p begin="3.0" end="5.0" itunes:key="L2">悲しみより</p></div></body></tt>';
+
+    expect(buildLyricsFromTtml(ttml).map((line) => line.plainText?.pronunciation)).toEqual([
+      undefined,
+      'kanashimi yori',
+    ]);
+  });
+
   it('keeps the lines of a synced TTML that has no itunes:key', () => {
     const ttml =
       '<tt xmlns="http://www.w3.org/ns/ttml" itunes:timing="Line"><body><div>' +
-      "<p begin=\"17.190\" end=\"20.660\">We're rolling deep</p>" +
+      '<p begin="17.190" end="20.660">We\'re rolling deep</p>' +
       '<p begin="20.660" end="25.060">Into your underground crib</p></div></body></tt>';
 
     expect(buildLyricsFromTtml(ttml)).toEqual([
@@ -91,7 +121,9 @@ describe('lyrics parser', () => {
   });
 
   it('falls back to an unsynced row when the transliteration cannot be aligned', () => {
-    const [line] = buildLyricsFromTtml(wordTimedWithLineTransliteration('zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz'));
+    const [line] = buildLyricsFromTtml(
+      wordTimedWithLineTransliteration('zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz'),
+    );
 
     expect(line.words?.pronunciation).toBeUndefined();
     expect(line.plainText).toEqual({ pronunciation: 'zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz' });
