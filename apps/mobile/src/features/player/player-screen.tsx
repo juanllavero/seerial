@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isCatalogTrack } from '@/shared/catalog/catalog-tracks';
 import { AnimatedArtwork } from '@/shared/components/animated-artwork';
 import { ArtworkGradient } from '@/shared/components/artwork-gradient';
+import MarqueeText from '@/shared/components/marquee-text';
 import { AtmosBadge, Badge, LosslessBadge } from '@/shared/components/quality-badges';
 import { player } from '@/shared/player/player-controller';
 import { selectCurrentTrack, selectIsPlaying, usePlayerStore } from '@/shared/player/player-store';
@@ -243,9 +244,7 @@ export default function PlayerScreen() {
                   bigInfoStyle,
                 ]}
               >
-                <Text numberOfLines={1} style={styles.title}>
-                  {track.title}
-                </Text>
+                <MarqueeText text={track.title} style={styles.title} />
                 <Text numberOfLines={1} style={styles.artist}>
                   {trackSubtitle(track)}
                 </Text>
@@ -259,9 +258,7 @@ export default function PlayerScreen() {
                   smallInfoStyle,
                 ]}
               >
-                <Text numberOfLines={1} style={styles.compactTitle}>
-                  {track.title}
-                </Text>
+                <MarqueeText text={track.title} style={styles.compactTitle} />
                 <Text numberOfLines={1} style={styles.compactArtist}>
                   {trackSubtitle(track)}
                 </Text>

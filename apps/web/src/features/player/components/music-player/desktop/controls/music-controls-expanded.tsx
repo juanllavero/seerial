@@ -28,6 +28,7 @@ import {
   StopIcon,
 } from '@/shared/ui/icon-library';
 import Image from '@/shared/ui/image';
+import MarqueeText from '@/shared/ui/marquee-text';
 import { Slider } from '@/shared/ui/slider';
 import SmallSpinner from '@/shared/ui/small-spinner';
 
@@ -157,8 +158,9 @@ function MusicControlsExpanded({ title, subtitle }: MusicControlsExpandedProps) 
           )}
         </div>
 
-        <div className={`flex flex-1 flex-col items-start space-x-4`}>
-          <span className="line-clamp-2 font-semibold text-white">{title}</span>
+        <div className={`flex min-w-0 flex-1 flex-col items-start space-x-4`}>
+          {/* A title that does not fit scrolls in a loop instead of being cut with "..." */}
+          <MarqueeText text={title} className="font-semibold text-white" />
           <div className="flex items-center gap-2">
             <div className="line-clamp-1 text-sm text-white/70">{subtitle}</div>
           </div>
@@ -294,18 +296,20 @@ function MusicControlsExpanded({ title, subtitle }: MusicControlsExpandedProps) 
 
       {/* Right Buttons */}
       <div className="flex flex-1 items-center justify-end space-x-1">
-        <Button
-          variant="fullGhost"
-          onClick={(e) => {
-            e.stopPropagation();
-            setShowLyrics(!showLyrics);
-          }}
-          disabled={!lyrics || lyrics.length === 0}
-          size={'icon'}
-          title={t('lyrics')}
-        >
-          <MicVocal className="h-5 w-5" style={{ color: showLyrics ? 'var(--app-color)' : '' }} />
-        </Button>
+        {/* Options that are not available are not shown (instead of a disabled button) */}
+        {!!lyrics && lyrics.length > 0 && (
+          <Button
+            variant="fullGhost"
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowLyrics(!showLyrics);
+            }}
+            size={'icon'}
+            title={t('lyrics')}
+          >
+            <MicVocal className="h-5 w-5" style={{ color: showLyrics ? 'var(--app-color)' : '' }} />
+          </Button>
+        )}
         <Button
           variant="fullGhost"
           onClick={(e) => {

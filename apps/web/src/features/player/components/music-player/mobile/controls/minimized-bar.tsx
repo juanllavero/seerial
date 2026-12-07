@@ -2,6 +2,7 @@ import { useMusicStore } from '@seerial/stores';
 import { shallow } from 'zustand/shallow';
 import { Button } from '@/shared/ui/button';
 import { PauseIcon, PlayIcon, StopIcon } from '@/shared/ui/icon-library';
+import MarqueeText from '@/shared/ui/marquee-text';
 import SmallSpinner from '@/shared/ui/small-spinner';
 
 interface MinimizedBarProps {
@@ -65,7 +66,7 @@ function MinimizedBar({
           onClick={handleBarClick}
         >
           <div className="text-sm">
-            <div className="truncate text-lg font-black">{currentSong?.title}</div>
+            <MarqueeText text={currentSong?.title ?? ''} className="text-lg font-black" />
             <div className="truncate text-sm font-bold text-gray-200">{album?.title}</div>
           </div>
         </div>
