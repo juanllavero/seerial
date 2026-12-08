@@ -9,21 +9,30 @@ import { useSettingsStore } from '@/shared/stores';
 import {
   cancelPlaybackHold,
   forgetPreparedFormat,
+  isPlaybackHolding,
   playAfterDelay,
   preparePlaybackHold,
 } from '@/shared/utils/playback-delay';
 import { isGenuineEnd } from '@/shared/utils/playback-end';
 
-/** The file that plays is Dolby Atmos: the original, or its companion when that one is preferred. */
-function playsDolbyAtmos(
-  song: { hasDolbyAtmos?: boolean; atmosFileSrc?: string | null },
-  preferAtmos: boolean,
-): boolean {
-  return song.atmosFileSrc ? preferAtmos : !!song.hasDolbyAtmos;
-}
-
 const READY_POLL_INTERVAL_MS = 250;
 const LOAD_TIMEOUT_MS = 5000;
+
+/**
+ * Gain (dB, never positive) a song plays with. A song with an Atmos version is matched to it; the
+ * rest take the gain the server computed to bring the whole collection to the same loudness (none
+ * while that is off). A song that is itself Atmos is bitstreamed and is never touched.
+ */
+function getPlaybackGainDb(
+  song: Parameters<typeof getSongMatchGainDb>[0] & {
+    hasDolbyAtmos?: boolean;
+    volumeGainDb?: number | null;
+  },
+  preferAtmos: boolean,
+): number {
+  if (song.atmosFileSrc || song.hasDolbyAtmos) return getSongMatchGainDb(song, preferAtmos);
+  return Math.min(0, song.volumeGainDb ?? 0);
+}
 /** Songs that end before their real end this many times in a row stop the queue instead of skipping on. */
 const MAX_CONSECUTIVE_PREMATURE_ENDS = 3;
 const SONG_STARTED_SECONDS = 3;
@@ -429,6 +438,9 @@ export function useMusicPlayerMpv({
 
   const updatePlaybackProgress = useCallback(
     (statusPosition: number) => {
+      // During the receiver warm-up the song plays hidden and then goes back: the lyrics and the
+      // progress must not follow it
+      if (isPlaybackHolding()) return;
       setCurrentTime(statusPosition);
       const safeDuration = duration > 0 ? duration : (currentSong?.duration ?? 0);
 
@@ -519,7 +531,6 @@ export function useMusicPlayerMpv({
       attempt: number,
       resume?: PlaybackResumeState,
       gainDb = 0,
-      warmUp = false,
     ): Promise<boolean> => {
       // A downloaded song plays from the device
       const local = downloadedSongFile(filePath);
@@ -532,11 +543,20 @@ export function useMusicPlayerMpv({
 
       const shouldPlay = resume?.shouldPlay ?? true;
       if (shouldPlay) {
-        await preparePlaybackHold({ warmUp });
+        await preparePlaybackHold({
+          sampleRate: useSettingsStore.getState().settings.musicSampleRate,
+          kind: 'music',
+        });
       } else {
         cancelPlaybackHold();
         await invoke('pause');
       }
+
+      // The lyrics follow this position: it must not keep the previous song's while the warm-up
+      // holds the updates back
+      const startPosition = resume?.position ?? 0;
+      setCurrentTime(startPosition);
+      setProgress(0);
 
       // Only the video pages apply the audio settings: without this, music started before any
       // video is decoded to PCM and the receiver never gets the Atmos stream
@@ -563,15 +583,15 @@ export function useMusicPlayerMpv({
         return true;
       }
 
-      // Only Dolby Atmos makes the receiver switch format. Songs in the format it already has
-      // follow one another without a warm-up
-      const started = await playAfterDelay({ onlyIfFormatChanges: true, warmUp });
+      // The receiver only needs a warm-up when the output format changes. Songs in the format it
+      // already has follow one another without one
+      const started = await playAfterDelay({ onlyIfFormatChanges: true, kind: 'music' });
       // Replaced by another song or source while waiting
       if (attempt !== loadAttemptRef.current) return false;
       if (started) setIsPlaying(true);
       return true;
     },
-    [serverUrl, setCurrentTime, setIsPlaying],
+    [serverUrl, setCurrentTime, setIsPlaying, setProgress],
   );
 
   const loadCurrentSong = useCallback(async () => {
@@ -592,8 +612,7 @@ export function useMusicPlayerMpv({
         filePath,
         currentAttempt,
         resume,
-        getSongMatchGainDb(currentSong, useMusicStore.getState().isAtmosEnabled),
-        playsDolbyAtmos(currentSong, useMusicStore.getState().isAtmosEnabled),
+        getPlaybackGainDb(currentSong, useMusicStore.getState().isAtmosEnabled),
       );
     } catch (error) {
       console.error(error);
@@ -694,8 +713,7 @@ export function useMusicPlayerMpv({
         getSongPlaybackFilePath(currentSong, nextEnabled),
         currentAttempt,
         resume,
-        getSongMatchGainDb(currentSong, nextEnabled),
-        playsDolbyAtmos(currentSong, nextEnabled),
+        getPlaybackGainDb(currentSong, nextEnabled),
       ).catch((error) => {
         console.error(error);
         return false;
@@ -711,8 +729,7 @@ export function useMusicPlayerMpv({
         getSongPlaybackFilePath(currentSong, !nextEnabled),
         currentAttempt,
         resume,
-        getSongMatchGainDb(currentSong, !nextEnabled),
-        playsDolbyAtmos(currentSong, !nextEnabled),
+        getPlaybackGainDb(currentSong, !nextEnabled),
       );
     } catch (error) {
       console.error(error);

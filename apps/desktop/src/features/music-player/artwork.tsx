@@ -11,9 +11,11 @@ interface ArtworkProps {
   imageSrc?: string;
   albumFolderPath?: string;
   shouldShowLyricsPanel: boolean;
+  /** The opening or closing animation that is running */
+  phase?: 'intro' | 'outro' | null;
 }
 
-function Artwork({ imageSrc, albumFolderPath, shouldShowLyricsPanel }: ArtworkProps) {
+function Artwork({ imageSrc, albumFolderPath, shouldShowLyricsPanel, phase }: ArtworkProps) {
   const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
   const videoRef = useRef<HTMLVideoElement>(null);
   const [videoBlobUrl, setVideoBlobUrl] = useState<string | null>(null);
@@ -47,25 +49,29 @@ function Artwork({ imageSrc, albumFolderPath, shouldShowLyricsPanel }: ArtworkPr
       style={{ width: shouldShowLyricsPanel ? '40dvw' : '100%' }}
     >
       <FlexBox direction="column" gap={1} align="center">
-        {videoBlobUrl ? (
-          <video
-            ref={videoRef}
-            src={videoBlobUrl}
-            autoPlay
-            loop
-            muted
-            playsInline
-            className="size-[50vh] object-cover rounded-3xl drop-shadow-2xl"
-          />
-        ) : (
-          <Image
-            url={imageSrc ?? ''}
-            className="rounded-3xl drop-shadow-2xl"
-            width="50vh"
-            height="50vh"
-          />
-        )}
-        <SongInfo />
+        <div className={phase ? `music-${phase}-cover` : undefined}>
+          {videoBlobUrl ? (
+            <video
+              ref={videoRef}
+              src={videoBlobUrl}
+              autoPlay
+              loop
+              muted
+              playsInline
+              className="size-[50vh] object-cover rounded-3xl drop-shadow-2xl"
+            />
+          ) : (
+            <Image
+              url={imageSrc ?? ''}
+              className="rounded-3xl drop-shadow-2xl"
+              width="50vh"
+              height="50vh"
+            />
+          )}
+        </div>
+        <div className={phase ? `music-${phase}-info` : undefined}>
+          <SongInfo />
+        </div>
       </FlexBox>
     </div>
   );

@@ -118,6 +118,12 @@ export const en = {
     smartScanMessage:
       'Scans all libraries every time the server starts and then periodically, so new and removed files are picked up on their own',
     smartScanPeriod: 'Smart scan frequency',
+    normalizeMusicVolume: 'Normalize music volume',
+    normalizeMusicVolumeMessage:
+      'Measures the loudness of each song when libraries are scanned (only new or changed files, the first scan after turning it on measures them all) and stores the gain that brings it to the target, so songs play at a similar volume. Dolby Atmos is never modified.',
+    musicTargetLufs: 'Target loudness (LUFS)',
+    musicTargetLufsMessage:
+      'The lower the number, the quieter. Around -24 matches the volume of Dolby Atmos music; changing it only needs the next scan, nothing is measured again.',
     scanningLibrary: 'Scanning library "{{name}}"... ({{current}}/{{total}})',
     downloadingMusic: 'Downloading music for library "{{name}}"... ({{current}}/{{total}})',
     backgroundActivity: 'Server activity',

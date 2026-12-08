@@ -57,6 +57,8 @@ export interface ServerConfigDTO {
   transcodePreset: string;
   maxTranscodeProcesses: number;
   automaticUpdates: boolean;
+  normalizeMusicVolume: boolean;
+  musicTargetLufs: number;
 }
 
 export interface ServerConfigResponse {
@@ -78,4 +80,6 @@ export interface UpdateServerConfigDTO {
   transcodePreset?: string;
   maxTranscodeProcesses?: number;
   automaticUpdates?: boolean;
+  normalizeMusicVolume?: boolean;
+  musicTargetLufs?: number;
 }

@@ -894,6 +894,62 @@ pub fn set_audio_stream_silence(state: State<MpvState>, enabled: bool) -> Result
     state.with_mpv(|mpv| mpv.set_property("audio-stream-silence", enabled))
 }
 
+/// Opens the audio device once, with a silent source, and leaves it open. The first exclusive open
+/// of the session is the slow one (over a second of `AUDCLNT_E_DEVICE_IN_USE` while the driver
+/// lets go of the device); later format changes reopen it in milliseconds. Doing it at startup
+/// keeps that cost out of the first song.
+#[tauri::command]
+pub async fn warm_audio_device(state: State<'_, MpvState>) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        const SOURCE: &str = "av://lavfi:anullsrc=r=48000:cl=stereo";
+        if !state.exclusive_audio.load(Ordering::SeqCst) {
+            return Ok(());
+        }
+        // Never get in the way of something already playing (or already warmed up)
+        let idle: bool = state.with_mpv(|mpv| mpv.get_property("idle-active")).unwrap_or(false);
+        if !idle {
+            return Ok(());
+        }
+        state.with_mpv(|mpv| {
+            mpv.set_property("pause", true)?;
+            mpv.set_property("audio-stream-silence", "yes")?;
+            mpv.set_property("idle", "yes")?;
+            mpv.command("loadfile", &[SOURCE, "replace"])
+        })?;
+        for _ in 0..40 {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            // A real song replaced the silent source: leave it alone
+            let path: String = state.with_mpv(|mpv| mpv.get_property("path")).unwrap_or_default();
+            if path != SOURCE {
+                return Ok(());
+            }
+            if state
+                .with_mpv(|mpv| mpv.get_property::<String>("audio-out-params/format"))
+                .is_ok()
+            {
+                break;
+            }
+        }
+        let path: String = state.with_mpv(|mpv| mpv.get_property("path")).unwrap_or_default();
+        if path == SOURCE {
+            // The idle loop keeps the device open (patch 0002)
+            let _ = state.with_mpv(|mpv| mpv.command("stop", &[]));
+            return state.with_mpv(reset_session_properties);
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = &state;
+    Ok(())
+}
+
+/// Forces the PCM sample rate (0 = each file's own). It does not apply to passthrough.
+#[cfg_attr(not(target_os = "macos"), tauri::command)]
+#[cfg_attr(target_os = "macos", tauri::command(async))]
+pub fn set_audio_samplerate(state: State<MpvState>, rate: i64) -> Result<(), String> {
+    state.with_mpv(|mpv| mpv.set_property("audio-samplerate", rate))
+}
+
 #[cfg_attr(not(target_os = "macos"), tauri::command)]
 #[cfg_attr(target_os = "macos", tauri::command(async))]
 pub fn is_paused(state: State<MpvState>) -> Result<bool, String> {

@@ -1,4 +1,8 @@
-# Downloads libmpv for Windows (shinchiro/mpv-winbuild-cmake dev build) into src-tauri/lib:
+# Downloads libmpv for Windows into src-tauri/lib. By default it is Seerial's own build, with the
+# patches of scripts/mpv-patches (audio without cuts on pause/seek/song changes), published as the
+# release tagged `libmpv-patched` of this repository. `-Stock` takes the unpatched shinchiro build
+# (shinchiro/mpv-winbuild-cmake dev build) instead.
+#
 #   - mpv.dll  shipped next to the .exe (tauri.conf.json bundle.resources)
 #   - mpv.lib  import library used only at link time (build.rs)
 #
@@ -7,7 +11,9 @@
 # Needs the MSVC tools (dumpbin, lib): found with vswhere, or already on PATH in a
 # "Developer PowerShell" / after ilammy/msvc-dev-cmd in CI. 7-Zip must be installed.
 param(
+  # Only with -Stock: a release of shinchiro/mpv-winbuild-cmake
   [string]$Tag = 'latest',
+  [switch]$Stock,
   [switch]$Force,
   # A mpv-dev-x86_64 .7z already on disk (e.g. from the 'Build libmpv' workflow) instead of a release
   [string]$Archive
@@ -41,8 +47,13 @@ if (-not (Test-Path $sevenZip)) { throw '7-Zip not found' }
 if (-not $Archive) {
   $headers = @{ 'User-Agent' = 'seerial-build' }
   if ($env:GITHUB_TOKEN) { $headers.Authorization = "Bearer $env:GITHUB_TOKEN" }
-  $api = 'https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases'
-  $release = if ($Tag -eq 'latest') { Invoke-RestMethod "$api/latest" -Headers $headers } else { Invoke-RestMethod "$api/tags/$Tag" -Headers $headers }
+  if ($Stock) {
+    $api = 'https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases'
+    $release = if ($Tag -eq 'latest') { Invoke-RestMethod "$api/latest" -Headers $headers } else { Invoke-RestMethod "$api/tags/$Tag" -Headers $headers }
+  } else {
+    $repo = if ($env:GITHUB_REPOSITORY) { $env:GITHUB_REPOSITORY } else { 'juanllavero/seerial' }
+    $release = Invoke-RestMethod "https://api.github.com/repos/$repo/releases/tags/libmpv-patched" -Headers $headers
+  }
   # x86_64 baseline build (the -v3 one needs AVX2)
   $asset = $release.assets | Where-Object { $_.name -match '^mpv-dev-x86_64-\d{8}-git-[0-9a-f]+\.7z$' } | Select-Object -First 1
   if (-not $asset) { throw "No mpv-dev-x86_64 asset in release $($release.tag_name)" }
@@ -56,7 +67,10 @@ try {
     $versionLabel = "local $(Split-Path $Archive -Leaf)"
   } else {
     Write-Host "Downloading $($asset.name) ($($release.tag_name))"
-    Invoke-WebRequest $asset.browser_download_url -OutFile "$tmp\mpv-dev.7z" -Headers $headers
+    # The API url (not browser_download_url) also works for a private repository with a token
+    $dlHeaders = $headers.Clone()
+    $dlHeaders.Accept = 'application/octet-stream'
+    Invoke-WebRequest $asset.url -OutFile "$tmp\mpv-dev.7z" -Headers $dlHeaders
     $versionLabel = "$($release.tag_name) $($asset.name)"
   }
   & $sevenZip x "$tmp\mpv-dev.7z" "-o$tmp\x" -y | Out-Null

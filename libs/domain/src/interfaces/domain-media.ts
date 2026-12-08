@@ -263,6 +263,13 @@ export interface Song {
    * Null when there is no Atmos version or it could not be measured.
    */
   atmosMatchGainDb?: number | null;
+  /** Integrated loudness (LUFS) of a song with no Atmos version, measured for volume normalization. */
+  loudnessLufs?: number | null;
+  /**
+   * Gain in dB (zero or negative) that brings a song with no Atmos version to the loudness the
+   * server is set to normalize to. Null when normalization is off or the song cannot be adjusted.
+   */
+  volumeGainDb?: number | null;
   /** Vocals stem (`name.vocals.ext`) used for the karaoke mix. */
   vocalsFileSrc?: string | null;
   /** Instrumental stem (`name.inst.ext`) used for the karaoke mix. */

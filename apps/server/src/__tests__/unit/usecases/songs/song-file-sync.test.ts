@@ -6,6 +6,10 @@ import { SongFileSyncService } from '@/api/v1/songs/application/services/SongFil
 import type { Song } from '@/api/v1/songs/domain/Song';
 import { getSongVariant } from '@/utils/songVariants';
 
+jest.mock('@/api/v1/servers/infrastructure/services/ServerSettings', () => ({
+  loadServerConfig: jest.fn(() => ({ file: '', config: {} })),
+}));
+
 jest.mock('@/api/v1/shared/infrastructure/adapters/ffmpeg/audioInfo', () => ({
   getAudioInfo: jest.fn(),
 }));
@@ -51,6 +55,7 @@ function build(
   probe: Record<string, AudioInfo | undefined>,
   modifiedAt = 1000,
   loudness: Record<string, number> = {},
+  normalization = { enabled: false, targetLufs: -24 },
 ) {
   const fileSystem = {
     getFilesInFolder: jest.fn(),
@@ -70,6 +75,7 @@ function build(
     songsRepo as unknown as SongsRepositoryPort,
     readAudioInfo,
     measureLoudness,
+    async () => normalization,
   );
 
   return { fileSystem, songsRepo, readAudioInfo, measureLoudness, service };
@@ -237,6 +243,113 @@ describe('SongFileSyncService', () => {
 
       expect(measureLoudness).not.toHaveBeenCalled();
       expect(songsRepo.update).not.toHaveBeenCalled();
+    });
+
+    describe('volume normalization', () => {
+      const on = { enabled: true, targetLufs: -24 };
+
+      it('measures a new plain song and stores the gain to the target', async () => {
+        const { service, songsRepo, measureLoudness } = build(
+          { [original]: audio() },
+          1000,
+          { [original]: -9.04 },
+          on,
+        );
+
+        await service.sync(original, undefined, buildNew);
+
+        expect(measureLoudness).toHaveBeenCalledTimes(1);
+        expect(songsRepo.create).toHaveBeenCalledWith(
+          expect.objectContaining({ loudnessLufs: -9.04, volumeGainDb: -15 }),
+        );
+      });
+
+      it('never boosts a song that is quieter than the target', async () => {
+        const { service, songsRepo } = build({ [original]: audio() }, 1000, { [original]: -30 }, on);
+
+        await service.sync(original, undefined, buildNew);
+
+        expect(songsRepo.create).toHaveBeenCalledWith(
+          expect.objectContaining({ loudnessLufs: -30, volumeGainDb: 0 }),
+        );
+      });
+
+      it('stores nothing while it is off', async () => {
+        const { service, songsRepo, measureLoudness } = build({ [original]: audio() });
+
+        await service.sync(original, undefined, buildNew);
+
+        expect(measureLoudness).not.toHaveBeenCalled();
+        expect(songsRepo.create).toHaveBeenCalledWith(
+          expect.objectContaining({ loudnessLufs: null, volumeGainDb: null }),
+        );
+      });
+
+      it('does not touch Atmos songs nor songs with an Atmos version', async () => {
+        const first = build({ [original]: audio({ hasDolbyAtmos: true }) }, 1000, {}, on);
+        await first.service.sync(original, undefined, buildNew);
+        expect(first.measureLoudness).not.toHaveBeenCalled();
+        expect(first.songsRepo.create).toHaveBeenCalledWith(
+          expect.objectContaining({ loudnessLufs: null, volumeGainDb: null }),
+        );
+
+        const paired = build(
+          { [original]: audio(), [atmos]: audio({ hasDolbyAtmos: true }) },
+          1000,
+          { [original]: -9, [atmos]: -14 },
+          on,
+        );
+        await paired.service.sync(original, { atmos: [atmos] }, buildNew);
+        expect(paired.songsRepo.create).toHaveBeenCalledWith(
+          expect.objectContaining({ loudnessLufs: null, volumeGainDb: null, atmosMatchGainDb: -5 }),
+        );
+      });
+
+      it('measures an already scanned song once when it is turned on', async () => {
+        const { service, songsRepo, measureLoudness } = build({}, 1000, { [original]: -12 }, on);
+        songsRepo.findByPath.mockResolvedValue(storedSong());
+
+        await service.sync(original, undefined, buildNew);
+
+        expect(measureLoudness).toHaveBeenCalledTimes(1);
+        expect(songsRepo.update).toHaveBeenCalledWith('song-1', {
+          loudnessLufs: -12,
+          volumeGainDb: -12,
+        });
+      });
+
+      it('only recomputes the gain, without measuring, when the target changes', async () => {
+        const { service, songsRepo, measureLoudness } = build(
+          {},
+          1000,
+          {},
+          { enabled: true, targetLufs: -20 },
+        );
+        songsRepo.findByPath.mockResolvedValue(storedSong({ loudnessLufs: -12, volumeGainDb: -12 }));
+
+        await service.sync(original, undefined, buildNew);
+
+        expect(measureLoudness).not.toHaveBeenCalled();
+        expect(songsRepo.update).toHaveBeenCalledWith('song-1', { volumeGainDb: -8 });
+      });
+
+      it('measures again a song whose file changed', async () => {
+        const { service, songsRepo, measureLoudness } = build(
+          { [original]: audio() },
+          2000,
+          { [original]: -10 },
+          on,
+        );
+        songsRepo.findByPath.mockResolvedValue(storedSong({ loudnessLufs: -12, volumeGainDb: -12 }));
+
+        await service.sync(original, undefined, buildNew);
+
+        expect(measureLoudness).toHaveBeenCalledTimes(1);
+        expect(songsRepo.update).toHaveBeenCalledWith(
+          'song-1',
+          expect.objectContaining({ loudnessLufs: -10, volumeGainDb: -14 }),
+        );
+      });
     });
 
     it('trusts a registered .atmos file instead of probing it again', async () => {

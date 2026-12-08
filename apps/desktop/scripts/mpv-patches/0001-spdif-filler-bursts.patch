@@ -19,7 +19,7 @@
      int64_t end_time_ns;        // absolute output time of last played sample
      int64_t queued_time_ns;     // duration of samples that have been queued to
                                  // the device but have not been played.
-@@ -115,6 +120,64 @@
+@@ -115,6 +120,63 @@
      return p->queue;
  }
  
@@ -47,8 +47,7 @@
 +        const char *ms = getenv("MPV_SPDIF_FILLER_MS");
 +        if (ms && atoi(ms) > 0)
 +            period_ms = atoi(ms);
-+        MP_INFO(ao, "S/PDIF filler: %s, every %d ms
-+",
++        MP_INFO(ao, "S/PDIF filler: %s, every %d ms\n",
 +                mode == 0 ? "off" : mode == 1 ? "null burst" : "pause burst",
 +                period_ms);
 +    }
@@ -84,7 +83,7 @@
  // Special behavior with data==NULL: caller uses p->pending.
  static int read_buffer(struct ao *ao, void **data, int samples, bool *eof,
                         bool pad_silence)
-@@ -165,9 +228,14 @@
+@@ -165,9 +227,14 @@
      // pad with silence (underflow/paused/eof)
      if (pad_silence) {
          for (int n = 0; n < ao->num_planes; n++) {

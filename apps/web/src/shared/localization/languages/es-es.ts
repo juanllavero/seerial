@@ -120,6 +120,12 @@ export const es = {
     smartScanMessage:
       'Escanea todas las bibliotecas cada vez que se inicia el servidor y después de forma periódica, para detectar archivos nuevos y eliminados automáticamente',
     smartScanPeriod: 'Frecuencia del escaneo inteligente',
+    normalizeMusicVolume: 'Normalizar el volumen de la música',
+    normalizeMusicVolumeMessage:
+      'Mide el volumen de cada canción al escanear las bibliotecas (solo archivos nuevos o modificados; el primer escaneo tras activarlo las mide todas) y guarda la ganancia que la lleva al nivel objetivo, para que las canciones suenen a un volumen parecido. El Dolby Atmos nunca se modifica.',
+    musicTargetLufs: 'Volumen objetivo (LUFS)',
+    musicTargetLufsMessage:
+      'Cuanto más bajo el número, más bajo el volumen. Alrededor de -24 equivale al volumen de la música en Dolby Atmos; cambiarlo solo requiere el siguiente escaneo, no se vuelve a medir nada.',
     scanningLibrary: 'Escaneando biblioteca "{{name}}"... ({{current}}/{{total}})',
     downloadingMusic: 'Descargando música para la biblioteca "{{name}}"... ({{current}}/{{total}})',
     backgroundActivity: 'Actividad del servidor',

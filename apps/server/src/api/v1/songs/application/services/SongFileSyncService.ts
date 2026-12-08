@@ -7,6 +7,7 @@ import logger from '@/utils/logger';
 import { getSongVariant } from '@/utils/songVariants';
 import { yearFromTagDate } from '@/utils/tagYear';
 import type { Song } from '../../domain/Song';
+import { type ReadVolumeNormalization, readVolumeNormalization } from './volumeNormalization';
 import type { SongsRepositoryPort } from '../ports/SongsRepositoryPort';
 
 const syncLogger = logger.child({ category: 'Song File Sync' });
@@ -35,7 +36,32 @@ export class SongFileSyncService {
     private readonly songsRepo: SongsRepositoryPort,
     private readonly readAudioInfo: ReadAudioInfo = getAudioInfo,
     private readonly measureLoudness: MeasureLoudness = measureIntegratedLoudness,
+    private readonly readNormalization: ReadVolumeNormalization = readVolumeNormalization,
   ) {}
+
+  /**
+   * Loudness of a plain song (neither Atmos nor with an Atmos version) and the gain that brings it
+   * to the server's target, so the whole collection plays at a similar volume. Atmos is
+   * bitstreamed and cannot be adjusted, and a song with an Atmos version is already matched to it.
+   * The measurement (ebur128 decodes the whole file) is only made when the song has none yet.
+   */
+  private async computeNormalization(
+    musicFile: string,
+    eligible: boolean,
+    known: { lufs: number | null; remeasure: boolean },
+  ): Promise<{ loudnessLufs: number | null; volumeGainDb: number | null }> {
+    if (!eligible) return { loudnessLufs: null, volumeGainDb: null };
+
+    const { enabled, targetLufs } = await this.readNormalization();
+    let lufs = known.lufs;
+    if (enabled && (known.remeasure || lufs === null)) lufs = await this.measureLoudness(musicFile);
+
+    const gain =
+      enabled && lufs !== null
+        ? Math.round(Math.min(0, targetLufs - lufs) * 10) / 10 || 0
+        : null;
+    return { loudnessLufs: lufs, volumeGainDb: gain };
+  }
 
   /**
    * Gain (dB, never positive so it cannot clip) that makes the original as loud as its Atmos
@@ -110,6 +136,12 @@ export class SongFileSyncService {
 
     const atmosFileSrc = info.hasDolbyAtmos ? null : await this.findAtmosVersion(companions);
 
+    const normalization = await this.computeNormalization(
+      musicFile,
+      !info.hasDolbyAtmos && !atmosFileSrc,
+      { lufs: null, remeasure: true },
+    );
+
     return this.songsRepo.create({
       ...buildNewSong(info),
       fileSrc: musicFile,
@@ -119,6 +151,7 @@ export class SongFileSyncService {
       atmosMatchGainDb: atmosFileSrc ? await this.computeMatchGain(musicFile, atmosFileSrc) : null,
       vocalsFileSrc: companions?.vocals ?? null,
       instrumentalFileSrc: companions?.inst ?? null,
+      ...normalization,
       fileModifiedAt: modifiedAt,
     });
   }
@@ -181,6 +214,18 @@ export class SongFileSyncService {
     ) {
       const gain = await this.computeMatchGain(musicFile, atmosFileSrc);
       if (gain !== currentGain) patch.atmosMatchGainDb = gain;
+    }
+
+    const normalization = await this.computeNormalization(
+      musicFile,
+      !originalIsAtmos && !atmosFileSrc,
+      { lufs: song.loudnessLufs ?? null, remeasure: originalChanged },
+    );
+    if (normalization.loudnessLufs !== (song.loudnessLufs ?? null)) {
+      patch.loudnessLufs = normalization.loudnessLufs;
+    }
+    if (normalization.volumeGainDb !== (song.volumeGainDb ?? null)) {
+      patch.volumeGainDb = normalization.volumeGainDb;
     }
 
     if ((song.vocalsFileSrc ?? null) !== vocalsFileSrc) patch.vocalsFileSrc = vocalsFileSrc;

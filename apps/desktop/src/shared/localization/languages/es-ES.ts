@@ -349,8 +349,17 @@ export const es = {
     accountForget: 'Olvidar',
     audioStartDelay: 'Preparar el receptor',
     audioStartDelayDesc:
-      'Reproduce unos segundos mientras el receptor cambia de formato y vuelve a empezar. Requiere audio exclusivo.',
-    audioStartDelayDuration: 'Duración de la preparación',
+      'Reproduce unos segundos oculto mientras el receptor cambia de formato y vuelve a empezar. Solo cuando cambia el formato. Requiere audio exclusivo.',
+    audioStartDelayDuration: 'Duración de la preparación (vídeo)',
+    musicStartDelayDuration: 'Duración de la preparación (música)',
+    musicWaitPaused: 'Preparar la música en pausa (PCM)',
+    musicWaitPausedDesc:
+      'Experimental. Las canciones en PCM esperan en pausa mientras el receptor cambia, así que no se pierde ni se repite nada.',
+    musicPcmStartDelayDuration: 'Espera en pausa (música en PCM)',
+    musicSampleRate: 'Frecuencia fija para la música',
+    musicSampleRateDesc:
+      'Reproduce toda la música a la misma frecuencia para que el receptor no cambie entre canciones. Requiere audio exclusivo.',
+    musicSampleRateOriginal: 'La original de cada canción',
     fileName: 'Nombre del archivo',
     fileSize: 'Tamaño',
     fileContainer: 'Contenedor',

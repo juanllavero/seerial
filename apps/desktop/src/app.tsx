@@ -2,6 +2,7 @@ import { init, setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { seerialQueryClient, setUnauthorizedHandler } from '@seerial/api';
 import { useServerStore } from '@seerial/stores';
 import { QueryClientProvider } from '@tanstack/react-query';
+import { invoke } from '@tauri-apps/api/core';
 import { useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
@@ -10,6 +11,7 @@ import DownloadDialog from '@/features/downloads/components/download-dialog';
 import { GlobalMusicPlayer } from '@/features/music-player';
 import { UpdatePrompt } from '@/features/updater';
 import { useFeedbackSounds } from '@/shared/hooks/use-feedback-sounds';
+import { useSettingsStore } from '@/shared/stores';
 import AppRoutes from './routes/routes';
 import { rememberCurrentAccount } from './shared/accounts/saved-accounts';
 import './shared/localization/i18n';
@@ -47,6 +49,15 @@ function App() {
   // Check the persisted server at startup; if it is unreachable, Root sends us back to the login
   useEffect(() => {
     void useServerStore.getState().initializeStatusChecks();
+  }, []);
+
+  // The first exclusive open of the audio device takes over a second: done now, not on the first song
+  useEffect(() => {
+    const { exclusiveAudio, receiverFormats } = useSettingsStore.getState().settings;
+    if (!exclusiveAudio) return;
+    void invoke('set_audio_exclusive', { enabled: true, codecs: receiverFormats })
+      .then(() => invoke('warm_audio_device'))
+      .catch(console.error);
   }, []);
 
   useEffect(() => {
