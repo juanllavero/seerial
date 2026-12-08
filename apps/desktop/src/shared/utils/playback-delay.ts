@@ -75,8 +75,11 @@ export function cancelPlaybackHold(): void {
 export async function preparePlaybackHold({ warmUp = true } = {}): Promise<void> {
   cancelPlaybackHold();
   const enabled = warmUp && getDelayMs() > 0;
-  // The audio output stays open when going back, so the receiver does not have to switch again
-  await invoke('set_audio_stream_silence', { enabled }).catch(console.error);
+  // With exclusive audio the stream always stays running, warm-up or not: mpv then does not
+  // stop the device on pause or seek, which is what makes the receiver drop the format. It must
+  // be set before the audio output opens, so it is not left to the warm-up.
+  const keepStreamRunning = useSettingsStore.getState().settings.exclusiveAudio;
+  await invoke('set_audio_stream_silence', { enabled: keepStreamRunning }).catch(console.error);
   if (enabled) await invoke('pause');
 }
 

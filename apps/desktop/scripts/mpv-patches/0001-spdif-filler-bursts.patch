@@ -1,0 +1,104 @@
+--- a/audio/out/buffer.c
++++ b/audio/out/buffer.c
+@@ -20,6 +20,8 @@
+ #include <math.h>
+ #include <errno.h>
+ #include <assert.h>
++#include <stdlib.h>
++#include <string.h>
+ 
+ #include "ao.h"
+ #include "internal.h"
+@@ -61,6 +63,9 @@
+     bool paused;                // logically paused
+     bool hw_paused;             // driver->set_pause() was used successfully
+ 
++    // S/PDIF passthrough filler: frames left until the next filler burst
++    int spdif_filler_wait;
++
+     int64_t end_time_ns;        // absolute output time of last played sample
+     int64_t queued_time_ns;     // duration of samples that have been queued to
+                                 // the device but have not been played.
+@@ -115,6 +120,64 @@
+     return p->queue;
+ }
+ 
++
++// S/PDIF passthrough: when no audio is available (pause, seek, underrun) the
++// device used to get zeros. A receiver does not see a bitstream in them, falls
++// back to PCM and needs seconds to lock onto the format again. Instead, send
++// IEC 61937 filler bursts (a valid stream without any audio), so it stays locked.
++//
++// Tunable without rebuilding, for experiments:
++//   MPV_SPDIF_FILLER = null (default) | pause | off
++//   MPV_SPDIF_FILLER_MS = repetition period in ms (default 32)
++static void fill_spdif_filler(struct ao *ao, struct buffer_state *p,
++                              uint8_t *dst, int samples)
++{
++    static int mode = -1; // 0 off, 1 null burst, 2 pause burst
++    static int period_ms = 32;
++    if (mode < 0) {
++        const char *env = getenv("MPV_SPDIF_FILLER");
++        mode = 1;
++        if (env && !strcmp(env, "off"))
++            mode = 0;
++        else if (env && !strcmp(env, "pause"))
++            mode = 2;
++        const char *ms = getenv("MPV_SPDIF_FILLER_MS");
++        if (ms && atoi(ms) > 0)
++            period_ms = atoi(ms);
++        MP_INFO(ao, "S/PDIF filler: %s, every %d ms
++",
++                mode == 0 ? "off" : mode == 1 ? "null burst" : "pause burst",
++                period_ms);
++    }
++
++    memset(dst, 0, (size_t)samples * ao->sstride);
++    if (!mode)
++        return;
++
++    // Pa, Pb (sync words), Pc (data type: 0 null, 3 pause), Pd (length: none).
++    // 16 bit little endian words, spread over the channels like any spdif data.
++    const uint8_t burst[8] = {
++        0x72, 0xF8, 0x1F, 0x4E, mode == 2 ? 0x03 : 0x00, 0x00, 0x00, 0x00,
++    };
++    int burst_frames = (int)((sizeof(burst) + ao->sstride - 1) / ao->sstride);
++    int period = MPMAX((int64_t)ao->samplerate * period_ms / 1000, burst_frames);
++
++    int pos = 0;
++    while (pos < samples) {
++        if (p->spdif_filler_wait <= 0) {
++            if (samples - pos < burst_frames)
++                break; // no room: the burst goes first in the next buffer
++            memcpy(dst + (size_t)pos * ao->sstride, burst, sizeof(burst));
++            pos += burst_frames;
++            p->spdif_filler_wait = period - burst_frames;
++        } else {
++            int step = MPMIN(p->spdif_filler_wait, samples - pos);
++            p->spdif_filler_wait -= step;
++            pos += step;
++        }
++    }
++}
++
+ // Special behavior with data==NULL: caller uses p->pending.
+ static int read_buffer(struct ao *ao, void **data, int samples, bool *eof,
+                        bool pad_silence)
+@@ -165,9 +228,14 @@
+     // pad with silence (underflow/paused/eof)
+     if (pad_silence) {
+         for (int n = 0; n < ao->num_planes; n++) {
+-            af_fill_silence((char *)data[n] + pos * ao->sstride,
+-                    (samples - pos) * ao->sstride,
+-                    ao->format);
++            if (af_fmt_is_spdif(ao->format) && ao->num_planes == 1) {
++                fill_spdif_filler(ao, p, (uint8_t *)data[n] + pos * ao->sstride,
++                                  samples - pos);
++            } else {
++                af_fill_silence((char *)data[n] + pos * ao->sstride,
++                        (samples - pos) * ao->sstride,
++                        ao->format);
++            }
+         }
+     }
+ 
