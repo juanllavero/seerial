@@ -531,11 +531,40 @@ pub fn toggle_play_pause(state: State<MpvState>) -> Result<(), String> {
 #[cfg_attr(target_os = "macos", tauri::command(async))]
 pub fn stop(state: State<MpvState>) -> Result<(), String> {
     // Stop current playback first.
+    // Kept alive on Windows with exclusive audio (see below): `idle=once` makes mpv quit after
+    // `stop`, and a dead instance ignores every later `loadfile`.
+    #[cfg(target_os = "windows")]
+    let keep_instance = state.exclusive_audio.load(Ordering::SeqCst);
+    #[cfg(target_os = "windows")]
+    if keep_instance {
+        let _ = state.with_mpv(|mpv| mpv.set_property("idle", "yes"));
+    }
     let _ = state.with_mpv(|mpv| mpv.command("stop", &[]));
-    
+
+    // With exclusive audio the instance is kept: recreating it tears down the audio device and
+    // the whole HDMI chain has to lock onto the format again (seconds of silence) on the next
+    // playback. Whatever the last file left in the session is put back to its defaults, which is
+    // what a fresh instance would have.
+    #[cfg(target_os = "windows")]
+    if keep_instance {
+        return state.with_mpv(reset_session_properties);
+    }
+
     // Recreate the MPV instance to release resources.
     state.recreate_mpv_instance()?;
     
+    Ok(())
+}
+
+/// Properties a playback can change and that outlive the file, back to a new instance's values.
+#[cfg(target_os = "windows")]
+fn reset_session_properties(mpv: &Mpv) -> Result<(), libmpv2::Error> {
+    mpv.set_property("pause", false)?;
+    mpv.set_property("speed", 1.0f64)?;
+    mpv.set_property("video-zoom", 0.0f64)?;
+    mpv.set_property("audio-delay", 0.0f64)?;
+    mpv.set_property("sub-delay", 0.0f64)?;
+    mpv.set_property("volume-gain", 0.0f64)?;
     Ok(())
 }
 

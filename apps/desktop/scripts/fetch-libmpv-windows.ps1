@@ -8,7 +8,9 @@
 # "Developer PowerShell" / after ilammy/msvc-dev-cmd in CI. 7-Zip must be installed.
 param(
   [string]$Tag = 'latest',
-  [switch]$Force
+  [switch]$Force,
+  # A mpv-dev-x86_64 .7z already on disk (e.g. from the 'Build libmpv' workflow) instead of a release
+  [string]$Archive
 )
 $ErrorActionPreference = 'Stop'
 
@@ -36,19 +38,27 @@ $sevenZip = (Get-Command 7z -ErrorAction SilentlyContinue).Source
 if (-not $sevenZip) { $sevenZip = "$env:ProgramFiles\7-Zip\7z.exe" }
 if (-not (Test-Path $sevenZip)) { throw '7-Zip not found' }
 
-$headers = @{ 'User-Agent' = 'seerial-build' }
-if ($env:GITHUB_TOKEN) { $headers.Authorization = "Bearer $env:GITHUB_TOKEN" }
-$api = 'https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases'
-$release = if ($Tag -eq 'latest') { Invoke-RestMethod "$api/latest" -Headers $headers } else { Invoke-RestMethod "$api/tags/$Tag" -Headers $headers }
-# x86_64 baseline build (the -v3 one needs AVX2)
-$asset = $release.assets | Where-Object { $_.name -match '^mpv-dev-x86_64-\d{8}-git-[0-9a-f]+\.7z$' } | Select-Object -First 1
-if (-not $asset) { throw "No mpv-dev-x86_64 asset in release $($release.tag_name)" }
+if (-not $Archive) {
+  $headers = @{ 'User-Agent' = 'seerial-build' }
+  if ($env:GITHUB_TOKEN) { $headers.Authorization = "Bearer $env:GITHUB_TOKEN" }
+  $api = 'https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases'
+  $release = if ($Tag -eq 'latest') { Invoke-RestMethod "$api/latest" -Headers $headers } else { Invoke-RestMethod "$api/tags/$Tag" -Headers $headers }
+  # x86_64 baseline build (the -v3 one needs AVX2)
+  $asset = $release.assets | Where-Object { $_.name -match '^mpv-dev-x86_64-\d{8}-git-[0-9a-f]+\.7z$' } | Select-Object -First 1
+  if (-not $asset) { throw "No mpv-dev-x86_64 asset in release $($release.tag_name)" }
+}
 
 $tmp = Join-Path ([IO.Path]::GetTempPath()) "libmpv-$([guid]::NewGuid())"
 New-Item -ItemType Directory -Path $tmp | Out-Null
 try {
-  Write-Host "Downloading $($asset.name) ($($release.tag_name))"
-  Invoke-WebRequest $asset.browser_download_url -OutFile "$tmp\mpv-dev.7z" -Headers $headers
+  if ($Archive) {
+    Copy-Item $Archive "$tmp\mpv-dev.7z"
+    $versionLabel = "local $(Split-Path $Archive -Leaf)"
+  } else {
+    Write-Host "Downloading $($asset.name) ($($release.tag_name))"
+    Invoke-WebRequest $asset.browser_download_url -OutFile "$tmp\mpv-dev.7z" -Headers $headers
+    $versionLabel = "$($release.tag_name) $($asset.name)"
+  }
   & $sevenZip x "$tmp\mpv-dev.7z" "-o$tmp\x" -y | Out-Null
   $dll = Get-ChildItem "$tmp\x" -Recurse -Filter 'libmpv-2.dll' | Select-Object -First 1
   if (-not $dll) { throw 'libmpv-2.dll not found in the archive' }
@@ -66,8 +76,8 @@ try {
 
   Copy-Item $dll.FullName "$libDir\mpv.dll" -Force
   Copy-Item "$tmp\mpv.lib" "$libDir\mpv.lib" -Force
-  Set-Content "$libDir\mpv.VERSION" -Value "$($release.tag_name) $($asset.name)"
-  Write-Host "libmpv $($release.tag_name) -> $libDir (mpv.dll + mpv.lib, $($exports.Count) exports)"
+  Set-Content "$libDir\mpv.VERSION" -Value $versionLabel
+  Write-Host "libmpv $versionLabel -> $libDir (mpv.dll + mpv.lib, $($exports.Count) exports)"
 }
 finally {
   Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue

@@ -1,0 +1,97 @@
+# Builds libmpv for Windows with the patches of apps/desktop/scripts/mpv-patches applied, using
+# shinchiro/mpv-winbuild-cmake (the same recipe the stock builds come from). It builds the whole
+# toolchain, so it takes a couple of hours. The result is the artifact "mpv-dev-x86_64":
+#
+#   pwsh apps/desktop/scripts/fetch-libmpv-windows.ps1 -Archive path\to\mpv-dev-x86_64-*.7z -Force
+name: Build libmpv (Windows, patched)
+
+on:
+  workflow_dispatch:
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Building libmpv
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      BIT: x86_64
+    container:
+      image: docker://ghcr.io/shinchiro/archlinux:latest
+    steps:
+      - name: Setup git config
+        run: |
+          git config --global user.name "github-actions"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config --global --add safe.directory '*'
+
+      - uses: actions/checkout@v4
+        with:
+          path: seerial
+
+      - uses: actions/checkout@v4
+        with:
+          repository: shinchiro/mpv-winbuild-cmake
+          ref: master
+          path: winbuild
+
+      - name: Add the patches to the mpv recipe
+        working-directory: winbuild
+        run: |
+          patches=""
+          for p in "$GITHUB_WORKSPACE"/seerial/apps/desktop/scripts/mpv-patches/*.patch; do
+            patches="$patches git -C <SOURCE_DIR> apply --whitespace=nowarn $p &&"
+          done
+          patches="${patches% &&}"
+          sed -i "s|^    UPDATE_COMMAND \"\"\$|    PATCH_COMMAND $patches\n    UPDATE_COMMAND \"\"|" packages/mpv.cmake
+          grep -n "PATCH_COMMAND" packages/mpv.cmake
+          grep -q "PATCH_COMMAND git" packages/mpv.cmake
+
+      - name: Downloading source
+        working-directory: winbuild
+        run: |
+          cmake -DTARGET_ARCH=x86_64-w64-mingw32 -DSINGLE_SOURCE_LOCATION=$PWD/src_packages -DENABLE_CCACHE=ON --fresh -G Ninja -B build_$BIT -S $PWD
+          ninja -C build_$BIT download || true
+
+      - name: Building toolchain
+        working-directory: winbuild
+        run: ninja -C build_$BIT gcc
+
+      - name: Building mpv
+        working-directory: winbuild
+        run: |
+          ninja -C build_$BIT update
+          ninja -C build_$BIT mpv
+          git -C src_packages/mpv diff --stat
+
+      - name: Packaging
+        working-directory: winbuild
+        run: |
+          mkdir -p release
+          rm -rf build_$BIT/mpv-debug*
+          ninja -C build_$BIT mpv-packaging
+          mv build_$BIT/mpv*.7z release/
+          ls -la release
+
+      - name: Collecting logs
+        if: always()
+        working-directory: winbuild
+        run: |
+          mkdir -p logs
+          cp -fr $(find build_$BIT -type f -iname "*-*.log") logs || true
+          7z a -m0=lzma2 -mx=9 logs.7z logs
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mpv-build-logs
+          path: winbuild/logs.7z
+          retention-days: 3
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mpv-dev-x86_64
+          path: winbuild/release/mpv-dev-x86_64-*.7z
