@@ -13,6 +13,8 @@ export const DEFAULT_SERVER_CONFIG = {
   transcodePreset: 'veryfast',
   maxTranscodeProcesses: 4,
   automaticUpdates: false,
+  normalizeMusicVolume: true,
+  musicTargetLufs: -24,
 };
 
 /**

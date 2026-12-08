@@ -54,6 +54,14 @@ export class SongModel extends BaseEntity {
   @Column({ type: 'float', nullable: true })
   atmosMatchGainDb!: number | null;
 
+  // Integrated loudness (LUFS) of a plain song, measured when volume normalization is on
+  @Column({ type: 'float', nullable: true })
+  loudnessLufs!: number | null;
+
+  // dB (<= 0) that brings a plain song to the server's target loudness
+  @Column({ type: 'float', nullable: true })
+  volumeGainDb!: number | null;
+
   @Column({ type: 'varchar', nullable: true })
   vocalsFileSrc!: string | null;
 

@@ -17,6 +17,22 @@ import { isGenuineEnd } from '@/shared/utils/playback-end';
 
 const READY_POLL_INTERVAL_MS = 250;
 const LOAD_TIMEOUT_MS = 5000;
+
+/**
+ * Gain (dB, never positive) a song plays with. A song with an Atmos version is matched to it; the
+ * rest take the gain the server computed to bring the whole collection to the same loudness (none
+ * while that is off). A song that is itself Atmos is bitstreamed and is never touched.
+ */
+function getPlaybackGainDb(
+  song: Parameters<typeof getSongMatchGainDb>[0] & {
+    hasDolbyAtmos?: boolean;
+    volumeGainDb?: number | null;
+  },
+  preferAtmos: boolean,
+): number {
+  if (song.atmosFileSrc || song.hasDolbyAtmos) return getSongMatchGainDb(song, preferAtmos);
+  return Math.min(0, song.volumeGainDb ?? 0);
+}
 /** Songs that end before their real end this many times in a row stop the queue instead of skipping on. */
 const MAX_CONSECUTIVE_PREMATURE_ENDS = 3;
 const SONG_STARTED_SECONDS = 3;
@@ -596,7 +612,7 @@ export function useMusicPlayerMpv({
         filePath,
         currentAttempt,
         resume,
-        getSongMatchGainDb(currentSong, useMusicStore.getState().isAtmosEnabled),
+        getPlaybackGainDb(currentSong, useMusicStore.getState().isAtmosEnabled),
       );
     } catch (error) {
       console.error(error);
@@ -697,7 +713,7 @@ export function useMusicPlayerMpv({
         getSongPlaybackFilePath(currentSong, nextEnabled),
         currentAttempt,
         resume,
-        getSongMatchGainDb(currentSong, nextEnabled),
+        getPlaybackGainDb(currentSong, nextEnabled),
       ).catch((error) => {
         console.error(error);
         return false;
@@ -713,7 +729,7 @@ export function useMusicPlayerMpv({
         getSongPlaybackFilePath(currentSong, !nextEnabled),
         currentAttempt,
         resume,
-        getSongMatchGainDb(currentSong, !nextEnabled),
+        getPlaybackGainDb(currentSong, !nextEnabled),
       );
     } catch (error) {
       console.error(error);

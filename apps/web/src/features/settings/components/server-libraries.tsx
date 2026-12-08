@@ -5,6 +5,7 @@ import LabeledInputWrapper from '@/shared/forms/labeled-input-wrapper';
 import { Button } from '@/shared/ui/button';
 import { Checkbox } from '@/shared/ui/checkbox';
 import FlexBox from '@/shared/ui/flex-box';
+import { Input } from '@/shared/ui/input';
 import SelectableWrapper from '@/shared/ui/selectable-wrapper';
 import { useSettingsStore } from '../stores/settings-store';
 import ContentWrapper from './utils/content-wrapper';
@@ -50,6 +51,23 @@ function ServerLibraries() {
     setIsDirty(true);
   };
 
+  // Volume normalization of music is on by default; plain songs are brought to -24 LUFS
+  const [normalizeMusicVolume, setNormalizeMusicVolume] = useState<boolean>(
+    (serverSettings.normalizeMusicVolume as boolean | undefined) ?? true,
+  );
+  const [musicTargetLufs, setMusicTargetLufs] = useState<string>(
+    String((serverSettings.musicTargetLufs as number | undefined) ?? -24),
+  );
+  const handleNormalizeChange = (checked: boolean) => {
+    setNormalizeMusicVolume(checked);
+    setIsDirty(true);
+  };
+
+  const handleTargetChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    setMusicTargetLufs(event.target.value);
+    setIsDirty(true);
+  };
+
   const handleSmartScanPeriodChange = (key: string) => {
     setSmartScanPeriod(key);
     setIsDirty(true);
@@ -58,11 +76,18 @@ function ServerLibraries() {
   const handleSave = () => {
     setServerSetting('smartScan', smartScan);
     setServerSetting('smartScanPeriod', smartScanPeriod);
+    // Loudness of a song is around -5 to -30 LUFS; anything else is a typo
+    const target = Math.min(-5, Math.max(-40, Number(musicTargetLufs) || -24));
+    setServerSetting('normalizeMusicVolume', normalizeMusicVolume);
+    setServerSetting('musicTargetLufs', target);
+    setMusicTargetLufs(String(target));
 
     setServerSettings({
       ...serverSettings,
       smartScan: smartScan,
       smartScanPeriod: smartScanPeriod,
+      normalizeMusicVolume,
+      musicTargetLufs: target,
     });
 
     setIsDirty(false);
@@ -86,6 +111,27 @@ function ServerLibraries() {
             options={scanOptions}
             defaultValue={scanOptions.find((option) => option.key === smartScanPeriod)?.value}
             onValueChange={handleSmartScanPeriodChange}
+          />
+        </LabeledInputWrapper>
+      )}
+
+      <LabeledInputWrapper
+        direction="row"
+        label={t('normalizeMusicVolume')}
+        text={t('normalizeMusicVolumeMessage')}
+      >
+        <Checkbox checked={normalizeMusicVolume} onCheckedChange={handleNormalizeChange} />
+      </LabeledInputWrapper>
+
+      {normalizeMusicVolume && (
+        <LabeledInputWrapper label={t('musicTargetLufs')} text={t('musicTargetLufsMessage')}>
+          <Input
+            type="number"
+            min={-40}
+            max={-5}
+            step={0.5}
+            value={musicTargetLufs}
+            onChange={handleTargetChange}
           />
         </LabeledInputWrapper>
       )}
