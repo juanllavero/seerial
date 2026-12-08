@@ -28,6 +28,7 @@ import {
 } from '@/features/music-player/lyrics-utils';
 import Loading from '@/shared/components/loading';
 import FlexBox from '@/shared/components/ui/flex-box';
+import { useIsWarmingUp } from '@/shared/utils/playback-delay';
 
 interface LRCVisualizerProps {
   lyrics: LyricsLine[];
@@ -729,10 +730,12 @@ function renderLyricGroupItem(
 function useMeasuredLines(lyricGroups: LyricGroup[]) {
   const { lineHeights, reportHeights } = useLineHeights(lyricGroups);
   const observerRef = useRef<ResizeObserver | null>(null);
+  const linesRef = useRef(new Set<HTMLElement>());
 
   const registerLine = useCallback(
     (element: HTMLElement | null) => {
       if (!element) return;
+      linesRef.current.add(element);
 
       if (!observerRef.current) {
         observerRef.current = new ResizeObserver((entries) => {
@@ -743,6 +746,7 @@ function useMeasuredLines(lyricGroups: LyricGroup[]) {
             // A line that has left reports no size
             if (!line.isConnected) {
               observerRef.current?.unobserve(line);
+              linesRef.current.delete(line);
               continue;
             }
 
@@ -760,6 +764,23 @@ function useMeasuredLines(lyricGroups: LyricGroup[]) {
     },
     [reportHeights],
   );
+
+  // New groups (pronunciation or translation shown) throw the heights away, but a line whose size
+  // did not change reports nothing: without measuring them all again some stay unmeasured and the
+  // lyrics never become visible.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: it runs when the groups change
+  useEffect(() => {
+    const observer = observerRef.current;
+    if (!observer) return;
+    for (const line of linesRef.current) {
+      if (!line.isConnected) {
+        linesRef.current.delete(line);
+        continue;
+      }
+      observer.unobserve(line);
+      observer.observe(line);
+    }
+  }, [lyricGroups]);
 
   useEffect(
     () => () => {
@@ -786,8 +807,11 @@ function LRCVisualizer({
     shallow,
   );
 
+  // While the receiver warms up nothing is heard yet and the song will go back to the start: no
+  // line may be active (its animation would run on its own and the rewind would show)
+  const isWarmingUp = useIsWarmingUp();
   const WHISPER_OFFSET = 0.25;
-  const currentTime = realAudioTime + WHISPER_OFFSET;
+  const currentTime = isWarmingUp ? -1 : realAudioTime + WHISPER_OFFSET;
 
   const lyricGroups = useMemo(
     () =>

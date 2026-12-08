@@ -7,6 +7,7 @@ import {
   type ReceiverFormat,
 } from '@/shared/utils/receiver-formats';
 import SettingCheckbox from '../controls/setting-checkbox';
+import SettingSelect from '../controls/setting-select';
 import SettingSlider from '../controls/setting-slider';
 
 function AudioSettings() {
@@ -63,10 +64,57 @@ function AudioSettings() {
         disabled={!settings.exclusiveAudio || !settings.audioStartDelayEnabled}
         value={settings.audioStartDelay}
         min={0.5}
-        max={4}
-        step={0.5}
+        max={6}
+        step={0.05}
         displayValue={`${settings.audioStartDelay} s`}
         onChange={(v) => updateSetting('audioStartDelay', v)}
+      />
+      <SettingSlider
+        focusKey="settings-audio-musicStartDelay"
+        label={t('musicStartDelayDuration')}
+        disabled={!settings.exclusiveAudio || !settings.audioStartDelayEnabled}
+        value={settings.musicStartDelay}
+        min={0.5}
+        max={6}
+        step={0.05}
+        displayValue={`${settings.musicStartDelay} s`}
+        onChange={(v) => updateSetting('musicStartDelay', v)}
+      />
+      <SettingCheckbox
+        focusKey="settings-audio-musicWaitPaused"
+        label={t('musicWaitPaused')}
+        description={t('musicWaitPausedDesc')}
+        disabled={!settings.exclusiveAudio || !settings.audioStartDelayEnabled}
+        checked={
+          settings.exclusiveAudio && settings.audioStartDelayEnabled && settings.musicWaitPaused
+        }
+        onChange={(v) => updateSetting('musicWaitPaused', v)}
+      />
+      <SettingSlider
+        focusKey="settings-audio-musicPcmStartDelay"
+        label={t('musicPcmStartDelayDuration')}
+        disabled={
+          !settings.exclusiveAudio || !settings.audioStartDelayEnabled || !settings.musicWaitPaused
+        }
+        value={settings.musicPcmStartDelay}
+        min={0.5}
+        max={8}
+        step={0.05}
+        displayValue={`${settings.musicPcmStartDelay} s`}
+        onChange={(v) => updateSetting('musicPcmStartDelay', v)}
+      />
+      <SettingSelect
+        focusKey="settings-audio-musicSampleRate"
+        label={t('musicSampleRate')}
+        description={t('musicSampleRateDesc')}
+        value={String(settings.musicSampleRate)}
+        options={[
+          { label: t('musicSampleRateOriginal'), value: '0' },
+          { label: '44.1 kHz', value: '44100' },
+          { label: '48 kHz', value: '48000' },
+          { label: '96 kHz', value: '96000' },
+        ]}
+        onChange={(v) => updateSetting('musicSampleRate', Number(v))}
       />
     </div>
   );

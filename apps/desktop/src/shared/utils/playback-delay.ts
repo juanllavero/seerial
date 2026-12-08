@@ -7,11 +7,20 @@ import { useSettingsStore } from '@/shared/stores/settings.store';
  * and it only starts switching when it gets real audio: silence while paused is not enough. So the
  * content plays during the configured time and then goes back to where it started.
  */
-function getDelayMs(): number {
-  const { exclusiveAudio, audioStartDelayEnabled, audioStartDelay } =
+/** Each kind of content has its own warm-up time: the receiver takes longer with some of them */
+export type PlaybackKind = 'video' | 'music';
+
+function getDelayMs(kind: PlaybackKind = 'video'): number {
+  const { exclusiveAudio, audioStartDelayEnabled, audioStartDelay, musicStartDelay } =
     useSettingsStore.getState().settings;
-  return exclusiveAudio && audioStartDelayEnabled ? audioStartDelay * 1000 : 0;
+  if (!exclusiveAudio || !audioStartDelayEnabled) return 0;
+  return (kind === 'music' ? musicStartDelay : audioStartDelay) * 1000;
 }
+
+const isWindows = typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent);
+
+/** True while a warm-up is running: the position it plays meanwhile is not the song's. */
+export const isPlaybackHolding = (): boolean => isHolding;
 
 /** The latest warm-up: an older one that wakes up does nothing */
 let currentHold = 0;
@@ -35,6 +44,9 @@ export const useIsWarmingUp = (): boolean => useSyncExternalStore(subscribe, () 
 
 /** To call when the audio output is released: the next playback needs a warm-up again. */
 export function forgetPreparedFormat(): void {
+  // On Windows with exclusive audio mpv keeps the device open (streaming silence) after a stop,
+  // so the receiver still has the last format
+  if (isWindows && useSettingsStore.getState().settings.exclusiveAudio) return;
   preparedFormat = null;
 }
 
@@ -72,14 +84,22 @@ export function cancelPlaybackHold(): void {
 }
 
 /** Call before loading a file that is going to be played: nothing sounds until it is started. */
-export async function preparePlaybackHold({ warmUp = true } = {}): Promise<void> {
+export async function preparePlaybackHold({
+  warmUp = true,
+  sampleRate = 0,
+  kind = 'video' as PlaybackKind,
+} = {}): Promise<void> {
   cancelPlaybackHold();
-  const enabled = warmUp && getDelayMs() > 0;
+  const enabled = warmUp && getDelayMs(kind) > 0;
   // With exclusive audio the stream always stays running, warm-up or not: mpv then does not
   // stop the device on pause or seek, which is what makes the receiver drop the format. It must
   // be set before the audio output opens, so it is not left to the warm-up.
   const keepStreamRunning = useSettingsStore.getState().settings.exclusiveAudio;
   await invoke('set_audio_stream_silence', { enabled: keepStreamRunning }).catch(console.error);
+  // Only for music: a fixed rate keeps the device from being reopened between songs
+  await invoke('set_audio_samplerate', {
+    rate: keepStreamRunning ? sampleRate : 0,
+  }).catch(console.error);
   if (enabled) await invoke('pause');
 }
 
@@ -94,14 +114,42 @@ export async function preparePlaybackHold({ warmUp = true } = {}): Promise<void>
 export async function playAfterDelay({
   onlyIfFormatChanges = false,
   warmUp = true,
+  kind = 'video' as PlaybackKind,
 } = {}): Promise<boolean> {
   currentHold += 1;
   const hold = currentHold;
-  const delay = warmUp ? getDelayMs() : 0;
+  const delay = warmUp ? getDelayMs(kind) : 0;
 
   if (delay <= 0) {
     await invoke('play');
     return true;
+  }
+
+  let musicFormat: string | null = null;
+  if (kind === 'music') {
+    // The warm-up starts as soon as the user plays: the opening animation covers it, and the
+    // song may begin before the animation ends
+    musicFormat = await getOutputFormat();
+    if (hold !== currentHold) return false;
+    const needsWarmUp =
+      !onlyIfFormatChanges || musicFormat === null || musicFormat !== preparedFormat;
+    // PCM: the device streams a signal far below hearing while paused, which is enough for the
+    // receiver to switch. Nothing plays, so there is nothing to go back to. It has its own time
+    const isPcm = musicFormat !== null && !musicFormat.startsWith('spdif');
+    const { musicWaitPaused, musicPcmStartDelay } = useSettingsStore.getState().settings;
+    const waitsPaused = isPcm && musicWaitPaused;
+    const waitMs = waitsPaused ? musicPcmStartDelay * 1000 : delay;
+    if (waitsPaused) {
+      setHolding(true);
+      if (needsWarmUp) {
+        await new Promise((resolve) => setTimeout(resolve, waitMs));
+        if (hold !== currentHold) return false;
+      }
+      preparedFormat = musicFormat;
+      await invoke('play');
+      setHolding(false);
+      return true;
+    }
   }
 
   setHolding(true);

@@ -344,8 +344,17 @@ export const en = {
     accountForget: 'Forget',
     audioStartDelay: 'Receiver warm-up',
     audioStartDelayDesc:
-      'Plays a few seconds while the receiver switches format, then starts again. Requires exclusive audio.',
-    audioStartDelayDuration: 'Warm-up duration',
+      'Plays a few seconds hidden while the receiver switches format, then starts again. Only when the format changes. Requires exclusive audio.',
+    audioStartDelayDuration: 'Warm-up duration (video)',
+    musicStartDelayDuration: 'Warm-up duration (music)',
+    musicWaitPaused: 'Music warm-up while paused (PCM)',
+    musicWaitPausedDesc:
+      'Experimental. Songs in PCM wait paused while the receiver switches, so nothing is lost and nothing repeats.',
+    musicPcmStartDelayDuration: 'Paused wait (music in PCM)',
+    musicSampleRate: 'Fixed music sample rate',
+    musicSampleRateDesc:
+      'Plays all music at the same rate so the receiver never switches between songs. Requires exclusive audio.',
+    musicSampleRateOriginal: 'Original of each song',
     fileName: 'File name',
     fileSize: 'Size',
     fileContainer: 'Container',

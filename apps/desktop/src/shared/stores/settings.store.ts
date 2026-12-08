@@ -42,6 +42,14 @@ export interface AppSettings {
   audioStartDelayEnabled: boolean;
   /** Seconds */
   audioStartDelay: number;
+  /** Seconds, for music */
+  musicStartDelay: number;
+  /** Music in PCM waits paused (the device keeps a signal) instead of playing and going back */
+  musicWaitPaused: boolean;
+  /** Seconds that music in PCM waits paused */
+  musicPcmStartDelay: number;
+  /** Hz, 0 keeps each song's own. Only applies with exclusive audio */
+  musicSampleRate: number;
 
   // Video
   /** Only the original file: without it, the server converts what cannot be played as it is */
@@ -73,6 +81,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   receiverFormats: [...RECEIVER_FORMATS],
   audioStartDelayEnabled: false,
   audioStartDelay: 2,
+  musicStartDelay: 2,
+  musicWaitPaused: false,
+  musicPcmStartDelay: 2.5,
+  musicSampleRate: 0,
 
   directPlay: true,
   hardwareDecoding: false,

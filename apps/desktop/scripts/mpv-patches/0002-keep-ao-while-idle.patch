@@ -1,0 +1,18 @@
+--- a/player/playloop.c
++++ b/player/playloop.c
+@@ -1416,7 +1416,14 @@
+     bool need_reinit = true;
+     while (mpctx->opts->player_idle_mode && mpctx->stop_play == PT_STOP) {
+         if (need_reinit) {
+-            uninit_audio_out(mpctx);
++            // Keep the audio device open while idle: with --audio-stream-silence the
++            // receiver then never loses the stream between songs
++            if (mpctx->ao && mpctx->opts->audio_stream_silence) {
++                MP_INFO(mpctx, "Keeping the audio output open while idle\n");
++                ao_reset(mpctx->ao);
++            } else {
++                uninit_audio_out(mpctx);
++            }
+             handle_force_window(mpctx, true);
+             mp_wakeup_core(mpctx);
+             mp_notify(mpctx, MPV_EVENT_IDLE, NULL);

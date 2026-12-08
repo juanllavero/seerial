@@ -343,3 +343,140 @@ html.cursor-idle * {
 		animation: none;
 	}
 }
+
+/* Opening of the music player while the receiver warms up (see utils/music-intro.ts) */
+.music-intro-bg {
+	animation: music-intro-bg 2.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+	will-change: transform, opacity;
+}
+
+.music-intro-layer {
+	animation: music-intro-layer 1.3s ease-out 0.15s both;
+}
+
+.music-intro-cover {
+	animation: music-intro-cover 2.1s cubic-bezier(0.16, 1, 0.3, 1) 0.25s both;
+	will-change: transform, opacity, filter;
+}
+
+.music-intro-info {
+	animation: music-intro-rise 1.3s cubic-bezier(0.22, 1, 0.36, 1) 1s both;
+}
+
+@keyframes music-intro-bg {
+	from {
+		opacity: 0;
+		transform: scale(1.35);
+		filter: brightness(0.45) saturate(0.6);
+	}
+	to {
+		opacity: 1;
+		transform: scale(1);
+		filter: brightness(1) saturate(1);
+	}
+}
+
+@keyframes music-intro-layer {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+@keyframes music-intro-cover {
+	0% {
+		opacity: 0;
+		transform: scale(0.78) translateY(3vh);
+		filter: blur(18px);
+	}
+	55% {
+		opacity: 1;
+		filter: blur(0);
+	}
+	100% {
+		opacity: 1;
+		transform: scale(1) translateY(0);
+		filter: blur(0);
+	}
+}
+
+@keyframes music-intro-rise {
+	from {
+		opacity: 0;
+		transform: translateY(2.5vh);
+		filter: blur(8px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+		filter: blur(0);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.music-intro-bg,
+	.music-intro-layer,
+	.music-intro-cover,
+	.music-intro-info {
+		animation: none;
+	}
+}
+
+/* Closing of the music player: the opening backwards, and faster */
+.music-outro-bg {
+	animation: music-outro-bg 0.3s cubic-bezier(0.5, 0, 0.75, 0) both;
+}
+
+.music-outro-layer {
+	animation: music-outro-layer 0.22s ease-in 0.05s both;
+}
+
+.music-outro-cover {
+	animation: music-outro-cover 0.28s cubic-bezier(0.5, 0, 0.75, 0) both;
+	will-change: transform, opacity, filter;
+}
+
+.music-outro-info {
+	animation: music-outro-sink 0.2s cubic-bezier(0.5, 0, 0.75, 0) both;
+}
+
+@keyframes music-outro-bg {
+	to {
+		opacity: 0;
+		transform: scale(1.2);
+		filter: brightness(0.4) saturate(0.6);
+	}
+}
+
+@keyframes music-outro-layer {
+	to {
+		opacity: 0;
+	}
+}
+
+@keyframes music-outro-cover {
+	to {
+		opacity: 0;
+		transform: scale(0.86) translateY(-2vh);
+		filter: blur(14px);
+	}
+}
+
+@keyframes music-outro-sink {
+	to {
+		opacity: 0;
+		transform: translateY(2vh);
+		filter: blur(6px);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.music-outro-bg,
+	.music-outro-layer,
+	.music-outro-cover,
+	.music-outro-info {
+		animation: none;
+	}
+}

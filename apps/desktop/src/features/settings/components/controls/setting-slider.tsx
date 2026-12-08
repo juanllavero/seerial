@@ -32,15 +32,19 @@ function SettingSlider({
 }: SettingSliderProps) {
   const [editing, setEditing] = useState(false);
 
+  // 0.05 steps add up float noise (2.1500000000000004): round to the step's decimals
+  const decimals = (String(step).split('.')[1] ?? '').length;
+  const round = useCallback((n: number) => Number(n.toFixed(decimals)), [decimals]);
+
   const increment = useCallback(() => {
-    const next = Math.min(value + step, max);
+    const next = round(Math.min(value + step, max));
     if (next !== value) onChange(next);
-  }, [value, step, max, onChange]);
+  }, [value, step, max, onChange, round]);
 
   const decrement = useCallback(() => {
-    const prev = Math.max(value - step, min);
+    const prev = round(Math.max(value - step, min));
     if (prev !== value) onChange(prev);
-  }, [value, step, min, onChange]);
+  }, [value, step, min, onChange, round]);
 
   const { ref, focused } = useFocusable({
     focusKey,

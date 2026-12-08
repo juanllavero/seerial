@@ -55,7 +55,7 @@ The download page (seerial.es, repository `seerial-landing-page`) reads these re
 
 The desktop app ships its own libmpv: users do not need mpv installed.
 
-- **Windows:** `apps/desktop/scripts/fetch-libmpv-windows.ps1` downloads the shinchiro build and creates `src-tauri/lib/mpv.dll` (shipped next to the .exe) + `mpv.lib` (link time only). Needs the MSVC build tools and 7-Zip.
+- **Windows:** `apps/desktop/scripts/fetch-libmpv-windows.ps1` downloads Seerial's own patched build (asset `mpv-dev-x86_64-*.7z` of the release tagged `libmpv-patched` in this repository; `-Stock` takes the unpatched shinchiro build instead) and creates `src-tauri/lib/mpv.dll` (shipped next to the .exe) + `mpv.lib` (link time only). Needs the MSVC build tools and 7-Zip.
 - **macOS:** `pnpm --dir apps/desktop bundle:libmpv:mac` (needs `brew install mpv`) copies libmpv and its ~50 dylibs into `src-tauri/lib/macos`, rewritten to load from `Contents/Frameworks`, plus MoltenVK and its Vulkan ICD manifest (`main.rs` points `VK_DRIVER_FILES` at it). The app is ad-hoc signed without hardened runtime (required to load ad-hoc signed dylibs) and needs macOS 15+.
 - `pnpm --dir apps/desktop dev:app` / `build:app` use the bundled libmpv when present (dev falls back to Homebrew).
 

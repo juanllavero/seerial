@@ -2,6 +2,7 @@ import { getCurrentFocusKey, setFocus } from '@noriginmedia/norigin-spatial-navi
 import { useGetSongLyrics } from '@seerial/api';
 import type { LyricsLine } from '@seerial/domain';
 import { useMusicStore } from '@seerial/stores';
+import { invoke } from '@tauri-apps/api/core';
 import { AnimatePresence, domAnimation, LazyMotion, m } from 'framer-motion';
 import type { SetStateAction } from 'react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -13,6 +14,11 @@ import { NavigationContainer } from '@/shared/components/navigation';
 import FlexBox from '@/shared/components/ui/flex-box';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
+import {
+  MUSIC_OUTRO_MS,
+  shouldReduceMotion,
+  useMusicIntroActive,
+} from '@/shared/utils/music-intro';
 import Artwork from './artwork';
 import { useMusicPlayerMpv } from './hooks/use-music-player-mpv';
 import MusicPlayerControls from './music-player-controls';
@@ -274,6 +280,9 @@ function GlobalMusicPlayer() {
   );
 
   const currentSongId = currentSong?.id;
+  const isIntroActive = useMusicIntroActive();
+  const [isClosing, setIsClosing] = useState(false);
+  const phase = isClosing ? 'outro' : isIntroActive ? 'intro' : null;
   const previousFocusKeyRef = useRef<string | null>(null);
   const [showKaraokeMixer, setShowKaraokeMixer] = useState(false);
   const [isQueueMenuOpen, setIsQueueMenuOpen] = useState(false);
@@ -376,15 +385,30 @@ function GlobalMusicPlayer() {
   }, [isExpanded, isShown]);
 
   const handleStop = useCallback(() => {
-    stopPlayback();
-    setShowKaraokeMixer(false);
+    if (isClosing) return;
 
-    const keyToRestore = previousFocusKeyRef.current;
+    const finish = () => {
+      stopPlayback();
+      setIsClosing(false);
+      setShowKaraokeMixer(false);
 
-    window.setTimeout(() => {
-      setFocus(keyToRestore ?? NavigationFocusKeys.topBar.settings);
-    }, 280);
-  }, [stopPlayback]);
+      const keyToRestore = previousFocusKeyRef.current;
+
+      window.setTimeout(() => {
+        setFocus(keyToRestore ?? NavigationFocusKeys.topBar.settings);
+      }, 280);
+    };
+
+    if (shouldReduceMotion()) {
+      finish();
+      return;
+    }
+
+    // The animation plays on the player as it is: stopping resets it. The sound stops right away
+    setIsClosing(true);
+    void invoke('pause').catch(() => undefined);
+    window.setTimeout(finish, MUSIC_OUTRO_MS);
+  }, [isClosing, stopPlayback]);
 
   if (!currentSong || !isShown) {
     return null;
@@ -406,13 +430,17 @@ function GlobalMusicPlayer() {
             transition={{ duration: 0.18, ease: 'easeInOut' }}
             className="fixed inset-0 z-120 bg-stone-950"
           >
-            <GradientBackground imageUrl={coverSrc} />
+            <div className={`absolute inset-0 ${phase ? `music-${phase}-bg` : ''}`}>
+              <GradientBackground imageUrl={coverSrc} />
+            </div>
 
             <NavigationContainer
               customFocusKey="music-player-overlay"
               className="relative h-full w-full overflow-hidden"
             >
-              <div className="flex h-full w-full justify-center">
+              <div
+                className={`flex h-full w-full justify-center ${phase ? `music-${phase}-layer` : ''}`}
+              >
                 <FlexBox direction="column" gap={6} width="100%" justify="end" align="center">
                   <FlexBox
                     gap={3}
@@ -427,6 +455,7 @@ function GlobalMusicPlayer() {
                       // The animated artwork of the folder would hide the cover of the song
                       albumFolderPath={currentSong.coverSrc ? undefined : album?.folder}
                       shouldShowLyricsPanel={shouldShowLyricsPanel}
+                      phase={phase}
                     />
 
                     <AnimatePresence initial={false}>

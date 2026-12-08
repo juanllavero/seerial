@@ -1,0 +1,68 @@
+--- a/audio/out/buffer.c
++++ b/audio/out/buffer.c
+@@ -177,6 +177,56 @@
+     }
+ }
+ 
++// PCM, exclusive mode: all zeros is "no signal" for some receivers, which then do not switch
++// format while nothing plays. A noise far below audibility counts as a signal.
++//   MPV_PCM_NOISE_DB = level in dBFS (default -84), "off" disables it
++static void fill_pcm_noise(struct ao *ao, uint8_t *dst, int samples)
++{
++    static double level_db = -1000; // -1000: not read yet, 0: off
++    static uint32_t rng = 0x9E3779B9u;
++    if (level_db == -1000) {
++        const char *env = getenv("MPV_PCM_NOISE_DB");
++        level_db = -84;
++        if (env && !strcmp(env, "off"))
++            level_db = 0;
++        else if (env && atof(env) < 0)
++            level_db = atof(env);
++        if (level_db < 0)
++            MP_INFO(ao, "PCM filler: noise at %.0f dBFS\n", level_db);
++    }
++
++    int count = samples * ao->channels.num;
++    double amp = level_db < 0 ? pow(10.0, level_db / 20.0) : 0;
++    if (amp <= 0 || ao->num_planes != 1) {
++        af_fill_silence(dst, (size_t)samples * ao->sstride, ao->format);
++        return;
++    }
++
++    for (int i = 0; i < count; i++) {
++        rng ^= rng << 13;
++        rng ^= rng >> 17;
++        rng ^= rng << 5;
++        double v = ((double)rng / 4294967295.0 * 2.0 - 1.0) * amp;
++        switch (ao->format) {
++        case AF_FORMAT_S16:
++            ((int16_t *)dst)[i] = (int16_t)lrint(v * 32767.0);
++            break;
++        case AF_FORMAT_S32:
++            ((int32_t *)dst)[i] = (int32_t)lrint(v * 2147483647.0);
++            break;
++        case AF_FORMAT_FLOAT:
++            ((float *)dst)[i] = (float)v;
++            break;
++        case AF_FORMAT_DOUBLE:
++            ((double *)dst)[i] = v;
++            break;
++        default:
++            af_fill_silence(dst, (size_t)samples * ao->sstride, ao->format);
++            return;
++        }
++    }
++}
++
+ // Special behavior with data==NULL: caller uses p->pending.
+ static int read_buffer(struct ao *ao, void **data, int samples, bool *eof,
+                        bool pad_silence)
+@@ -230,6 +280,8 @@
+             if (af_fmt_is_spdif(ao->format) && ao->num_planes == 1) {
+                 fill_spdif_filler(ao, p, (uint8_t *)data[n] + pos * ao->sstride,
+                                   samples - pos);
++            } else if (ao->stream_silence && af_fmt_is_pcm(ao->format) && ao->num_planes == 1) {
++                fill_pcm_noise(ao, (uint8_t *)data[n] + pos * ao->sstride, samples - pos);
+             } else {
+                 af_fill_silence((char *)data[n] + pos * ao->sstride,
+                         (samples - pos) * ao->sstride,

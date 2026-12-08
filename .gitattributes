@@ -1,3 +1,4 @@
 
 # mpv patches are applied on Linux by CI: keep LF
 apps/desktop/scripts/mpv-patches/*.patch -text
+apps/desktop/scripts/*.sh -text
