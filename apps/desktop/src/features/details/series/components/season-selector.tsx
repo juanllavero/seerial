@@ -1,6 +1,7 @@
 import type { Season } from '@seerial/domain';
 import { memo, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useRelatedContent } from '@/features/details';
 import { NavigationButton, NavigationScrollView } from '@/shared/components/navigation';
 import { getSeasonDisplayName } from '@/shared/utils/season-name';
 
@@ -12,6 +13,7 @@ interface SeasonSelectorProps {
 
 function SeasonSelector({ seasons, selectedSeasonId, onSelectSeason }: SeasonSelectorProps) {
   const { t } = useTranslation();
+  const { navigateToRelated, hasRelatedContent } = useRelatedContent();
   // The initial season is chosen by the parent: selecting one here would overwrite the season
   // requested by the navigation (continue watching, back from the player) before it is applied
   const sortedSeasons = useMemo(
@@ -46,6 +48,14 @@ function SeasonSelector({ seasons, selectedSeasonId, onSelectSeason }: SeasonSel
               text={getSeasonDisplayName(season, t)}
               selected={selectedSeasonId === season.id}
               className={`shrink-0 ${selectedSeasonId === season.id ? 'color-app-color' : ''}`}
+              // The last thing on the screen: going down from here opens the related content
+              onArrowPress={(direction) => {
+                if (direction === 'down' && hasRelatedContent) {
+                  navigateToRelated();
+                  return false;
+                }
+                return true;
+              }}
               onFocus={() => setFocusedSeasonId(season.id)}
               onBlur={() => setFocusedSeasonId(undefined)}
               onClick={() => onSelectSeason(season)}

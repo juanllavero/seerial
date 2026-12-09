@@ -8,7 +8,10 @@ interface AlignedImageProps {
   height?: string;
 }
 
-const AlignedImage = ({ imageUrl, className, height = '20dvh' }: AlignedImageProps) => {
+/** Height of the logo in the details page. */
+export const DETAILS_LOGO_HEIGHT = '20dvh';
+
+const AlignedImage = ({ imageUrl, className, height = DETAILS_LOGO_HEIGHT }: AlignedImageProps) => {
   const containerStyle: React.CSSProperties = {
     width: '100%',
     maxWidth: '80dvh',
@@ -16,10 +19,12 @@ const AlignedImage = ({ imageUrl, className, height = '20dvh' }: AlignedImagePro
     display: 'flex',
     alignItems: 'flex-start',
     justifyContent: 'flex-start',
+    // The logo of the home grows into this one
+    transition: 'height 500ms ease-in-out',
   };
 
   const imageStyle: React.CSSProperties = {
-    height,
+    height: '100%',
     width: 'auto',
     maxWidth: '100%',
     objectFit: 'contain',

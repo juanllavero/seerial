@@ -36,7 +36,7 @@ function SettingCheckbox({
       type="button"
       onClick={() => !disabled && onChange(!checked)}
       aria-disabled={disabled}
-      className={`${disabled ? 'opacity-40' : ''} mb-2 flex w-full cursor-pointer items-center gap-4 rounded-xl border px-5 py-4 text-left transition-colors ${
+      className={`${disabled ? 'opacity-40' : ''} mb-2 flex w-full cursor-pointer items-center gap-4 rounded-xl border px-5 py-4 text-left ${
         focused ? 'border-white/30 bg-white/15' : 'border-white/5 bg-white/5 hover:border-white/10'
       }`}
     >
@@ -45,7 +45,7 @@ function SettingCheckbox({
         {description && <div className="text-lg text-white/40">{description}</div>}
       </div>
       <div
-        className={`flex size-5 shrink-0 items-center justify-center rounded border transition-colors ${
+        className={`flex size-5 shrink-0 items-center justify-center rounded border ${
           checked ? 'border-white bg-white' : 'border-white/30 bg-transparent'
         }`}
       >

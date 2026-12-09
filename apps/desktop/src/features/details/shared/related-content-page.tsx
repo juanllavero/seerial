@@ -1,5 +1,9 @@
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
-import { useGetCollection, useGetCollectionContent } from '@seerial/api';
+import {
+  useGetCollection,
+  useGetCollectionContent,
+  useGetCollectionMusicExtras,
+} from '@seerial/api';
 import {
   type Collection,
   type ItemType,
@@ -16,12 +20,19 @@ import { ListTitle } from '@/shared/components/text';
 import ContentCard from '@/shared/components/ui/content-card';
 import FlexBox from '@/shared/components/ui/flex-box';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
+import MusicExtraCard from '../collection/music-extra-card';
 import RelatedSongsSection from './related-songs-section';
 
 interface CollectionContentData {
   movies: LibraryItem[];
   series: LibraryItem[];
   albums: LibraryItem[];
+}
+
+interface MusicExtra {
+  title: string;
+  src: string;
+  type: string;
 }
 
 type ContentSectionKey = 'movies' | 'shows' | 'albums';
@@ -84,6 +95,10 @@ function getFirstRelatedSongFocusId(
   return firstSongWithAlbum ? `related-song-${firstSongWithAlbum.id}` : undefined;
 }
 
+function getExtraFocusKey(index: number): string {
+  return `related-extra-${index}`;
+}
+
 function getItemFocusKey(sectionKey: ContentSectionKey, itemId: string): string {
   return `related-${sectionKey}-${itemId}`;
 }
@@ -93,6 +108,7 @@ function resolveInitialFocusKey(
   sections: ContentSection[],
   songs: NonNullable<Collection['songs']>,
   firstSongFocusId: string | undefined,
+  extras: MusicExtra[],
   initialFocusKey: string | undefined,
 ): string | undefined {
   if (initialFocusKey) {
@@ -100,76 +116,53 @@ function resolveInitialFocusKey(
       section.items.some((item) => getItemFocusKey(section.key, item.id) === initialFocusKey),
     );
     const isSong = songs.some((song) => `related-song-${song.id}` === initialFocusKey);
-    if (isItem || isSong) return initialFocusKey;
+    const isExtra = extras.some((_, index) => getExtraFocusKey(index) === initialFocusKey);
+    if (isItem || isSong || isExtra) return initialFocusKey;
   }
 
   const firstSection = sections[0];
   const firstItem = firstSection?.items[0];
   return (
-    firstSongFocusId ?? (firstItem ? getItemFocusKey(firstSection.key, firstItem.id) : undefined)
+    firstSongFocusId ??
+    (firstItem ? getItemFocusKey(firstSection.key, firstItem.id) : undefined) ??
+    (extras.length > 0 ? getExtraFocusKey(0) : undefined)
   );
 }
 
-interface RelatedContentPageProps {
-  collectionId: string;
+interface RelatedContentQuery {
+  collectionId?: string;
   currentItemId?: string;
   currentItemType?: ItemType;
   libraryType?: LibraryType;
-  isVisible: boolean;
-  /** Focus this element instead of the first one when the page opens (coming back to it). */
-  initialFocusKey?: string;
-  /** Called with the focus key of the item about to be opened. */
-  onOpenItem?: (focusKey: string) => void;
-  onNavigateBack: () => void;
 }
 
-function RelatedContentPage({
+/** What the related page shows. Also tells the details whether there is anything to open. */
+export function useRelatedContentData({
   collectionId,
   currentItemId,
   currentItemType,
   libraryType,
-  isVisible,
-  initialFocusKey,
-  onOpenItem,
-  onNavigateBack,
-}: RelatedContentPageProps) {
+}: RelatedContentQuery) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
-  const [focusedElementId, setFocusedElementId] = useState<string | undefined>();
-  const hasFocusedRef = useRef(false);
-  const lastFocusedSongIdRef = useRef<string | undefined>(undefined);
-
-  // The full screen music player handles "back" itself (closing it) while it is open
-  const isMusicPlayerOpen = useMusicStore((state) => state.isShown && state.isExpanded);
-
-  useKeyboardBack({
-    enabled: isVisible && !isMusicPlayerOpen,
-    navigateOnBack: false,
-    preAction: onNavigateBack,
-    capture: true,
-    stopPropagation: true,
-  });
-
-  const { data: collection } = useGetCollection<Collection>(collectionId, {
+  const { data: collection } = useGetCollection<Collection>(collectionId ?? '', {
     enabled: !!collectionId,
   });
 
-  const { data: collectionContent } = useGetCollectionContent<CollectionContentData>(collectionId, {
-    enabled: !!collectionId,
-  });
-
-  const handleLeftFromSongs = useCallback(
-    (direction: string) => {
-      if (direction === 'left') {
-        onNavigateBack();
-        return false;
-      }
-      return true;
+  const { data: collectionContent } = useGetCollectionContent<CollectionContentData>(
+    collectionId ?? '',
+    {
+      enabled: !!collectionId,
     },
-    [onNavigateBack],
   );
 
   const currentItemTypeFromLibrary = getItemTypeForLibrary(libraryType);
+
+  // The extras (videos) are a music collection thing
+  const isMusic = libraryType === LibraryTypes.MUSIC || currentItemType === 'album';
+  const { data: musicExtras } = useGetCollectionMusicExtras<MusicExtra[]>(collectionId ?? '', {
+    enabled: !!collectionId && isMusic,
+  });
+  const extras = useMemo(() => musicExtras ?? [], [musicExtras]);
 
   const sections = useMemo<ContentSection[]>(() => {
     if (!collectionContent) return [];
@@ -213,7 +206,12 @@ function RelatedContentPage({
       },
     ];
 
+    // In the collection page itself (no current item) its own list already shows the content of
+    // the library it came from: the related page only adds the other types
+    const isCollectionPage = !currentItemId && !currentItemType;
+
     return allSections.reduce<ContentSection[]>((acc, section) => {
+      if (isCollectionPage && section.itemType === currentItemTypeFromLibrary) return acc;
       const newSection = {
         ...section,
         items:
@@ -235,20 +233,91 @@ function RelatedContentPage({
     [collection?.albums, collection?.songs],
   );
 
-  const handleLeftFromRelatedContent = useCallback(
-    (direction: string) => {
-      if (direction !== 'left') {
-        return true;
+  const hasContent = sections.length > 0 || firstSongFocusId !== undefined || extras.length > 0;
+
+  return {
+    collection,
+    collectionContent,
+    sections,
+    albums,
+    collectionSongs,
+    firstSongFocusId,
+    extras,
+    hasContent,
+  };
+}
+
+export type RelatedContentData = ReturnType<typeof useRelatedContentData>;
+
+interface RelatedContentPageProps {
+  collectionId: string;
+  data: RelatedContentData;
+  isVisible: boolean;
+  /** Focus this element instead of the first one when the page opens (coming back to it). */
+  initialFocusKey?: string;
+  /** Called with the focus key and id of the item about to be opened; `true`: replace the current entry of the history. */
+  onOpenItem?: (focusKey: string, itemId: string) => boolean;
+  onNavigateBack: () => void;
+}
+
+function RelatedContentPage({
+  collectionId,
+  data,
+  isVisible,
+  initialFocusKey,
+  onOpenItem,
+  onNavigateBack,
+}: RelatedContentPageProps) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const {
+    collectionContent,
+    collection,
+    sections,
+    albums,
+    collectionSongs,
+    firstSongFocusId,
+    extras,
+  } = data;
+  const [focusedElementId, setFocusedElementId] = useState<string | undefined>();
+  const hasFocusedRef = useRef(false);
+  const lastFocusedSongIdRef = useRef<string | undefined>(undefined);
+
+  // The full screen music player handles "back" itself (closing it) while it is open
+  const isMusicPlayerOpen = useMusicStore((state) => state.isShown && state.isExpanded);
+
+  useKeyboardBack({
+    enabled: isVisible && !isMusicPlayerOpen,
+    navigateOnBack: false,
+    preAction: onNavigateBack,
+    capture: true,
+    stopPropagation: true,
+  });
+
+  // Going up from the first song closes the page (it comes from below)
+  const handleArrowFromSongs = useCallback(
+    (direction: string, index: number) => {
+      if (direction === 'up' && index === 0) {
+        onNavigateBack();
+        return false;
       }
+      return true;
+    },
+    [onNavigateBack],
+  );
+
+  // Up from the first row goes to the songs, if there are; without them it closes the page
+  const handleArrowFromCard = useCallback(
+    (direction: string, isFirstRow: boolean) => {
+      if (direction !== 'up' || !isFirstRow) return true;
 
       const songFocusId = lastFocusedSongIdRef.current ?? firstSongFocusId;
       if (songFocusId) {
         setFocusedElementId(songFocusId);
         setFocus(songFocusId);
-        return false;
+      } else {
+        onNavigateBack();
       }
-
-      onNavigateBack();
       return false;
     },
     [firstSongFocusId, onNavigateBack],
@@ -271,6 +340,7 @@ function RelatedContentPage({
       sections,
       collectionSongs,
       firstSongFocusId,
+      extras,
       initialFocusKey,
     );
     if (!focusId) return;
@@ -287,6 +357,7 @@ function RelatedContentPage({
     collection,
     collectionContent,
     collectionSongs,
+    extras,
     firstSongFocusId,
     initialFocusKey,
     isVisible,
@@ -295,34 +366,32 @@ function RelatedContentPage({
 
   return (
     <FlexBox
-      direction="row"
+      direction="column"
       width="100dvw"
       height="100dvh"
       padding="4dvh 0 2dvh 0"
-      gap={2}
       className="overflow-hidden"
     >
-      {collectionSongs.length > 0 && (
-        <RelatedSongsSection
-          albums={albums}
-          songs={collectionSongs}
-          focusedElementId={focusedElementId}
-          onSongFocus={(id) => {
-            const songFocusId = `related-song-${id}`;
-            lastFocusedSongIdRef.current = songFocusId;
-            setFocusedElementId(songFocusId);
-          }}
-          onArrowPress={handleLeftFromSongs}
-        />
-      )}
       <NavigationScrollView
         direction="vertical"
-        className="w-full max-h-full gap-6 pb-[5dvh]"
+        className="w-full min-h-0 gap-6 px-[4dvw] pb-[5dvh]"
         scrollMode="center"
         focusedElementId={focusedElementId}
         isRestoringFocus={false}
       >
-        {sections.map((section) => (
+        {collectionSongs.length > 0 && (
+          <RelatedSongsSection
+            albums={albums}
+            songs={collectionSongs}
+            onSongFocus={(id) => {
+              const songFocusId = `related-song-${id}`;
+              lastFocusedSongIdRef.current = songFocusId;
+              setFocusedElementId(songFocusId);
+            }}
+            onArrowPress={handleArrowFromSongs}
+          />
+        )}
+        {sections.map((section, sectionIndex) => (
           <FlexBox
             key={section.key}
             direction="column"
@@ -339,7 +408,7 @@ function RelatedContentPage({
               focusedElementId={focusedElementId}
               isRestoringFocus={false}
             >
-              {section.items.map((item, itemIndex) => (
+              {section.items.map((item) => (
                 <ContentCard
                   key={item.id}
                   customKey={getItemFocusKey(section.key, item.id)}
@@ -352,19 +421,22 @@ function RelatedContentPage({
                   onFocus={() => {
                     setFocusedElementId(getItemFocusKey(section.key, item.id));
                   }}
-                  onArrowPress={itemIndex === 0 ? handleLeftFromRelatedContent : undefined}
+                  onArrowPress={(direction) => handleArrowFromCard(direction, sectionIndex === 0)}
                   action={() => {
-                    onOpenItem?.(getItemFocusKey(section.key, item.id));
+                    const replace = onOpenItem?.(getItemFocusKey(section.key, item.id), item.id);
                     // Same state the library grid gives to the details pages
                     navigate(`/details/${section.itemType}/${item.id}`, {
                       state: {
                         cachedDetails: item.details,
                         collectionId,
+                        // The album page falls back to the collection's background
+                        collectionBackgroundSrc: collection?.backgroundSrc ?? collection?.coverSrc,
                         libraryType: section.libraryType,
                         numberOfItems: item.numberOfItems,
                         currentSeasonNumber: item.currentSeasonNumber,
                         collageImages: item.images,
                       },
+                      replace,
                     });
                   }}
                 />
@@ -372,6 +444,40 @@ function RelatedContentPage({
             </NavigationScrollView>
           </FlexBox>
         ))}
+        {extras.length > 0 && (
+          <FlexBox direction="column" gap={1.5} width="100%" css={{ minWidth: 0 }}>
+            <ListTitle>{t('extras')}</ListTitle>
+
+            <NavigationScrollView
+              direction="horizontal"
+              className="z-10 w-full min-w-0 gap-5"
+              scrollMode="center"
+              focusedElementId={focusedElementId}
+              isRestoringFocus={false}
+            >
+              {extras.map((extra, index) => (
+                <MusicExtraCard
+                  key={`extra-${extra.src}`}
+                  customKey={getExtraFocusKey(index)}
+                  src={extra.src}
+                  collectionId={collectionId}
+                  title={extra.title}
+                  subtitle={t(`extraType.${extra.type}`, { defaultValue: extra.type })}
+                  width="30vh"
+                  onFocus={() => setFocusedElementId(getExtraFocusKey(index))}
+                  onArrowPress={(direction) =>
+                    handleArrowFromCard(direction, sections.length === 0)
+                  }
+                  action={() =>
+                    navigate(
+                      `/video-player/file?path=${encodeURIComponent(extra.src)}&collectionId=${encodeURIComponent(collectionId)}&title=${encodeURIComponent(`${collection?.title ? `${collection.title} - ` : ''}${extra.title}`)}`,
+                    )
+                  }
+                />
+              ))}
+            </NavigationScrollView>
+          </FlexBox>
+        )}
       </NavigationScrollView>
     </FlexBox>
   );

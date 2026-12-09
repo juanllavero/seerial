@@ -26,6 +26,10 @@ interface SongCardProps {
   canMoveDown?: boolean;
   onReorderMove?: (direction: 'up' | 'down') => void;
   onNavigateToRelated?: () => void;
+  /** Focus key; defaults to the song id. */
+  focusKey?: string;
+  /** Narrower title, for the queue panel. */
+  compact?: boolean;
 }
 
 function SongCard({
@@ -43,12 +47,14 @@ function SongCard({
   canMoveDown = false,
   onReorderMove,
   onNavigateToRelated,
+  focusKey,
+  compact = false,
 }: SongCardProps) {
   const isCurrentSong = currentSongId === song.id;
 
   return (
     <NavigationButton
-      customKey={song.id}
+      customKey={focusKey ?? song.id}
       className={`w-full justify-start rounded-xl! py-[4dvh]! ${isReordering ? 'ring-4 ring-(--app-color) ring-inset' : ''}`}
       onClick={onClick}
       onLongPress={onLongPress}
@@ -61,7 +67,7 @@ function SongCard({
             }
           : onNavigateToRelated
             ? (direction) => {
-                if (direction === 'right') {
+                if (direction === 'down') {
                   onNavigateToRelated();
                   return false;
                 }
@@ -93,7 +99,11 @@ function SongCard({
               className="shrink-0 rounded-md"
             />
           )}
-          <Tertiary className="text-current! truncate max-w-[70dvh]">{song.title}</Tertiary>
+          <Tertiary
+            className={`text-current! truncate ${compact ? 'max-w-[26dvh]' : 'max-w-[70dvh]'}`}
+          >
+            {song.title}
+          </Tertiary>
           {/* Lowered so the baseline of the logo matches the title's: its box includes the
               descender of the "y", which leaves the wordmark high when the boxes are centered */}
           <FlexBox align="center" style={{ position: 'relative', top: '0.3dvh' }}>

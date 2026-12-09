@@ -12,10 +12,8 @@ import type { SongsRepositoryPort } from '../ports/SongsRepositoryPort';
 
 const syncLogger = logger.child({ category: 'Song File Sync' });
 
-/** Files that accompany a song: `name.vocals.ext`, `name.inst.ext` and `name.atmos.ext`. */
+/** Files that accompany a song: `name.atmos.ext`. */
 export interface SongCompanions {
-  vocals?: string;
-  inst?: string;
   /** All `name.atmos.ext` candidates, as they still have to be verified to be Dolby Atmos. */
   atmos: string[];
 }
@@ -27,8 +25,8 @@ type MeasureLoudness = (filePath: string) => Promise<number | null>;
 const MIN_MATCH_GAIN_DB = -15;
 
 /**
- * Keeps the file-derived data of a song up to date: Dolby Atmos flag, Atmos version,
- * and vocals/instrumental stems. Companion files are never created as songs.
+ * Keeps the file-derived data of a song up to date: Dolby Atmos flag and Atmos version.
+ * Companion files are never created as songs.
  */
 export class SongFileSyncService {
   constructor(
@@ -149,8 +147,6 @@ export class SongFileSyncService {
       hasDolbyAtmos: info.hasDolbyAtmos || !!atmosFileSrc,
       atmosFileSrc,
       atmosMatchGainDb: atmosFileSrc ? await this.computeMatchGain(musicFile, atmosFileSrc) : null,
-      vocalsFileSrc: companions?.vocals ?? null,
-      instrumentalFileSrc: companions?.inst ?? null,
       ...normalization,
       fileModifiedAt: modifiedAt,
     });
@@ -197,8 +193,6 @@ export class SongFileSyncService {
       ? null
       : await this.findAtmosVersion(companions, song.atmosFileSrc);
     const hasDolbyAtmos = originalIsAtmos || !!atmosFileSrc;
-    const vocalsFileSrc = companions?.vocals ?? null;
-    const instrumentalFileSrc = companions?.inst ?? null;
 
     if (song.hasDolbyAtmos !== hasDolbyAtmos) patch.hasDolbyAtmos = hasDolbyAtmos;
     if ((song.atmosFileSrc ?? null) !== atmosFileSrc) patch.atmosFileSrc = atmosFileSrc;
@@ -226,11 +220,6 @@ export class SongFileSyncService {
     }
     if (normalization.volumeGainDb !== (song.volumeGainDb ?? null)) {
       patch.volumeGainDb = normalization.volumeGainDb;
-    }
-
-    if ((song.vocalsFileSrc ?? null) !== vocalsFileSrc) patch.vocalsFileSrc = vocalsFileSrc;
-    if ((song.instrumentalFileSrc ?? null) !== instrumentalFileSrc) {
-      patch.instrumentalFileSrc = instrumentalFileSrc;
     }
 
     return patch;
@@ -270,14 +259,12 @@ export class SongFileSyncService {
     for (const name of names) {
       const filePath = path.join(folder, name);
       const variant = getSongVariant(filePath);
-      if (!variant || !this.fileSystemService.isAudioFile(filePath)) continue;
+      if (variant?.kind !== 'atmos' || !this.fileSystemService.isAudioFile(filePath)) continue;
 
       const key = variant.baseName.toLowerCase();
       const companions = companionsByName.get(key) ?? { atmos: [] };
 
-      if (variant.kind === 'atmos') companions.atmos.push(filePath);
-      else if (variant.kind === 'vocals') companions.vocals ??= filePath;
-      else companions.inst ??= filePath;
+      companions.atmos.push(filePath);
 
       companionsByName.set(key, companions);
     }

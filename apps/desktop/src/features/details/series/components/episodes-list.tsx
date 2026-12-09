@@ -20,6 +20,8 @@ interface EpisodesListProps {
   skeletonCount?: number;
   hideUnwatchedThumbnails?: boolean;
   seasonBackgroundSrc?: string;
+  /** There are no seasons under the episodes: going down from them opens the related content. */
+  opensRelatedOnDown?: boolean;
 }
 
 function EpisodesList({
@@ -31,6 +33,7 @@ function EpisodesList({
   skeletonCount = MAX_SKELETON_COUNT,
   hideUnwatchedThumbnails = false,
   seasonBackgroundSrc,
+  opensRelatedOnDown = false,
 }: EpisodesListProps) {
   const { navigateToRelated, hasRelatedContent } = useRelatedContent();
   const [isAnyEpisodeFocused, setIsAnyEpisodeFocused] = useState(false);
@@ -90,7 +93,7 @@ function EpisodesList({
       focusedElementId={selectedEpisode?.id}
       isRestoringFocus={isRestoringFocus}
     >
-      {sortedEpisodes.map((episode, index) => (
+      {sortedEpisodes.map((episode) => (
         <VideoCard
           key={episode.id}
           video={episode.video}
@@ -112,7 +115,7 @@ function EpisodesList({
               setFocus(NavigationFocusKeys.details.playButton);
               return false;
             }
-            if (direction === 'right' && index === sortedEpisodes.length - 1 && hasRelatedContent) {
+            if (direction === 'down' && opensRelatedOnDown && hasRelatedContent) {
               navigateToRelated();
               return false;
             }

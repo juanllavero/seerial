@@ -3,13 +3,13 @@ import {
   apiClient,
   unwrapApiPayload,
   useGetLibrary,
+  useGetSeries,
   useSetEpisodeWatchState,
   useUpdateVideoMediaInfo,
 } from '@seerial/api';
 import type {
   DetailsData,
   Episode,
-  LibraryType,
   Season,
   Series,
   TrackPreferences,
@@ -20,36 +20,13 @@ import { useLocalStorage } from '@seerial/hooks';
 import { useServerStore } from '@seerial/stores';
 import { useQueryClient } from '@tanstack/react-query';
 import { t } from 'i18next';
-import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
 import { shallow } from 'zustand/shallow';
-import EpisodesList, {
-  MAX_SKELETON_COUNT,
-} from '@/features/details/series/components/episodes-list';
-import SeasonSelector from '@/features/details/series/components/season-selector';
 import { useSeriesDetailsFocusStore } from '@/features/details/series/stores/series-details-focus.store';
-import { seriesActions } from '@/features/downloads/actions';
-import { videoKey } from '@/features/downloads/types';
-import DetailsBackgroundLayers from '@/shared/components/details/details-background-layers';
-import DetailsBackgroundPlayback from '@/shared/components/details/details-background-playback';
-import DetailsInfo from '@/shared/components/details/details-info';
-import DetailsOptionsMenu from '@/shared/components/details/details-options-menu';
-import Page from '@/shared/components/page';
 import { formatAudioSummary, formatSubtitleSummary } from '@/shared/utils/track-labels';
 import { getWatchProgress } from '@/shared/utils/watch-progress';
-import DetailsWithRelatedContent from '../shared/details-with-related-content';
-
-interface SeriesDetailsProps {
-  series: Series | undefined;
-  isLoading: boolean;
-  details: DetailsData | undefined;
-  numberOfItems: number | undefined;
-  currentSeasonNumber: number | undefined;
-  focusedEpisodeId?: string;
-  collectionId?: string;
-  libraryType?: LibraryType;
-}
 
 function getInitialSeason(
   series: Series | undefined,
@@ -239,16 +216,28 @@ function getEpisodeSubtitleInfo(
   return track ? formatSubtitleSummary(track, appLanguage, t('forcedTrack')) : undefined;
 }
 
-function SeriesDetails({
-  series,
-  isLoading,
-  details,
-  numberOfItems,
-  currentSeasonNumber,
-  focusedEpisodeId,
-  collectionId,
-  libraryType,
-}: SeriesDetailsProps) {
+interface SeriesModelOptions {
+  /** What the page was opened with (the card it came from). */
+  details: DetailsData | undefined;
+  numberOfItems: number | undefined;
+  currentSeasonNumber: number | undefined;
+  focusedEpisodeId: string | undefined;
+}
+
+/**
+ * Everything the details of a series show and do: its data, the season and episode on screen, the
+ * audio and subtitle that will play, the watch state and the options menu. Without an id it is all
+ * empty.
+ */
+export function useSeriesModel(
+  seriesId: string | undefined,
+  { details, numberOfItems, currentSeasonNumber, focusedEpisodeId }: SeriesModelOptions,
+) {
+  const { data: series, isLoading } = useGetSeries<Series>(seriesId ?? '', {
+    enabled: !!seriesId,
+    params: { include: 'all' },
+  });
+
   const { i18n } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -275,10 +264,6 @@ function SeriesDetails({
     `hide-thumbnails-${series?.id ?? ''}`,
     false,
   );
-  // The season on screen wins: the cached details only cover the wait for the series
-  const backgroundImageSrc =
-    selectedSeason?.backgroundSrc || details?.backgroundSrc || series?.coverSrc;
-
   const { key: navigationKey } = useLocation();
   const setSeasonForNavigation = useSeriesDetailsFocusStore(
     (state) => state.setSeasonForNavigation,
@@ -451,125 +436,41 @@ function SeriesDetails({
 
   const episodeProgress = getWatchProgress(selectedEpisode?.video, currentUser?.id);
 
-  if (!isLoading && !series) return <span>Series not found</span>;
-
-  return (
-    <DetailsWithRelatedContent
-      collectionId={collectionId}
-      currentItemId={series?.id}
-      currentItemType="series"
-      libraryType={libraryType}
-      background={
-        <>
-          {!!series?.id && (
-            <DetailsBackgroundPlayback
-              audioLocalIds={[selectedSeason?.id, series.id]}
-              videoLocalIds={[selectedSeason?.id, series.id]}
-              onVideoVisibilityChange={setIsBackgroundVideoVisible}
-            />
-          )}
-          <DetailsBackgroundLayers
-            imageSrc={backgroundImageSrc}
-            isHidden={isBackgroundVideoVisible}
-          />
-        </>
-      }
-    >
-      <Page justify="end" padding={'0'} fullScreen>
-        <DetailsInfo
-          details={details}
-          behaviorOptions={{
-            disableInitialFocus: true,
-          }}
-          subtitle={selectedEpisode?.name}
-          isExpandedImageLandscape={true}
-          expandedTitle={selectedEpisode?.name ?? details?.title}
-          expandedImageSrc={selectedEpisode?.video.imgSrc ?? selectedSeason?.backgroundSrc}
-          cast={series?.cast}
-          video={episodeForTrackInfo?.video}
-          downloadKeys={
-            selectedEpisode?.video?.id ? [videoKey(selectedEpisode.video.id)] : undefined
-          }
-          credits={[
-            { labelKey: 'directedBy', names: selectedEpisode?.directedBy },
-            { labelKey: 'writtenBy', names: selectedEpisode?.writtenBy },
-            { labelKey: 'musicBy', names: series?.musicComposer },
-            { labelKey: 'studios', names: series?.productionStudios },
-            { labelKey: 'createdBy', names: series?.creator },
-          ]}
-          onDescriptionExpandedChange={setIsDescriptionExpanded}
-          infoItems={detailsInfoItems}
-          durationInfo={episodeProgress?.duration}
-          timeWatchedInfo={episodeProgress?.timeWatched}
-          videoInfo={episodeForTrackInfo?.video.videoTracks?.[0]?.displayTitle}
-          audioInfo={episodeAudioInfo}
-          subtitleInfo={episodeSubtitleInfo}
-          handlePlay={handlePlay}
-          handlePlayFromStart={handlePlayFromStart}
-          handleMarkWatched={handleMarkWatched}
-          handleToggleHideThumbnails={handleToggleHideThumbnails}
-          moreInfoRequest={moreInfoRequest}
-          handleMoreOptions={() => setIsOptionsOpen(true)}
-          displayOptions={{
-            isWatched,
-            hideUnwatchedThumbnails,
-          }}
-          customDescription={selectedEpisode?.overview}
-        />
-        {!isDescriptionExpanded && (
-          <>
-            <EpisodesList
-              selectedSeason={selectedSeason}
-              selectedEpisode={selectedEpisode}
-              selectEpisode={handleSelectEpisode}
-              isRestoringFocus={isRestoringEpisodeFocus}
-              isLoading={isLoading || !selectedSeason}
-              skeletonCount={numberOfItems ?? MAX_SKELETON_COUNT}
-              hideUnwatchedThumbnails={hideUnwatchedThumbnails}
-              seasonBackgroundSrc={selectedSeason?.backgroundSrc}
-            />
-            <SeasonSelector
-              seasons={series?.seasons ?? []}
-              onSelectSeason={(season) => {
-                setSeasonForNavigation(navigationKey, season.id);
-                dispatchSelection({ type: 'set-season', season });
-              }}
-              selectedSeasonId={selectedSeason?.id}
-            />
-          </>
-        )}
-      </Page>
-      {isOptionsOpen && (
-        <DetailsOptionsMenu
-          title={selectedEpisode?.name}
-          video={episodeForTrackInfo?.video}
-          preferences={{
-            preferAudioLan: trackPreferences.preferAudioLan ?? '',
-            preferSubLan: trackPreferences.preferSubLan ?? '',
-            subsMode: trackPreferences.subsMode ?? 'autoSubs',
-          }}
-          actions={[
-            {
-              label: t('markSeasonWatched'),
-              run: () => refreshAfterMarking(markSeasonWatched),
-            },
-            {
-              label: t('markSeriesWatched'),
-              run: () => refreshAfterMarking(markSeriesWatched),
-            },
-            ...seriesActions(series, selectedSeason ?? undefined, selectedEpisode ?? undefined).map(
-              ({ label, run }) => ({ label, run: async () => run() }),
-            ),
-          ]}
-          onShowMoreInfo={() => setMoreInfoRequest((request) => request + 1)}
-          onVideoChange={(video) =>
-            setResolvedVideoData((prev) => new Map(prev).set(video.id, video))
-          }
-          onClose={() => setIsOptionsOpen(false)}
-        />
-      )}
-    </DetailsWithRelatedContent>
-  );
+  return {
+    series,
+    isLoading,
+    details,
+    numberOfItems,
+    navigationKey,
+    selectedSeason,
+    selectedEpisode,
+    isRestoringEpisodeFocus,
+    dispatchSelection,
+    setSeasonForNavigation,
+    handleSelectEpisode,
+    handlePlay,
+    handlePlayFromStart,
+    handleMarkWatched,
+    handleToggleHideThumbnails,
+    markSeasonWatched,
+    markSeriesWatched,
+    refreshAfterMarking,
+    isWatched,
+    hideUnwatchedThumbnails,
+    infoItems: detailsInfoItems,
+    episodeForTrackInfo,
+    episodeAudioInfo,
+    episodeSubtitleInfo,
+    trackPreferences,
+    episodeProgress,
+    isBackgroundVideoVisible,
+    setIsBackgroundVideoVisible,
+    isDescriptionExpanded,
+    setIsDescriptionExpanded,
+    isOptionsOpen,
+    setIsOptionsOpen,
+    moreInfoRequest,
+    setMoreInfoRequest,
+    setResolvedVideoData,
+  };
 }
-
-export default memo(SeriesDetails);

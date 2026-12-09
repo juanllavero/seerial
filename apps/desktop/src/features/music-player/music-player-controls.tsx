@@ -1,9 +1,7 @@
-import { setFocus, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import type { Song } from '@seerial/domain';
-import { useLocalStorage } from '@seerial/hooks';
 import { useMusicStore } from '@seerial/stores';
 import { AnimatePresence, domAnimation, LazyMotion, m } from 'framer-motion';
-import { AudioLines, Languages, Layers, List, MicVocal, SkipBack, SkipForward } from 'lucide-react';
+import { Languages, List, MicVocal, SkipBack, SkipForward } from 'lucide-react';
 import {
   type Dispatch,
   memo,
@@ -20,22 +18,10 @@ import Loading from '@/shared/components/loading';
 import { NavigationButton } from '@/shared/components/navigation';
 import FlexBox from '@/shared/components/ui/flex-box';
 import { DolbyAtmosLogoIcon } from '@/shared/components/ui/icon-library';
-import { Slider } from '@/shared/components/ui/slider';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
 import QueueMenu from './queue-menu';
-import SongInfo from './song-info';
 
-export type CoverStyle = 'classic' | 'background';
-
-const KARAOKE_MIX_MIN = -10;
-const KARAOKE_MIX_MAX = 10;
 const PLAYER_CONTROLS_AUTO_HIDE_MS = 5000;
-
-interface KaraokeMixSliderProps {
-  label: string;
-  value: number;
-  onChange: (value: number) => void;
-}
 
 interface MusicPlayerControlsProps {
   t: (key: string) => string;
@@ -70,17 +56,6 @@ interface MusicPlayerControlsProps {
   setShowPronunciation: Dispatch<SetStateAction<boolean | null>>;
   setShowTranslation: (value: boolean) => void;
   closeLyricsOptions: (restoreFocus?: boolean) => void;
-  karaokeState: {
-    shouldShowKaraokeButton: boolean;
-    isKaraokePreparing: boolean;
-    isKaraokeActive: boolean;
-    isKaraokeReady: boolean;
-    isKaraokeAvailable: boolean;
-    showKaraokeMixer: boolean;
-  };
-  karaokeMix: number;
-  setShowKaraokeMixer: Dispatch<SetStateAction<boolean>>;
-  handleKaraokeMixChange: (value: number) => Promise<void>;
   atmosState: {
     isAtmosActive: boolean;
     isAtmosAvailable: boolean;
@@ -90,62 +65,6 @@ interface MusicPlayerControlsProps {
   setIsQueueMenuOpen: Dispatch<SetStateAction<boolean>>;
   songQueue: Song[];
   selectSong: (song: Song | null) => void;
-}
-
-function KaraokeMixSlider({ label, value, onChange }: KaraokeMixSliderProps) {
-  const { ref, focused } = useFocusable({
-    focusKey: NavigationFocusKeys.player.karaokeSlider,
-    onArrowPress: (direction) => {
-      if (direction === 'left') {
-        onChange(value - 1);
-        return false;
-      }
-
-      if (direction === 'right') {
-        onChange(value + 1);
-        return false;
-      }
-
-      return true;
-    },
-  });
-
-  return (
-    <div
-      ref={ref}
-      className={`w-full max-w-[46vh] rounded-[2.5vh] border px-[2.4vh] py-[1.8vh] 
-        backdrop-blur-md transition-all duration-200 
-        ${
-          focused
-            ? 'border-white/90 bg-black/55 shadow-lg shadow-black/30'
-            : 'border-white/20 bg-black/30'
-        }`}
-    >
-      <FlexBox direction="column" width="100%" gap={0.8}>
-        <FlexBox width="100%" justify="space-between" align="center">
-          <span className="text-[1.8vh] font-medium text-white/80">{label}</span>
-          <span className="text-[2.1vh] font-semibold text-white">{value}</span>
-        </FlexBox>
-        <Slider
-          min={KARAOKE_MIX_MIN}
-          max={KARAOKE_MIX_MAX}
-          step={1}
-          value={[value]}
-          onValueChange={([nextValue]: number[]) => {
-            if (typeof nextValue === 'number') {
-              onChange(nextValue);
-            }
-          }}
-          aria-label={label}
-          className="py-1"
-        />
-        <FlexBox width="100%" justify="space-between" align="center">
-          <span className="text-[1.5vh] text-white/55">Vocals mute</span>
-          <span className="text-[1.5vh] text-white/55">Instrumental mute</span>
-        </FlexBox>
-      </FlexBox>
-    </div>
-  );
 }
 
 function MusicPlayerControlsContent({
@@ -160,17 +79,13 @@ function MusicPlayerControlsContent({
   getActivePlaybackDuration,
   setActivePlaybackPosition,
   queueState,
-  karaokeUi,
   atmosUi,
   toggleAtmos,
   t,
-  karaokeMix,
-  handleKaraokeMixChange,
   currentSong,
   songQueue,
   handlePlayPrevious,
   handlePlayNextSong,
-  toggleKaraokeMixer,
   lyricsUi,
   setIsLyricsOptionsOpen,
   setShowLyrics,
@@ -195,27 +110,16 @@ function MusicPlayerControlsContent({
     isQueueMenuOpen: boolean;
     setIsQueueMenuOpen: Dispatch<SetStateAction<boolean>>;
   };
-  karaokeUi: {
-    showKaraokeMixer: boolean;
-    isKaraokeAvailable: boolean;
-    shouldShowKaraokeButton: boolean;
-    isKaraokeActive: boolean;
-    isKaraokeReady: boolean;
-    isKaraokePreparing: boolean;
-  };
   atmosUi: {
     isAtmosActive: boolean;
     isAtmosAvailable: boolean;
   };
   toggleAtmos: () => Promise<void>;
   t: (key: string) => string;
-  karaokeMix: number;
-  handleKaraokeMixChange: (value: number) => Promise<void>;
   currentSong: Song | null;
   songQueue: Song[];
   handlePlayPrevious: () => void;
   handlePlayNextSong: () => void;
-  toggleKaraokeMixer: () => void;
   lyricsUi: {
     isLyricsButtonDisabled: boolean;
     showLyrics: boolean;
@@ -235,13 +139,6 @@ function MusicPlayerControlsContent({
 }) {
   const { arePlayerControlsVisible, isLoading } = playerUi;
   const { isQueueMenuOpen, setIsQueueMenuOpen } = queueState;
-  const {
-    showKaraokeMixer,
-    isKaraokeAvailable,
-    shouldShowKaraokeButton,
-    isKaraokeActive,
-    isKaraokeReady,
-  } = karaokeUi;
   const { isAtmosActive, isAtmosAvailable } = atmosUi;
   const {
     isLyricsButtonDisabled,
@@ -254,12 +151,6 @@ function MusicPlayerControlsContent({
     hasTranslation,
     showTranslation,
   } = lyricsUi;
-
-  const [coverStyle, setCoverStyle] = useLocalStorage<CoverStyle>('music_cover_style', 'classic');
-
-  const toggleCoverStyle = useCallback(() => {
-    setCoverStyle((prev) => (prev === 'classic' ? 'background' : 'classic'));
-  }, [setCoverStyle]);
 
   return (
     <div
@@ -275,9 +166,6 @@ function MusicPlayerControlsContent({
             </div>
           )}
 
-          <div className="flex justify-center pb-4">
-            {coverStyle === 'background' && <SongInfo />}
-          </div>
         </div>
 
         <FlexBox direction="column" gap={2} align="center" width="100%">
@@ -297,25 +185,6 @@ function MusicPlayerControlsContent({
 
           <AnimatePresence initial={false}>
             <QueueMenu isOpen={isQueueMenuOpen} onClose={setIsQueueMenuOpen} />
-
-            {showKaraokeMixer && isKaraokeAvailable && (
-              <m.div
-                key="karaoke-mix-slider"
-                initial={{ y: 16, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                exit={{ y: 16, opacity: 0 }}
-                transition={{ duration: 0.2, ease: 'easeOut' }}
-                className="pt-[1.5vh]"
-              >
-                <KaraokeMixSlider
-                  label={t('karaokeMix')}
-                  value={karaokeMix}
-                  onChange={(nextValue) => {
-                    void handleKaraokeMixChange(nextValue);
-                  }}
-                />
-              </m.div>
-            )}
           </AnimatePresence>
 
           <FlexBox gap={1} width={'100%'} justify="space-between" align="center" className="pt-4">
@@ -354,19 +223,6 @@ function MusicPlayerControlsContent({
                 </NavigationButton>
               )}
 
-              {/* Options that are not available are not shown (instead of a disabled button) */}
-              {!!shouldShowKaraokeButton && !!isKaraokeReady && (
-                <NavigationButton
-                  customKey={NavigationFocusKeys.player.karaokeButton}
-                  title={t('karaokeMix')}
-                  hideText
-                  selected={showKaraokeMixer || isKaraokeActive}
-                  onClick={toggleKaraokeMixer}
-                >
-                  <AudioLines size={'2dvh'} />
-                </NavigationButton>
-              )}
-
               {!isLyricsButtonDisabled && (
                 <NavigationButton
                   customKey={NavigationFocusKeys.player.lyricsButton}
@@ -387,65 +243,55 @@ function MusicPlayerControlsContent({
                 </NavigationButton>
               )}
               {!isLyricsOptionsButtonDisabled && !!hasLyrics && (
-              <div className="relative">
-                <NavigationButton
-                  customKey={NavigationFocusKeys.player.lyricsOptionsButton}
-                  title={t('lyricsOptions')}
-                  hideText
-                  selected={isLyricsOptionsOpen}
-                  onClick={() => {
-                    setIsLyricsOptionsOpen((currentValue) => !currentValue);
-                  }}
-                >
-                  <Languages size={'2dvh'} />
-                </NavigationButton>
+                <div className="relative">
+                  <NavigationButton
+                    customKey={NavigationFocusKeys.player.lyricsOptionsButton}
+                    title={t('lyricsOptions')}
+                    hideText
+                    selected={isLyricsOptionsOpen}
+                    onClick={() => {
+                      setIsLyricsOptionsOpen((currentValue) => !currentValue);
+                    }}
+                  >
+                    <Languages size={'2dvh'} />
+                  </NavigationButton>
 
-                <AnimatePresence initial={false}>
-                  {isLyricsOptionsOpen && (
-                    <m.div
-                      key="lyrics-options-menu"
-                      initial={{ opacity: 0, y: 16 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: 16 }}
-                      transition={{ duration: 0.18, ease: 'easeOut' }}
-                      className="absolute bottom-[calc(100%+1.4vh)] left-1/2 z-40 -translate-x-1/2"
-                    >
-                      <LyricsOptionsMenu
-                        open={isLyricsOptionsOpen}
-                        triggerFocusKey={NavigationFocusKeys.player.lyricsOptionsButton}
-                        pronunciationOption={{
-                          label: t('lyricsPronunciation'),
-                          available: hasPronunciation,
-                          selected: showPronunciation,
-                        }}
-                        translationOption={{
-                          label: t('lyricsTranslation'),
-                          available: hasTranslation,
-                          selected: showTranslation,
-                        }}
-                        onTogglePronunciation={() => {
-                          setShowPronunciation((currentValue) => !currentValue);
-                        }}
-                        onToggleTranslation={() => {
-                          setShowTranslation(!showTranslation);
-                        }}
-                        onClose={() => closeLyricsOptions()}
-                      />
-                    </m.div>
-                  )}
-                </AnimatePresence>
-              </div>
+                  <AnimatePresence initial={false}>
+                    {isLyricsOptionsOpen && (
+                      <m.div
+                        key="lyrics-options-menu"
+                        initial={{ opacity: 0, y: 16 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: 16 }}
+                        transition={{ duration: 0.18, ease: 'easeOut' }}
+                        className="absolute bottom-[calc(100%+1.4vh)] left-1/2 z-40 -translate-x-1/2"
+                      >
+                        <LyricsOptionsMenu
+                          open={isLyricsOptionsOpen}
+                          triggerFocusKey={NavigationFocusKeys.player.lyricsOptionsButton}
+                          pronunciationOption={{
+                            label: t('lyricsPronunciation'),
+                            available: hasPronunciation,
+                            selected: showPronunciation,
+                          }}
+                          translationOption={{
+                            label: t('lyricsTranslation'),
+                            available: hasTranslation,
+                            selected: showTranslation,
+                          }}
+                          onTogglePronunciation={() => {
+                            setShowPronunciation((currentValue) => !currentValue);
+                          }}
+                          onToggleTranslation={() => {
+                            setShowTranslation(!showTranslation);
+                          }}
+                          onClose={() => closeLyricsOptions()}
+                        />
+                      </m.div>
+                    )}
+                  </AnimatePresence>
+                </div>
               )}
-
-              <NavigationButton
-                customKey={NavigationFocusKeys.player.coverStyleButton}
-                title={t('coverStyle')}
-                hideText
-                selected={coverStyle === 'background'}
-                onClick={toggleCoverStyle}
-              >
-                <Layers size={'2dvh'} />
-              </NavigationButton>
 
               <NavigationButton
                 customKey={NavigationFocusKeys.player.openQueueButton}
@@ -481,10 +327,6 @@ function MusicPlayerControls({
   setShowPronunciation,
   setShowTranslation,
   closeLyricsOptions,
-  karaokeState,
-  karaokeMix,
-  setShowKaraokeMixer,
-  handleKaraokeMixChange,
   atmosState,
   toggleAtmos,
   isQueueMenuOpen,
@@ -504,15 +346,6 @@ function MusicPlayerControls({
     hasTranslation,
     showTranslation,
   } = lyricsState;
-  const {
-    shouldShowKaraokeButton,
-    isKaraokePreparing,
-    isKaraokeActive,
-    isKaraokeReady,
-    isKaraokeAvailable,
-    showKaraokeMixer,
-  } = karaokeState;
-
   const controlsHideTimeoutRef = useRef<number | null>(null);
   const isTimelineFocusedRef = useRef(false);
   const timelineFocusedAtRef = useRef(0);
@@ -556,23 +389,6 @@ function MusicPlayerControls({
       controlsHideTimeoutRef.current = null;
     }, PLAYER_CONTROLS_AUTO_HIDE_MS);
   }, [clearControlsHideTimeout, isExpanded, isShown, isPlaying]);
-
-  const toggleKaraokeMixer = useCallback(() => {
-    if (!isKaraokeReady || !isKaraokeAvailable) {
-      return;
-    }
-
-    const nextValue = !showKaraokeMixer;
-    setShowKaraokeMixer(nextValue);
-
-    window.setTimeout(() => {
-      setFocus(
-        nextValue
-          ? NavigationFocusKeys.player.karaokeSlider
-          : NavigationFocusKeys.player.karaokeButton,
-      );
-    }, 30);
-  }, [isKaraokeAvailable, isKaraokeReady, setShowKaraokeMixer, showKaraokeMixer]);
 
   const skipToNext = useMusicStore((state) => state.skipToNext);
 
@@ -671,24 +487,13 @@ function MusicPlayerControls({
         getActivePlaybackDuration={getActivePlaybackDuration}
         setActivePlaybackPosition={setActivePlaybackPosition}
         queueState={{ isQueueMenuOpen, setIsQueueMenuOpen }}
-        karaokeUi={{
-          showKaraokeMixer,
-          isKaraokeAvailable,
-          shouldShowKaraokeButton,
-          isKaraokeActive,
-          isKaraokeReady,
-          isKaraokePreparing,
-        }}
         t={t}
-        karaokeMix={karaokeMix}
-        handleKaraokeMixChange={handleKaraokeMixChange}
         atmosUi={atmosState}
         toggleAtmos={toggleAtmos}
         currentSong={currentSong}
         songQueue={songQueue}
         handlePlayPrevious={handlePlayPrevious}
         handlePlayNextSong={handlePlayNextSong}
-        toggleKaraokeMixer={toggleKaraokeMixer}
         lyricsUi={{
           isLyricsButtonDisabled,
           showLyrics,

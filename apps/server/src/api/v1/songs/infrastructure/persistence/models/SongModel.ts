@@ -62,12 +62,6 @@ export class SongModel extends BaseEntity {
   @Column({ type: 'float', nullable: true })
   volumeGainDb!: number | null;
 
-  @Column({ type: 'varchar', nullable: true })
-  vocalsFileSrc!: string | null;
-
-  @Column({ type: 'varchar', nullable: true })
-  instrumentalFileSrc!: string | null;
-
   // Modification time (ms) of the original file the last time it was analyzed.
   // Null for songs scanned before it was tracked, which forces a re-analysis.
   @Column({ type: 'integer', nullable: true })

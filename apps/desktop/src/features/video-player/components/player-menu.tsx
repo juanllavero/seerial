@@ -47,7 +47,7 @@ export default function PlayerMenu({
                   </div>
                   {!!hint && <div className="mt-[0.4dvh] text-[1.5dvh] text-white/60">{hint}</div>}
                 </div>
-                <div className="min-h-0 overflow-y-auto p-[1.2dvh]">{children}</div>
+                <div className="min-h-0 overflow-y-auto scroll-py-[1.2dvh] p-[1.2dvh]">{children}</div>
               </m.div>
             </NavigationContainer>
           </>

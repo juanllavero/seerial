@@ -12,7 +12,8 @@ const VARIANT_NAME_PATTERN = /^(.+)\.(vocals|inst|atmos)$/i;
 
 /**
  * Detects files that accompany a song instead of being songs themselves:
- * `name.vocals.ext`, `name.inst.ext` and `name.atmos.ext`.
+ * `name.atmos.ext`. Stem files (`name.vocals.ext`, `name.inst.ext`) are still recognized only so
+ * that the leftovers of the removed karaoke feature are not scanned as songs.
  */
 export function getSongVariant(filePath: string): SongVariant | null {
   const match = VARIANT_NAME_PATTERN.exec(path.parse(filePath).name);

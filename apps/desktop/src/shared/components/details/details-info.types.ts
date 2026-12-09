@@ -11,6 +11,8 @@ interface DetailsInfoDisplayOptions {
   hideButtons?: boolean;
   logoHeight?: string;
   descriptionMaxWidth?: string;
+  /** Nothing is below the action buttons: going down from them opens the related content. */
+  opensRelatedOnDown?: boolean;
 }
 
 interface DetailsInfoBehaviorOptions {

@@ -179,7 +179,9 @@ function SongsList({
                   canMoveDown={index < sortedSongs.length - 1}
                   onReorderMove={(direction) => song.id && moveSong(song.id, direction)}
                   onFocus={() => song.id && onSongFocus?.(song.id)}
-                  onNavigateToRelated={onNavigateToRelated}
+                  onNavigateToRelated={
+                    index === sortedSongs.length - 1 ? onNavigateToRelated : undefined
+                  }
                 />
               );
             })}
@@ -187,7 +189,7 @@ function SongsList({
         </>
       ) : (
         <FlexBox direction="column" gap={1.25} width="100%">
-          {discNumbers.map((discNumber) => {
+          {discNumbers.map((discNumber, discIndex) => {
             const songsByDisc = sortedSongs.filter(
               (song) => getSafeDiscNumber(song) === discNumber,
             );
@@ -197,7 +199,7 @@ function SongsList({
                 <ListTitle className="pl-0! py-[3dvh]">
                   {t('disc')} {discNumber}
                 </ListTitle>
-                {songsByDisc.map((song) => {
+                {songsByDisc.map((song, songIndex) => {
                   return (
                     <SongCard
                       key={song.id ?? `${song.title}-${song.fileSrc}`}
@@ -208,7 +210,11 @@ function SongsList({
                       onClick={() => setPlaybackContext(song, album, queue)}
                       onLongPress={() => setMenuSong(song)}
                       onFocus={() => song.id && onSongFocus?.(song.id)}
-                      onNavigateToRelated={onNavigateToRelated}
+                      onNavigateToRelated={
+                        discIndex === discNumbers.length - 1 && songIndex === songsByDisc.length - 1
+                          ? onNavigateToRelated
+                          : undefined
+                      }
                     />
                   );
                 })}

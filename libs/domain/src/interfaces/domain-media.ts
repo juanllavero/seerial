@@ -270,10 +270,6 @@ export interface Song {
    * server is set to normalize to. Null when normalization is off or the song cannot be adjusted.
    */
   volumeGainDb?: number | null;
-  /** Vocals stem (`name.vocals.ext`) used for the karaoke mix. */
-  vocalsFileSrc?: string | null;
-  /** Instrumental stem (`name.inst.ext`) used for the karaoke mix. */
-  instrumentalFileSrc?: string | null;
   /** Modification time (ms) of the original file when it was last analyzed. */
   fileModifiedAt?: number | null;
 }

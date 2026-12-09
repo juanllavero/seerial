@@ -255,10 +255,7 @@ export function useAutoScroll({
   const lastFocusedIdRef = useRef<string | undefined>(undefined);
   const lastIsRestoringFocusRef = useRef<boolean | undefined>(undefined);
 
-  const scrollToFocused = (
-    currentFocusedElementId: string,
-    restoring: boolean,
-  ): boolean => {
+  const scrollToFocused = (currentFocusedElementId: string, restoring: boolean): boolean => {
     const container = containerRef.current;
     if (!container) {
       if (debug) console.log('[useAutoScroll] containerRef.current is null');

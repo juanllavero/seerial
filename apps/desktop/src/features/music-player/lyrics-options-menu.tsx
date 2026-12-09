@@ -85,7 +85,6 @@ function LyricsOptionsMenu({
           isSelected={pronunciationOption.selected}
           onClick={() => {
             onTogglePronunciation();
-            onClose();
           }}
           onArrowPress={handleArrowPress}
         />
@@ -98,7 +97,6 @@ function LyricsOptionsMenu({
           isSelected={translationOption.selected}
           onClick={() => {
             onToggleTranslation();
-            onClose();
           }}
           onArrowPress={handleArrowPress}
         />

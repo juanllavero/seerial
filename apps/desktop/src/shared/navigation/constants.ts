@@ -33,9 +33,7 @@ export const NavigationFocusKeys = {
     playPauseButton: 'player-play-pause-button',
     rewindButton: 'player-rewind-button',
     forwardButton: 'player-forward-button',
-    karaokeButton: 'player-karaoke-button',
     atmosButton: 'player-atmos-button',
-    karaokeSlider: 'player-karaoke-slider',
     lyricsButton: 'player-lyrics-button',
     lyricsOptionsButton: 'player-lyrics-options-button',
     volumeButton: 'player-volume-button',
@@ -50,7 +48,6 @@ export const NavigationFocusKeys = {
     repeatButton: 'player-repeat-button',
     shuffleButton: 'player-shuffle-button',
     chapters: 'player-chapters',
-    coverStyleButton: 'player-cover-style-button',
   },
   settings: {
     container: 'settings-panel',

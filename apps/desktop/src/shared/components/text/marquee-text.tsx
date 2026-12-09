@@ -62,8 +62,7 @@ function MarqueeText({ text, className = '' }: { text: string; className?: strin
       style={
         scroll
           ? {
-              maskImage:
-                'linear-gradient(to right, transparent, black 5%, black 95%, transparent)',
+              maskImage: 'linear-gradient(to right, transparent, black 5%, black 95%, transparent)',
             }
           : undefined
       }

@@ -1,6 +1,7 @@
 import { getSignedVideoStreamUrlPassthrough } from '@seerial/api';
 import { useServerStore } from '@seerial/stores';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import DetailsBackgroundAudioPlayer from './details-background-audio-player';
 import { getSignedUrlFileIdentity } from '@/shared/utils/signed-url-identity';
 import './details-background-video-player.css';
 
@@ -70,6 +71,12 @@ function DetailsBackgroundVideoPlayer({
   // File of the video on screen: another season (localId) with the same file keeps playing it
   const currentFileRef = useRef<string | null>(null);
 
+  // Gone (another title, or the page is leaving) while visible: whoever hides the image behind it
+  // must be told, or the image would never come back
+  const onVisibilityChangeRef = useRef(onVisibilityChange);
+  onVisibilityChangeRef.current = onVisibilityChange;
+  useEffect(() => () => onVisibilityChangeRef.current?.(false), []);
+
   const clearRevealTimer = useCallback(() => {
     if (revealTimerRef.current !== null) {
       window.clearTimeout(revealTimerRef.current);
@@ -124,9 +131,6 @@ function DetailsBackgroundVideoPlayer({
   }, []);
 
   const handleCanPlay = useCallback(() => {
-    if (videoRef.current) {
-      videoRef.current.volume = 1;
-    }
     clearRevealTimer();
     revealTimerRef.current = window.setTimeout(() => {
       if (!isDisposedRef.current) {
@@ -168,6 +172,8 @@ function DetailsBackgroundVideoPlayer({
           ref={videoRef}
           src={videoSrc}
           autoPlay
+          // The sound goes through mpv (see below)
+          muted
           playsInline
           className="h-full w-full object-cover"
           onLoadedMetadata={handleLoadedMetadata}
@@ -176,6 +182,8 @@ function DetailsBackgroundVideoPlayer({
           onError={handleError}
         />
       </div>
+      {/* Sound: the webview cannot output it while mpv holds the device in exclusive mode */}
+      <DetailsBackgroundAudioPlayer localId={localId} source="themeVideo" />
       {/* Fine grain over the picture and its fade: it hides the colour steps of dark gradients */}
       {aspectRatio && <div className="video-grain fixed inset-0 z-0 pointer-events-none" />}
     </>

@@ -2,7 +2,7 @@ import { getSignedSongStreamUrl } from '@seerial/api';
 import { getSongMatchGainDb, getSongPlaybackFilePath, RepeateMode } from '@seerial/domain';
 import { useMusicStore, useServerStore } from '@seerial/stores';
 import { invoke } from '@tauri-apps/api/core';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { shallow } from 'zustand/shallow';
 import { downloadedSongFile } from '@/features/downloads/songs';
 import { useSettingsStore } from '@/shared/stores';
@@ -36,31 +36,10 @@ function getPlaybackGainDb(
 /** Songs that end before their real end this many times in a row stop the queue instead of skipping on. */
 const MAX_CONSECUTIVE_PREMATURE_ENDS = 3;
 const SONG_STARTED_SECONDS = 3;
-const KARAOKE_MIX_MIN = -10;
-const KARAOKE_MIX_MAX = 10;
-
-type PlaybackBackend = 'mpv' | 'karaoke';
-
 interface PlaybackStatus {
   position?: number;
   duration?: number;
   eofReached: boolean;
-}
-
-interface KaraokeStatus extends PlaybackStatus {
-  paused?: boolean;
-}
-
-interface KaraokePreloadStatus {
-  matchesRequest: boolean;
-  isLoading: boolean;
-  isReady: boolean;
-  error?: string | null;
-}
-
-interface KaraokeStemUrls {
-  instrumental: string;
-  vocals: string;
 }
 
 interface PlaybackResumeState {
@@ -68,44 +47,15 @@ interface PlaybackResumeState {
   shouldPlay: boolean;
 }
 
-interface UseMusicPlayerMpvOptions {
-  onKaraokeUnavailable?: () => void;
-}
-
 export interface UseMusicPlayerMpvResult {
-  isKaraokeActive: boolean;
-  isKaraokeAvailable: boolean;
-  isKaraokePreparing: boolean;
-  isKaraokeReady: boolean;
-  shouldShowKaraokeButton: boolean;
-  karaokeMix: number;
   isAtmosActive: boolean;
   isAtmosAvailable: boolean;
   togglePlayPause: () => Promise<void>;
   stopPlayback: () => void;
-  handleKaraokeMixChange: (value: number) => Promise<void>;
   toggleAtmos: () => Promise<void>;
   getActivePlaybackPosition: () => Promise<number>;
   getActivePlaybackDuration: () => Promise<number>;
   setActivePlaybackPosition: (position: number) => Promise<void>;
-}
-
-function clampKaraokeMix(value: number): number {
-  return Math.min(Math.max(value, KARAOKE_MIX_MIN), KARAOKE_MIX_MAX);
-}
-
-function getKaraokeMixVolumes(mixValue: number): { instrumental: number; vocals: number } {
-  const clampedValue = clampKaraokeMix(mixValue);
-
-  if (clampedValue < 0) {
-    return { instrumental: 1, vocals: (10 + clampedValue) / 10 };
-  }
-
-  if (clampedValue > 0) {
-    return { instrumental: (10 - clampedValue) / 10, vocals: 1 };
-  }
-
-  return { instrumental: 1, vocals: 1 };
 }
 
 async function waitForAudioReady(timeoutMs: number): Promise<boolean> {
@@ -132,208 +82,11 @@ async function waitForAudioReady(timeoutMs: number): Promise<boolean> {
   return pollUntilReady();
 }
 
-function useKaraokeAvailability(
-  instrumentalFileSrc: string | null | undefined,
-  vocalsFileSrc: string | null | undefined,
-  serverUrl: string,
-  isShown: boolean,
-  onUnavailable?: () => void,
-) {
-  const karaokeAvailabilityAttemptRef = useRef(0);
-  const karaokePreloadAttemptRef = useRef(0);
-  const [karaokeStemUrls, setKaraokeStemUrls] = useState<KaraokeStemUrls | null>(null);
-  const [isKaraokePreparing, setIsKaraokePreparing] = useState(false);
-  const [isKaraokeReady, setIsKaraokeReady] = useState(false);
-
-  const markUnavailable = useCallback(
-    (error?: unknown) => {
-      if (error) {
-        console.error('Failed to preload karaoke stems:', error);
-      }
-
-      setIsKaraokePreparing(false);
-      setIsKaraokeReady(false);
-      setKaraokeStemUrls(null);
-      void invoke('reset_karaoke_preload').catch(() => undefined);
-      onUnavailable?.();
-    },
-    [onUnavailable],
-  );
-
-  const resolveKaraokeStems = useCallback(() => {
-    if (!instrumentalFileSrc || !vocalsFileSrc || !serverUrl || !isShown) {
-      setKaraokeStemUrls(null);
-      setIsKaraokePreparing(false);
-      setIsKaraokeReady(false);
-      return;
-    }
-
-    const currentAttempt = ++karaokeAvailabilityAttemptRef.current;
-
-    void Promise.allSettled([
-      getSignedSongStreamUrl({ filePath: instrumentalFileSrc, expiresIn: '10m', isDesktop: true }),
-      getSignedSongStreamUrl({ filePath: vocalsFileSrc, expiresIn: '10m', isDesktop: true }),
-    ])
-      .then(([instrumentalResult, vocalsResult]) => {
-        if (currentAttempt !== karaokeAvailabilityAttemptRef.current) {
-          return;
-        }
-
-        if (
-          instrumentalResult.status !== 'fulfilled' ||
-          vocalsResult.status !== 'fulfilled' ||
-          !instrumentalResult.value ||
-          !vocalsResult.value
-        ) {
-          setKaraokeStemUrls(null);
-          setIsKaraokePreparing(false);
-          setIsKaraokeReady(false);
-          onUnavailable?.();
-          return;
-        }
-
-        setKaraokeStemUrls({
-          instrumental: `${serverUrl}${instrumentalResult.value}`,
-          vocals: `${serverUrl}${vocalsResult.value}`,
-        });
-        setIsKaraokePreparing(true);
-        setIsKaraokeReady(false);
-      })
-      .catch(() => {
-        if (currentAttempt !== karaokeAvailabilityAttemptRef.current) {
-          return;
-        }
-
-        setKaraokeStemUrls(null);
-        setIsKaraokePreparing(false);
-        setIsKaraokeReady(false);
-        onUnavailable?.();
-      });
-  }, [instrumentalFileSrc, isShown, onUnavailable, serverUrl, vocalsFileSrc]);
-
-  const handlePolledPreloadStatus = useCallback(
-    (status: KaraokePreloadStatus): boolean => {
-      if (!status.matchesRequest || status.isLoading) {
-        return false;
-      }
-
-      if (status.isReady) {
-        setIsKaraokePreparing(false);
-        setIsKaraokeReady(true);
-        return true;
-      }
-
-      markUnavailable(status.error ?? 'Unknown error');
-      return true;
-    },
-    [markUnavailable],
-  );
-
-  const clearPollingInterval = useCallback((pollIntervalId: number | null) => {
-    if (pollIntervalId !== null) {
-      window.clearInterval(pollIntervalId);
-    }
-  }, []);
-
-  const isStalePreloadAttempt = useCallback(
-    (attempt: number) => attempt !== karaokePreloadAttemptRef.current,
-    [],
-  );
-
-  const pollKaraokePreloadStatus = useCallback(
-    (attempt: number, pollIntervalId: number | null, stemUrls: KaraokeStemUrls) => {
-      void invoke<KaraokePreloadStatus>('get_karaoke_preload_status_for_urls', {
-        instUrl: stemUrls.instrumental,
-        voiceUrl: stemUrls.vocals,
-      })
-        .then((status) => {
-          if (isStalePreloadAttempt(attempt)) {
-            clearPollingInterval(pollIntervalId);
-            return;
-          }
-
-          if (handlePolledPreloadStatus(status)) {
-            clearPollingInterval(pollIntervalId);
-          }
-        })
-        .catch((error) => {
-          if (isStalePreloadAttempt(attempt)) {
-            clearPollingInterval(pollIntervalId);
-            return;
-          }
-
-          clearPollingInterval(pollIntervalId);
-          markUnavailable(error);
-        });
-    },
-    [clearPollingInterval, handlePolledPreloadStatus, isStalePreloadAttempt, markUnavailable],
-  );
-
-  useEffect(() => {
-    void resolveKaraokeStems();
-  }, [resolveKaraokeStems]);
-
-  useEffect(() => {
-    if (!karaokeStemUrls) {
-      return;
-    }
-
-    const currentAttempt = ++karaokePreloadAttemptRef.current;
-    let pollIntervalId: number | null = null;
-    setIsKaraokePreparing(true);
-    setIsKaraokeReady(false);
-
-    void invoke('preload_karaoke', {
-      instUrl: karaokeStemUrls.instrumental,
-      voiceUrl: karaokeStemUrls.vocals,
-    })
-      .then(() => {
-        pollIntervalId = window.setInterval(() => {
-          pollKaraokePreloadStatus(currentAttempt, pollIntervalId, karaokeStemUrls);
-        }, 250);
-      })
-      .catch((error) => {
-        if (isStalePreloadAttempt(currentAttempt)) {
-          return;
-        }
-
-        markUnavailable(error);
-      });
-
-    return () => {
-      clearPollingInterval(pollIntervalId);
-    };
-  }, [
-    clearPollingInterval,
-    isStalePreloadAttempt,
-    karaokeStemUrls,
-    markUnavailable,
-    pollKaraokePreloadStatus,
-  ]);
-
-  const resetKaraokeAvailability = useCallback(() => {
-    setKaraokeStemUrls(null);
-    setIsKaraokePreparing(false);
-    setIsKaraokeReady(false);
-    void invoke('reset_karaoke_preload').catch(() => undefined);
-  }, []);
-
-  return {
-    karaokeStemUrls,
-    isKaraokePreparing,
-    isKaraokeReady,
-    shouldShowKaraokeButton: isKaraokePreparing || isKaraokeReady,
-    resetKaraokeAvailability,
-  };
-}
-
 /**
- * Encapsulates all MPV and karaoke native player calls for the music player.
+ * Encapsulates all MPV native player calls for the music player.
  * Components should use this hook instead of calling invoke() directly.
  */
-export function useMusicPlayerMpv({
-  onKaraokeUnavailable,
-}: UseMusicPlayerMpvOptions = {}): UseMusicPlayerMpvResult {
+export function useMusicPlayerMpv(): UseMusicPlayerMpvResult {
   const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
   const {
     currentSong,
@@ -376,65 +129,25 @@ export function useMusicPlayerMpv({
   const lastPlayingPositionRef = useRef(0);
   const prematureEndsRef = useRef(0);
   const pendingResumeRef = useRef<PlaybackResumeState | null>(null);
-  const [playbackBackend, setPlaybackBackend] = useState<PlaybackBackend>('mpv');
-  const [karaokeMix, setKaraokeMix] = useState(0);
 
-  const {
-    karaokeStemUrls,
-    isKaraokePreparing,
-    isKaraokeReady,
-    shouldShowKaraokeButton,
-    resetKaraokeAvailability,
-  } = useKaraokeAvailability(
-    currentSong?.instrumentalFileSrc,
-    currentSong?.vocalsFileSrc,
-    serverUrl,
-    isShown,
-    onKaraokeUnavailable,
+  const getActivePlaybackStatus = useCallback(
+    (): Promise<PlaybackStatus> => invoke<PlaybackStatus>('get_playback_status'),
+    [],
   );
 
-  const getActivePlaybackStatus = useCallback(async (): Promise<PlaybackStatus> => {
-    if (playbackBackend === 'karaoke') {
-      const status = await invoke<KaraokeStatus>('get_karaoke_status');
-      return {
-        position: status.position,
-        duration: status.duration,
-        eofReached: status.eofReached,
-      };
-    }
-
-    return invoke<PlaybackStatus>('get_playback_status');
-  }, [playbackBackend]);
-
-  const getActivePlaybackPosition = useCallback(async (): Promise<number> => {
-    if (playbackBackend === 'karaoke') {
-      const status = await invoke<KaraokeStatus>('get_karaoke_status');
-      return status.position ?? 0;
-    }
-
-    return invoke<number>('get_position');
-  }, [playbackBackend]);
-
-  const getActivePlaybackDuration = useCallback(async (): Promise<number> => {
-    if (playbackBackend === 'karaoke') {
-      const status = await invoke<KaraokeStatus>('get_karaoke_status');
-      return status.duration ?? duration ?? 0;
-    }
-
-    return invoke<number>('get_duration');
-  }, [duration, playbackBackend]);
-
-  const setActivePlaybackPosition = useCallback(
-    async (position: number): Promise<void> => {
-      if (playbackBackend === 'karaoke') {
-        await invoke('seek_karaoke', { position });
-        return;
-      }
-
-      await invoke('set_position', { position });
-    },
-    [playbackBackend],
+  const getActivePlaybackPosition = useCallback(
+    (): Promise<number> => invoke<number>('get_position'),
+    [],
   );
+
+  const getActivePlaybackDuration = useCallback(
+    (): Promise<number> => invoke<number>('get_duration'),
+    [],
+  );
+
+  const setActivePlaybackPosition = useCallback(async (position: number): Promise<void> => {
+    await invoke('set_position', { position });
+  }, []);
 
   const updatePlaybackProgress = useCallback(
     (statusPosition: number) => {
@@ -596,7 +309,7 @@ export function useMusicPlayerMpv({
 
   const loadCurrentSong = useCallback(async () => {
     const downloaded = !!currentSong && !!downloadedSongFile(currentSong.fileSrc);
-    if (!currentSong || (!serverUrl && !downloaded) || !isShown || playbackBackend !== 'mpv') {
+    if (!currentSong || (!serverUrl && !downloaded) || !isShown) {
       return;
     }
 
@@ -622,74 +335,14 @@ export function useMusicPlayerMpv({
         setIsLoading(false);
       }
     }
-  }, [currentSong, isShown, loadMpvSource, playbackBackend, serverUrl, setIsLoading, setIsPlaying]);
-
-  const activateKaraokePlayback = useCallback(
-    async (nextMix: number) => {
-      if (!karaokeStemUrls) {
-        return;
-      }
-
-      const nextPosition = await getActivePlaybackPosition();
-      const shouldStartPaused = !isPlaying;
-      const { instrumental, vocals } = getKaraokeMixVolumes(nextMix);
-
-      setIsLoading(true);
-
-      try {
-        if (playbackBackend !== 'karaoke') {
-          await invoke('stop');
-          await invoke('start_karaoke', {
-            instUrl: karaokeStemUrls.instrumental,
-            voiceUrl: karaokeStemUrls.vocals,
-            position: nextPosition,
-            paused: shouldStartPaused,
-          });
-          setPlaybackBackend('karaoke');
-        }
-
-        await invoke('set_karaoke_mix', { instVol: instrumental, voiceVol: vocals });
-      } catch (error) {
-        console.error(error);
-        setPlaybackBackend('mpv');
-        setIsPlaying(false);
-        setKaraokeMix(0);
-        await invoke('stop_karaoke').catch(() => undefined);
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [
-      getActivePlaybackPosition,
-      isPlaying,
-      karaokeStemUrls,
-      playbackBackend,
-      setIsLoading,
-      setIsPlaying,
-    ],
-  );
-
-  const handleKaraokeMixChange = useCallback(
-    async (value: number) => {
-      const nextMix = clampKaraokeMix(value);
-      setKaraokeMix(nextMix);
-
-      if (nextMix === 0 && playbackBackend !== 'karaoke') {
-        return;
-      }
-
-      await activateKaraokePlayback(nextMix);
-    },
-    [activateKaraokePlayback, playbackBackend],
-  );
+  }, [currentSong, isShown, loadMpvSource, serverUrl, setIsLoading, setIsPlaying]);
 
   const toggleAtmos = useCallback(async () => {
     if (!currentSong?.atmosFileSrc || !serverUrl || !isShown) {
       return;
     }
 
-    const isKaraokePlayback = playbackBackend === 'karaoke';
-    const nextEnabled = isKaraokePlayback || !isAtmosEnabled;
+    const nextEnabled = !isAtmosEnabled;
     const currentAttempt = ++loadAttemptRef.current;
     setIsLoading(true);
 
@@ -699,15 +352,6 @@ export function useMusicPlayerMpv({
         shouldPlay: isPlaying,
       };
       setIsAtmosEnabled(nextEnabled);
-
-      if (isKaraokePlayback) {
-        // Returning to the mpv backend reloads the song through loadCurrentSong, which resumes from here.
-        await invoke('stop_karaoke').catch(() => undefined);
-        pendingResumeRef.current = resume;
-        setKaraokeMix(0);
-        setPlaybackBackend('mpv');
-        return;
-      }
 
       const loaded = await loadMpvSource(
         getSongPlaybackFilePath(currentSong, nextEnabled),
@@ -745,7 +389,6 @@ export function useMusicPlayerMpv({
     isPlaying,
     isShown,
     loadMpvSource,
-    playbackBackend,
     serverUrl,
     setIsAtmosEnabled,
     setIsLoading,
@@ -755,61 +398,35 @@ export function useMusicPlayerMpv({
     cancelPlaybackHold();
     try {
       if (isPlaying) {
-        if (playbackBackend === 'karaoke') {
-          await invoke('pause_karaoke');
-        } else {
-          await invoke('pause');
-        }
+        await invoke('pause');
         setIsPlaying(false);
       } else {
-        if (playbackBackend === 'karaoke') {
-          await invoke('resume_karaoke');
-        } else {
-          await invoke('play');
-        }
+        await invoke('play');
         setIsPlaying(true);
       }
     } catch (error) {
       console.error(error);
     }
-  }, [isPlaying, playbackBackend, setIsPlaying]);
+  }, [isPlaying, setIsPlaying]);
 
   const stopPlayback = useCallback(() => {
     cancelPlaybackHold();
     forgetPreparedFormat();
     invoke('stop').catch(console.error);
-    invoke('stop_karaoke').catch(console.error);
-    setPlaybackBackend('mpv');
-    setKaraokeMix(0);
-    resetKaraokeAvailability();
     resetPlayerState();
-  }, [resetKaraokeAvailability, resetPlayerState]);
+  }, [resetPlayerState]);
 
   // Embed MPV on mount
   useEffect(() => {
     invoke('embed_mpv').catch(console.error);
   }, []);
 
-  // Cleanup karaoke on unmount
+  // A new song starts from the beginning, with no resume point left over from the previous one
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the song id is the trigger
   useEffect(() => {
-    return () => {
-      void invoke('stop_karaoke').catch(() => undefined);
-    };
-  }, []);
-
-  // Reset karaoke state when the current song changes
-  useEffect(() => {
-    if (!currentSong?.id) {
-      resetKaraokeAvailability();
-    }
-
-    setPlaybackBackend('mpv');
-    setKaraokeMix(0);
     pendingResumeRef.current = null;
     lastPlayingPositionRef.current = 0;
-    resetKaraokeAvailability();
-    void invoke('stop_karaoke').catch(() => undefined);
-  }, [currentSong?.id, resetKaraokeAvailability]);
+  }, [currentSong?.id]);
 
   // Load the current song whenever it changes, or when the same song is re-selected.
   // playbackVersion acts as a monotonic reload trigger so the effect re-fires even when
@@ -839,17 +456,10 @@ export function useMusicPlayerMpv({
   }, [currentSong, getActivePlaybackStatus, isShown, processPlaybackStatus]);
 
   return {
-    isKaraokeActive: playbackBackend === 'karaoke',
-    isKaraokeAvailable: Boolean(karaokeStemUrls),
-    isKaraokePreparing,
-    isKaraokeReady,
-    shouldShowKaraokeButton,
-    karaokeMix,
-    isAtmosActive: isAtmosEnabled && !!currentSong?.atmosFileSrc && playbackBackend === 'mpv',
+    isAtmosActive: isAtmosEnabled && !!currentSong?.atmosFileSrc,
     isAtmosAvailable: !!currentSong?.atmosFileSrc,
     togglePlayPause,
     stopPlayback,
-    handleKaraokeMixChange,
     toggleAtmos,
     getActivePlaybackPosition,
     getActivePlaybackDuration,

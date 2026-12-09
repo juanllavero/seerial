@@ -137,6 +137,10 @@ export class DatabaseManager {
       // otherwise the schema rebuild would fail on databases created before the constraint existed.
       await DatabaseManager.removeOrphanWatchListRows();
 
+      // Karaoke stems were removed: drop their columns in place, so the schema rebuild below
+      // does not have to copy the whole Song table
+      await DatabaseManager.dropRemovedSongColumns();
+
       await DatabaseManager.dataSource.synchronize();
 
       // One-time data migration: copy collection membership from the old junction tables
@@ -302,6 +306,34 @@ export class DatabaseManager {
     const dbDir = fileSystemService.getExternalPath('resources/db/');
     if (!fileSystemService.existsSync(dbDir)) {
       fileSystemService.createFolder(dbDir);
+    }
+  }
+
+  /**
+   * Drops the Song columns of the removed karaoke feature. `ALTER TABLE ... DROP COLUMN` keeps
+   * every other column and row untouched, and it is skipped once the columns are gone.
+   */
+  private static async dropRemovedSongColumns(): Promise<void> {
+    const dataSource = DatabaseManager.dataSource;
+    if (!dataSource) {
+      return;
+    }
+
+    const qr = dataSource.createQueryRunner();
+    await qr.connect();
+    try {
+      const columns: string[] = (await qr.query(`PRAGMA table_info("Song")`)).map(
+        (r: { name: string }) => r.name,
+      );
+
+      for (const column of ['vocals_file_src', 'instrumental_file_src']) {
+        if (columns.includes(column)) {
+          await qr.query(`ALTER TABLE "Song" DROP COLUMN "${column}"`);
+          dbLogger.info({ column }, 'Dropped removed Song column');
+        }
+      }
+    } finally {
+      await qr.release();
     }
   }
 

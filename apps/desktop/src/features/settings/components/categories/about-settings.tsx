@@ -20,7 +20,7 @@ function InfoCard({ focusKey, label, value }: { focusKey: string; label: string;
   return (
     <div
       ref={ref}
-      className={`rounded-xl border px-5 py-4 transition-colors ${
+      className={`rounded-xl border px-5 py-4 ${
         focused ? 'border-white/30 bg-white/15' : 'border-white/5 bg-white/5'
       }`}
     >

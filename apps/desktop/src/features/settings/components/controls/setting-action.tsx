@@ -22,7 +22,7 @@ function SettingAction({ focusKey, label, description, value, onPress }: Setting
       ref={ref}
       type="button"
       onClick={onPress}
-      className={`mb-2 flex w-full cursor-pointer items-center gap-4 rounded-xl border px-5 py-4 text-left transition-colors ${
+      className={`mb-2 flex w-full cursor-pointer items-center gap-4 rounded-xl border px-5 py-4 text-left ${
         focused ? 'border-white/30 bg-white/15' : 'border-white/5 bg-white/5 hover:border-white/10'
       }`}
     >

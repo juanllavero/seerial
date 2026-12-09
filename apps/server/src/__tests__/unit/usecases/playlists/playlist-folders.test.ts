@@ -160,8 +160,6 @@ describe('Playlist folders', () => {
         duration: 120,
         hasDolbyAtmos: false,
         atmosFileSrc: null,
-        vocalsFileSrc: null,
-        instrumentalFileSrc: null,
         fileModifiedAt: 1000,
       }));
 

@@ -77,7 +77,7 @@ function SettingSlider({
     <div
       ref={ref}
       aria-disabled={disabled}
-      className={`${disabled ? 'opacity-40' : ''} mb-2 flex cursor-pointer flex-col gap-3 rounded-xl border px-5 py-4 transition-colors ${
+      className={`${disabled ? 'opacity-40' : ''} mb-2 flex cursor-pointer flex-col gap-3 rounded-xl border px-5 py-4 ${
         editing
           ? 'border-white/50 bg-white/20'
           : focused

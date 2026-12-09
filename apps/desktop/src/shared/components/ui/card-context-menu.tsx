@@ -88,7 +88,7 @@ function CardContextMenu({ title, items, onClose, previousFocusKey }: CardContex
           <NavigationContainer
             focusBoundaryDirections={['up', 'down', 'left', 'right']}
             isFocusBoundary
-            className="flex max-h-[30dvh] flex-col gap-1 overflow-y-auto p-2"
+            className="flex max-h-[30dvh] flex-col gap-1 overflow-y-auto scroll-py-2 p-2"
           >
             {items.map((item, index) => (
               <NavigationButton

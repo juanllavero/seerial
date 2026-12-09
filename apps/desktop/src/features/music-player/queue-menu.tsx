@@ -1,5 +1,5 @@
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
-import { RepeateMode, type Song } from '@seerial/domain';
+import { RepeateMode } from '@seerial/domain';
 import { useMusicStore } from '@seerial/stores';
 import { domAnimation, LazyMotion, m } from 'framer-motion';
 import { t } from 'i18next';
@@ -12,7 +12,7 @@ import {
   NavigationScrollView,
 } from '@/shared/components/navigation';
 import { Subtitle } from '@/shared/components/text';
-import DolbyAtmosBadge from '@/shared/components/ui/dolby-atmos-badge';
+import SongCard from '@/features/details/album/components/song-card';
 import FlexBox from '@/shared/components/ui/flex-box';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
 
@@ -30,6 +30,7 @@ function QueueMenu({ isOpen, onClose }: QueueMenuProps) {
     isShuffling,
     setIsShuffling,
     handleSongSelect,
+    isPlaying,
   } = useMusicStore(
     (state) => ({
       currentSong: state.currentSong,
@@ -39,6 +40,7 @@ function QueueMenu({ isOpen, onClose }: QueueMenuProps) {
       isShuffling: state.isShuffling,
       setIsShuffling: state.setIsShuffling,
       handleSongSelect: state.handleSongSelect,
+      isPlaying: state.isPlaying,
     }),
     shallow,
   );
@@ -52,26 +54,11 @@ function QueueMenu({ isOpen, onClose }: QueueMenuProps) {
     return songQueue.findIndex((song) => song.id === currentSong.id);
   }, [currentSong?.id, songQueue]);
 
-  const getSafeDiscNumber = useCallback((song: Song): number => {
-    return song.discNumber > 0 ? song.discNumber : 1;
-  }, []);
-
-  function getQueueSongLabel(song: Song, shouldIncludeDiscPrefix: boolean): string {
-    const discPrefix = shouldIncludeDiscPrefix ? `${getSafeDiscNumber(song)}.` : '';
-    const trackPrefix = song.trackNumber > 0 ? `${song.trackNumber}.` : '';
-    const orderPrefix = `${discPrefix}${trackPrefix}`;
-
-    if (!orderPrefix) {
-      return song.title;
-    }
-
-    return `${orderPrefix} ${song.title}`;
-  }
-
-  const shouldIncludeDiscPrefixInQueue = useMemo(() => {
-    const queueDiscNumbers = new Set(songQueue.map((song) => getSafeDiscNumber(song)));
-    return queueDiscNumbers.size > 1;
-  }, [songQueue, getSafeDiscNumber]);
+  // Queues that mix albums (playlists) show each song's cover, like the playlist details
+  const hasMixedAlbums = useMemo(
+    () => new Set(songQueue.map((song) => song.albumId ?? song.id)).size > 1,
+    [songQueue],
+  );
 
   const toggleRepeatMode = useCallback(() => {
     setRepeateMode(
@@ -173,21 +160,23 @@ function QueueMenu({ isOpen, onClose }: QueueMenuProps) {
             scrollMode="center"
             focusedElementId={focusedSongId}
             focusBoundaryDirections={['down', 'left', 'right']}
-            className="px-[1.4vh]! max-h-[70vh]"
+            className="flex flex-col gap-[1dvh] px-[1.4vh]! pb-[1.4vh] max-h-[70vh]"
+            isRestoringFocus={false}
           >
             {songQueue.map((song, index) => (
-              <NavigationButton
+              <SongCard
                 key={song.id}
-                customKey={getQueueSongFocusKey(index)}
-                text={getQueueSongLabel(song, shouldIncludeDiscPrefixInQueue)}
-                variant="ghost"
-                onFocus={() => setFocusedSongId(song.id)}
-                className="w-full justify-start rounded-2xl!"
-                selected={song.id === currentSong?.id}
+                focusKey={getQueueSongFocusKey(index)}
+                song={song}
+                currentSongId={currentSong?.id}
+                focusedSongId={focusedSongId === getQueueSongFocusKey(index) ? song.id : undefined}
+                isPlaying={isPlaying}
+                displayNumber={index + 1}
+                showCover={hasMixedAlbums}
+                compact
+                onFocus={() => setFocusedSongId(getQueueSongFocusKey(index))}
                 onClick={() => selectSongFromQueue(index)}
-              >
-                {!!song.hasDolbyAtmos && <DolbyAtmosBadge className="ml-auto" />}
-              </NavigationButton>
+              />
             ))}
           </NavigationScrollView>
         </m.div>

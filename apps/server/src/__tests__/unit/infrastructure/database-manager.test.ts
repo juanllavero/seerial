@@ -46,6 +46,7 @@ import { DatabaseManager } from '@/api/v1/shared/infrastructure/persistence/Data
 describe('DatabaseManager', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    query.mockResolvedValue([]);
     fileSystemService.existsSync.mockReturnValue(true);
     DatabaseManager.dataSource = null;
   });

@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
 import { useDownloadsStore } from '@/features/downloads/catalog';
 import { isDownloadsPath } from '@/features/downloads/scope';
+import { useHomeSelection } from '@/features/scene/home-selection';
 import { SettingsPanel } from '@/features/settings';
 import { NavigationButton, NavigationContainer } from '@/shared/components/navigation';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
@@ -194,6 +195,17 @@ function TopBar() {
     setFocus(getActiveButtonKeyForPath(pathname));
   }, [pathname]);
 
+  // In the home the content is a scene covering the screen (the bar is laid over it): going down
+  // does not find a card by itself, so the selected one is focused by hand
+  const handleArrowPress = useCallback(
+    (direction: string) => {
+      if (direction !== 'down' || pathname !== '/home' || showLibraries) return true;
+      setFocus(useHomeSelection.getState().element?.id ?? 'home');
+      return false;
+    },
+    [pathname, showLibraries],
+  );
+
   const handleContainerBlur = useCallback(() => {
     isInsideTopBarRef.current = false;
   }, []);
@@ -272,6 +284,7 @@ function TopBar() {
                   onFocus={handleNonLibraryFocus}
                   onClick={() => navigate('/home')}
                   variant="ghost"
+ onArrowPress={handleArrowPress}
                 />
                 <NavigationButton
                   customKey={LIBRARY_TYPE_BUTTONS[LibraryTypes.MOVIES]}
@@ -281,6 +294,7 @@ function TopBar() {
                   onClick={() => handleLibraryTypePress(LibraryTypes.MOVIES)}
                   text={t('movies')}
                   variant="ghost"
+ onArrowPress={handleArrowPress}
                 />
                 <NavigationButton
                   customKey={LIBRARY_TYPE_BUTTONS[LibraryTypes.SHOWS]}
@@ -290,6 +304,7 @@ function TopBar() {
                   onClick={() => handleLibraryTypePress(LibraryTypes.SHOWS)}
                   text={t('shows')}
                   variant="ghost"
+ onArrowPress={handleArrowPress}
                 />
                 <NavigationButton
                   customKey={LIBRARY_TYPE_BUTTONS[LibraryTypes.MUSIC]}
@@ -299,6 +314,7 @@ function TopBar() {
                   onClick={() => handleLibraryTypePress(LibraryTypes.MUSIC)}
                   text={t('music')}
                   variant="ghost"
+ onArrowPress={handleArrowPress}
                 />
                 <NavigationButton
                   customKey={NavigationFocusKeys.topBar.search}
@@ -306,6 +322,7 @@ function TopBar() {
                   onFocus={handleNonLibraryFocus}
                   onClick={() => navigate('/search')}
                   variant="ghost"
+ onArrowPress={handleArrowPress}
                 >
                   <Search size={'3dvh'} />
                 </NavigationButton>
@@ -316,6 +333,7 @@ function TopBar() {
                     onFocus={handleNonLibraryFocus}
                     onClick={() => navigate('/downloads')}
                     variant="ghost"
+ onArrowPress={handleArrowPress}
                   >
                     <Download size={'3dvh'} />
                   </NavigationButton>
@@ -331,6 +349,7 @@ function TopBar() {
             onClick={() => setShowSettings(true)}
             className="mr-10"
             variant="ghost"
+ onArrowPress={handleArrowPress}
           >
             <Settings size={'3dvh'} />
           </NavigationButton>

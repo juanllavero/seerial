@@ -85,8 +85,6 @@ const downloadedSongs = (catalog: Catalog, songs: Song[] | undefined) =>
     .map((song) => ({
       ...song,
       atmosFileSrc: undefined,
-      instrumentalFileSrc: undefined,
-      vocalsFileSrc: undefined,
     }));
 
 export function localAlbum(catalog: Catalog, id: string): Album | null {

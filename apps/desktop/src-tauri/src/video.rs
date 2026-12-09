@@ -605,6 +605,7 @@ pub fn load_url(
     state: State<MpvState>,
     url: String,
     gain_db: Option<f64>,
+    audio_only: Option<bool>,
 ) -> Result<(), String> {
     // A stream of the server, or a downloaded file (mpv splits its arguments by spaces: quoted)
     let target = if url.starts_with("http://") || url.starts_with("https://") {
@@ -622,6 +623,9 @@ pub fn load_url(
 
     let result = state.with_mpv(|mpv| {
         mpv.set_property("volume-gain", gain)?;
+        // Only the sound of a video (the theme video of the details, whose picture is drawn by the
+        // webview). Set on every load so it never leaks into the next file
+        mpv.set_property("vid", if audio_only.unwrap_or(false) { "no" } else { "auto" })?;
         mpv.command("loadfile", &[target.as_str(), "replace"])
     });
     #[cfg(target_os = "macos")]

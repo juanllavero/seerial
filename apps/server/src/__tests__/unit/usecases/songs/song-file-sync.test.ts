@@ -17,8 +17,6 @@ jest.mock('@/api/v1/shared/infrastructure/adapters/ffmpeg/audioInfo', () => ({
 const folder = path.join('music', 'album');
 const original = path.join(folder, 'song.flac');
 const atmos = path.join(folder, 'song.atmos.m4a');
-const vocals = path.join(folder, 'song.vocals.flac');
-const inst = path.join(folder, 'song.inst.flac');
 
 function file(name: string) {
   return { name, isFile: () => true, isDirectory: () => false };
@@ -43,8 +41,6 @@ function storedSong(overrides: Partial<Song> = {}): Song {
     duration: 120,
     hasDolbyAtmos: false,
     atmosFileSrc: null,
-    vocalsFileSrc: null,
-    instrumentalFileSrc: null,
     fileModifiedAt: 1000,
     year: '1999',
     ...overrides,
@@ -114,8 +110,6 @@ describe('SongFileSyncService', () => {
       const result = await service.findCompanions([path.join(folder, 'Song.flac')]);
 
       expect(result.get(path.join(folder, 'Song.flac'))).toEqual({
-        vocals: path.join(folder, 'song.VOCALS.flac'),
-        inst: path.join(folder, 'song.inst.flac'),
         atmos: [path.join(folder, 'song.atmos.m4a')],
       });
     });
@@ -141,15 +135,10 @@ describe('SongFileSyncService', () => {
         [atmos]: audio({ hasDolbyAtmos: true }),
       });
 
-      await service.sync(original, { atmos: [atmos], vocals, inst }, buildNew);
+      await service.sync(original, { atmos: [atmos] }, buildNew);
 
       expect(songsRepo.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          hasDolbyAtmos: true,
-          atmosFileSrc: atmos,
-          vocalsFileSrc: vocals,
-          instrumentalFileSrc: inst,
-        }),
+        expect.objectContaining({ hasDolbyAtmos: true, atmosFileSrc: atmos }),
       );
     });
 
@@ -441,26 +430,6 @@ describe('SongFileSyncService', () => {
 
       expect(readAudioInfo).not.toHaveBeenCalled();
       expect(songsRepo.update).not.toHaveBeenCalled();
-    });
-
-    it('registers and unregisters vocals and instrumental stems', async () => {
-      const { service, songsRepo } = build({});
-      songsRepo.findByPath.mockResolvedValue(storedSong());
-
-      await service.sync(original, { atmos: [], vocals, inst }, buildNew);
-      expect(songsRepo.update).toHaveBeenLastCalledWith('song-1', {
-        vocalsFileSrc: vocals,
-        instrumentalFileSrc: inst,
-      });
-
-      songsRepo.findByPath.mockResolvedValue(
-        storedSong({ vocalsFileSrc: vocals, instrumentalFileSrc: inst }),
-      );
-      await service.sync(original, undefined, buildNew);
-      expect(songsRepo.update).toHaveBeenLastCalledWith('song-1', {
-        vocalsFileSrc: null,
-        instrumentalFileSrc: null,
-      });
     });
   });
 });

@@ -1,4 +1,4 @@
-import { getSignedSongStreamUrl } from '@seerial/api';
+import { getSignedSongStreamUrl, getSignedVideoStreamUrlPassthrough } from '@seerial/api';
 import { useServerStore } from '@seerial/stores';
 import { invoke } from '@tauri-apps/api/core';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
@@ -22,11 +22,18 @@ interface PlaybackStatus {
 
 interface DetailsBackgroundAudioPlayerProps {
   localId: string;
+  /**
+   * `themeVideo`: the sound of the theme video of the title, whose picture the webview draws. The
+   * webview cannot play it while mpv holds the audio device in exclusive mode, so it goes through
+   * mpv like the theme music.
+   */
+  source?: 'song' | 'themeVideo';
   onUnavailable?: () => void;
 }
 
 function DetailsBackgroundAudioPlayer({
   localId,
+  source = 'song',
   onUnavailable,
 }: DetailsBackgroundAudioPlayerProps) {
   const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
@@ -80,12 +87,19 @@ function DetailsBackgroundAudioPlayer({
           originalVolumeRef.current = 100;
         }
 
-        const signedUrl = await getSignedSongStreamUrl({
-          filePath: 'none',
-          localId,
-          expiresIn: '10m',
-          isDesktop: true,
-        });
+        const signedUrl =
+          source === 'themeVideo'
+            ? await getSignedVideoStreamUrlPassthrough({
+                filePath: 'none',
+                localId,
+                expiresIn: '10m',
+              })
+            : await getSignedSongStreamUrl({
+                filePath: 'none',
+                localId,
+                expiresIn: '10m',
+                isDesktop: true,
+              });
 
         const nextSongIdentity = signedUrl ? getSignedUrlFileIdentity(signedUrl) : null;
         const canReuseCurrentPlayback =
@@ -105,7 +119,10 @@ function DetailsBackgroundAudioPlayer({
         await invoke('embed_mpv');
         await Promise.all([
           invoke('set_volume', { volume: targetVolume }),
-          invoke('load_url', { url: `${serverUrl}${signedUrl}` }),
+          invoke('load_url', {
+            url: `${serverUrl}${signedUrl}`,
+            audioOnly: source === 'themeVideo',
+          }),
         ]);
 
         currentSongIdentityRef.current = nextSongIdentity;
@@ -136,7 +153,7 @@ function DetailsBackgroundAudioPlayer({
 
       return false;
     }
-  }, [localId, onUnavailable, serverUrl, targetVolume]);
+  }, [localId, onUnavailable, serverUrl, source, targetVolume]);
 
   // Stop only when leaving: another season (localId) may play the same theme, which
   // loadAndPlay keeps playing; stopping first restarted it on every season change
