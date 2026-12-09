@@ -27,6 +27,13 @@ export const HOME_TRANSITION = {
   listMs: 500,
   /** Everything has finished: input is given back. */
   totalMs: 950,
+  /**
+   * Input is given back before everything has finished (the visuals do not depend on it):
+   * towards the details once the list is out, back home as soon as the list is back, so the
+   * focused card can be changed while the rest settles.
+   */
+  unlockToDetailsMs: 700,
+  unlockToHomeMs: 450,
 } as const;
 
 /** Height of the logo of a movie in the home: the details page grows it. */

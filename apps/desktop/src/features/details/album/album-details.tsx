@@ -166,6 +166,7 @@ function AlbumDetailsContent({
   const miniPlayerActive = useMusicStore((state) => state.isShown && !state.isExpanded);
   const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
   const [videoBlobUrl, setVideoBlobUrl] = useState<string | null>(null);
+  const [isVideoReady, setIsVideoReady] = useState(false);
   const { t } = useTranslation();
 
   /** Plays the album from its first song, or from a random one with the queue shuffled. */
@@ -196,6 +197,7 @@ function AlbumDetailsContent({
     return () => {
       URL.revokeObjectURL(url);
       setVideoBlobUrl(null);
+      setIsVideoReady(false);
     };
   }, [animatedBlob]);
 
@@ -203,25 +205,37 @@ function AlbumDetailsContent({
     <Page padding="0" justify="end" fullScreen>
       <FlexBox padding="0" height={'100%'} width={'100%'} gap={2} className="z-10">
         <FlexBox height={'100%'} width={'40vw'} justify="end" padding="10dvh 0">
-          {videoBlobUrl ? (
-            <video
-              src={videoBlobUrl}
-              autoPlay
-              loop
-              muted
-              playsInline
-              className={`${cardRoundness} shrink-0 object-cover`}
-              // Inline: global.css forces `height: 100%` on every <video>
-              style={{ width: '60vh', height: '60vh', aspectRatio: '1 / 1' }}
-            />
-          ) : (
+          {/* The cover is always there; the animated artwork fades in over it once it can play */}
+          <div
+            className={`relative shrink-0 overflow-hidden ${cardRoundness}`}
+            style={{ width: '60vh', height: '60vh' }}
+          >
             <Image
               url={details?.coverSrc ?? album?.coverSrc ?? ''}
               className={cardRoundness}
               width="60vh"
               height="60vh"
             />
-          )}
+            {videoBlobUrl && (
+              <video
+                key={videoBlobUrl}
+                src={videoBlobUrl}
+                autoPlay
+                loop
+                muted
+                playsInline
+                onCanPlay={() => setIsVideoReady(true)}
+                className={`absolute inset-0 object-cover ${cardRoundness}`}
+                // Inline: global.css forces `height: 100%` on every <video>
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  opacity: isVideoReady ? 1 : 0,
+                  transition: 'opacity 700ms ease-in-out',
+                }}
+              />
+            )}
+          </div>
         </FlexBox>
         <NavigationScrollView
           direction="vertical"

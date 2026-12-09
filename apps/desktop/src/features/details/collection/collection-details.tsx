@@ -1,9 +1,5 @@
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
-import {
-  useGetCollectionContent,
-  useGetCollectionMusicExtras,
-  useReorderCollectionContent,
-} from '@seerial/api';
+import { useGetCollectionContent, useReorderCollectionContent } from '@seerial/api';
 import {
   type Collection,
   type DetailsData,
@@ -24,20 +20,9 @@ import { NavigationScrollView } from '@/shared/components/navigation';
 import Page from '@/shared/components/page';
 import { ListTitle, Subtitle, Tertiary } from '@/shared/components/text';
 import CardContextMenu from '@/shared/components/ui/card-context-menu';
-import CollageImage from '@/shared/components/ui/collage-image';
 import ContentCard, { type ReorderingArrows } from '@/shared/components/ui/content-card';
 import FlexBox from '@/shared/components/ui/flex-box';
-import Image from '@/shared/components/ui/image';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
-import { NavigationFocusKeys } from '@/shared/navigation/constants';
-import { useSettingsStore } from '@/shared/stores';
-import MusicExtraCard from './music-extra-card';
-
-interface MusicExtra {
-  title: string;
-  src: string;
-  type: string;
-}
 
 type CollectionSectionKey = 'albums' | 'movies' | 'shows';
 
@@ -162,19 +147,12 @@ function buildOrderedSections(
   ];
 }
 
-function getFirstFocusedElementId(
-  sections: CollectionSection[],
-  musicExtras?: MusicExtra[],
-): string | undefined {
+function getFirstFocusedElementId(sections: CollectionSection[]): string | undefined {
   const firstSection = sections[0];
   const firstItem = firstSection?.items[0];
 
   if (firstSection && firstItem) {
     return `${firstSection.key}-${firstItem.id}`;
-  }
-
-  if (musicExtras && musicExtras.length > 0) {
-    return 'extra-0';
   }
 
   return undefined;
@@ -193,47 +171,6 @@ function getOrderedSectionKeys(libraryType: LibraryType | undefined): Collection
   }
 }
 
-interface CollectionCoverProps {
-  collageImages: string[] | undefined;
-  coverSrc: string;
-  imageWidth: string;
-  imageHeight: string;
-  cardRoundness: string;
-  libraryType: LibraryType | undefined;
-}
-
-function CollectionCover({
-  collageImages,
-  coverSrc,
-  imageWidth,
-  imageHeight,
-  cardRoundness,
-  libraryType,
-}: CollectionCoverProps) {
-  if (collageImages && collageImages.length > 1) {
-    return (
-      <div
-        style={{ width: imageWidth, height: imageHeight }}
-        className={`overflow-hidden ${cardRoundness}`}
-      >
-        <CollageImage
-          images={collageImages}
-          defaultSrc={
-            libraryType === LibraryTypes.MUSIC ? '/img/songDefault.png' : '/img/fileNotFound.jpg'
-          }
-          className={cardRoundness}
-        />
-      </div>
-    );
-  }
-
-  const singleSrc = collageImages && collageImages.length === 1 ? collageImages[0] : coverSrc;
-
-  return (
-    <Image url={singleSrc} width={imageWidth} height={imageHeight} className={cardRoundness} />
-  );
-}
-
 function buildContentCardArrowHandler(
   isFirstSection: boolean,
   isLastSection: boolean,
@@ -244,10 +181,8 @@ function buildContentCardArrowHandler(
     return undefined;
   }
   return (direction: string) => {
-    if (isFirstSection && direction === 'up') {
-      setFocus(NavigationFocusKeys.topBar.container);
-      return false;
-    }
+    // This page has no top bar and nothing above the first row: the focus stays where it is
+    if (isFirstSection && direction === 'up') return false;
     // Nothing is below the last row: going down from it opens the related content
     if (isLastSection && hasRelatedContent && direction === 'down') {
       navigateToRelated();
@@ -365,12 +300,6 @@ function CollectionDetailsContent({
     }),
     shallow,
   );
-  const { cardRoundness } = useSettingsStore(
-    (s) => ({
-      cardRoundness: s.settings.cardRoundness,
-    }),
-    shallow,
-  );
   useKeyboardBack();
 
   const isAdmin = useIsAdmin();
@@ -396,10 +325,6 @@ function CollectionDetailsContent({
     () => (fetchedContent ? applyOrderOverride(fetchedContent, orderOverride) : fetchedContent),
     [fetchedContent, orderOverride],
   );
-
-  const { data: musicExtras } = useGetCollectionMusicExtras<MusicExtra[]>(collectionId, {
-    enabled: !!collectionId && libraryType === LibraryTypes.MUSIC,
-  });
 
   const { singles, normalAlbums } = useMemo(
     () => splitCollectionAlbums(libraryType, collectionContent),
@@ -494,8 +419,8 @@ function CollectionDetailsContent({
   });
 
   const firstFocusedElementId = useMemo(
-    () => getFirstFocusedElementId(orderedSections, musicExtras),
-    [orderedSections, musicExtras],
+    () => getFirstFocusedElementId(orderedSections),
+    [orderedSections],
   );
 
   const allPageItemIds = useMemo(() => {
@@ -505,11 +430,8 @@ function CollectionDetailsContent({
         ids.add(`${section.key}-${item.id}`);
       }
     }
-    musicExtras?.forEach((_, i) => {
-      ids.add(`extra-${i}`);
-    });
     return ids;
-  }, [orderedSections, musicExtras]);
+  }, [orderedSections]);
 
   const isRestoringFocus = !!lastFocusedElementId && allPageItemIds.has(lastFocusedElementId);
 
@@ -572,9 +494,6 @@ function CollectionDetailsContent({
     setLastFocusedElementId,
   ]);
 
-  const imageWidth = libraryType === LibraryTypes.MUSIC ? '45vh' : '45vh';
-  const imageHeight = libraryType === LibraryTypes.MUSIC ? '45vh' : '68vh';
-
   useEffect(() => {
     const src =
       details?.coverSrc ||
@@ -595,41 +514,32 @@ function CollectionDetailsContent({
   if (!isLoading && !collection) return <span>Collection not found</span>;
 
   return (
-    <Page direction="row" align="end" justify="end" padding="0" gap={0} fullScreen>
+    <Page direction="column" align="start" justify="space-between" padding="0" gap={0} fullScreen>
       <FlexBox
         direction="column"
-        align="center"
-        justify="center"
-        padding="2dvh 1dvh"
-        gap={2}
-        width={'35dvw'}
-        height={'100%'}
-        className="z-50"
+        align="start"
+        justify="start"
+        padding="6dvh 4dvw 0"
+        gap={1}
+        width={'100%'}
+        className="z-50 shrink-0"
       >
-        <CollectionCover
-          collageImages={collageImages}
-          coverSrc={details?.coverSrc ?? collection?.coverSrc ?? ''}
-          imageWidth={imageWidth}
-          imageHeight={imageHeight}
-          cardRoundness={cardRoundness}
-          libraryType={libraryType}
-        />
-
-        <FlexBox direction="column" align="center">
-          <Subtitle className="line-clamp-2 max-h-[8vh] leading-none text-center">
-            {details?.title ?? collection?.title ?? ''}
-          </Subtitle>
-          <Tertiary>
-            {[getCollectionYears(details?.year), buildContentSummary(t, collectionContent)]
-              .filter(Boolean)
-              .join(' · ')}
-          </Tertiary>
-        </FlexBox>
+        <Subtitle
+          className="line-clamp-2 max-w-[70dvw] leading-[1.05] text-left"
+          style={{ fontSize: '9dvh' }}
+        >
+          {details?.title ?? collection?.title ?? ''}
+        </Subtitle>
+        <Tertiary>
+          {[getCollectionYears(details?.year), buildContentSummary(t, collectionContent)]
+            .filter(Boolean)
+            .join(' · ')}
+        </Tertiary>
       </FlexBox>
 
       <NavigationScrollView
         direction="vertical"
-        className="w-[65dvw] gap-6 max-h-screen pt-[10dvh] pb-[5dvh] z-50"
+        className="w-full min-h-0 gap-6 px-[4dvw] pb-[5dvh] z-50"
         scrollMode="center"
         focusedElementId={lastFocusedElementId}
         isRestoringFocus={isScrollRestoring}
@@ -653,9 +563,7 @@ function CollectionDetailsContent({
             >
               {section.items.map((item) => {
                 const isFirstSection = sectionIndex === 0;
-                // The extras of a music collection, if there are, are the last thing on the screen
-                const isLastSection =
-                  sectionIndex === orderedSections.length - 1 && !musicExtras?.length;
+                const isLastSection = sectionIndex === orderedSections.length - 1;
                 return (
                   <ContentCard
                     key={item.id}
@@ -732,51 +640,6 @@ function CollectionDetailsContent({
             </NavigationScrollView>
           </FlexBox>
         ))}
-
-        {musicExtras && musicExtras.length > 0 && (
-          <FlexBox direction="column" gap={1.5} width="100%" css={{ minWidth: 0 }}>
-            <ListTitle>{t('extras')}</ListTitle>
-
-            <NavigationScrollView
-              direction="horizontal"
-              className="z-10 w-full min-w-0 gap-5"
-              scrollMode="center"
-              focusedElementId={lastFocusedElementId}
-              isRestoringFocus={isScrollRestoring}
-            >
-              {musicExtras.map((extra, index) => {
-                return (
-                  <MusicExtraCard
-                    key={`extra-${extra.src}`}
-                    customKey={`extra-${index}`}
-                    src={extra.src}
-                    collectionId={collectionId}
-                    title={extra.title}
-                    subtitle={t(`extraType.${extra.type}`, { defaultValue: extra.type })}
-                    width="30vh"
-                    onFocus={() => setLastFocusedElementId(`extra-${index}`)}
-                    onArrowPress={
-                      hasRelatedContent
-                        ? (direction) => {
-                            if (direction === 'down') {
-                              navigateToRelated();
-                              return false;
-                            }
-                            return true;
-                          }
-                        : undefined
-                    }
-                    action={() =>
-                      navigate(
-                        `/video-player/file?path=${encodeURIComponent(extra.src)}&collectionId=${encodeURIComponent(collectionId ?? '')}&title=${encodeURIComponent(`${collection?.title ? `${collection.title} - ` : ''}${extra.title}`)}`,
-                      )
-                    }
-                  />
-                );
-              })}
-            </NavigationScrollView>
-          </FlexBox>
-        )}
       </NavigationScrollView>
       {menuItem && (
         <CardContextMenu

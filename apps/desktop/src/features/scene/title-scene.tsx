@@ -317,6 +317,9 @@ function SceneInfo({
       customDescription:
         titleInfo.customDescription ?? (isSeries && isSameTitle ? element?.overview : undefined),
     };
+    // Going back to the home the format logos are gone at once, as they come at once going to
+    // the details: they do not wait for the movement to end
+    if (mode === 'home') infoProps = { ...infoProps, mediaFormatBadges: undefined };
   } else {
     infoProps = {
       details: homeDetails,
@@ -375,16 +378,26 @@ function TitleScene() {
   // The mode changed: everything is moving, and nothing can be touched meanwhile
   const [lastMode, setLastMode] = useState(mode);
   const [transitioning, setTransitioning] = useState(false);
+  // Input comes back before the movement ends: it only blocks keys, the visuals use `transitioning`
+  const [inputBlocked, setInputBlocked] = useState(false);
   if (lastMode !== mode) {
     setLastMode(mode);
     setTransitioning(true);
+    setInputBlocked(true);
   }
   useEffect(() => {
-    setInputLocked(transitioning);
     if (!transitioning) return;
     const timer = setTimeout(() => setTransitioning(false), HOME_TRANSITION.totalMs);
     return () => clearTimeout(timer);
   }, [transitioning]);
+  useEffect(() => {
+    setInputLocked(inputBlocked);
+    if (!inputBlocked) return;
+    const unlockMs =
+      mode === 'home' ? HOME_TRANSITION.unlockToHomeMs : HOME_TRANSITION.unlockToDetailsMs;
+    const timer = setTimeout(() => setInputBlocked(false), unlockMs);
+    return () => clearTimeout(timer);
+  }, [inputBlocked, mode]);
   useEffect(() => () => setInputLocked(false), []);
 
   // Going back to the home the route no longer has the title: it is kept while it leaves
@@ -446,14 +459,15 @@ function TitleScene() {
   const selectedEpisodeId = selectedEpisode?.id;
   const { focusSelectedCard } = home;
   useEffect(() => {
-    if (transitioning) return;
+    // Focus is set when input comes back, not when the movement ends: the user may already have moved
+    if (inputBlocked) return;
     const frame = window.requestAnimationFrame(() => {
       if (mode === 'home') focusSelectedCard();
       else if (isSeries) setFocus(selectedEpisodeId ?? NavigationFocusKeys.details.playButton);
       else setFocus(NavigationFocusKeys.details.playButton);
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [mode, transitioning, isSeries, selectedEpisodeId, focusSelectedCard]);
+  }, [mode, inputBlocked, isSeries, selectedEpisodeId, focusSelectedCard]);
 
   if (mode === 'home' && home.isLoading) {
     return <Loading />;

@@ -6,6 +6,7 @@ import FlexBox from '@/shared/components/ui/flex-box';
 import Image from '@/shared/components/ui/image';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
+import { useScene } from '@/shared/transitions/scene-context';
 import { TransitionReveal } from '@/shared/transitions/scene-reveal';
 import ListTitle from '../text/list-title';
 import Subtitle from '../text/subtitle';
@@ -63,6 +64,7 @@ function DetailsInfo({
   const { enableKeyboardBack = true, disableInitialFocus = false } = behaviorOptions ?? {};
 
   const { t } = useTranslation();
+  const scene = useScene();
   const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
   const [focusedCastId, setFocusedCastId] = useState<string | undefined>();
   // The same person may come twice with the same character: React and focus keys must be unique
@@ -260,7 +262,8 @@ function DetailsInfo({
         mediaFormatBadges={mediaFormatBadges}
         downloadKeys={downloadKeys}
         customDescription={customDescription}
-        clickableDescription={!hideButtons}
+        // Going back to the home the description is plain text from the first moment
+        clickableDescription={!hideButtons && scene?.mode !== 'home'}
         onDescriptionClick={openExpandedDescription}
         descriptionMaxWidth={descriptionMaxWidth}
       />
