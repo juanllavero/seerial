@@ -284,7 +284,6 @@ function GlobalMusicPlayer() {
   const [isClosing, setIsClosing] = useState(false);
   const phase = isClosing ? 'outro' : isIntroActive ? 'intro' : null;
   const previousFocusKeyRef = useRef<string | null>(null);
-  const [showKaraokeMixer, setShowKaraokeMixer] = useState(false);
   const [isQueueMenuOpen, setIsQueueMenuOpen] = useState(false);
   const { lyrics, isLyricsLoading, hasLyrics, shouldShowLyricsPanel, isLyricsButtonDisabled } =
     useSongLyricsPanel(currentSongId, isShown, isExpanded, showLyrics, setShowLyrics);
@@ -300,25 +299,17 @@ function GlobalMusicPlayer() {
     setIsLyricsOptionsOpen,
     closeLyricsOptions,
   } = useLyricsDisplayOptions(lyrics, isLyricsLoading, showLyrics, currentSongId);
-  const handleKaraokeUnavailable = useCallback(() => setShowKaraokeMixer(false), []);
 
   const {
-    isKaraokeActive,
-    isKaraokeAvailable,
-    isKaraokePreparing,
-    isKaraokeReady,
-    shouldShowKaraokeButton,
-    karaokeMix,
     isAtmosActive,
     isAtmosAvailable,
     togglePlayPause,
     stopPlayback,
-    handleKaraokeMixChange,
     toggleAtmos,
     getActivePlaybackPosition,
     getActivePlaybackDuration,
     setActivePlaybackPosition,
-  } = useMusicPlayerMpv({ onKaraokeUnavailable: handleKaraokeUnavailable });
+  } = useMusicPlayerMpv();
 
   const closeQueueMenu = useCallback((restoreFocus = true) => {
     setIsQueueMenuOpen(false);
@@ -390,7 +381,6 @@ function GlobalMusicPlayer() {
     const finish = () => {
       stopPlayback();
       setIsClosing(false);
-      setShowKaraokeMixer(false);
 
       const keyToRestore = previousFocusKeyRef.current;
 
@@ -515,17 +505,6 @@ function GlobalMusicPlayer() {
                   setShowPronunciation={setShowPronunciation}
                   setShowTranslation={setShowTranslation}
                   closeLyricsOptions={closeLyricsOptions}
-                  karaokeState={{
-                    shouldShowKaraokeButton,
-                    isKaraokePreparing,
-                    isKaraokeActive,
-                    isKaraokeReady,
-                    isKaraokeAvailable,
-                    showKaraokeMixer,
-                  }}
-                  karaokeMix={karaokeMix}
-                  setShowKaraokeMixer={setShowKaraokeMixer}
-                  handleKaraokeMixChange={handleKaraokeMixChange}
                   atmosState={{ isAtmosActive, isAtmosAvailable }}
                   toggleAtmos={toggleAtmos}
                   isQueueMenuOpen={isQueueMenuOpen}

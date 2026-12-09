@@ -29,7 +29,7 @@ const LOOP_GAP_MS = 600;
 const WORD = 'eerial';
 
 /** When the full timeline (see logo-intro.css) hands over to the exit. */
-const EXIT_AT_MS = 3000;
+const EXIT_AT_MS = 4000;
 const REDUCED_EXIT_AT_MS = 900;
 /** Length of the exit animation, after which the intro is removed. */
 const EXIT_MS = 950;

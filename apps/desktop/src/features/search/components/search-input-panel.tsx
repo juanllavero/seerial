@@ -118,7 +118,7 @@ function SearchInputPanel({
           <div className="shrink-0 pt-[0.4dvh] font-semibold text-[2dvh] text-white/70">
             {sideItemsAreRecent ? t('searchRecent') : t('searchSuggestions')}
           </div>
-          <div className="hide-scrollbar flex min-h-0 flex-col gap-[0.8dvh] overflow-y-auto px-[0.6dvh] py-[0.4dvh]">
+          <div className="hide-scrollbar flex min-h-0 flex-col gap-[0.8dvh] overflow-y-auto scroll-py-[1.2dvh] px-[0.6dvh] py-[0.4dvh]">
             {sideItems.map((item, index) => (
               <SearchKey
                 key={item}

@@ -1,8 +1,6 @@
 import { useGetAnimatedArtwork } from '@seerial/api';
-import { useLocalStorage } from '@seerial/hooks';
 import { useServerStore } from '@seerial/stores';
 import { memo, useEffect, useRef, useState } from 'react';
-import FadedCover from '@/shared/components/backgrounds/faded-cover';
 import FlexBox from '@/shared/components/ui/flex-box';
 import Image from '@/shared/components/ui/image';
 import SongInfo from './song-info';
@@ -19,7 +17,6 @@ function Artwork({ imageSrc, albumFolderPath, shouldShowLyricsPanel, phase }: Ar
   const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
   const videoRef = useRef<HTMLVideoElement>(null);
   const [videoBlobUrl, setVideoBlobUrl] = useState<string | null>(null);
-  const [coverStyle] = useLocalStorage<'classic' | 'background'>('music_cover_style', 'classic');
 
   const { data: animatedBlob } = useGetAnimatedArtwork({
     enabled: !!albumFolderPath && !!serverUrl,
@@ -38,10 +35,6 @@ function Artwork({ imageSrc, albumFolderPath, shouldShowLyricsPanel, phase }: Ar
       setVideoBlobUrl(null);
     };
   }, [animatedBlob]);
-
-  if (coverStyle === 'background') {
-    return <FadedCover imageSrc={imageSrc ?? ''} videoBlobUrl={videoBlobUrl} videoRef={videoRef} />;
-  }
 
   return (
     <div

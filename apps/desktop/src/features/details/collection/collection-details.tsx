@@ -525,7 +525,7 @@ function CollectionDetailsContent({
         className="z-50 shrink-0"
       >
         <Subtitle
-          className="line-clamp-2 max-w-[70dvw] leading-[1.05] text-left"
+          className="line-clamp-2 max-w-[70dvw] leading-[1.2] text-left"
           style={{ fontSize: '9dvh' }}
         >
           {details?.title ?? collection?.title ?? ''}

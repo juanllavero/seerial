@@ -235,7 +235,6 @@ export const es = {
     lyricsPronunciation: 'Pronunciación',
     lyricsTranslation: 'Traducción',
     lyricsOff: 'Desactivado',
-    karaokeMix: 'Mezcla karaoke',
     dolbyAtmos: 'Dolby Atmos',
     mediaFormats: 'Formatos de vídeo y audio',
     dolbyAtmosOn: 'Dolby Atmos: activado',

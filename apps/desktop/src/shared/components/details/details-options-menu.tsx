@@ -231,7 +231,7 @@ function DetailsOptionsMenu({
           <div className="truncate border-white/10 border-b px-[2.6dvh] py-[1.8dvh] font-semibold text-[2.6dvh] text-white">
             {heading}
           </div>
-          <div className="min-h-0 overflow-y-auto p-[1.2dvh]">
+          <div className="min-h-0 overflow-y-auto scroll-py-[1.2dvh] p-[1.2dvh]">
             {rows.map((row, index) => (
               <MenuRow
                 key={`${view}-${row.label}-${row.detail}`}

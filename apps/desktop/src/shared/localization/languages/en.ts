@@ -233,7 +233,6 @@ export const en = {
     lyricsPronunciation: 'Pronunciation',
     lyricsTranslation: 'Translation',
     lyricsOff: 'Off',
-    karaokeMix: 'Karaoke mix',
     dolbyAtmos: 'Dolby Atmos',
     mediaFormats: 'Video and audio formats',
     dolbyAtmosOn: 'Dolby Atmos: on',

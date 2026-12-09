@@ -21,7 +21,7 @@ function SettingRow({
   return (
     <NavigationButton
       customKey={focusKey}
-      className="mb-1 h-auto w-full justify-between rounded-xl border border-white/5 bg-white/5 px-5 py-4 text-left text-sm text-white transition-colors hover:text-black"
+      className="mb-1 h-auto w-full justify-between rounded-xl border border-white/5 bg-white/5 px-5 py-4 text-left text-sm text-white hover:text-black"
       onArrowPress={onArrowPress}
       onClick={onClick}
     >

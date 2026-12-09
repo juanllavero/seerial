@@ -33,7 +33,7 @@ function OptionItem({ focusKey, label, selected, onSelect, onGoBack }: OptionIte
       ref={ref}
       type="button"
       onClick={onSelect}
-      className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-sm transition-colors ${
+      className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-sm ${
         focused ? 'bg-white/15 text-white' : 'text-white/70 hover:bg-white/5'
       }`}
     >
@@ -97,7 +97,7 @@ function SettingsOptionsPanel({ data, onClose }: SettingsOptionsPanelProps) {
                 <div className="px-5 pt-8 pb-4">
                   <Tertiary className="font-semibold text-white/50">{data.label}</Tertiary>
                 </div>
-                <div className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-4">
+                <div className="flex flex-1 flex-col gap-0.5 overflow-y-auto scroll-py-4 px-2 pb-4">
                   {data.options.map((option, i) => (
                     <OptionItem
                       key={option.value}

@@ -29,7 +29,7 @@ function RelatedSongsSection({
   onArrowPress,
 }: RelatedSongsSectionProps) {
   const { t } = useTranslation();
-  const { currentSong, isPlaying, setPlaybackContext } = useMusicStore(
+  const { setPlaybackContext } = useMusicStore(
     (state) => ({
       currentSong: state.currentSong,
       isPlaying: state.isPlaying,
@@ -75,7 +75,7 @@ function RelatedSongsSection({
             <NavigationButton
               key={song.id}
               customKey={`related-song-${song.id}`}
-              className="shrink-0 transition-none justify-start rounded-xl! py-12! px-8!"
+              className="shrink-0 justify-start rounded-xl! py-12! px-8!"
               onClick={() => setPlaybackContext(song, song.album, queue)}
               onFocus={() => onSongFocus?.(song.id ?? '')}
               onArrowPress={

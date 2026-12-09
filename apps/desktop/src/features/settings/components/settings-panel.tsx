@@ -123,7 +123,7 @@ function OpenSettingsPanel({ onClose }: OpenSettingsPanelProps) {
                 customFocusKey="settings-content"
                 isFocusBoundary
                 focusBoundaryDirections={['up', 'down']}
-                className="flex-1 overflow-y-auto p-8"
+                className="flex-1 overflow-y-auto scroll-py-8 p-8"
               >
                 <SettingsCategoryContent category={activeCategory} />
               </NavigationContainer>

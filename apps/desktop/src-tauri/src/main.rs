@@ -2,7 +2,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod video;
-mod audio;
 mod image_cache;
 mod downloads;
 mod discovery;
@@ -34,21 +33,6 @@ use video::{
     set_subtitle_color_preset, set_subtitle_size_preset, set_subtitle_position_preset,
 };
 
-use audio::{
-    KaraokeState,
-    get_karaoke_preload_status,
-    get_karaoke_preload_status_for_urls,
-    preload_karaoke,
-    reset_karaoke_preload,
-    start_karaoke, 
-    set_karaoke_mix, 
-    pause_karaoke,
-    resume_karaoke,
-    seek_karaoke,
-    stop_karaoke,
-    get_karaoke_status,
-};
-
 /// macOS: mpv renders with Vulkan through MoltenVK. The Vulkan loader finds MoltenVK through an
 /// ICD manifest shipped with the app (see scripts/bundle-libmpv-macos.mjs); point it there so the
 /// app does not depend on a Homebrew install.
@@ -76,15 +60,11 @@ async fn main() {
 
     // Initialize MPV state
     let mpv_state = MpvState::new();
-    
-    // Initialize Karaoke engine state (Rodio)
-    let karaoke_state = KaraokeState::new();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .manage(mpv_state)
-        .manage(karaoke_state)
         .manage(image_cache::ImageCacheState::default())
         .plugin(tauri_plugin_dialog::init())
         .manage(downloads::DownloadState::default())
@@ -206,19 +186,6 @@ async fn main() {
             set_subtitle_size_preset,
             set_subtitle_position_preset,
             
-            // --- Rodio Commands (Karaoke Mode) ---
-            get_karaoke_preload_status,
-            get_karaoke_preload_status_for_urls,
-            preload_karaoke,
-            reset_karaoke_preload,
-            start_karaoke,
-            set_karaoke_mix,
-            pause_karaoke,
-            resume_karaoke,
-            seek_karaoke,
-            stop_karaoke,
-            get_karaoke_status,
-
             // --- Image cache ---
             image_cache::set_image_session,
 
