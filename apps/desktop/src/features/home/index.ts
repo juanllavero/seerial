@@ -1,1 +1,1 @@
-export { default as HomePageContent } from './home-content';
+export { default as ContinueWatchingContent } from './components/continue-watching-content';

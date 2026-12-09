@@ -158,9 +158,10 @@ function RelatedContentPage({
     enabled: !!collectionId,
   });
 
-  const handleLeftFromSongs = useCallback(
-    (direction: string) => {
-      if (direction === 'left') {
+  // Going up from the first song closes the page (it comes from below)
+  const handleArrowFromSongs = useCallback(
+    (direction: string, index: number) => {
+      if (direction === 'up' && index === 0) {
         onNavigateBack();
         return false;
       }
@@ -235,21 +236,24 @@ function RelatedContentPage({
     [collection?.albums, collection?.songs],
   );
 
-  const handleLeftFromRelatedContent = useCallback(
-    (direction: string) => {
-      if (direction !== 'left') {
-        return true;
-      }
-
-      const songFocusId = lastFocusedSongIdRef.current ?? firstSongFocusId;
-      if (songFocusId) {
-        setFocusedElementId(songFocusId);
-        setFocus(songFocusId);
+  // Left from the first card goes to the songs, if there are; up from the first row closes the page
+  const handleArrowFromCard = useCallback(
+    (direction: string, isFirstRow: boolean, isFirstCard: boolean) => {
+      if (direction === 'up' && isFirstRow) {
+        onNavigateBack();
         return false;
       }
 
-      onNavigateBack();
-      return false;
+      if (direction === 'left' && isFirstCard) {
+        const songFocusId = lastFocusedSongIdRef.current ?? firstSongFocusId;
+        if (songFocusId) {
+          setFocusedElementId(songFocusId);
+          setFocus(songFocusId);
+          return false;
+        }
+      }
+
+      return true;
     },
     [firstSongFocusId, onNavigateBack],
   );
@@ -312,7 +316,7 @@ function RelatedContentPage({
             lastFocusedSongIdRef.current = songFocusId;
             setFocusedElementId(songFocusId);
           }}
-          onArrowPress={handleLeftFromSongs}
+          onArrowPress={handleArrowFromSongs}
         />
       )}
       <NavigationScrollView
@@ -322,7 +326,7 @@ function RelatedContentPage({
         focusedElementId={focusedElementId}
         isRestoringFocus={false}
       >
-        {sections.map((section) => (
+        {sections.map((section, sectionIndex) => (
           <FlexBox
             key={section.key}
             direction="column"
@@ -352,7 +356,9 @@ function RelatedContentPage({
                   onFocus={() => {
                     setFocusedElementId(getItemFocusKey(section.key, item.id));
                   }}
-                  onArrowPress={itemIndex === 0 ? handleLeftFromRelatedContent : undefined}
+                  onArrowPress={(direction) =>
+                    handleArrowFromCard(direction, sectionIndex === 0, itemIndex === 0)
+                  }
                   action={() => {
                     onOpenItem?.(getItemFocusKey(section.key, item.id));
                     // Same state the library grid gives to the details pages

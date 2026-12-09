@@ -236,11 +236,11 @@ function CollectionCover({
 
 function buildContentCardArrowHandler(
   isFirstSection: boolean,
-  isLastItem: boolean,
+  isLastSection: boolean,
   hasRelatedContent: boolean,
   navigateToRelated: () => void,
 ): ((direction: string) => boolean) | undefined {
-  if (!isFirstSection && !(isLastItem && hasRelatedContent)) {
+  if (!isFirstSection && !(isLastSection && hasRelatedContent)) {
     return undefined;
   }
   return (direction: string) => {
@@ -248,7 +248,8 @@ function buildContentCardArrowHandler(
       setFocus(NavigationFocusKeys.topBar.container);
       return false;
     }
-    if (isLastItem && hasRelatedContent && direction === 'right') {
+    // Nothing is below the last row: going down from it opens the related content
+    if (isLastSection && hasRelatedContent && direction === 'down') {
       navigateToRelated();
       return false;
     }
@@ -454,7 +455,10 @@ function CollectionDetailsContent({
       orderedSectionsRef.current = orderedSectionsRef.current.map((candidate) =>
         candidate === section ? { ...candidate, items: reorderedSection } : candidate,
       );
-      setOrderOverride((current) => ({ ...current, [contentKey]: nextFull.map((item) => item.id) }));
+      setOrderOverride((current) => ({
+        ...current,
+        [contentKey]: nextFull.map((item) => item.id),
+      }));
 
       // Keep the moved card in view once it has its new place in the list
       const focusKey = `${section.key}-${itemId}`;
@@ -647,9 +651,11 @@ function CollectionDetailsContent({
               focusedElementId={lastFocusedElementId}
               isRestoringFocus={isScrollRestoring}
             >
-              {section.items.map((item, itemIndex) => {
+              {section.items.map((item) => {
                 const isFirstSection = sectionIndex === 0;
-                const isLastItem = itemIndex === section.items.length - 1;
+                // The extras of a music collection, if there are, are the last thing on the screen
+                const isLastSection =
+                  sectionIndex === orderedSections.length - 1 && !musicExtras?.length;
                 return (
                   <ContentCard
                     key={item.id}
@@ -675,7 +681,7 @@ function CollectionDetailsContent({
                     }}
                     onArrowPress={buildContentCardArrowHandler(
                       isFirstSection,
-                      isLastItem,
+                      isLastSection,
                       hasRelatedContent,
                       navigateToRelated,
                     )}
@@ -739,7 +745,6 @@ function CollectionDetailsContent({
               isRestoringFocus={isScrollRestoring}
             >
               {musicExtras.map((extra, index) => {
-                const isLastExtra = index === musicExtras.length - 1;
                 return (
                   <MusicExtraCard
                     key={`extra-${extra.src}`}
@@ -751,9 +756,9 @@ function CollectionDetailsContent({
                     width="30vh"
                     onFocus={() => setLastFocusedElementId(`extra-${index}`)}
                     onArrowPress={
-                      isLastExtra && hasRelatedContent
+                      hasRelatedContent
                         ? (direction) => {
-                            if (direction === 'right') {
+                            if (direction === 'down') {
                               navigateToRelated();
                               return false;
                             }

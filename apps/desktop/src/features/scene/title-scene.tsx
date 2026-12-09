@@ -1,0 +1,694 @@
+import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
+import { type DetailsData, type LibraryType, LibraryTypes } from '@seerial/domain';
+import { t as translate } from 'i18next';
+import {
+  type ReactNode,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { useTranslation } from 'react-i18next';
+import { useLocation, useParams } from 'react-router';
+import EpisodesList, {
+  MAX_SKELETON_COUNT,
+} from '@/features/details/series/components/episodes-list';
+import SeasonSelector from '@/features/details/series/components/season-selector';
+import DetailsWithRelatedContent from '@/features/details/shared/details-with-related-content';
+import { movieActions, seriesActions } from '@/features/downloads/actions';
+import { videoKey } from '@/features/downloads/types';
+import ContinueWatchingContent from '@/features/home/components/continue-watching-content';
+import HomeHeroImage from '@/features/home/components/home-hero-image';
+import { getSelectedInfoItems } from '@/features/home/home-info-items';
+import AppAlertDialog from '@/shared/components/app-alert-dialog';
+import GradientBackground from '@/shared/components/backgrounds/gradient-background';
+import DetailsBackgroundPlayback from '@/shared/components/details/details-background-playback';
+import DetailsInfo from '@/shared/components/details/details-info';
+import type { DetailsInfoProps } from '@/shared/components/details/details-info.types';
+import DetailsOptionsMenu from '@/shared/components/details/details-options-menu';
+import Loading from '@/shared/components/loading';
+import Page from '@/shared/components/page';
+import { Subtitle, Title } from '@/shared/components/text';
+import { useLingering } from '@/shared/hooks/use-lingering';
+import { NavigationFocusKeys } from '@/shared/navigation/constants';
+import { HOME_LOGO_HEIGHT, HOME_TRANSITION } from '@/shared/transitions/home-to-details';
+import { setInputLocked } from '@/shared/transitions/input-lock';
+import { SceneContext, type SceneMode } from '@/shared/transitions/scene-context';
+import { useHomeSelection } from './home-selection';
+import { useHomeModel } from './use-home-model';
+import { useMovieModel } from './use-movie-model';
+import { useSeriesModel } from './use-series-model';
+
+/** The hero of the home covers 70% of the screen: it grows by this much to cover all of it. */
+const HERO_GROWN_SCALE = 100 / 70;
+/** Brightness of the image as the background of the details (the image darkened and its overlay). */
+const DETAILS_BRIGHTNESS = 0.1;
+/** The image of the home waits this long for the focus to rest before it changes. */
+const HERO_IMAGE_DELAY_MS = 90;
+/** Space between the info and what is under it. */
+const INFO_GAP = '1rem';
+
+/** The image growing to cover the screen, or shrinking back (a moment later: see `gradientLeadMs`). */
+function heroTransition(isGoingHome: boolean): string {
+  const delay = isGoingHome ? HOME_TRANSITION.gradientLeadMs : 0;
+  const timing = `${HOME_TRANSITION.heroMs}ms ${HOME_TRANSITION.ease} ${delay}ms`;
+  return `transform ${timing}, opacity ${timing}, filter ${timing}`;
+}
+
+/**
+ * The color behind the image: in the home it is there at once; going to the details it goes away
+ * once the soft left edge of the image has, unless a video is shown, which comes in over it.
+ */
+function gradientTransition(isHome: boolean, isVideoShown: boolean): string {
+  if (isHome) return 'none';
+  if (isVideoShown) return `opacity ${HOME_TRANSITION.heroMs}ms ease-in-out`;
+  return `opacity 0ms linear ${HOME_TRANSITION.edgeFadeOutDelayMs + HOME_TRANSITION.edgeFadeOutMs}ms`;
+}
+
+type DetailsKind = 'movie' | 'series';
+
+/** What the route (and the card it came from) asked for: kept while the details leave. */
+interface HeldDetails {
+  kind?: DetailsKind;
+  id?: string;
+  cachedDetails?: DetailsData;
+  libraryType?: LibraryType;
+  collectionId?: string;
+  numberOfItems?: number;
+  currentSeasonNumber?: number;
+  focusEpisodeId?: string;
+}
+
+/**
+ * The theme video (or music) of the details. It fades out as soon as the home comes back, and is
+ * gone (and stops) when it has: it is not left on the home while the rest of the movement ends.
+ */
+function ScenePlayback({ show, children }: { show: boolean; children: ReactNode }) {
+  const isMounted = useLingering(show, HOME_TRANSITION.leaveMs);
+  if (!isMounted) return null;
+
+  return (
+    <div
+      style={{
+        opacity: show ? 1 : 0,
+        transition: `opacity ${HOME_TRANSITION.leaveMs}ms ease-out`,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** Episodes and seasons: they come in from below after the info has started to move. */
+function SceneLift({
+  shown,
+  instant,
+  blockRef,
+  children,
+}: {
+  shown: boolean;
+  instant: boolean;
+  blockRef: (block: HTMLDivElement | null) => void;
+  children: ReactNode;
+}) {
+  const [visible, setVisible] = useState(shown && instant);
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => setVisible(shown));
+    return () => window.cancelAnimationFrame(frame);
+  }, [shown]);
+
+  const delay = shown ? HOME_TRANSITION.listDelayMs : 0;
+  const timing = `${HOME_TRANSITION.listMs}ms ${HOME_TRANSITION.ease} ${delay}ms`;
+
+  return (
+    <div
+      ref={blockRef}
+      className="absolute bottom-0 left-0 z-10 flex w-full flex-col"
+      style={{
+        gap: INFO_GAP,
+        opacity: visible ? 1 : 0,
+        transform: visible ? 'none' : 'translateY(6dvh)',
+        transition: `opacity ${timing}, transform ${timing}`,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** The value from before `hold` became true, for as long as it is. */
+function useHeldWhile<T>(value: T, hold: boolean): T {
+  const [held, setHeld] = useState(value);
+  if (!hold && held !== value) setHeld(value);
+  return hold ? held : value;
+}
+
+/** The value that was there for `ms`; with `bypass` it is the current one right away. */
+function useDebounced<T>(value: T, ms: number, bypass: boolean): T {
+  const [debounced, setDebounced] = useState(value);
+
+  useEffect(() => {
+    if (bypass) {
+      setDebounced(value);
+      return;
+    }
+    const timer = setTimeout(() => setDebounced(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms, bypass]);
+
+  return bypass ? value : debounced;
+}
+
+/** Keeps the height of an element that is placed at the bottom of the scene. */
+function useMeasuredHeight() {
+  const [height, setHeight] = useState(0);
+  const ref = useCallback((element: HTMLDivElement | null) => {
+    if (!element) return;
+    setHeight(element.offsetHeight);
+    const observer = new ResizeObserver(() => setHeight(element.offsetHeight));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return [height, ref] as const;
+}
+
+interface SceneBackdropProps {
+  mode: SceneMode;
+  source: 'home' | 'details';
+  /** The mode has just changed, or is still changing. */
+  flipping: boolean;
+  /** Id of the title of the details, to know if it is the card that is selected. */
+  titleId: string | undefined;
+  detailsImage: string | undefined;
+  isVideoShown: boolean;
+  children: ReactNode;
+}
+
+/**
+ * The color, the image and the theme video behind everything. It is the part that follows the card
+ * that is focused in the home, so it is the one that subscribes to it (and renders with it).
+ */
+function SceneBackdrop({
+  mode,
+  source,
+  flipping,
+  titleId,
+  detailsImage,
+  isVideoShown,
+  children,
+}: SceneBackdropProps) {
+  // Deferred: the focus and the scroll of the cards do not wait for this to render, and the
+  // renders of the cards that were passed by are dropped when the next one arrives
+  const element = useDeferredValue(useHomeSelection((state) => state.element));
+  const homeImage = element?.backgroundImage ?? element?.posterImage;
+  // The card the details were opened from: it already has the simplified info
+  const isSameTitle = !!element && (element.movieId ?? element.seriesId) === titleId;
+  const imageSrc = source === 'details' ? (detailsImage ?? homeImage) : homeImage;
+  // A different image for the same title (the details of a series have the one of the season)
+  // would change in the middle of the movement: the hero keeps the one it had until it ends
+  const heldSrc = useHeldWhile(imageSrc, flipping);
+  // Moving through the cards quickly changes the image at every one: it waits for the focus to
+  // rest a moment. In the movement between the home and the details it is never late
+  const heroSrc = useDebounced(heldSrc, HERO_IMAGE_DELAY_MS, mode !== 'home' || flipping);
+
+  return (
+    <>
+      {/* The color the edges of the image of the home fade into. It stays until the soft left
+          edge of the image has gone (then it is not seen), and coming back it is there at
+          once, before the image starts to shrink. A video as background keeps it */}
+      <div
+        className="absolute inset-0"
+        style={{
+          opacity: mode === 'home' || isVideoShown ? 1 : 0,
+          transition: gradientTransition(mode === 'home', isVideoShown),
+        }}
+      >
+        <GradientBackground
+          imageSrc={mode === 'home' || isSameTitle ? homeImage : imageSrc}
+          index={0}
+        />
+      </div>
+      {/* One image for both: in the home it is in the top right corner, fading out at its
+          edges; in the details it grows to cover the screen, whole and darkened */}
+      <HomeHeroImage
+        imageSrc={heroSrc}
+        whole={mode === 'details'}
+        style={{
+          // Over the theme video, which it hides until the video is shown
+          zIndex: 1,
+          transformOrigin: '100% 0',
+          transform: mode === 'details' ? `scale(${HERO_GROWN_SCALE})` : 'none',
+          // A video as background takes its place
+          opacity: mode === 'home' || !isVideoShown ? 1 : 0,
+          filter: mode === 'home' ? 'none' : `brightness(${DETAILS_BRIGHTNESS})`,
+          transition: heroTransition(mode === 'home'),
+        }}
+      />
+      {children}
+    </>
+  );
+}
+
+interface SceneInfoProps {
+  mode: SceneMode;
+  source: 'home' | 'details';
+  transitioning: boolean;
+  isSeries: boolean;
+  titleId: string | undefined;
+  /** What the info shows in the details, as the data of the title has it (empty until loaded). */
+  titleInfo: DetailsInfoProps;
+  isWatched: boolean;
+  hideUnwatchedThumbnails: boolean | undefined;
+  /** Bottom padding of the info: what decides where it rests. */
+  infoBottom: string;
+}
+
+/**
+ * The info of the title: the same block in the home and in the details. In the home it shows the
+ * card that is focused (so it subscribes to it); in the details, the data of the title, and until
+ * that is loaded what the card has stands in for it.
+ */
+function SceneInfo({
+  mode,
+  source,
+  transitioning,
+  isSeries,
+  titleId,
+  titleInfo,
+  isWatched,
+  hideUnwatchedThumbnails,
+  infoBottom,
+}: SceneInfoProps) {
+  const { t } = useTranslation();
+  // Deferred: the focus and the scroll of the cards do not wait for this to render, and the
+  // renders of the cards that were passed by are dropped when the next one arrives
+  const element = useDeferredValue(useHomeSelection((state) => state.element));
+  const isSameTitle = !!element && (element.movieId ?? element.seriesId) === titleId;
+
+  const homeDetails = useMemo(
+    () => ({
+      title: element?.title ?? '',
+      subtitle: element?.subtitle ?? '',
+      genres: element?.genres.join(', ') ?? '',
+      description: element?.overview ?? '',
+      // Movies show their logo, when they have one, instead of the title
+      logoSrc: element?.movieId ? element.logoImage : undefined,
+    }),
+    [element],
+  );
+  const homeInfoItems = useMemo(() => getSelectedInfoItems(element, t), [element, t]);
+  const homeShowsLogo = !!element?.movieId && !!element.logoImage;
+  const sceneState = useMemo(
+    () => ({ mode, transitioning, homeShowsLogo }),
+    [mode, transitioning, homeShowsLogo],
+  );
+
+  let infoProps: DetailsInfoProps;
+  if (source === 'details') {
+    infoProps = {
+      ...titleInfo,
+      infoItems: titleInfo.infoItems?.length || !isSameTitle ? titleInfo.infoItems : homeInfoItems,
+      durationInfo: titleInfo.durationInfo ?? (isSameTitle ? element?.duration : undefined),
+      timeWatchedInfo:
+        titleInfo.timeWatchedInfo ?? (isSameTitle ? element?.timeWatched : undefined),
+      customDescription:
+        titleInfo.customDescription ?? (isSeries && isSameTitle ? element?.overview : undefined),
+    };
+  } else {
+    infoProps = {
+      details: homeDetails,
+      infoItems: homeInfoItems,
+      durationInfo: element?.duration,
+      timeWatchedInfo: element?.timeWatched,
+    };
+  }
+
+  return (
+    <SceneContext.Provider value={sceneState}>
+      <div
+        style={{
+          width: '100%',
+          paddingBottom: infoBottom,
+          transition: transitioning
+            ? `padding-bottom ${HOME_TRANSITION.infoMs}ms ${HOME_TRANSITION.ease}`
+            : undefined,
+        }}
+      >
+        <DetailsInfo
+          {...infoProps}
+          behaviorOptions={{
+            // Home leaves through its own dialog; the scene moves the focus by itself
+            enableKeyboardBack: mode === 'details',
+            disableInitialFocus: true,
+          }}
+          displayOptions={{
+            isWatched,
+            hideUnwatchedThumbnails,
+            descriptionMaxWidth: mode === 'details' && !isSeries ? '70dvh' : undefined,
+            hideButtons: source === 'home',
+            // The buttons are the last thing in a movie; in a series the episodes are below them
+            opensRelatedOnDown: !isSeries,
+            // With its bottom margin, as tall as the title and episode name of a series
+            logoHeight: mode === 'home' ? HOME_LOGO_HEIGHT : undefined,
+          }}
+        />
+      </div>
+    </SceneContext.Provider>
+  );
+}
+
+/**
+ * The home and the details of a title (movie or series) are one page: the image, the gradient and
+ * the info are the same elements, and only what each mode has of its own comes in or goes out.
+ * Going from one to the other is changing the route, and every movement is the elements adapting to
+ * the new mode; going back is the same movement the other way.
+ */
+function TitleScene() {
+  const { movieId, seriesId } = useParams();
+  const { state } = useLocation();
+  const kind: DetailsKind | undefined = movieId ? 'movie' : seriesId ? 'series' : undefined;
+  const mode: SceneMode = kind ? 'details' : 'home';
+
+  // The mode changed: everything is moving, and nothing can be touched meanwhile
+  const [lastMode, setLastMode] = useState(mode);
+  const [transitioning, setTransitioning] = useState(false);
+  if (lastMode !== mode) {
+    setLastMode(mode);
+    setTransitioning(true);
+  }
+  useEffect(() => {
+    setInputLocked(transitioning);
+    if (!transitioning) return;
+    const timer = setTimeout(() => setTransitioning(false), HOME_TRANSITION.totalMs);
+    return () => clearTimeout(timer);
+  }, [transitioning]);
+  useEffect(() => () => setInputLocked(false), []);
+
+  // Going back to the home the route no longer has the title: it is kept while it leaves
+  const heldRef = useRef<HeldDetails>({});
+  if (kind) {
+    heldRef.current = {
+      kind,
+      id: movieId ?? seriesId,
+      cachedDetails: state?.cachedDetails,
+      libraryType: state?.libraryType,
+      collectionId: state?.collectionId,
+      numberOfItems: state?.numberOfItems,
+      currentSeasonNumber: state?.currentSeasonNumber,
+      focusEpisodeId: state?.focusEpisodeId,
+    };
+  }
+  const held: HeldDetails = kind || transitioning ? heldRef.current : {};
+  const isSeries = held.kind === 'series';
+  const libraryType = held.libraryType ?? (isSeries ? LibraryTypes.SHOWS : LibraryTypes.MOVIES);
+  /** What the info shows: the details, from the moment they are asked for until the home is back. */
+  const source = mode === 'details' || transitioning ? 'details' : 'home';
+  const isFlipping = transitioning || lastMode !== mode;
+
+  const home = useHomeModel(mode === 'home');
+  const movieModel = useMovieModel(isSeries ? undefined : held.id, held.cachedDetails);
+  const seriesModel = useSeriesModel(isSeries ? held.id : undefined, {
+    details: held.cachedDetails,
+    numberOfItems: held.numberOfItems,
+    currentSeasonNumber: held.currentSeasonNumber,
+    focusedEpisodeId: held.focusEpisodeId,
+  });
+  const { movie } = movieModel;
+  const { series, selectedSeason, selectedEpisode } = seriesModel;
+  const item = isSeries ? series : movie;
+  const isLoading = isSeries ? seriesModel.isLoading : movieModel.isLoading;
+
+  const detailsImage = isSeries
+    ? selectedSeason?.backgroundSrc || held.cachedDetails?.backgroundSrc || series?.coverSrc
+    : (held.cachedDetails?.backgroundSrc ?? movie?.backgroundSrc ?? movie?.coverSrc);
+
+  // The list of the home waits (hidden) while the details are on screen, and comes back before it
+  const isListMounted = mode === 'home' || transitioning;
+  const [isListShown, setIsListShown] = useState(mode === 'home' && !transitioning);
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => setIsListShown(mode === 'home'));
+    return () => window.cancelAnimationFrame(frame);
+  }, [mode]);
+
+  // The info rests above what is at the bottom of the scene: the list of the home, the episodes
+  // of a series or just the edge of the screen. It moves between them by its own bottom padding
+  const [listHeight, listRef] = useMeasuredHeight();
+  const [episodesHeight, episodesRef] = useMeasuredHeight();
+  const isEpisodesMounted = source === 'details' && isSeries && !seriesModel.isDescriptionExpanded;
+  let infoBottom = '4dvh';
+  if (mode === 'home') infoBottom = `calc(${listHeight}px + ${INFO_GAP})`;
+  else if (isSeries) infoBottom = `calc(${episodesHeight}px + ${INFO_GAP})`;
+
+  // Focus: the play button or the episode of the details, or the card the user opened
+  const selectedEpisodeId = selectedEpisode?.id;
+  const { focusSelectedCard } = home;
+  useEffect(() => {
+    if (transitioning) return;
+    const frame = window.requestAnimationFrame(() => {
+      if (mode === 'home') focusSelectedCard();
+      else if (isSeries) setFocus(selectedEpisodeId ?? NavigationFocusKeys.details.playButton);
+      else setFocus(NavigationFocusKeys.details.playButton);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [mode, transitioning, isSeries, selectedEpisodeId, focusSelectedCard]);
+
+  if (mode === 'home' && home.isLoading) {
+    return <Loading />;
+  }
+
+  if (mode === 'home' && (!home.continueWatching || home.continueWatching.length === 0)) {
+    return (
+      <Page justify="center" align="center">
+        <Title>No tienes contenido en progreso</Title>
+        <Subtitle>Empieza a ver algo para que aparezca aquí</Subtitle>
+      </Page>
+    );
+  }
+
+  if (mode === 'details' && !isLoading && !item && !transitioning) {
+    return <span>{isSeries ? 'Series not found' : 'Movie not found'}</span>;
+  }
+
+  // What the info shows and does, for each kind of title
+  let titleInfo: DetailsInfoProps;
+  if (isSeries) {
+    const episodeVideo = seriesModel.episodeForTrackInfo?.video;
+    titleInfo = {
+      details: held.cachedDetails,
+      subtitle: selectedEpisode?.name,
+      isExpandedImageLandscape: true,
+      expandedTitle: selectedEpisode?.name ?? held.cachedDetails?.title,
+      expandedImageSrc: selectedEpisode?.video.imgSrc ?? selectedSeason?.backgroundSrc,
+      cast: series?.cast,
+      video: episodeVideo,
+      downloadKeys: selectedEpisode?.video?.id ? [videoKey(selectedEpisode.video.id)] : undefined,
+      credits: [
+        { labelKey: 'directedBy', names: selectedEpisode?.directedBy },
+        { labelKey: 'writtenBy', names: selectedEpisode?.writtenBy },
+        { labelKey: 'musicBy', names: series?.musicComposer },
+        { labelKey: 'studios', names: series?.productionStudios },
+        { labelKey: 'createdBy', names: series?.creator },
+      ],
+      onDescriptionExpandedChange: seriesModel.setIsDescriptionExpanded,
+      infoItems: selectedEpisode ? seriesModel.infoItems : undefined,
+      durationInfo: seriesModel.episodeProgress?.duration,
+      timeWatchedInfo: seriesModel.episodeProgress?.timeWatched,
+      videoInfo: episodeVideo?.videoTracks?.[0]?.displayTitle,
+      audioInfo: seriesModel.episodeAudioInfo,
+      subtitleInfo: seriesModel.episodeSubtitleInfo,
+      handlePlay: seriesModel.handlePlay,
+      handlePlayFromStart: seriesModel.handlePlayFromStart,
+      handleMarkWatched: seriesModel.handleMarkWatched,
+      handleToggleHideThumbnails: seriesModel.handleToggleHideThumbnails,
+      moreInfoRequest: seriesModel.moreInfoRequest,
+      handleMoreOptions: () => seriesModel.setIsOptionsOpen(true),
+      customDescription: selectedEpisode?.overview,
+    };
+  } else {
+    const progress = movieModel.progress;
+    titleInfo = {
+      details: held.cachedDetails,
+      subtitle:
+        movie?.videos && movie.videos.length > 1 ? movieModel.selectedVideo?.title : undefined,
+      expandedImageSrc: held.cachedDetails?.coverSrc ?? movie?.coverSrc,
+      expandedTitle: held.cachedDetails?.title ?? movie?.name,
+      cast: movie?.cast,
+      video: movieModel.effectiveVideo ?? undefined,
+      downloadKeys: movieModel.selectedVideo ? [videoKey(movieModel.selectedVideo.id)] : undefined,
+      credits: [
+        { labelKey: 'directedBy', names: movie?.directedBy },
+        { labelKey: 'writtenBy', names: movie?.writtenBy },
+        { labelKey: 'musicBy', names: movie?.musicComposer },
+        { labelKey: 'studios', names: movie?.productionStudios },
+        { labelKey: 'createdBy', names: movie?.creator },
+      ],
+      infoItems: movieModel.infoItems,
+      durationInfo: progress?.duration,
+      timeWatchedInfo: progress?.timeWatched,
+      audioInfo: movieModel.audioInfo,
+      subtitleInfo: movieModel.subtitleInfo,
+      videoInfo: movieModel.effectiveVideo?.videoTracks?.[0]?.displayTitle,
+      mediaFormatBadges: movieModel.mediaFormatBadges,
+      handlePlay: movieModel.handlePlay,
+      handlePlayFromStart: movieModel.handlePlayFromStart,
+      handleMarkWatched: movieModel.handleMarkWatched,
+      moreInfoRequest: movieModel.moreInfoRequest,
+      handleMoreOptions: () => movieModel.setIsOptionsOpen(true),
+    };
+  }
+
+  const isBackgroundVideoVisible = isSeries
+    ? seriesModel.isBackgroundVideoVisible
+    : movieModel.isBackgroundVideoVisible;
+  const setBackgroundVideoVisible = isSeries
+    ? seriesModel.setIsBackgroundVideoVisible
+    : movieModel.setIsBackgroundVideoVisible;
+  const playbackIds = isSeries ? [selectedSeason?.id, series?.id] : [movie?.id];
+  const collectionId =
+    source === 'details' ? (held.collectionId ?? item?.collectionId ?? undefined) : undefined;
+
+  return (
+    <DetailsWithRelatedContent
+      collectionId={collectionId}
+      currentItemId={item?.id}
+      currentItemType={isSeries ? 'series' : 'movie'}
+      libraryType={libraryType}
+      isFocusBoundary={mode === 'details'}
+      background={
+        <SceneBackdrop
+          mode={mode}
+          source={source}
+          flipping={isFlipping}
+          titleId={held.id}
+          detailsImage={detailsImage}
+          isVideoShown={isBackgroundVideoVisible}
+        >
+          <ScenePlayback show={mode === 'details'}>
+            {!!item?.id && (
+              // One per title: another one must not inherit what the last one was doing
+              <DetailsBackgroundPlayback
+                key={item.id}
+                audioLocalIds={playbackIds}
+                videoLocalIds={playbackIds}
+                wideVideoScreenFraction={isSeries ? undefined : 2.5 / 3}
+                onVideoVisibilityChange={setBackgroundVideoVisible}
+              />
+            )}
+          </ScenePlayback>
+        </SceneBackdrop>
+      }
+    >
+      <Page justify="end" padding="0" fullScreen>
+        <SceneInfo
+          mode={mode}
+          source={source}
+          transitioning={transitioning}
+          isSeries={isSeries}
+          titleId={held.id}
+          titleInfo={titleInfo}
+          isWatched={isSeries ? seriesModel.isWatched : movieModel.isWatched}
+          hideUnwatchedThumbnails={isSeries ? seriesModel.hideUnwatchedThumbnails : undefined}
+          infoBottom={infoBottom}
+        />
+      </Page>
+
+      {isListMounted && home.continueWatching && (
+        <div ref={listRef} className="absolute bottom-0 left-0 z-10 w-full">
+          <ContinueWatchingContent continueWatching={home.continueWatching} hidden={!isListShown} />
+        </div>
+      )}
+
+      {isEpisodesMounted && (
+        <SceneLift shown={mode === 'details'} instant={!transitioning} blockRef={episodesRef}>
+          <EpisodesList
+            selectedSeason={selectedSeason}
+            selectedEpisode={selectedEpisode}
+            selectEpisode={seriesModel.handleSelectEpisode}
+            isRestoringFocus={seriesModel.isRestoringEpisodeFocus}
+            isLoading={seriesModel.isLoading || !selectedSeason}
+            skeletonCount={held.numberOfItems ?? MAX_SKELETON_COUNT}
+            hideUnwatchedThumbnails={seriesModel.hideUnwatchedThumbnails}
+            seasonBackgroundSrc={selectedSeason?.backgroundSrc}
+            opensRelatedOnDown={(series?.seasons?.length ?? 0) <= 1}
+          />
+          <SeasonSelector
+            seasons={series?.seasons ?? []}
+            onSelectSeason={(season) => {
+              seriesModel.setSeasonForNavigation(seriesModel.navigationKey, season.id);
+              seriesModel.dispatchSelection({ type: 'set-season', season });
+            }}
+            selectedSeasonId={selectedSeason?.id}
+          />
+        </SceneLift>
+      )}
+
+      {!isSeries && movieModel.isOptionsOpen && (
+        <DetailsOptionsMenu
+          title={held.cachedDetails?.title ?? movie?.name}
+          video={movieModel.effectiveVideo}
+          preferences={{
+            preferAudioLan: movieModel.library?.preferAudioLan ?? '',
+            preferSubLan: movieModel.library?.preferSubLan ?? '',
+            subsMode: movieModel.library?.subsMode ?? 'autoSubs',
+          }}
+          actions={movieActions(movie, movieModel.effectiveVideo).map(({ label, run }) => ({
+            label,
+            run: async () => run(),
+          }))}
+          onShowMoreInfo={() => movieModel.setMoreInfoRequest((request) => request + 1)}
+          onVideoChange={(video) =>
+            movieModel.setResolvedVideoData((prev) => new Map(prev).set(video.id, video))
+          }
+          onClose={() => movieModel.setIsOptionsOpen(false)}
+        />
+      )}
+
+      {isSeries && seriesModel.isOptionsOpen && (
+        <DetailsOptionsMenu
+          title={selectedEpisode?.name}
+          video={seriesModel.episodeForTrackInfo?.video}
+          preferences={{
+            preferAudioLan: seriesModel.trackPreferences.preferAudioLan ?? '',
+            preferSubLan: seriesModel.trackPreferences.preferSubLan ?? '',
+            subsMode: seriesModel.trackPreferences.subsMode ?? 'autoSubs',
+          }}
+          actions={[
+            {
+              label: translate('markSeasonWatched'),
+              run: () => seriesModel.refreshAfterMarking(seriesModel.markSeasonWatched),
+            },
+            {
+              label: translate('markSeriesWatched'),
+              run: () => seriesModel.refreshAfterMarking(seriesModel.markSeriesWatched),
+            },
+            ...seriesActions(series, selectedSeason ?? undefined, selectedEpisode ?? undefined).map(
+              ({ label, run }) => ({ label, run: async () => run() }),
+            ),
+          ]}
+          onShowMoreInfo={() => seriesModel.setMoreInfoRequest((request) => request + 1)}
+          onVideoChange={(video) =>
+            seriesModel.setResolvedVideoData((prev) => new Map(prev).set(video.id, video))
+          }
+          onClose={() => seriesModel.setIsOptionsOpen(false)}
+        />
+      )}
+
+      {mode === 'home' && (
+        <AppAlertDialog
+          open={home.isExitDialogOpen}
+          title="¿Quieres salir de Seerial?"
+          primaryAction={{ label: 'Salir', onPress: home.confirmExit }}
+          secondaryAction={{ label: 'Cancelar', onPress: home.cancelExit }}
+        />
+      )}
+
+      {/* Nothing can be clicked while the page changes */}
+      {transitioning && <div className="fixed inset-0 z-[9999]" />}
+    </DetailsWithRelatedContent>
+  );
+}
+
+export default TitleScene;

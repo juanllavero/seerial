@@ -115,11 +115,11 @@ const MORE_OPTIONS_KEY = 'album-more-options';
 interface AlbumMoreOptionsProps {
   album: Album;
   isPlaylist: boolean;
-  /** Opens the related content: this is the last button of the row */
-  onRight?: () => void;
+  /** Opens the related content: the buttons are the last thing on the screen (no songs) */
+  onDown?: () => void;
 }
 
-function AlbumMoreOptions({ album, isPlaylist, onRight }: AlbumMoreOptionsProps) {
+function AlbumMoreOptions({ album, isPlaylist, onDown }: AlbumMoreOptionsProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
 
@@ -131,8 +131,8 @@ function AlbumMoreOptions({ album, isPlaylist, onRight }: AlbumMoreOptionsProps)
         icon={<Ellipsis size={'3dvh'} />}
         onClick={() => setOpen(true)}
         onArrowPress={(direction) => {
-          if (direction === 'right' && onRight) {
-            onRight();
+          if (direction === 'down' && onDown) {
+            onDown();
             return false;
           }
           return true;
@@ -265,7 +265,7 @@ function AlbumDetailsContent({
               <AlbumMoreOptions
                 album={album}
                 isPlaylist={!!keepSongOrder}
-                onRight={hasRelatedContent ? navigateToRelated : undefined}
+                onDown={hasRelatedContent && !album.songs?.length ? navigateToRelated : undefined}
               />
             )}
           </FlexBox>

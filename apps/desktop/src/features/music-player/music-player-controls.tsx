@@ -387,54 +387,54 @@ function MusicPlayerControlsContent({
                 </NavigationButton>
               )}
               {!isLyricsOptionsButtonDisabled && !!hasLyrics && (
-              <div className="relative">
-                <NavigationButton
-                  customKey={NavigationFocusKeys.player.lyricsOptionsButton}
-                  title={t('lyricsOptions')}
-                  hideText
-                  selected={isLyricsOptionsOpen}
-                  onClick={() => {
-                    setIsLyricsOptionsOpen((currentValue) => !currentValue);
-                  }}
-                >
-                  <Languages size={'2dvh'} />
-                </NavigationButton>
+                <div className="relative">
+                  <NavigationButton
+                    customKey={NavigationFocusKeys.player.lyricsOptionsButton}
+                    title={t('lyricsOptions')}
+                    hideText
+                    selected={isLyricsOptionsOpen}
+                    onClick={() => {
+                      setIsLyricsOptionsOpen((currentValue) => !currentValue);
+                    }}
+                  >
+                    <Languages size={'2dvh'} />
+                  </NavigationButton>
 
-                <AnimatePresence initial={false}>
-                  {isLyricsOptionsOpen && (
-                    <m.div
-                      key="lyrics-options-menu"
-                      initial={{ opacity: 0, y: 16 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: 16 }}
-                      transition={{ duration: 0.18, ease: 'easeOut' }}
-                      className="absolute bottom-[calc(100%+1.4vh)] left-1/2 z-40 -translate-x-1/2"
-                    >
-                      <LyricsOptionsMenu
-                        open={isLyricsOptionsOpen}
-                        triggerFocusKey={NavigationFocusKeys.player.lyricsOptionsButton}
-                        pronunciationOption={{
-                          label: t('lyricsPronunciation'),
-                          available: hasPronunciation,
-                          selected: showPronunciation,
-                        }}
-                        translationOption={{
-                          label: t('lyricsTranslation'),
-                          available: hasTranslation,
-                          selected: showTranslation,
-                        }}
-                        onTogglePronunciation={() => {
-                          setShowPronunciation((currentValue) => !currentValue);
-                        }}
-                        onToggleTranslation={() => {
-                          setShowTranslation(!showTranslation);
-                        }}
-                        onClose={() => closeLyricsOptions()}
-                      />
-                    </m.div>
-                  )}
-                </AnimatePresence>
-              </div>
+                  <AnimatePresence initial={false}>
+                    {isLyricsOptionsOpen && (
+                      <m.div
+                        key="lyrics-options-menu"
+                        initial={{ opacity: 0, y: 16 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: 16 }}
+                        transition={{ duration: 0.18, ease: 'easeOut' }}
+                        className="absolute bottom-[calc(100%+1.4vh)] left-1/2 z-40 -translate-x-1/2"
+                      >
+                        <LyricsOptionsMenu
+                          open={isLyricsOptionsOpen}
+                          triggerFocusKey={NavigationFocusKeys.player.lyricsOptionsButton}
+                          pronunciationOption={{
+                            label: t('lyricsPronunciation'),
+                            available: hasPronunciation,
+                            selected: showPronunciation,
+                          }}
+                          translationOption={{
+                            label: t('lyricsTranslation'),
+                            available: hasTranslation,
+                            selected: showTranslation,
+                          }}
+                          onTogglePronunciation={() => {
+                            setShowPronunciation((currentValue) => !currentValue);
+                          }}
+                          onToggleTranslation={() => {
+                            setShowTranslation(!showTranslation);
+                          }}
+                          onClose={() => closeLyricsOptions()}
+                        />
+                      </m.div>
+                    )}
+                  </AnimatePresence>
+                </div>
               )}
 
               <NavigationButton

@@ -61,7 +61,7 @@ function SongCard({
             }
           : onNavigateToRelated
             ? (direction) => {
-                if (direction === 'right') {
+                if (direction === 'down') {
                   onNavigateToRelated();
                   return false;
                 }

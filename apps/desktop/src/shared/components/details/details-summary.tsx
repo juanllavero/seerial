@@ -1,10 +1,10 @@
 import type { DetailsData, MediaFormatBadge } from '@seerial/domain';
 import { useCallback, useState } from 'react';
-import { useRelatedContent } from '@/features/details';
 import DownloadBadge from '@/features/downloads/components/download-badge';
 import { NavigationButton } from '@/shared/components/navigation';
 import FlexBox from '@/shared/components/ui/flex-box';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
+import { TransitionReveal } from '@/shared/transitions/scene-reveal';
 import Tertiary from '../text/tertiary';
 import DetailsRating from './details-rating';
 import DetailsWatchProgressBadge from './details-watch-progress-badge';
@@ -36,25 +36,14 @@ function DetailsSummary({
   descriptionMaxWidth = '50dvh',
 }: DetailsSummaryProps) {
   const [descriptionFocused, setDescriptionFocused] = useState(false);
-  const { navigateToRelated, hasRelatedContent } = useRelatedContent();
 
-  // Nothing is above the description: "up" stays; "right" opens the related content like the
-  // last action button does (without these the focus jumped to hidden elements)
-  const handleDescriptionArrow = useCallback(
-    (direction: string) => {
-      if (direction === 'up') return false;
-      if (direction === 'right') {
-        if (hasRelatedContent) navigateToRelated();
-        return false;
-      }
-      return true;
-    },
-    [hasRelatedContent, navigateToRelated],
-  );
+  // Nothing is above the description: "up" stays
+  const handleDescriptionArrow = useCallback((direction: string) => direction !== 'up', []);
   const hasWatchProgress =
     durationInfo !== undefined && timeWatchedInfo !== undefined && durationInfo > 0;
 
   const descriptionText = customDescription || details?.description;
+  const hasRating = (!!details?.imdbScore && details.imdbScore !== -1) || !!details?.score;
 
   return (
     <FlexBox gap={0.6} direction="column">
@@ -79,7 +68,12 @@ function DetailsSummary({
         </FlexBox>
       ) : null}
 
-      <DetailsRating details={details} />
+      {hasRating ? (
+        // The gap of the column goes with it while it is collapsed
+        <TransitionReveal collapsedMargin="-0.6rem">
+          <DetailsRating details={details} />
+        </TransitionReveal>
+      ) : null}
 
       {details?.genres && (
         <Tertiary className="text-[1.7vh]!" style={{ color: 'var(--text-secondary)' }}>

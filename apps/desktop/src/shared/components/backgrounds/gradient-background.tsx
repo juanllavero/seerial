@@ -18,6 +18,10 @@ interface ImageColorsResponse {
   };
 }
 
+// Shared by every instance: a background that replaces another one (page changes) starts with the
+// gradient already there instead of an empty frame
+const gradientCache: Record<string, string> = {};
+
 const GRADIENT_TRANSITION_MS = 700;
 // How long to wait after a source change before starting the crossfade.
 // Prevents the gradient from updating while quickly navigating between cards.
@@ -47,12 +51,14 @@ const GradientBackground = ({
   const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
 
   // Layer A: committed gradient, always visible as the base
-  const [committedGradient, setCommittedGradient] = useState('');
+  const [committedGradient, setCommittedGradient] = useState(
+    () => gradientCache[getImageColorsSourceKey(buildImageColorsParams(imageSrc))] ?? '',
+  );
   // Layer B: incoming gradient, fades in on top of A
   const [incomingGradient, setIncomingGradient] = useState('');
   const [incomingVisible, setIncomingVisible] = useState(false);
 
-  const gradientCacheRef = useRef<Record<string, string>>({});
+  const gradientCacheRef = useRef(gradientCache);
   const rafRef = useRef<number | null>(null);
   const delayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 

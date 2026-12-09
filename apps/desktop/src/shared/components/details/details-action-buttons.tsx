@@ -15,6 +15,8 @@ interface DetailsActionButtonsProps {
   timeWatchedInfo?: number;
   isWatched?: boolean;
   hideUnwatchedThumbnails?: boolean;
+  /** Nothing is below the buttons: going down from them opens the related content. */
+  opensRelatedOnDown?: boolean;
 }
 
 function DetailsActionButtons({
@@ -26,12 +28,25 @@ function DetailsActionButtons({
   timeWatchedInfo,
   isWatched,
   hideUnwatchedThumbnails,
+  opensRelatedOnDown = false,
 }: DetailsActionButtonsProps) {
   const { t } = useTranslation();
   const { navigateToRelated, hasRelatedContent } = useRelatedContent();
+  const handleArrow =
+    opensRelatedOnDown && hasRelatedContent
+      ? (direction: string) => {
+          if (direction === 'down') {
+            navigateToRelated();
+            return false;
+          }
+          return true;
+        }
+      : undefined;
+
   return (
     <FlexBox gap={1}>
       <NavigationButton
+        onArrowPress={handleArrow}
         customKey={NavigationFocusKeys.details.playButton}
         text={timeWatchedInfo ? t('continueButton') : t('playButton')}
         icon={<PlayIcon size={'3dvh'} fill="currentColor" stroke="currentColor" />}
@@ -41,6 +56,7 @@ function DetailsActionButtons({
       />
       {!!handlePlayFromStart && timeWatchedInfo !== undefined && timeWatchedInfo > 0 && (
         <NavigationButton
+          onArrowPress={handleArrow}
           customKey={NavigationFocusKeys.details.playFromStartButton}
           text={t('playFromStart')}
           icon={<RotateCcw size={'3dvh'} stroke="currentColor" />}
@@ -50,6 +66,7 @@ function DetailsActionButtons({
         />
       )}
       <NavigationButton
+        onArrowPress={handleArrow}
         customKey={NavigationFocusKeys.details.markWatchedButton}
         text={isWatched ? t('markAsUnwatched') : t('markAsWatched')}
         icon={isWatched ? <UnmarkWatchedIcon size="3.5dvh" /> : <MarkWatchedIcon size="3.5dvh" />}
@@ -59,6 +76,7 @@ function DetailsActionButtons({
       />
       {handleToggleHideThumbnails && (
         <NavigationButton
+          onArrowPress={handleArrow}
           customKey={NavigationFocusKeys.details.hideThumbnailsButton}
           text={hideUnwatchedThumbnails ? t('showCovers') : t('hideCovers')}
           icon={
@@ -74,21 +92,11 @@ function DetailsActionButtons({
         />
       )}
       <NavigationButton
+        onArrowPress={handleArrow}
         customKey={NavigationFocusKeys.details.optionsButton}
         text={t('moreButton')}
         icon={<Ellipsis size={'3dvh'} />}
         onClick={handleMoreOptions}
-        onArrowPress={
-          hasRelatedContent
-            ? (direction) => {
-                if (direction === 'right') {
-                  navigateToRelated();
-                  return false;
-                }
-                return true;
-              }
-            : undefined
-        }
         hideText
         animateText
       />

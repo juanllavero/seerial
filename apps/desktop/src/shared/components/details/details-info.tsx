@@ -6,6 +6,7 @@ import FlexBox from '@/shared/components/ui/flex-box';
 import Image from '@/shared/components/ui/image';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
+import { TransitionReveal } from '@/shared/transitions/scene-reveal';
 import ListTitle from '../text/list-title';
 import Subtitle from '../text/subtitle';
 import Tertiary from '../text/tertiary';
@@ -51,8 +52,14 @@ function DetailsInfo({
   onDescriptionExpandedChange,
   moreInfoRequest = 0,
 }: DetailsInfoProps) {
-  const { isWatched, hideUnwatchedThumbnails, hideButtons, logoHeight, descriptionMaxWidth } =
-    displayOptions ?? {};
+  const {
+    isWatched,
+    hideUnwatchedThumbnails,
+    hideButtons,
+    logoHeight,
+    descriptionMaxWidth,
+    opensRelatedOnDown,
+  } = displayOptions ?? {};
   const { enableKeyboardBack = true, disableInitialFocus = false } = behaviorOptions ?? {};
 
   const { t } = useTranslation();
@@ -236,7 +243,14 @@ function DetailsInfo({
   }
 
   return (
-    <FlexBox direction="column" justify="end" width={'100%'} className="z-50" padding="0 4rem">
+    <FlexBox
+      data-details-info
+      direction="column"
+      justify="end"
+      width={'100%'}
+      className="z-50"
+      padding="0 4rem"
+    >
       <DetailsHeader details={details} subtitle={subtitle} logoHeight={logoHeight} />
       <DetailsSummary
         details={details}
@@ -252,32 +266,35 @@ function DetailsInfo({
       />
 
       {!hideButtons && (
-        <FlexBox
-          className="flex-row"
-          width={'100%'}
-          justify="space-between"
-          align="center"
-          css={{
-            paddingTop: 50,
-            gap: 10,
-          }}
-        >
-          <DetailsActionButtons
-            handlePlay={handlePlay}
-            handlePlayFromStart={handlePlayFromStart}
-            handleMoreOptions={handleMoreOptions}
-            handleMarkWatched={handleMarkWatched}
-            handleToggleHideThumbnails={handleToggleHideThumbnails}
-            timeWatchedInfo={timeWatchedInfo}
-            isWatched={isWatched}
-            hideUnwatchedThumbnails={hideUnwatchedThumbnails}
-          />
-          <DetailsTechnicalInfo
-            videoInfo={videoInfo}
-            audioInfo={audioInfo}
-            subtitleInfo={subtitleInfo}
-          />
-        </FlexBox>
+        <TransitionReveal fullWidth>
+          <FlexBox
+            className="flex-row"
+            width={'100%'}
+            justify="space-between"
+            align="center"
+            css={{
+              paddingTop: 50,
+              gap: 10,
+            }}
+          >
+            <DetailsActionButtons
+              handlePlay={handlePlay}
+              handlePlayFromStart={handlePlayFromStart}
+              handleMoreOptions={handleMoreOptions}
+              handleMarkWatched={handleMarkWatched}
+              handleToggleHideThumbnails={handleToggleHideThumbnails}
+              timeWatchedInfo={timeWatchedInfo}
+              isWatched={isWatched}
+              hideUnwatchedThumbnails={hideUnwatchedThumbnails}
+              opensRelatedOnDown={opensRelatedOnDown}
+            />
+            <DetailsTechnicalInfo
+              videoInfo={videoInfo}
+              audioInfo={audioInfo}
+              subtitleInfo={subtitleInfo}
+            />
+          </FlexBox>
+        </TransitionReveal>
       )}
     </FlexBox>
   );

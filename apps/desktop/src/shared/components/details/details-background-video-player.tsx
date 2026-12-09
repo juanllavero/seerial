@@ -70,6 +70,12 @@ function DetailsBackgroundVideoPlayer({
   // File of the video on screen: another season (localId) with the same file keeps playing it
   const currentFileRef = useRef<string | null>(null);
 
+  // Gone (another title, or the page is leaving) while visible: whoever hides the image behind it
+  // must be told, or the image would never come back
+  const onVisibilityChangeRef = useRef(onVisibilityChange);
+  onVisibilityChangeRef.current = onVisibilityChange;
+  useEffect(() => () => onVisibilityChangeRef.current?.(false), []);
+
   const clearRevealTimer = useCallback(() => {
     if (revealTimerRef.current !== null) {
       window.clearTimeout(revealTimerRef.current);

@@ -1,11 +1,10 @@
 import { getCurrentFocusKey, setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import type { ItemType, LibraryType } from '@seerial/domain';
-import { AnimatePresence, domAnimation, LazyMotion, m } from 'framer-motion';
+import { domAnimation, LazyMotion, m } from 'framer-motion';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigationType } from 'react-router';
 import { NavigationContainer } from '@/shared/components/navigation';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
-import ChevronIndicator from './chevron-indicator';
 import RelatedContentContext from './related-content-context';
 import RelatedContentPage from './related-content-page';
 
@@ -16,6 +15,8 @@ interface DetailsWithRelatedContentProps {
   currentItemId?: string;
   currentItemType?: ItemType;
   libraryType?: LibraryType;
+  /** The details keep the arrows inside; the scene lets them out while it shows the home. */
+  isFocusBoundary?: boolean;
 }
 
 const slideTransition = {
@@ -37,6 +38,7 @@ function DetailsWithRelatedContent({
   currentItemId,
   currentItemType,
   libraryType,
+  isFocusBoundary = true,
 }: DetailsWithRelatedContentProps) {
   const navigationType = useNavigationType();
   const [isRelatedVisible, setIsRelatedVisible] = useState(false);
@@ -85,7 +87,7 @@ function DetailsWithRelatedContent({
     hasRelatedContent,
   };
 
-  // Both halves are always mounted (the related page waits off-screen to slide in). Each one is a
+  // Both halves are always mounted (the related page waits below the screen to slide up). Each one is a
   // focus boundary and only the visible one is focusable: otherwise the arrows jumped to elements
   // of the hidden half and the focus seemed lost.
   return (
@@ -95,25 +97,22 @@ function DetailsWithRelatedContent({
           {background}
           <m.div
             className="absolute inset-0 w-full h-full z-10"
-            animate={{ x: isRelatedVisible ? '-100%' : '0%' }}
+            animate={{ y: isRelatedVisible ? '-100%' : '0%' }}
             transition={slideTransition}
           >
             <NavigationContainer
               className="h-full w-full"
               customFocusKey="details-main"
-              isFocusBoundary
+              isFocusBoundary={isFocusBoundary}
               focusable={!isRelatedVisible}
             >
               {children}
             </NavigationContainer>
-            <AnimatePresence>
-              {hasRelatedContent && !isRelatedVisible && <ChevronIndicator />}
-            </AnimatePresence>
           </m.div>
 
           <m.div
-            className="absolute top-0 left-full w-full h-full z-10"
-            animate={{ x: isRelatedVisible ? '-100%' : '0%' }}
+            className="absolute top-full left-0 w-full h-full z-10"
+            animate={{ y: isRelatedVisible ? '-100%' : '0%' }}
             transition={slideTransition}
           >
             {hasRelatedContent && (

@@ -17,7 +17,8 @@ interface RelatedSongsSectionProps {
   songs: Song[];
   focusedElementId?: string;
   onSongFocus?: (songId: string) => void;
-  onArrowPress?: (direction: string) => boolean | undefined;
+  /** `index` is the position of the song in the list. */
+  onArrowPress?: (direction: string, index: number) => boolean | undefined;
 }
 
 function RelatedSongsSection({
@@ -70,7 +71,7 @@ function RelatedSongsSection({
         focusedElementId={focusedElementId}
         isRestoringFocus={false}
       >
-        {songsWithAlbum.map((song) => {
+        {songsWithAlbum.map((song, index) => {
           const queue = queueByAlbumId.get(song.album.id) ?? [song];
           const isCurrent = currentSong?.id === song.id;
 
@@ -81,7 +82,9 @@ function RelatedSongsSection({
               className="shrink-0 justify-start rounded-xl! py-8! px-12!"
               onClick={() => setPlaybackContext(song, song.album, queue)}
               onFocus={() => onSongFocus?.(song.id ?? '')}
-              onArrowPress={onArrowPress}
+              onArrowPress={
+                onArrowPress ? (direction) => onArrowPress(direction, index) : undefined
+              }
             >
               <FlexBox direction="column" gap={0.2} width="100%" className="overflow-hidden">
                 <FlexBox gap={1} align="center" width="100%">
