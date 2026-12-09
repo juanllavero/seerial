@@ -6,8 +6,6 @@ export interface UpdateSongDTO {
   atmosMatchGainDb?: number | null;
   loudnessLufs?: number | null;
   volumeGainDb?: number | null;
-  vocalsFileSrc?: string | null;
-  instrumentalFileSrc?: string | null;
   trackNumber?: number;
   discNumber?: number;
   artists?: string[];

@@ -48,14 +48,12 @@ async function createAlbum() {
 }
 
 describe('SongsRepositoryImpl', () => {
-  it('creates songs without album (playlist folders) and stores Atmos and stem files', async () => {
+  it('creates songs without album (playlist folders) and stores the Atmos file', async () => {
     const created = await repo.create({
       fileSrc: '/music/Playlists/2000s/song.m4a',
       title: 'Local song',
       hasDolbyAtmos: true,
       atmosFileSrc: '/music/Playlists/2000s/song.atmos.m4a',
-      vocalsFileSrc: '/music/Playlists/2000s/song.vocals.flac',
-      instrumentalFileSrc: null,
       fileModifiedAt: 1_700_000_000_000,
     });
 
@@ -66,12 +64,10 @@ describe('SongsRepositoryImpl', () => {
     expect(found).toMatchObject({
       hasDolbyAtmos: true,
       atmosFileSrc: '/music/Playlists/2000s/song.atmos.m4a',
-      vocalsFileSrc: '/music/Playlists/2000s/song.vocals.flac',
-      instrumentalFileSrc: null,
       fileModifiedAt: 1_700_000_000_000,
     });
 
-    for (const companion of ['song.atmos.m4a', 'song.vocals.flac']) {
+    for (const companion of ['song.atmos.m4a']) {
       const owner = await repo.findByAnyFilePath(`/music/Playlists/2000s/${companion}`);
       expect(owner?.id).toBe(created!.id);
     }

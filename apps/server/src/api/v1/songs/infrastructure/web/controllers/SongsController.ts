@@ -97,7 +97,7 @@ export class SongsController extends Controller {
     return this.isLoopbackRequest(req) ? normalizedPath : null;
   }
 
-  /** Dolby Atmos versions and karaoke stems are not songs, but belong to one */
+  /** Dolby Atmos versions are not songs, but belong to one */
   private async isCompanionFile(filePath: string, req?: ExpressRequest): Promise<boolean> {
     const getSongByAnyFilePath = (
       useCases as {

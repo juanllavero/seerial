@@ -2519,15 +2519,17 @@
 						"nullable": true,
 						"description": "Gain in dB (zero or negative) that brings the original file down to the loudness of its Dolby\nAtmos version. Atmos is passed through untouched, so only the original can be adjusted.\nNull when there is no Atmos version or it could not be measured."
 					},
-					"vocalsFileSrc": {
-						"type": "string",
+					"loudnessLufs": {
+						"type": "number",
+						"format": "double",
 						"nullable": true,
-						"description": "Vocals stem (`name.vocals.ext`) used for the karaoke mix."
+						"description": "Integrated loudness (LUFS) of a song with no Atmos version, measured for volume normalization."
 					},
-					"instrumentalFileSrc": {
-						"type": "string",
+					"volumeGainDb": {
+						"type": "number",
+						"format": "double",
 						"nullable": true,
-						"description": "Instrumental stem (`name.inst.ext`) used for the karaoke mix."
+						"description": "Gain in dB (zero or negative) that brings a song with no Atmos version to the loudness the\nserver is set to normalize to. Null when normalization is off or the song cannot be adjusted."
 					},
 					"fileModifiedAt": {
 						"type": "number",
@@ -2600,12 +2602,14 @@
 						"format": "double",
 						"nullable": true
 					},
-					"vocalsFileSrc": {
-						"type": "string",
+					"loudnessLufs": {
+						"type": "number",
+						"format": "double",
 						"nullable": true
 					},
-					"instrumentalFileSrc": {
-						"type": "string",
+					"volumeGainDb": {
+						"type": "number",
+						"format": "double",
 						"nullable": true
 					},
 					"trackNumber": {
@@ -3874,6 +3878,10 @@
 					"remainingItems": {
 						"type": "number",
 						"format": "double"
+					},
+					"hasDolbyAtmos": {
+						"type": "boolean",
+						"description": "Albums and music collections: at least one song (or album) is Dolby Atmos."
 					},
 					"analyzingFiles": {
 						"type": "boolean"
@@ -7574,6 +7582,13 @@
 					},
 					"automaticUpdates": {
 						"type": "boolean"
+					},
+					"normalizeMusicVolume": {
+						"type": "boolean"
+					},
+					"musicTargetLufs": {
+						"type": "number",
+						"format": "double"
 					}
 				},
 				"required": [
@@ -7588,7 +7603,9 @@
 					"transcodeBuffer",
 					"transcodePreset",
 					"maxTranscodeProcesses",
-					"automaticUpdates"
+					"automaticUpdates",
+					"normalizeMusicVolume",
+					"musicTargetLufs"
 				],
 				"type": "object",
 				"additionalProperties": false
@@ -7662,6 +7679,13 @@
 					},
 					"automaticUpdates": {
 						"type": "boolean"
+					},
+					"normalizeMusicVolume": {
+						"type": "boolean"
+					},
+					"musicTargetLufs": {
+						"type": "number",
+						"format": "double"
 					}
 				},
 				"type": "object",

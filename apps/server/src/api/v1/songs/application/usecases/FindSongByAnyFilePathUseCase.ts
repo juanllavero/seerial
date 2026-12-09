@@ -1,7 +1,7 @@
 import type { Song } from '../../domain/Song';
 import type { SongsRepositoryPort } from '../ports/SongsRepositoryPort';
 
-/** Finds a song from any of its files: the original, its Dolby Atmos version or its karaoke stems. */
+/** Finds a song from any of its files: the original or its Dolby Atmos version. */
 export class FindSongByAnyFilePathUseCase {
   constructor(private songsRepo: SongsRepositoryPort) {}
 

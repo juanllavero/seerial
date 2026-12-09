@@ -35,7 +35,7 @@ export class SongsRepositoryImpl extends BaseRepository implements SongsReposito
   async findByAnyFilePath(path: string): Promise<Song | null> {
     this.validateData(path, 'Path data');
 
-    for (const field of ['fileSrc', 'atmosFileSrc', 'vocalsFileSrc', 'instrumentalFileSrc']) {
+    for (const field of ['fileSrc', 'atmosFileSrc']) {
       const song = await this.helper.findByField(field, path);
       if (song) return song;
     }
