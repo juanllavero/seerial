@@ -434,14 +434,14 @@ function TitleScene() {
     return () => clearTimeout(timer);
   }, [transitioning]);
   useEffect(() => {
-    setInputLocked(inputBlocked);
+    setInputLocked('title-scene', inputBlocked);
     if (!inputBlocked) return;
     const unlockMs =
       mode === 'home' ? HOME_TRANSITION.unlockToHomeMs : HOME_TRANSITION.unlockToDetailsMs;
     const timer = setTimeout(() => setInputBlocked(false), unlockMs);
     return () => clearTimeout(timer);
   }, [inputBlocked, mode]);
-  useEffect(() => () => setInputLocked(false), []);
+  useEffect(() => () => setInputLocked('title-scene', false), []);
   // Development: how many frames the change of mode loses (see shared/debug/perf)
   useEffect(() => {
     if (transitioning) watchFrames(mode === 'details' ? 'home → details' : 'details → home');

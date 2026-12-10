@@ -21,7 +21,7 @@ import { setInputLocked } from './input-lock';
 export const CARD_TRANSITION = {
   ease: 'cubic-bezier(0.22, 1, 0.36, 1)',
   /** The poster moving between a card and a cover. */
-  moveMs: 560,
+  moveMs: 360,
   /** The poster of a movie or a series growing and dissolving into the page: slower. */
   growMs: 1000,
   /** How much of the way to covering the screen it grows before it is gone (0 to 1). */
@@ -159,14 +159,14 @@ export function finishCardTransition(): void {
     coverHidden: false,
     leaving: false,
   });
-  setInputLocked(false);
+  setInputLocked('card-transition', false);
 }
 
 function start(partial: Partial<CardTransitionState>): void {
   watchFrames(partial.phase === 'returning' ? 'card → back to its card' : 'card → page');
   clearTimeout(failsafeTimer);
   useCardTransition.setState({ ...partial });
-  setInputLocked(true);
+  setInputLocked('card-transition', true);
   failsafeTimer = setTimeout(finishCardTransition, CARD_TRANSITION.failsafeMs);
 }
 

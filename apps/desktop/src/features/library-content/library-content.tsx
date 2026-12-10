@@ -144,7 +144,6 @@ interface LibraryContentProps {
   selectedElement: LibraryItem | null;
   setSelectedElement: (item: LibraryItem) => void;
   scrollMode?: ScrollMode;
-  isRestoringFocus?: boolean;
   /**
    * Persists a new order of the items when they are not the content of a library (playlists).
    * Setting it also enables the reorder mode in music content.
@@ -166,7 +165,6 @@ function LibraryContent({
   selectedElement,
   setSelectedElement,
   scrollMode = 'start',
-  isRestoringFocus = true,
   onReorder,
 }: LibraryContentProps) {
   const { t } = useTranslation();
@@ -213,7 +211,7 @@ function LibraryContent({
 
   const { mutateAsync: reorderItems } = useReorderLibraryItems(libraryId ?? '');
 
-  const { focusedId, rememberFocus } = useGridFocus(content);
+  const { focusedId, isRestoringFocus, rememberFocus } = useGridFocus(content);
   // The card that its poster is coming back to appears when it lands, not rising with the rest
   const [returningCardKey] = useState(() => {
     const { phase, origin } = useCardTransition.getState();

@@ -344,7 +344,7 @@ html.cursor-idle * {
 	}
 }
 
-/* Opening of the music player while the receiver warms up (see utils/music-intro.ts) */
+/* Opening of the music player (see utils/music-intro.ts) */
 .music-intro-bg {
 	animation: music-intro-bg 2.4s cubic-bezier(0.22, 1, 0.36, 1) both;
 	will-change: transform, opacity;

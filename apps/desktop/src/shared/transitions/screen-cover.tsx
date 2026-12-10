@@ -33,7 +33,7 @@ export function coverScreen(): Promise<void> {
   clearTimeout(failsafeTimer);
   if (prefersReducedMotion()) return Promise.resolve();
 
-  setInputLocked(true);
+  setInputLocked('screen-cover', true);
   watchFrames('player (black in and out)', 2200);
   useScreenCover.setState({ covered: true, ms: COVER_MS });
   failsafeTimer = setTimeout(() => revealScreen(0), FAILSAFE_MS);
@@ -46,7 +46,7 @@ export function revealScreen(delayMs: number): void {
   revealTimer = setTimeout(() => {
     clearTimeout(failsafeTimer);
     useScreenCover.setState({ covered: false, ms: REVEAL_MS });
-    setTimeout(() => setInputLocked(false), REVEAL_MS);
+    setTimeout(() => setInputLocked('screen-cover', false), REVEAL_MS);
   }, delayMs);
 }
 

@@ -28,6 +28,10 @@ export function useGridFocus(content: { id: string }[] | undefined) {
     navigationType === 'POP' ? focusByRoute.get(route) : undefined,
   );
   const focusedIdRef = useRef(focusedId);
+  // True while the grid only places the focus it starts with, which must jump there at once. It
+  // changes in the same render as the first move of the user, so that move is already animated
+  const [isRestoringFocus, setIsRestoringFocus] = useState(true);
+  const startIdRef = useRef(focusedId);
   const restoringIdRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
@@ -37,6 +41,7 @@ export function useGridFocus(content: { id: string }[] | undefined) {
     const targetId = content.some((item) => item.id === savedId) ? savedId : content[0].id;
     if (!targetId) return;
     restoringIdRef.current = targetId;
+    startIdRef.current = targetId;
 
     const timers = RESTORE_CHECKS_MS.map((delay) =>
       window.setTimeout(() => {
@@ -64,10 +69,11 @@ export function useGridFocus(content: { id: string }[] | undefined) {
       focusedIdRef.current = id;
       focusByRoute.set(route, id);
       setFocusedId(id);
+      if (id !== startIdRef.current) setIsRestoringFocus(false);
       return true;
     },
     [route],
   );
 
-  return { focusedId, rememberFocus };
+  return { focusedId, isRestoringFocus, rememberFocus };
 }
