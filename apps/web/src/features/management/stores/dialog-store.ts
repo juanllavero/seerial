@@ -6,7 +6,8 @@ export type DialogPayloads = {
   library: { id?: string }; // undefined = add, string = edit
 
   // Edit dialogs — id obligatorio
-  collection: { id: string };
+  /** `type`: the library type it is opened from, as music collections have their own poster */
+  collection: { id: string; type?: string };
   movie: { id: string };
   series: { id: string };
   season: { id: string };

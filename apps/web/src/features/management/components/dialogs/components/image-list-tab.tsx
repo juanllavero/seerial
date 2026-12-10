@@ -21,6 +21,8 @@ interface ArtworkTarget {
   owner: 'movie' | 'series' | 'season' | 'collection' | 'album';
   id: string;
   field: 'coverSrc' | 'logoSrc' | 'backgroundSrc';
+  /** Collections: the images are the ones of its music, not of its videos */
+  kind?: 'music';
 }
 
 interface ImageListTabProps {
@@ -60,7 +62,7 @@ function ImageListTab({
       : null,
   );
   const artworkListing = useGet<Record<string, string>>(
-    artwork ? API.artwork.list(artwork.owner, artwork.id) : null,
+    artwork ? API.artwork.list(artwork.owner, artwork.id, artwork.kind) : null,
   );
   // The file keeps its name when replaced: the version makes the browser load it again
   const [version, setVersion] = useState(() => Date.now());
@@ -124,7 +126,10 @@ function ImageListTab({
   const uploadImage = async (file: File) => {
     setIsUploading(true);
     const formData = new FormData();
-    if (artwork) formData.append('field', artwork.field);
+    if (artwork) {
+      formData.append('field', artwork.field);
+      if (artwork.kind) formData.append('kind', artwork.kind);
+    }
     else formData.append('destPath', localFolder ?? '');
     formData.append('image', file);
 
@@ -160,7 +165,7 @@ function ImageListTab({
       if (artwork) {
         const response = await apiClient.post(
           API.artwork.download(artwork.owner, artwork.id, artwork.field),
-          { url },
+          { url, kind: artwork.kind },
         );
         await showSavedImage(response.data?.data?.path);
       } else {

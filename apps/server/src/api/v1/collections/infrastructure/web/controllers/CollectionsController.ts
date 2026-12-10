@@ -9,6 +9,7 @@ import {
   Patch,
   Path,
   Post,
+  Query,
   Request,
   Route,
   Security,
@@ -219,8 +220,10 @@ export class CollectionsController extends Controller {
   public async update(
     @Path() id: string,
     @Body() body: UpdateCollectionDTO,
+    /** `music` when the images are the ones of the music of the collection */
+    @Query() kind?: 'video' | 'music',
   ): Promise<ApiResponse<Collection>> {
-    const data = await applyUserImages('collection', id, body);
+    const data = await applyUserImages('collection', id, body, kind);
     const result = await useCases.updateCollection().execute(id, data);
 
     return ApiResponse.success(result, messages.success.update);

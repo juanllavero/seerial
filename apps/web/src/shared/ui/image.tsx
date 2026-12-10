@@ -1,4 +1,3 @@
-import { isAbsolutePath } from '@seerial/domain';
 import { useEffect, useRef, useState } from 'react';
 import { useIsMobile } from '../hooks/use-mobile';
 import { useIsTablet } from '../hooks/use-tablet';
@@ -17,6 +16,18 @@ interface ImageProps {
   className?: string;
   onClick?: () => void;
 }
+
+/**
+ * Address that serves an image. Paths inside the application folder (`img/...` or
+ * `resources/img/...`, with slashes or backslashes) are relative to it: the server resolves them.
+ */
+const resolveImageSrc = (url: string | undefined, fallback: string | undefined) => {
+  if (!url) return fallback;
+  if (url.startsWith('http')) return url;
+  if (url.startsWith('local')) return url.replace('local', '');
+
+  return `/api/images/local?path=${encodeURIComponent(url)}`;
+};
 
 const Image: React.FC<ImageProps> = ({
   url,
@@ -40,32 +51,13 @@ const Image: React.FC<ImageProps> = ({
   const isTablet = useIsTablet();
   const isMobile = useIsMobile();
 
-  const [imageSrc, setImageSrc] = useState(
-    url
-      ? url.startsWith('http')
-        ? url
-        : url.startsWith('local')
-          ? url.replace('local', '')
-          : isAbsolutePath(url)
-            ? `/api/images/local?path=${encodeURIComponent(url)}`
-            : `/api/${url.replace('resources/img', 'img')}`
-      : (src ?? fallbackSrc),
-  );
+  const [imageSrc, setImageSrc] = useState(resolveImageSrc(url, src ?? fallbackSrc));
 
   // Update imageSrc when url, src changes
   useEffect(() => {
     setIsLoading(true);
     setHasError(false);
-    const newSrc = url
-      ? url.startsWith('http')
-        ? url
-        : url.startsWith('local')
-          ? url.replace('local', '')
-          : isAbsolutePath(url)
-            ? `/api/images/local?path=${encodeURIComponent(url)}`
-            : `/api/${url.replace('resources/img', 'img')}`
-      : (src ?? fallbackSrc);
-    setImageSrc(newSrc);
+    setImageSrc(resolveImageSrc(url, src ?? fallbackSrc));
   }, [url, src, fallbackSrc]);
 
   // Intersection Observer for lazy loading

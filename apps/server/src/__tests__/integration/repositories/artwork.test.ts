@@ -3,13 +3,14 @@ import 'reflect-metadata';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { AlbumModel } from '@/api/v1/albums/infrastructure/persistence/models/AlbumModel';
 import { CollectionModel } from '@/api/v1/collections/infrastructure/persistence/models/CollectionModel';
 import { LibraryModel } from '@/api/v1/libraries/infrastructure/persistence/models/LibraryModel';
 import { MovieModel } from '@/api/v1/movies/infrastructure/persistence/models/MovieModel';
 import { SeasonModel } from '@/api/v1/seasons/infrastructure/persistence/models/SeasonModel';
 import { SeriesModel } from '@/api/v1/series/infrastructure/persistence/models/SeriesModel';
 import { artworkService } from '@/api/v1/shared/infrastructure/services/artwork/ArtworkService';
-import { applyUserImages } from '@/api/v1/shared/infrastructure/services/artwork/contentArtwork';
+import { applyUserImages, setLocalImage } from '@/api/v1/shared/infrastructure/services/artwork/contentArtwork';
 import { migrateArtwork } from '@/api/v1/shared/infrastructure/services/artwork/migrateArtwork';
 import { migrateThemeMedia } from '@/api/v1/shared/infrastructure/services/artwork/migrateThemeMedia';
 import {
@@ -205,6 +206,46 @@ describe('collections', () => {
     const data = await applyUserImages('collection', 'c', { coverSrc: REMOTE });
 
     expect(data).toEqual({ posterSrc: path.join(root, 'Alien', 'poster.jpg') });
+  });
+});
+
+describe('music posters of collections', () => {
+  const addMusicCollection = async () => {
+    await CollectionModel.save({ id: 'c', title: 'Ado' } as CollectionModel);
+    const movies = path.join(root, 'Live', 'Ado');
+    const albums = path.join(root, 'Music', 'Ado', 'Album');
+    fs.mkdirSync(movies, { recursive: true });
+    fs.mkdirSync(albums, { recursive: true });
+    await addMovie('m', movies, { collectionId: 'c' });
+    await AlbumModel.save({ id: 'a', libraryId: 'lib', folder: albums, collectionId: 'c' } as AlbumModel);
+    return { movies, albums };
+  };
+
+  it('saves the poster chosen for the music in the folder of the albums and in its own column', async () => {
+    const { albums } = await addMusicCollection();
+
+    const data = await applyUserImages('collection', 'c', { coverSrc: REMOTE }, 'music');
+
+    expect(data).toEqual({ musicPosterSrc: path.join(path.dirname(albums), 'poster.jpg') });
+  });
+
+  it('does not touch the poster of the videos', async () => {
+    const { movies } = await addMusicCollection();
+
+    const data = await applyUserImages('collection', 'c', { coverSrc: REMOTE });
+
+    expect(data).toEqual({ posterSrc: path.join(path.dirname(movies), 'poster.jpg') });
+  });
+
+  it('stores an uploaded music poster in musicPosterSrc', async () => {
+    const { albums } = await addMusicCollection();
+
+    const file = await setLocalImage('collection', 'c', 'coverSrc', JPG, 'music');
+
+    const saved = await CollectionModel.findOneByOrFail({ id: 'c' });
+    expect(file).toBe(path.join(path.dirname(albums), 'poster.jpg'));
+    expect(saved.musicPosterSrc).toBe(file);
+    expect(saved.posterSrc || '').toBe('');
   });
 });
 

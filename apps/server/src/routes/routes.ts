@@ -1205,6 +1205,7 @@ const models: TsoaRoute.Models = {
         "dataType": "refObject",
         "properties": {
             "url": {"dataType":"string","required":true},
+            "kind": {"dataType":"string"},
         },
         "additionalProperties": false,
     },
@@ -4576,6 +4577,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
         const argsArtworkController_getImages: Record<string, TsoaRoute.ParameterSchema> = {
                 owner: {"in":"path","name":"owner","required":true,"dataType":"string"},
                 id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                kind: {"in":"query","name":"kind","dataType":"string"},
         };
         app.get('/api/artwork/:owner/:id',
             authenticateMiddleware([{"adminAuth":[]}]),
@@ -4610,6 +4612,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
                 id: {"in":"path","name":"id","required":true,"dataType":"string"},
                 field: {"in":"formData","name":"field","required":true,"dataType":"string"},
                 image: {"in":"formData","name":"image","required":true,"dataType":"file"},
+                kind: {"in":"formData","name":"kind","dataType":"string"},
         };
         app.post('/api/artwork/:owner/:id/upload',
             authenticateMiddleware([{"adminAuth":[]}]),
@@ -5253,6 +5256,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
         const argsCollectionsController_update: Record<string, TsoaRoute.ParameterSchema> = {
                 id: {"in":"path","name":"id","required":true,"dataType":"string"},
                 body: {"in":"body","name":"body","required":true,"ref":"UpdateCollectionDTO"},
+                kind: {"in":"query","name":"kind","dataType":"union","subSchemas":[{"dataType":"enum","enums":["video"]},{"dataType":"enum","enums":["music"]}]},
         };
         app.patch('/api/collections/:id',
             authenticateMiddleware([{"adminAuth":[]}]),
