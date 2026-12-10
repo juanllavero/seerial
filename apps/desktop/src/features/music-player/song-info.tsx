@@ -47,22 +47,22 @@ const SongInfo = () => {
 
   return (
     <FlexBox direction="column" align="center" className="max-w-[30dvw]">
-      <div className="relative inline-flex items-center justify-center">
-        <AnimatedSoundBars isPlaying={isPlaying} />
+      {/* The bars take their own room to the left of the title (it has the rest of the width) */}
+      <div className="flex max-w-full min-w-0 items-center justify-center">
+        <AnimatedSoundBars isPlaying={isPlaying} inline />
 
         {/* A title that does not fit scrolls in a loop instead of being cut with "..." */}
-        <h2 className="max-w-[30dvw] text-[2.6vh] font-semibold drop-shadow-lg">
+        <h2 className="min-w-0 max-w-full text-[2.6vh] font-semibold drop-shadow-lg">
           <MarqueeText text={currentSong.title} />
         </h2>
       </div>
-      <span
-        className="text-[1.8dvh] line-clamp-1 font-semibold text-center drop-shadow-lg"
-        style={{
-          color: 'var(--color-muted-foreground)',
-        }}
+      {/* The same for the subtitle */}
+      <div
+        className="max-w-full min-w-0 text-[1.8dvh] font-semibold drop-shadow-lg"
+        style={{ color: 'var(--color-muted-foreground)' }}
       >
-        {subtitle}
-      </span>
+        <MarqueeText text={subtitle} />
+      </div>
       {!!currentSong.hasDolbyAtmos && (
         <DolbyAtmosBadge className="mt-[1dvh] text-white/90 drop-shadow-lg" height="1.8dvh" />
       )}
