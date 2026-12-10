@@ -284,7 +284,7 @@ function TopBar() {
                   onFocus={handleNonLibraryFocus}
                   onClick={() => navigate('/home')}
                   variant="ghost"
- onArrowPress={handleArrowPress}
+                  onArrowPress={handleArrowPress}
                 />
                 <NavigationButton
                   customKey={LIBRARY_TYPE_BUTTONS[LibraryTypes.MOVIES]}
@@ -294,7 +294,7 @@ function TopBar() {
                   onClick={() => handleLibraryTypePress(LibraryTypes.MOVIES)}
                   text={t('movies')}
                   variant="ghost"
- onArrowPress={handleArrowPress}
+                  onArrowPress={handleArrowPress}
                 />
                 <NavigationButton
                   customKey={LIBRARY_TYPE_BUTTONS[LibraryTypes.SHOWS]}
@@ -304,7 +304,7 @@ function TopBar() {
                   onClick={() => handleLibraryTypePress(LibraryTypes.SHOWS)}
                   text={t('shows')}
                   variant="ghost"
- onArrowPress={handleArrowPress}
+                  onArrowPress={handleArrowPress}
                 />
                 <NavigationButton
                   customKey={LIBRARY_TYPE_BUTTONS[LibraryTypes.MUSIC]}
@@ -314,7 +314,7 @@ function TopBar() {
                   onClick={() => handleLibraryTypePress(LibraryTypes.MUSIC)}
                   text={t('music')}
                   variant="ghost"
- onArrowPress={handleArrowPress}
+                  onArrowPress={handleArrowPress}
                 />
                 <NavigationButton
                   customKey={NavigationFocusKeys.topBar.search}
@@ -322,7 +322,7 @@ function TopBar() {
                   onFocus={handleNonLibraryFocus}
                   onClick={() => navigate('/search')}
                   variant="ghost"
- onArrowPress={handleArrowPress}
+                  onArrowPress={handleArrowPress}
                 >
                   <Search size={'3dvh'} />
                 </NavigationButton>
@@ -333,7 +333,7 @@ function TopBar() {
                     onFocus={handleNonLibraryFocus}
                     onClick={() => navigate('/downloads')}
                     variant="ghost"
- onArrowPress={handleArrowPress}
+                    onArrowPress={handleArrowPress}
                   >
                     <Download size={'3dvh'} />
                   </NavigationButton>
@@ -349,7 +349,7 @@ function TopBar() {
             onClick={() => setShowSettings(true)}
             className="mr-10"
             variant="ghost"
- onArrowPress={handleArrowPress}
+            onArrowPress={handleArrowPress}
           >
             <Settings size={'3dvh'} />
           </NavigationButton>

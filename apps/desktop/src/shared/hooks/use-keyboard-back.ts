@@ -1,5 +1,7 @@
 import { useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { tryCardReturn } from '@/shared/transitions/card-transition';
+import { isPlayerPath, leavePlayer } from '@/shared/transitions/screen-cover';
 
 function isBackKey(event: KeyboardEvent): boolean {
   return event.key === 'Escape' || event.key === 'Backspace';
@@ -64,9 +66,16 @@ export function useKeyboardBack({
         return;
       }
 
+      // The player is left through black: the video fades out and the page it came from returns
+      if (isPlayerPath(window.location.pathname) && window.history.length > 1) {
+        void leavePlayer(() => navigate(-1));
+        return;
+      }
+
       // Fallback if there's no history to go back to
       if (window.history.length > 1) {
-        navigate(-1);
+        // Opened from a card: its poster goes back to it while the page changes
+        if (!tryCardReturn(() => navigate(-1))) navigate(-1);
       } else {
         navigate(fallbackPath, { replace: true });
       }

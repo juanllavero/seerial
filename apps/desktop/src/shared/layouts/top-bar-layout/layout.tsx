@@ -13,22 +13,21 @@ import {
 import { useConnectivityStore } from '@/features/downloads/connectivity-store';
 import { GradientBackground } from '@/shared/components/backgrounds';
 import { useLingering } from '@/shared/hooks/use-lingering';
+import { useCardTransition } from '@/shared/transitions/card-transition';
 import { HOME_TRANSITION } from '@/shared/transitions/home-to-details';
 import TopBar from './components/top-bar';
 
+// Out quickly and in a little slower: the new page does not wait long for the old one to go. When a
+// card is opening or closing its page (card-transition.ts) the change is done in one frame, with no
+// fade: in between, the page would be gone and only the gradient behind it would be seen.
+const FADE_EASE = [0.25, 0.1, 0.25, 1] as const;
 const pageVariants = {
-  initial: () => ({
-    opacity: 0,
+  initial: (instant: boolean) => ({ opacity: instant ? 1 : 0 }),
+  animate: { opacity: 1, transition: { duration: 0.22, ease: FADE_EASE } },
+  exit: (instant: boolean) => ({
+    opacity: instant ? 1 : 0,
+    transition: { duration: instant ? 0 : 0.12, ease: FADE_EASE },
   }),
-  animate: { x: 0, opacity: 1 },
-  exit: () => ({
-    opacity: 0,
-  }),
-};
-
-const pageTransition = {
-  duration: 0.25,
-  ease: [0.25, 0.1, 0.25, 1] as const,
 };
 
 /** Key of the page that is both the home and the details of a title (features/scene). */
@@ -108,6 +107,7 @@ const TopBarLayout = () => {
     () => ({ key: pageKey, element: outlet, location: routeLocation, navigationType }),
     [pageKey, outlet, routeLocation, navigationType],
   );
+  const isCardTransition = useCardTransition((state) => state.phase !== 'idle');
   const pendingOutletRef = useRef<OutletSnapshot | null>(null);
   const pendingHideTopBarRef = useRef<boolean | null>(null);
   const [layoutState, dispatchLayout] = useReducer(topBarLayoutReducer, {
@@ -202,16 +202,21 @@ const TopBarLayout = () => {
           </div>
         )}
 
-        <AnimatePresence mode="wait" initial={false} onExitComplete={handleExitComplete}>
+        <AnimatePresence
+          mode="wait"
+          initial={false}
+          custom={isCardTransition}
+          onExitComplete={handleExitComplete}
+        >
           {isPageVisible && (
             <m.div
               key={motionKey}
               className="w-full flex-1 min-h-0"
               variants={pageVariants}
+              custom={isCardTransition}
               initial="initial"
               animate="animate"
               exit="exit"
-              transition={pageTransition}
             >
               <UNSAFE_LocationContext.Provider
                 value={{

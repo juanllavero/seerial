@@ -7,10 +7,17 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { shallow } from 'zustand/shallow';
 import { DetailsWithRelatedContent, useRelatedContent } from '@/features/details';
+import {
+  useCardEntering,
+  useCardLeaving,
+  useCoverHidden,
+  useRiseBase,
+} from '@/shared/transitions/card-transition';
 import { albumActions } from '@/features/downloads/actions';
 import { songKey } from '@/features/downloads/types';
 import AppAlertDialog from '@/shared/components/app-alert-dialog';
-import BackgroundImage from '@/shared/components/backgrounds/background-image';
+import GradientBackground from '@/shared/components/backgrounds/gradient-background';
+import PageBackground from '@/shared/components/backgrounds/page-background';
 import DetailsInfo from '@/shared/components/details/details-info';
 import { NavigationButton, NavigationScrollView } from '@/shared/components/navigation';
 import Page from '@/shared/components/page';
@@ -79,10 +86,15 @@ function AlbumDetails({
       currentItemType="album"
       libraryType={libraryType}
       background={
-        <BackgroundImage
-          imageSrc={details?.backgroundSrc ?? fallbackBackgroundSrc ?? ''}
-          index={0}
-        />
+        <>
+          {/* The colors of the cover: already there when the page comes in (the shared gradient of
+              the layout changes with a delay and a crossfade) */}
+          <GradientBackground
+            imageSrc={details?.coverSrc || album?.coverSrc || fallbackBackgroundSrc || ''}
+            index={0}
+          />
+          <PageBackground imageSrc={details?.backgroundSrc ?? fallbackBackgroundSrc} />
+        </>
       }
     >
       <AlbumDetailsContent
@@ -163,6 +175,10 @@ function AlbumDetailsContent({
   keepSongOrder,
 }: AlbumDetailsContentProps) {
   const { navigateToRelated, hasRelatedContent } = useRelatedContent();
+  const isCoverHidden = useCoverHidden();
+  const isEntering = useCardEntering();
+  const isLeaving = useCardLeaving();
+  const riseBaseMs = useRiseBase();
   const miniPlayerActive = useMusicStore((state) => state.isShown && !state.isExpanded);
   const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
   const [videoBlobUrl, setVideoBlobUrl] = useState<string | null>(null);
@@ -207,8 +223,10 @@ function AlbumDetailsContent({
         <FlexBox height={'100%'} width={'40vw'} justify="end" padding="10dvh 0">
           {/* The cover is always there; the animated artwork fades in over it once it can play */}
           <div
+            data-shared-cover
             className={`relative shrink-0 overflow-hidden ${cardRoundness}`}
-            style={{ width: '60vh', height: '60vh' }}
+            // The poster of the card is on its way here (or has just left): it is the one drawn
+            style={{ width: '60vh', height: '60vh', opacity: isCoverHidden ? 0 : 1 }}
           >
             <Image
               url={details?.coverSrc ?? album?.coverSrc ?? ''}
@@ -240,7 +258,10 @@ function AlbumDetailsContent({
         <NavigationScrollView
           direction="vertical"
           scrollMode="center"
-          className="w-[55vw] max-w-dvh max-h-screen pt-[10vh] pb-[10vh]"
+          className={`w-[55vw] max-w-dvh max-h-screen pt-[10vh] pb-[10vh]${isLeaving ? ' leave' : isEntering ? ' rise' : ''}`}
+          style={
+            isEntering && !isLeaving ? { ['--rise-delay' as string]: `${riseBaseMs}ms` } : undefined
+          }
           focusedElementId={focusedSongId}
           isFocusBoundary
           focusBoundaryDirections={miniPlayerActive ? [] : ['up']}

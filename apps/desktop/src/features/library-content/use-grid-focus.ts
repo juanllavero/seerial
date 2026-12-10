@@ -13,20 +13,19 @@ const RESTORE_CHECKS_MS = [0, 60, 160, 320];
 
 /**
  * Keeps the focused card of a grid and gives it back when returning to it. Each grid has its own
- * memory: the focus of other screens (a collection, the home) does not overwrite it.
+ * memory, by route: the focus of other screens (a collection, the home, another library) neither
+ * overwrites it nor is taken from it.
  */
-export function useGridFocus(
-  content: { id: string }[] | undefined,
-  lastFocusedElementId: string | undefined,
-) {
+export function useGridFocus(content: { id: string }[] | undefined) {
   const { pathname } = useLocation();
   const navigationType = useNavigationType();
   // The route of this grid: the location changes before the screen is left
   const [route] = useState(pathname);
+  // Only coming back to the grid (and to its own memory) the focus is restored: arriving at it
+  // from anywhere else starts at its first card, even if another library has a card with the same
+  // id (a collection can be in the movies and in the music)
   const [focusedId, setFocusedId] = useState(() =>
-    navigationType === 'POP'
-      ? (focusByRoute.get(route) ?? lastFocusedElementId)
-      : lastFocusedElementId,
+    navigationType === 'POP' ? focusByRoute.get(route) : undefined,
   );
   const focusedIdRef = useRef(focusedId);
   const restoringIdRef = useRef<string | undefined>(undefined);

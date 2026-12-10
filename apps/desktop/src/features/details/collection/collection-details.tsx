@@ -15,7 +15,9 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { shallow } from 'zustand/shallow';
 import { DetailsWithRelatedContent, useRelatedContent } from '@/features/details/shared';
-import BackgroundImage from '@/shared/components/backgrounds/background-image';
+import { openFromCard, useCardEntering, useRiseBase } from '@/shared/transitions/card-transition';
+import PageBackground from '@/shared/components/backgrounds/page-background';
+import GradientBackground from '@/shared/components/backgrounds/gradient-background';
 import { NavigationScrollView } from '@/shared/components/navigation';
 import Page from '@/shared/components/page';
 import { ListTitle, Subtitle, Tertiary } from '@/shared/components/text';
@@ -263,10 +265,21 @@ function CollectionDetails({
       collectionId={collectionId}
       libraryType={libraryType}
       background={
-        <BackgroundImage
-          imageSrc={details?.backgroundSrc ?? collection?.backgroundSrc ?? collection?.coverSrc}
-          index={0}
-        />
+        <>
+          {/* The colors of the poster: the page has them from the first frame, and they are what is
+              seen when there is no background image (the poster is not used as one) */}
+          <GradientBackground
+            imageSrc={
+              details?.coverSrc ||
+              collection?.coverSrc ||
+              collection?.backgroundSrc ||
+              collageImages?.[0] ||
+              ''
+            }
+            index={0}
+          />
+          <PageBackground imageSrc={details?.backgroundSrc ?? collection?.backgroundSrc} />
+        </>
       }
     >
       <CollectionDetailsContent
@@ -290,6 +303,8 @@ function CollectionDetailsContent({
   collageImages,
 }: CollectionDetailsProps) {
   const { navigateToRelated, hasRelatedContent } = useRelatedContent();
+  const isEntering = useCardEntering();
+  const riseBaseMs = useRiseBase();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const setGradientImageSrc = useGradientStore((state) => state.setGradientImageSrc);
@@ -551,6 +566,13 @@ function CollectionDetailsContent({
             gap={1.5}
             width="100%"
             css={{ minWidth: 0 }}
+            // The sections rise one after the other when the page was opened from a card
+            className={isEntering ? 'rise' : undefined}
+            style={
+              isEntering
+                ? { ['--rise-delay' as string]: `${riseBaseMs + sectionIndex * 80}ms` }
+                : undefined
+            }
           >
             <ListTitle>{section.title}</ListTitle>
 
@@ -622,17 +644,27 @@ function CollectionDetailsContent({
                         if (reordering.itemId === item.id) setReordering(null);
                         return;
                       }
-                      navigate(`/details/${section.itemType}/${item.id}`, {
-                        state: {
-                          cachedDetails: item.details,
-                          collectionId,
-                          libraryType,
-                          collectionBackgroundSrc:
-                            details?.backgroundSrc ??
-                            collection?.backgroundSrc ??
-                            collection?.coverSrc,
+                      openFromCard(
+                        {
+                          focusKey: `${section.key}-${item.id}`,
+                          type: section.itemType,
+                          id: item.id,
+                          backgroundSrc: item.details?.backgroundSrc,
+                          kind: section.itemType === 'album' ? 'cover' : 'backdrop',
                         },
-                      });
+                        () =>
+                          navigate(`/details/${section.itemType}/${item.id}`, {
+                            state: {
+                              cachedDetails: item.details,
+                              collectionId,
+                              libraryType,
+                              collectionBackgroundSrc:
+                                details?.backgroundSrc ??
+                                collection?.backgroundSrc ??
+                                collection?.coverSrc,
+                            },
+                          }),
+                      );
                     }}
                   />
                 );

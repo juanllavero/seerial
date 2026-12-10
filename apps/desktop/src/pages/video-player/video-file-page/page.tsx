@@ -14,6 +14,8 @@ import {
 } from '@/shared/components/details/details-background-mpv';
 import Loading from '@/shared/components/loading';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
+import { useLingering } from '@/shared/hooks/use-lingering';
+import { leavePlayer } from '@/shared/transitions/screen-cover';
 import { playAfterDelay, preparePlaybackHold } from '@/shared/utils/playback-delay';
 import { useAppSettingsMpv } from '../../../features/video-player/hooks/use-app-settings-mpv';
 
@@ -269,7 +271,7 @@ function VideoPlayerFilePage() {
   const handleGoBack = useCallback(async () => {
     await mpv.stop();
     await mpv.embedMpv();
-    navigate(-1);
+    await leavePlayer(() => navigate(-1));
   }, [navigate, mpv.embedMpv, mpv.stop]);
 
   const handleRetry = useCallback(async () => {
@@ -299,19 +301,27 @@ function VideoPlayerFilePage() {
     lastKnownPositionRef.current = position;
   }, []);
 
+  const shouldShowLoadingOverlay =
+    !isErrorDialogOpen && (isPlayerLoading || isPlaybackBuffering || !videoLoaded);
+  // The black of the loading goes away with a fade when the video starts
+  const isLoadingOverlayMounted = useLingering(!!shouldShowLoadingOverlay, 450);
+
   if (!filePath) {
     return <Loading />;
   }
 
-  const shouldShowLoadingOverlay =
-    !isErrorDialogOpen && (isPlayerLoading || isPlaybackBuffering || !videoLoaded);
   const shouldUseBlackLoadingBackdrop = !videoLoaded || showInitialLoadingBackdrop;
 
   return (
     <>
-      {!!shouldShowLoadingOverlay && (
+      {isLoadingOverlayMounted && (
         <div
-          className={`fixed inset-0 z-90 flex items-center justify-center ${shouldUseBlackLoadingBackdrop ? 'bg-black' : 'pointer-events-none bg-transparent'}`}
+          className={`fixed inset-0 z-90 flex items-center justify-center ${shouldUseBlackLoadingBackdrop && shouldShowLoadingOverlay ? 'bg-black' : 'pointer-events-none'} ${shouldUseBlackLoadingBackdrop ? 'bg-black' : 'bg-transparent'}`}
+          // It fades away when the video starts, instead of being cut
+          style={{
+            opacity: shouldShowLoadingOverlay ? 1 : 0,
+            transition: 'opacity 450ms ease-out',
+          }}
         >
           <Loading />
         </div>

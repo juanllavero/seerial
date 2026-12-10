@@ -11,6 +11,8 @@ import DownloadDialog from '@/features/downloads/components/download-dialog';
 import { GlobalMusicPlayer } from '@/features/music-player';
 import { UpdatePrompt } from '@/features/updater';
 import { useFeedbackSounds } from '@/shared/hooks/use-feedback-sounds';
+import CardTransitionLayer from '@/shared/transitions/card-transition-layer';
+import { ScreenCoverLayer } from '@/shared/transitions/screen-cover';
 import { useSettingsStore } from '@/shared/stores';
 import AppRoutes from './routes/routes';
 import { rememberCurrentAccount } from './shared/accounts/saved-accounts';
@@ -79,6 +81,8 @@ function App() {
       {/* Silent search for updates: asks the user after the intro if there is one */}
       <UpdatePrompt />
       <DownloadDialog />
+      <CardTransitionLayer />
+      <ScreenCoverLayer />
     </BrowserRouter>
   );
 }

@@ -4,13 +4,13 @@ import { LibraryContentItemType, type LibraryItem, LibraryTypes } from '@seerial
 import { useIsAdmin } from '@seerial/hooks';
 import { useDataStore, useGradientStore } from '@seerial/stores';
 import { useQueryClient } from '@tanstack/react-query';
-import { memo, useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
+import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import { shallow } from 'zustand/shallow';
 import { NavigationGridView } from '@/shared/components/navigation';
 import Page from '@/shared/components/page';
 import CardContextMenu from '@/shared/components/ui/card-context-menu';
+import { openFromCard, useCardTransition } from '@/shared/transitions/card-transition';
 import ContentCard, { type ReorderingArrows } from '@/shared/components/ui/content-card';
 import type { ScrollMode } from '@/shared/hooks/use-auto-scroll';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
@@ -152,6 +152,13 @@ interface LibraryContentProps {
   onReorder?: (orderedItems: { id: string; type: string }[]) => Promise<unknown>;
 }
 
+/** The first rows of cards come in one after the other (a little by row and by column). */
+const ENTER_ROWS = 4;
+function getEnterDelay(index: number, perRow: number): number | undefined {
+  if (index >= perRow * ENTER_ROWS) return undefined;
+  return Math.floor(index / perRow) * 45 + (index % perRow) * 14;
+}
+
 function LibraryContent({
   content,
   libraryId,
@@ -182,13 +189,7 @@ function LibraryContent({
   const cardWidth = `calc((100% - ${(finalItemsPerRow - 1) * GRID_GAP_REM}rem) / ${finalItemsPerRow})`;
   const defaultImageSrc = isMusicLibrary ? '/img/songDefault.png' : '/img/fileNotFound.jpg';
 
-  const { lastFocusedElementId, setLastFocusedElementId } = useDataStore(
-    (state) => ({
-      lastFocusedElementId: state.lastFocusedElementId,
-      setLastFocusedElementId: state.setLastFocusedElementId,
-    }),
-    shallow,
-  );
+  const setLastFocusedElementId = useDataStore((state) => state.setLastFocusedElementId);
   const [libraryState, dispatch] = useReducer(libraryContentReducer, {
     contextMenuItem: null,
     previousFocusKey: undefined,
@@ -212,7 +213,12 @@ function LibraryContent({
 
   const { mutateAsync: reorderItems } = useReorderLibraryItems(libraryId ?? '');
 
-  const { focusedId, rememberFocus } = useGridFocus(content, lastFocusedElementId);
+  const { focusedId, rememberFocus } = useGridFocus(content);
+  // The card that its poster is coming back to appears when it lands, not rising with the rest
+  const [returningCardKey] = useState(() => {
+    const { phase, origin } = useCardTransition.getState();
+    return phase === 'returning' ? origin?.focusKey : undefined;
+  });
 
   const handleFocus = useCallback(
     (item: LibraryItem) => {
@@ -228,18 +234,29 @@ function LibraryContent({
     (item: LibraryItem) => {
       // The page transition takes a moment: use it
       void prefetchDetails(item);
-      navigate(
-        `/details/${item.type}/${item.id}${item.type === 'collection' ? `/${libraryType}` : ''}`,
+      openFromCard(
         {
-          state: {
-            cachedDetails: item.details,
-            numberOfItems: item.numberOfItems,
-            collectionId: item.collectionId,
-            currentSeasonNumber: item.currentSeasonNumber,
-            libraryType: libraryType,
-            collageImages: item.images,
-          },
+          focusKey: item.id,
+          type: item.type,
+          id: item.id,
+          backgroundSrc: item.details?.backgroundSrc,
+          // The cover of an album or a playlist is the poster itself, and travels to it
+          kind: item.type === 'album' || item.type === 'playlist' ? 'cover' : 'backdrop',
         },
+        () =>
+          navigate(
+            `/details/${item.type}/${item.id}${item.type === 'collection' ? `/${libraryType}` : ''}`,
+            {
+              state: {
+                cachedDetails: item.details,
+                numberOfItems: item.numberOfItems,
+                collectionId: item.collectionId,
+                currentSeasonNumber: item.currentSeasonNumber,
+                libraryType: libraryType,
+                collageImages: item.images,
+              },
+            },
+          ),
       );
     },
     [navigate, libraryType],
@@ -379,6 +396,9 @@ function LibraryContent({
               (item.type === 'album' || item.type === 'collection') && !!item.hasDolbyAtmos
             }
             width={cardWidth}
+            enterDelayMs={
+              item.id === returningCardKey ? undefined : getEnterDelay(idx, finalItemsPerRow)
+            }
             onFocus={() => handleFocus(item)}
             aspectRatio={getItemAspectRatio(isMusicLibrary, item.type)}
             imgSrc={getItemImageSource(item)}
@@ -415,6 +435,7 @@ function LibraryContent({
       finalItemsPerRow,
       libraryType,
       showWatchIndicator,
+      returningCardKey,
       t,
     ],
   );

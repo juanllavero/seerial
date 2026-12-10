@@ -27,6 +27,8 @@ import {
 } from '@/shared/components/details/details-background-mpv';
 import Loading from '@/shared/components/loading';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
+import { useLingering } from '@/shared/hooks/use-lingering';
+import { leavePlayer } from '@/shared/transitions/screen-cover';
 import { useSettingsStore } from '@/shared/stores/settings.store';
 import { playAfterDelay, preparePlaybackHold } from '@/shared/utils/playback-delay';
 import { isGenuineEnd } from '@/shared/utils/playback-end';
@@ -531,7 +533,7 @@ function useVideoPlayerPageController({
   const handleGoBack = useCallback(async () => {
     await mpv.stop();
     await mpv.embedMpv();
-    navigate(-1);
+    await leavePlayer(() => navigate(-1));
   }, [navigate, mpv.stop, mpv.embedMpv]);
 
   /** Leaves the player when the video finished and there is nothing else to play. */
@@ -733,6 +735,8 @@ function VideoPlayerPage() {
   openOtherVideoRef.current = openOtherVideo;
   closePlayerRef.current = closePlayer;
 
+  // The black of the loading goes away with a fade when the video starts
+  const isLoadingOverlayMounted = useLingering(!!shouldShowLoadingOverlay, 450);
   const trackSelection = useTrackSelection(video, videoLoaded, delivery, restartPlayback);
   const refusedMessage =
     (delivery.refusedRef.current === 429 && t('playbackServerBusy')) ||
@@ -761,9 +765,14 @@ function VideoPlayerPage() {
 
   return (
     <>
-      {!!shouldShowLoadingOverlay && (
+      {isLoadingOverlayMounted && (
         <div
-          className={`fixed inset-0 z-90 flex items-center justify-center ${shouldUseBlackLoadingBackdrop ? 'bg-black' : 'pointer-events-none bg-transparent'}`}
+          className={`fixed inset-0 z-90 flex items-center justify-center ${shouldUseBlackLoadingBackdrop && shouldShowLoadingOverlay ? 'bg-black' : 'pointer-events-none'} ${shouldUseBlackLoadingBackdrop ? 'bg-black' : 'bg-transparent'}`}
+          // It fades away when the video starts, instead of being cut
+          style={{
+            opacity: shouldShowLoadingOverlay ? 1 : 0,
+            transition: 'opacity 450ms ease-out',
+          }}
         >
           <Loading />
         </div>
