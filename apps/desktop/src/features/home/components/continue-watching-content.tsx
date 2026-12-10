@@ -15,6 +15,8 @@ import { preloadImages } from '@/shared/images/image-preload';
 import { getBackdropSize, getHeroSize, getImageSrc } from '@/shared/images/image-source';
 import { type PrefetchTarget, prefetchDetails, prefetchOnFocus } from '@/shared/prefetch/prefetch';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
+import { goToPlayer } from '@/shared/transitions/screen-cover';
+import { forgetOrigin } from '@/shared/transitions/card-transition';
 import { HOME_TRANSITION } from '@/shared/transitions/home-to-details';
 
 /** Cards at each side of the selected one whose posters are loaded ahead of the scroll. */
@@ -79,6 +81,11 @@ function ContinueWatchingContent({
     (element: ContinueWatchingVideoDTO) => {
       void prefetchDetails(toPrefetchTarget(element));
       setLastFocusedElementId(element.id);
+      // Opened from the home: going back from it is the scene's business, not a card's
+      forgetOrigin(
+        element.seriesId ? 'series' : 'movie',
+        element.seriesId ?? element.movieId ?? '',
+      );
       // The scene fades in the darkened background: better if it is already loaded
       preloadImages([
         getImageSrc(element.backgroundImage ?? element.posterImage, {
@@ -188,7 +195,7 @@ function ContinueWatchingContent({
           items={[
             {
               label: t('playButton'),
-              action: () => navigate(`/video-player/${contextMenuElement.videoId}`),
+              action: () => void goToPlayer(() => navigate(`/video-player/${contextMenuElement.videoId}`)),
             },
             {
               label: t('goToContent'),

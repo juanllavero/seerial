@@ -8,6 +8,7 @@ import { shallow } from 'zustand/shallow';
 import Image from '@/shared/components/ui/image';
 import WatchProgressBar from '@/shared/components/ui/watch-progress-bar';
 import { useSettingsStore } from '@/shared/stores';
+import { goToPlayer } from '@/shared/transitions/screen-cover';
 import { getWatchProgress } from '@/shared/utils/watch-progress';
 import Tertiary from '../text/tertiary';
 
@@ -53,7 +54,7 @@ function VideoCard({
   });
 
   function handlePlay() {
-    navigate(`/video-player/${video.id}`);
+    void goToPlayer(() => navigate(`/video-player/${video.id}`));
   }
 
   const isVideoWatched = video.watchLists.some(

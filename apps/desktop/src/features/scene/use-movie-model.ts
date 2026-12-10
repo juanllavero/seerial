@@ -23,6 +23,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { shallow } from 'zustand/shallow';
+import { goToPlayer } from '@/shared/transitions/screen-cover';
 import { formatAudioSummary, formatSubtitleSummary } from '@/shared/utils/track-labels';
 import { getWatchProgress } from '@/shared/utils/watch-progress';
 
@@ -58,13 +59,15 @@ export function useMovieModel(movieId: string | undefined, details: DetailsData 
 
   const handlePlay = useCallback(() => {
     if (selectedVideo) {
-      navigate(`/video-player/${selectedVideo.id}`);
+      void goToPlayer(() => navigate(`/video-player/${selectedVideo.id}`));
     }
   }, [navigate, selectedVideo]);
 
   const handlePlayFromStart = useCallback(() => {
     if (selectedVideo) {
-      navigate(`/video-player/${selectedVideo.id}`, { state: { fromStart: true } });
+      void goToPlayer(() =>
+        navigate(`/video-player/${selectedVideo.id}`, { state: { fromStart: true } }),
+      );
     }
   }, [navigate, selectedVideo]);
 

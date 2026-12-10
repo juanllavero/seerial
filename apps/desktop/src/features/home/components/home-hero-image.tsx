@@ -1,4 +1,5 @@
 import { AnimatePresence, domAnimation, LazyMotion, m, useReducedMotion } from 'framer-motion';
+import { HOME_TRANSITION } from '@/shared/transitions/home-to-details';
 import HeroImage from './hero-image';
 
 interface HomeHeroImageProps {
@@ -7,9 +8,11 @@ interface HomeHeroImageProps {
   style?: React.CSSProperties;
   /** Whole instead of fading out at its edges (the details, where it covers the screen). */
   whole?: boolean;
+  /** Darkens the image (the details): a veil over it, not a filter, which WebKit paints slowly. */
+  darkness?: number;
 }
 
-function HomeHeroImage({ imageSrc, style, whole = false }: HomeHeroImageProps) {
+function HomeHeroImage({ imageSrc, style, whole = false, darkness = 0 }: HomeHeroImageProps) {
   const prefersReducedMotion = useReducedMotion();
 
   return (
@@ -37,6 +40,14 @@ function HomeHeroImage({ imageSrc, style, whole = false }: HomeHeroImageProps) {
           ) : null}
         </AnimatePresence>
       </LazyMotion>
+      <div
+        className="absolute inset-0 bg-black"
+        style={{
+          opacity: darkness,
+          // Coming back it waits for the color behind the image, like the image itself
+          transition: `opacity ${HOME_TRANSITION.heroMs}ms ${HOME_TRANSITION.ease} ${darkness === 0 ? HOME_TRANSITION.gradientLeadMs : 0}ms`,
+        }}
+      />
     </div>
   );
 }

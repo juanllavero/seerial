@@ -18,6 +18,8 @@ import { useNavigate } from 'react-router';
 import { NavigationScrollView } from '@/shared/components/navigation';
 import { ListTitle } from '@/shared/components/text';
 import ContentCard from '@/shared/components/ui/content-card';
+import { forgetOrigin, openFromCard } from '@/shared/transitions/card-transition';
+import { goToPlayer } from '@/shared/transitions/screen-cover';
 import FlexBox from '@/shared/components/ui/flex-box';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
 import MusicExtraCard from '../collection/music-extra-card';
@@ -423,21 +425,35 @@ function RelatedContentPage({
                   }}
                   onArrowPress={(direction) => handleArrowFromCard(direction, sectionIndex === 0)}
                   action={() => {
-                    const replace = onOpenItem?.(getItemFocusKey(section.key, item.id), item.id);
-                    // Same state the library grid gives to the details pages
-                    navigate(`/details/${section.itemType}/${item.id}`, {
-                      state: {
-                        cachedDetails: item.details,
-                        collectionId,
-                        // The album page falls back to the collection's background
-                        collectionBackgroundSrc: collection?.backgroundSrc ?? collection?.coverSrc,
-                        libraryType: section.libraryType,
-                        numberOfItems: item.numberOfItems,
-                        currentSeasonNumber: item.currentSeasonNumber,
-                        collageImages: item.images,
+                    const focusKey = getItemFocusKey(section.key, item.id);
+                    const replace = onOpenItem?.(focusKey, item.id);
+                    openFromCard(
+                      {
+                        focusKey,
+                        type: section.itemType,
+                        id: item.id,
+                        backgroundSrc: item.details?.backgroundSrc,
+                        kind: section.itemType === 'album' ? 'cover' : 'backdrop',
                       },
-                      replace,
-                    });
+                      () =>
+                        // Same state the library grid gives to the details pages
+                        navigate(`/details/${section.itemType}/${item.id}`, {
+                          state: {
+                            cachedDetails: item.details,
+                            collectionId,
+                            // The album page falls back to the collection's background
+                            collectionBackgroundSrc:
+                              collection?.backgroundSrc ?? collection?.coverSrc,
+                            libraryType: section.libraryType,
+                            numberOfItems: item.numberOfItems,
+                            currentSeasonNumber: item.currentSeasonNumber,
+                            collageImages: item.images,
+                          },
+                          replace,
+                        }),
+                    );
+                    // The page that has this card is replaced: there is no card to go back to
+                    if (replace) forgetOrigin(section.itemType, item.id);
                   }}
                 />
               ))}
@@ -469,8 +485,10 @@ function RelatedContentPage({
                     handleArrowFromCard(direction, sections.length === 0)
                   }
                   action={() =>
-                    navigate(
-                      `/video-player/file?path=${encodeURIComponent(extra.src)}&collectionId=${encodeURIComponent(collectionId)}&title=${encodeURIComponent(`${collection?.title ? `${collection.title} - ` : ''}${extra.title}`)}`,
+                    void goToPlayer(() =>
+                      navigate(
+                        `/video-player/file?path=${encodeURIComponent(extra.src)}&collectionId=${encodeURIComponent(collectionId)}&title=${encodeURIComponent(`${collection?.title ? `${collection.title} - ` : ''}${extra.title}`)}`,
+                      ),
                     )
                   }
                 />

@@ -58,6 +58,8 @@ interface CardProps {
   onFocus?: () => void;
   onArrowPress?: ArrowPressHandler<unknown>;
   customKey?: string;
+  /** The card comes in with a movement (it rises while it fades in) after this many ms. */
+  enterDelayMs?: number;
   noInfo?: boolean;
   duration?: number;
   timeWatched?: number;
@@ -92,6 +94,7 @@ function ContentCard({
   onFocus,
   onArrowPress,
   customKey,
+  enterDelayMs,
   noInfo = false,
   duration,
   timeWatched,
@@ -213,7 +216,10 @@ function ContentCard({
       }}
       direction="column"
       width={width}
-      className={`shrink-0 overflow-hidden`}
+      className={`shrink-0 overflow-hidden${enterDelayMs === undefined ? '' : ' rise'}`}
+      style={
+        enterDelayMs === undefined ? undefined : { ['--rise-delay' as string]: `${enterDelayMs}ms` }
+      }
       css={{
         flex: width ? `0 0 ${width}` : undefined,
         maxWidth: width,
@@ -340,6 +346,7 @@ export default memo(
   ContentCard,
   (prev, next) =>
     prev.imgSrc === next.imgSrc &&
+    prev.enterDelayMs === next.enterDelayMs &&
     prev.eagerImage === next.eagerImage &&
     prev.title === next.title &&
     prev.subtitle === next.subtitle &&

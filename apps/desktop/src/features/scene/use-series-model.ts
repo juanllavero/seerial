@@ -25,6 +25,7 @@ import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
 import { shallow } from 'zustand/shallow';
 import { useSeriesDetailsFocusStore } from '@/features/details/series/stores/series-details-focus.store';
+import { goToPlayer } from '@/shared/transitions/screen-cover';
 import { formatAudioSummary, formatSubtitleSummary } from '@/shared/utils/track-labels';
 import { getWatchProgress } from '@/shared/utils/watch-progress';
 
@@ -341,13 +342,15 @@ export function useSeriesModel(
 
   const handlePlay = useCallback(() => {
     if (selectedEpisode) {
-      navigate(`/video-player/${selectedEpisode.video.id}`);
+      void goToPlayer(() => navigate(`/video-player/${selectedEpisode.video.id}`));
     }
   }, [selectedEpisode, navigate]);
 
   const handlePlayFromStart = useCallback(() => {
     if (selectedEpisode) {
-      navigate(`/video-player/${selectedEpisode.video.id}`, { state: { fromStart: true } });
+      void goToPlayer(() =>
+        navigate(`/video-player/${selectedEpisode.video.id}`, { state: { fromStart: true } }),
+      );
     }
   }, [selectedEpisode, navigate]);
 

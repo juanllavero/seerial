@@ -344,7 +344,7 @@ html.cursor-idle * {
 	}
 }
 
-/* Opening of the music player while the receiver warms up (see utils/music-intro.ts) */
+/* Opening of the music player (see utils/music-intro.ts) */
 .music-intro-bg {
 	animation: music-intro-bg 2.4s cubic-bezier(0.22, 1, 0.36, 1) both;
 	will-change: transform, opacity;
@@ -479,4 +479,46 @@ html.cursor-idle * {
 	.music-outro-info {
 		animation: none;
 	}
+}
+
+/* Content that comes in after a page change (see shared/transitions/card-transition.ts): it rises
+   a little while it fades in, one element after the other (--rise-delay). Transform and opacity
+   only. */
+@keyframes page-rise {
+  from {
+    opacity: 0;
+    transform: translateY(2.2dvh);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.rise {
+  animation: page-rise 420ms cubic-bezier(0.22, 1, 0.36, 1) var(--rise-delay, 0ms) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise {
+    animation: none;
+  }
+}
+
+/* The content of a page going out, towards its card (the other way of `rise`) */
+@keyframes page-leave {
+  to {
+    opacity: 0;
+    transform: translateY(2.2dvh);
+  }
+}
+
+.leave {
+  animation: page-leave 220ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .leave {
+    animation: none;
+  }
 }

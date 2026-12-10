@@ -13,22 +13,25 @@ const RESTORE_CHECKS_MS = [0, 60, 160, 320];
 
 /**
  * Keeps the focused card of a grid and gives it back when returning to it. Each grid has its own
- * memory: the focus of other screens (a collection, the home) does not overwrite it.
+ * memory, by route: the focus of other screens (a collection, the home, another library) neither
+ * overwrites it nor is taken from it.
  */
-export function useGridFocus(
-  content: { id: string }[] | undefined,
-  lastFocusedElementId: string | undefined,
-) {
+export function useGridFocus(content: { id: string }[] | undefined) {
   const { pathname } = useLocation();
   const navigationType = useNavigationType();
   // The route of this grid: the location changes before the screen is left
   const [route] = useState(pathname);
+  // Only coming back to the grid (and to its own memory) the focus is restored: arriving at it
+  // from anywhere else starts at its first card, even if another library has a card with the same
+  // id (a collection can be in the movies and in the music)
   const [focusedId, setFocusedId] = useState(() =>
-    navigationType === 'POP'
-      ? (focusByRoute.get(route) ?? lastFocusedElementId)
-      : lastFocusedElementId,
+    navigationType === 'POP' ? focusByRoute.get(route) : undefined,
   );
   const focusedIdRef = useRef(focusedId);
+  // True while the grid only places the focus it starts with, which must jump there at once. It
+  // changes in the same render as the first move of the user, so that move is already animated
+  const [isRestoringFocus, setIsRestoringFocus] = useState(true);
+  const startIdRef = useRef(focusedId);
   const restoringIdRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
@@ -38,6 +41,7 @@ export function useGridFocus(
     const targetId = content.some((item) => item.id === savedId) ? savedId : content[0].id;
     if (!targetId) return;
     restoringIdRef.current = targetId;
+    startIdRef.current = targetId;
 
     const timers = RESTORE_CHECKS_MS.map((delay) =>
       window.setTimeout(() => {
@@ -65,10 +69,11 @@ export function useGridFocus(
       focusedIdRef.current = id;
       focusByRoute.set(route, id);
       setFocusedId(id);
+      if (id !== startIdRef.current) setIsRestoringFocus(false);
       return true;
     },
     [route],
   );
 
-  return { focusedId, rememberFocus };
+  return { focusedId, isRestoringFocus, rememberFocus };
 }

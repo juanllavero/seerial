@@ -2,7 +2,7 @@ import { useMusicStore } from '@seerial/stores';
 import { useSyncExternalStore } from 'react';
 import { useSettingsStore } from '@/shared/stores/settings.store';
 
-/** How long the animation that hides the receiver warm-up lasts. */
+/** How long the opening animation lasts. It also hides the receiver warm-up, when there is one. */
 export const MUSIC_INTRO_MS = 2500;
 
 let isActive = false;
@@ -30,24 +30,22 @@ export function shouldReduceMotion(): boolean {
 /** How long the animation that closes the music player lasts. */
 export const MUSIC_OUTRO_MS = 300;
 
-/** Only when the warm-up is on, and for users that did not ask for less motion. */
-function shouldPlayIntro(): boolean {
-  const { exclusiveAudio, audioStartDelayEnabled } = useSettingsStore.getState().settings;
-  return exclusiveAudio && audioStartDelayEnabled && !shouldReduceMotion();
-}
-
 function startIntro(): void {
   clearTimeout(endTimer);
   setActive(true);
   endTimer = setTimeout(() => setActive(false), MUSIC_INTRO_MS + 100);
 }
 
-// The player opens when it is shown and expanded at once, with nothing playing yet. Listening to
-// the store (not to the component) makes the start of the animation the very moment it opens.
+// The player opens when it becomes shown and expanded, either to play something new or with nothing
+// playing: expanding the mini player in the middle of a song is not an opening. Listening to the
+// store (not to the component) makes the start of the animation the very moment it opens.
 useMusicStore.subscribe((state, previous) => {
   const isOpen = state.isShown && state.isExpanded;
   const wasOpen = previous.isShown && previous.isExpanded;
-  if (isOpen && !wasOpen && !state.isPlaying && shouldPlayIntro()) startIntro();
+  const isNewPlayback = state.playbackVersion !== previous.playbackVersion;
+  if (isOpen && !wasOpen && (isNewPlayback || !state.isPlaying) && !shouldReduceMotion()) {
+    startIntro();
+  }
   if (!isOpen && wasOpen) {
     clearTimeout(endTimer);
     setActive(false);
