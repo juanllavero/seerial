@@ -29,7 +29,7 @@ const BUSY_RETRIES = 6;
 const BUSY_WAIT_MS = 1500;
 const MAX_RETRY_WAIT_MS = 15_000;
 /** Wikimedia answers 429 to bursts: its requests go one by one */
-const WIKIMEDIA_INTERVAL_MS = 1000;
+const WIKIMEDIA_INTERVAL_MS = 300;
 /** Releases with the same title and artist whose date is asked for */
 const MAX_CANDIDATES = 4;
 /** With more songs than these, a release is an album rather than a single */
@@ -119,6 +119,7 @@ export class OnlineMusicMetadataAdapter implements MusicMetadataPort {
   private musicBrainzQueue: Promise<unknown> = Promise.resolve();
   private wikimediaQueue: Promise<unknown> = Promise.resolve();
   private audioDbQueue: Promise<unknown> = Promise.resolve();
+  private readonly answers = new Map<string, Promise<unknown>>();
 
   async findAlbumFacts(query: AlbumQuery): Promise<AlbumFacts | null> {
     const { matches, artistName } = await this.searchDeezer(query);
@@ -150,36 +151,62 @@ export class OnlineMusicMetadataAdapter implements MusicMetadataPort {
 
   async findAlbumTexts(query: AlbumQuery, language: string): Promise<AlbumTexts | null> {
     const type = query.trackCount > SINGLE_MAX_TRACKS ? 'Album' : 'Single';
+    const names = artistNames(query.artists);
+    const artist = names[0] ?? '';
+
+    // Wikipedia answers in one request: MusicBrainz (slow, one request per second) is only asked
+    // when it does not know the album. What is known of an artist is asked once for all its albums.
+    let description = artist ? await this.searchAlbumArticle(query, artist, language) : '';
+    let artistDescription = artist
+      ? await this.once(`artist:${language}:${plain(artist)}`, () =>
+          this.searchArtistArticle(artist, language),
+        )
+      : '';
 
     let found: { group: ReleaseGroup; credit: ArtistCredit; artist: string } | undefined;
-    for (const artist of artistNames(query.artists)) {
-      const group = await this.findReleaseGroup(query, artist, type);
-      const credit = group && this.creditOf(group, query.artists);
-      if (group && credit) {
-        found = { group, credit, artist };
-        break;
+    if (!description) {
+      for (const name of names) {
+        const group = await this.findReleaseGroup(query, name, type);
+        const credit = group && this.creditOf(group, query.artists);
+        if (group && credit) {
+          found = { group, credit, artist: name };
+          break;
+        }
+      }
+      if (found) {
+        description = await this.wikipediaIntro(`/release-group/${found.group.id}`, language);
+        artistDescription ||= await this.wikipediaIntro(
+          `/artist/${found.credit.artist.id}`,
+          language,
+        );
       }
     }
 
-    // MusicBrainz does not know every album, nor links every one to its article: Wikipedia is
-    // searched for the rest
-    const artist = found?.artist ?? artistNames(query.artists)[0] ?? '';
-    const description =
-      (found && (await this.wikipediaIntro(`/release-group/${found.group.id}`, language))) ||
-      (artist ? await this.searchAlbumArticle(query, artist, language) : '') ||
-      (await this.audioDbAlbum(query, language));
-    const artistDescription =
-      (found && (await this.wikipediaIntro(`/artist/${found.credit.artist.id}`, language))) ||
-      (artist ? await this.searchArtistArticle(artist, language) : '') ||
-      (artist ? await this.audioDbArtist(artist, language) : '');
+    description ||= await this.audioDbAlbum(query, language);
+    artistDescription ||= artist
+      ? await this.once(`audiodb-artist:${language}:${plain(artist)}`, () =>
+          this.audioDbArtist(artist, language),
+        )
+      : '';
 
     if (!found && !description && !artistDescription) return null;
     return {
       year: found ? yearFromTagDate(found.group['first-release-date']) : '',
       description,
-      artistName: artist,
+      artistName: found?.artist ?? artist,
       artistDescription,
     };
+  }
+
+  /** The same question asked by the albums of an artist is answered once (a failure is not kept) */
+  private once<T>(key: string, ask: () => Promise<T>): Promise<T> {
+    let answer = this.answers.get(key) as Promise<T> | undefined;
+    if (!answer) {
+      answer = ask();
+      this.answers.set(key, answer);
+      answer.catch(() => this.answers.delete(key));
+    }
+    return answer;
   }
 
   /**
@@ -217,8 +244,10 @@ export class OnlineMusicMetadataAdapter implements MusicMetadataPort {
     // Without a year there is nothing to tell the releases of the artist apart
     if (!query.year) return undefined;
     const search = encodeURIComponent(`artist:${phrase(artist)} AND primarytype:${type}`);
-    const result = await this.musicBrainz<{ 'release-groups'?: ReleaseGroup[] }>(
-      `/release-group?query=${search}&limit=100&fmt=json`,
+    const result = await this.once(`groups:${artist}:${type}`, () =>
+      this.musicBrainz<{ 'release-groups'?: ReleaseGroup[] }>(
+        `/release-group?query=${search}&limit=100&fmt=json`,
+      ),
     );
     const sameYear = (result['release-groups'] ?? []).filter(
       (group) =>
@@ -405,7 +434,11 @@ export class OnlineMusicMetadataAdapter implements MusicMetadataPort {
    * Introduction of the Wikipedia article of a MusicBrainz entity, which is linked through its
    * Wikidata item. Empty when there is no article.
    */
-  private async wikipediaIntro(entity: string, language: string): Promise<string> {
+  private wikipediaIntro(entity: string, language: string): Promise<string> {
+    return this.once(`intro:${language}:${entity}`, () => this.fetchWikipediaIntro(entity, language));
+  }
+
+  private async fetchWikipediaIntro(entity: string, language: string): Promise<string> {
     const { relations = [] } = await this.musicBrainz<Relations>(`${entity}?inc=url-rels&fmt=json`);
     const item = relations
       .find((relation) => relation.type === 'wikidata')

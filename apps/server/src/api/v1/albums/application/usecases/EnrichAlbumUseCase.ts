@@ -14,6 +14,9 @@ import { isSameArtist } from '../services/albumMatching';
 
 const metadataLogger = logger.child({ category: 'Music metadata' });
 
+/** Albums of a collection completed at the same time */
+const COLLECTION_CONCURRENCY = 3;
+
 type SaveCover = (albumId: string, url: string) => Promise<unknown>;
 
 /**
@@ -42,13 +45,21 @@ export class EnrichAlbumUseCase {
     return task;
   }
 
-  /** The albums of a collection, one after another so as not to flood the services */
+  /**
+   * The albums of a collection, a few at a time: each service has its own queue in the provider,
+   * so they do not flood it
+   */
   async executeForCollection(collectionId: string): Promise<void> {
-    for (const albumId of await this.albumsRepo.findPendingMetadata(collectionId)) {
-      await this.execute(albumId).catch((error) =>
-        metadataLogger.warn({ error, albumId }, 'Failed to complete the album'),
-      );
-    }
+    const pending = await this.albumsRepo.findPendingMetadata(collectionId);
+    const worker = async () => {
+      for (let albumId = pending.shift(); albumId; albumId = pending.shift()) {
+        const id = albumId;
+        await this.execute(id).catch((error) =>
+          metadataLogger.warn({ error, albumId: id }, 'Failed to complete the album'),
+        );
+      }
+    };
+    await Promise.all(Array.from({ length: COLLECTION_CONCURRENCY }, worker));
   }
 
   private async enrich(albumId: string): Promise<Album | null> {
