@@ -61,6 +61,10 @@ export class EnrichAlbumUseCase {
       year: album.year ?? '',
       trackCount: album.songs?.length ?? 0,
     };
+    metadataLogger.info(
+      { albumId, title: query.title, artists: query.artists, year: query.year },
+      'Searching album information',
+    );
     const library = await this.librariesRepo.getById(album.libraryId);
     const language = library?.language?.split('-')[0] || 'en';
 
@@ -97,6 +101,18 @@ export class EnrichAlbumUseCase {
       await this.albumsRepo.update(albumId, { metadataFetchedAt: new Date().toISOString() });
     }
 
+    metadataLogger.info(
+      {
+        albumId,
+        title: query.title,
+        foundInDeezer: !!facts,
+        foundInMusicBrainz: !!texts,
+        hasDescription: !!texts?.description,
+        // False: something failed, and it will be searched again
+        complete,
+      },
+      'Album information searched',
+    );
     return this.notify(albumId);
   }
 
