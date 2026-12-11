@@ -15,6 +15,9 @@ import {
 
 const DEEZER_URL = 'https://api.deezer.com';
 const MUSICBRAINZ_URL = 'https://musicbrainz.org/ws/2';
+/** Public key of TheAudioDB for free use (about 30 requests per minute) */
+const AUDIODB_URL = 'https://www.theaudiodb.com/api/v1/json/123';
+const AUDIODB_INTERVAL_MS = 2100;
 const WIKIDATA_URL = 'https://www.wikidata.org/w/api.php';
 /** MusicBrainz and Wikimedia ask clients to identify themselves */
 const USER_AGENT = 'SeerialMusic/0.2';
@@ -24,6 +27,9 @@ const MUSICBRAINZ_INTERVAL_MS = 1100;
 /** The search of MusicBrainz often answers "busy": it is asked again after a while */
 const BUSY_RETRIES = 6;
 const BUSY_WAIT_MS = 1500;
+const MAX_RETRY_WAIT_MS = 15_000;
+/** Wikimedia answers 429 to bursts: its requests go one by one */
+const WIKIMEDIA_INTERVAL_MS = 1000;
 /** Releases with the same title and artist whose date is asked for */
 const MAX_CANDIDATES = 4;
 /** With more songs than these, a release is an album rather than a single */
@@ -54,12 +60,35 @@ interface ReleaseGroup {
   title: string;
   'primary-type'?: string;
   'first-release-date'?: string;
+  'secondary-types'?: string[];
   'artist-credit'?: ArtistCredit[];
 }
 
 interface Relations {
   relations?: { type: string; url?: { resource: string } }[];
 }
+
+/**
+ * Title without the edition at its end, in brackets or not: "Album (Deluxe Edition)" and
+ * "Album XX Anniversary" are "Album"
+ */
+const withoutEdition = (title: string) =>
+  title
+    .replace(/\s*[([][^)\]]*[)\]]\s*$/, '')
+    .replace(/\s+(?:[xvil]+|\d+(?:st|nd|rd|th)?)?\s*anniversary(?:\s+edition)?\s*$/i, '')
+    .trim() || title;
+
+/** What an article of a musician says about them, in the languages of the libraries */
+const MUSICIAN =
+  /singer|musician|band|rapper|composer|vocalist|group|duo|cantante|músic|banda|grupo|compositor|rapero|chanteu|musicien|groupe|sänger|musiker|歌手|バンド|ミュージシャン|가수/i;
+
+const plain = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+
+const mentions = (text: string, names: string[]) =>
+  names.some((name) => plain(text).includes(plain(name)));
+
+/** "Title (song)", "Title (album)"… */
+const withoutDisambiguation = (title: string) => title.replace(/\s*\([^)]*\)\s*$/, '');
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -72,7 +101,8 @@ async function getJson<T>(url: string): Promise<T> {
 
   let response = await request();
   for (let retry = 1; retry <= BUSY_RETRIES && [429, 503].includes(response.status); retry++) {
-    await wait(BUSY_WAIT_MS * Math.min(retry, 3));
+    const asked = Number(response.headers.get('retry-after')) * 1000;
+    await wait(Math.min(asked || BUSY_WAIT_MS * Math.min(retry, 3), MAX_RETRY_WAIT_MS));
     response = await request();
   }
   if (!response.ok) throw new Error(`${new URL(url).host} answered ${response.status}`);
@@ -87,6 +117,8 @@ const artistPicture = (url: string | undefined) => (url && !url.includes('/artis
 
 export class OnlineMusicMetadataAdapter implements MusicMetadataPort {
   private musicBrainzQueue: Promise<unknown> = Promise.resolve();
+  private wikimediaQueue: Promise<unknown> = Promise.resolve();
+  private audioDbQueue: Promise<unknown> = Promise.resolve();
 
   async findAlbumFacts(query: AlbumQuery): Promise<AlbumFacts | null> {
     const { matches, artistName } = await this.searchDeezer(query);
@@ -117,9 +149,55 @@ export class OnlineMusicMetadataAdapter implements MusicMetadataPort {
   }
 
   async findAlbumTexts(query: AlbumQuery, language: string): Promise<AlbumTexts | null> {
-    const title = searchTitle(query.title);
+    const type = query.trackCount > SINGLE_MAX_TRACKS ? 'Album' : 'Single';
 
+    let found: { group: ReleaseGroup; credit: ArtistCredit; artist: string } | undefined;
     for (const artist of artistNames(query.artists)) {
+      const group = await this.findReleaseGroup(query, artist, type);
+      const credit = group && this.creditOf(group, query.artists);
+      if (group && credit) {
+        found = { group, credit, artist };
+        break;
+      }
+    }
+
+    // MusicBrainz does not know every album, nor links every one to its article: Wikipedia is
+    // searched for the rest
+    const artist = found?.artist ?? artistNames(query.artists)[0] ?? '';
+    const description =
+      (found && (await this.wikipediaIntro(`/release-group/${found.group.id}`, language))) ||
+      (artist ? await this.searchAlbumArticle(query, artist, language) : '') ||
+      (await this.audioDbAlbum(query, language));
+    const artistDescription =
+      (found && (await this.wikipediaIntro(`/artist/${found.credit.artist.id}`, language))) ||
+      (artist ? await this.searchArtistArticle(artist, language) : '') ||
+      (artist ? await this.audioDbArtist(artist, language) : '');
+
+    if (!found && !description && !artistDescription) return null;
+    return {
+      year: found ? yearFromTagDate(found.group['first-release-date']) : '',
+      description,
+      artistName: artist,
+      artistDescription,
+    };
+  }
+
+  /**
+   * The release group of MusicBrainz of an album of the library: by title (as written, and without
+   * the edition) and, when MusicBrainz writes it in another script (Deezer and the stores
+   * romanize Japanese titles), by the only release of its year and kind.
+   */
+  private async findReleaseGroup(
+    query: AlbumQuery,
+    artist: string,
+    type: string,
+  ): Promise<ReleaseGroup | undefined> {
+    const yearMiss = (group: ReleaseGroup) =>
+      query.year && yearFromTagDate(group['first-release-date']) !== query.year ? 2 : 0;
+    const miss = (group: ReleaseGroup) => yearMiss(group) + (group['primary-type'] === type ? 0 : 1);
+
+    const titles = [searchTitle(query.title), withoutEdition(searchTitle(query.title))];
+    for (const title of [...new Set(titles)].filter(Boolean)) {
       const search = encodeURIComponent(
         `releasegroup:${phrase(title)} AND artist:${phrase(artist)}`,
       );
@@ -127,25 +205,34 @@ export class OnlineMusicMetadataAdapter implements MusicMetadataPort {
         `/release-group?query=${search}&limit=10&fmt=json`,
       );
       const matches = (result['release-groups'] ?? []).filter(
-        (group) => sameTitle(group.title, query.title) && this.creditOf(group, query.artists),
+        (group) =>
+          (sameTitle(group.title, query.title) ||
+            sameTitle(withoutEdition(group.title), withoutEdition(query.title))) &&
+          this.creditOf(group, query.artists),
       );
-      const type = query.trackCount > SINGLE_MAX_TRACKS ? 'Album' : 'Single';
-      const miss = (match: ReleaseGroup) =>
-        (query.year && yearFromTagDate(match['first-release-date']) !== query.year ? 2 : 0) +
-        (match['primary-type'] === type ? 0 : 1);
-      const group = matches.sort((first, second) => miss(first) - miss(second))[0];
-      const credit = group && this.creditOf(group, query.artists);
-      if (!group || !credit) continue;
-
-      return {
-        year: yearFromTagDate(group['first-release-date']),
-        description: await this.wikipediaIntro(`/release-group/${group.id}`, language),
-        artistName: artist,
-        artistDescription: await this.wikipediaIntro(`/artist/${credit.artist.id}`, language),
-      };
+      const best = matches.sort((first, second) => miss(first) - miss(second))[0];
+      if (best) return best;
     }
 
-    return null;
+    // Without a year there is nothing to tell the releases of the artist apart
+    if (!query.year) return undefined;
+    const search = encodeURIComponent(`artist:${phrase(artist)} AND primarytype:${type}`);
+    const result = await this.musicBrainz<{ 'release-groups'?: ReleaseGroup[] }>(
+      `/release-group?query=${search}&limit=100&fmt=json`,
+    );
+    const sameYear = (result['release-groups'] ?? []).filter(
+      (group) =>
+        yearFromTagDate(group['first-release-date']) === query.year &&
+        this.creditOf(group, query.artists),
+    );
+    // Studio releases first: compilations and soundtracks only when they are the one of the year
+    const kinds = (group: ReleaseGroup) => group['secondary-types'] ?? [];
+    const studio = sameYear.filter((group) => kinds(group).length === 0);
+    const others = sameYear.filter((group) =>
+      kinds(group).every((kind) => ['Compilation', 'Soundtrack'].includes(kind)),
+    );
+    const candidates = studio.length > 0 ? studio : others;
+    return candidates.length === 1 ? candidates[0] : undefined;
   }
 
   /**
@@ -209,6 +296,57 @@ export class OnlineMusicMetadataAdapter implements MusicMetadataPort {
     return body;
   }
 
+  private audioDb<T>(path: string): Promise<T> {
+    const request = this.audioDbQueue.then(() => getJson<T>(`${AUDIODB_URL}/${path}`));
+    this.audioDbQueue = request.catch(() => undefined).then(() => wait(AUDIODB_INTERVAL_MS));
+    return request;
+  }
+
+  /** TheAudioDB writes its texts in several languages: the one of the library, then English */
+  private audioDbText(entry: Record<string, string | null>, field: string, language: string) {
+    return (
+      [language, 'en']
+        .map((code) => entry[`${field}${code.toUpperCase()}`]?.trim())
+        .find((text) => !!text) ?? ''
+    );
+  }
+
+  private async audioDbAlbum(query: AlbumQuery, language: string): Promise<string> {
+    const title = withoutEdition(searchTitle(query.title));
+    for (const artist of artistNames(query.artists)) {
+      const result = await this.audioDb<{ album?: Record<string, string | null>[] | null }>(
+        `searchalbum.php?s=${encodeURIComponent(artist)}&a=${encodeURIComponent(title)}`,
+      );
+      const album = (result.album ?? []).find(
+        (entry) =>
+          sameTitle(withoutEdition(entry.strAlbum ?? ''), title) &&
+          isSameArtist(entry.strArtist ?? '', [artist]) &&
+          this.audioDbText(entry, 'strDescription', language),
+      );
+      if (album) return this.audioDbText(album, 'strDescription', language);
+    }
+    return '';
+  }
+
+  private async audioDbArtist(artist: string, language: string): Promise<string> {
+    const result = await this.audioDb<{ artists?: Record<string, string | null>[] | null }>(
+      `search.php?s=${encodeURIComponent(artist)}`,
+    );
+    // Its search also finds artists by their alternative names: the main name must be the one
+    const found = (result.artists ?? []).find(
+      (entry) =>
+        isSameArtist(entry.strArtist ?? '', [artist]) &&
+        this.audioDbText(entry, 'strBiography', language),
+    );
+    return found ? this.audioDbText(found, 'strBiography', language) : '';
+  }
+
+  private wikimedia<T>(url: string): Promise<T> {
+    const request = this.wikimediaQueue.then(() => getJson<T>(url));
+    this.wikimediaQueue = request.catch(() => undefined).then(() => wait(WIKIMEDIA_INTERVAL_MS));
+    return request;
+  }
+
   private musicBrainz<T>(path: string): Promise<T> {
     const request = this.musicBrainzQueue.then(() => getJson<T>(`${MUSICBRAINZ_URL}${path}`));
     // The next one waits for this one, failed or not, and then for the interval
@@ -216,6 +354,51 @@ export class OnlineMusicMetadataAdapter implements MusicMetadataPort {
       .catch(() => undefined)
       .then(() => wait(MUSICBRAINZ_INTERVAL_MS));
     return request;
+  }
+
+  /** The article of an album or single found by searching Wikipedia */
+  private searchAlbumArticle(query: AlbumQuery, artist: string, language: string) {
+    const title = withoutEdition(searchTitle(query.title));
+    return this.searchArticle(
+      `${title} ${artist}`,
+      language,
+      (page) =>
+        sameTitle(withoutDisambiguation(page.title), title) &&
+        mentions(page.extract, artistNames(query.artists)),
+    );
+  }
+
+  private searchArtistArticle(artist: string, language: string) {
+    return this.searchArticle(
+      artist,
+      language,
+      (page) => sameTitle(withoutDisambiguation(page.title), artist) && MUSICIAN.test(page.extract),
+    );
+  }
+
+  /** First article of the language (then English) that the check accepts */
+  private async searchArticle(
+    search: string,
+    language: string,
+    accepts: (page: { title: string; extract: string }) => boolean,
+  ): Promise<string> {
+    for (const wiki of [...new Set([language, 'en'])]) {
+      const result = await this.wikimedia<{
+        query?: { pages?: { title: string; index?: number; extract?: string }[] };
+      }>(
+        `https://${wiki}.wikipedia.org/w/api.php?action=query&generator=search&gsrlimit=5` +
+          `&gsrsearch=${encodeURIComponent(search)}&prop=extracts&exintro=1&explaintext=1` +
+          `&exlimit=max&redirects=1&format=json&formatversion=2`,
+      );
+      const pages = (result.query?.pages ?? []).sort(
+        (first, second) => (first.index ?? 0) - (second.index ?? 0),
+      );
+      const page = pages
+        .map((entry) => ({ title: entry.title, extract: entry.extract?.trim() ?? '' }))
+        .find((entry) => entry.extract && accepts(entry));
+      if (page) return `${page.extract}\n\n(Wikipedia)`;
+    }
+    return '';
   }
 
   /**
@@ -229,7 +412,7 @@ export class OnlineMusicMetadataAdapter implements MusicMetadataPort {
       ?.url?.resource.match(/Q\d+$/)?.[0];
     if (!item) return '';
 
-    const data = await getJson<{
+    const data = await this.wikimedia<{
       entities?: Record<string, { sitelinks?: Record<string, { title: string }> }>;
     }>(`${WIKIDATA_URL}?action=wbgetentities&ids=${item}&props=sitelinks&format=json`);
     const links = data.entities?.[item]?.sitelinks ?? {};
@@ -237,7 +420,7 @@ export class OnlineMusicMetadataAdapter implements MusicMetadataPort {
     const wiki = [language, 'en'].find((code) => links[`${code}wiki`]);
     if (!wiki) return '';
 
-    const page = await getJson<{ query?: { pages?: { extract?: string }[] } }>(
+    const page = await this.wikimedia<{ query?: { pages?: { extract?: string }[] } }>(
       `https://${wiki}.wikipedia.org/w/api.php?action=query&prop=extracts&exintro=1&explaintext=1` +
         `&redirects=1&format=json&formatversion=2&titles=${encodeURIComponent(links[`${wiki}wiki`].title)}`,
     );
