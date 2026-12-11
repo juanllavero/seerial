@@ -95,7 +95,7 @@ function MediaCard({ item, libraryType, libraryId }: MediaCardProps) {
           size={'icon'}
           onClick={(e) => {
             e.stopPropagation();
-            openMediaCardEditDialog(item, openDialog);
+            openMediaCardEditDialog(item, openDialog, libraryType);
           }}
         >
           <Pencil size={16} fill="currentColor" />

@@ -4,6 +4,11 @@ import type { AudioTrack, Chapter, MediaInfo, SubtitleTrack, VideoTrack } from '
 export interface Artist {
   id: string;
   name: string;
+  /** Biography and picture found online */
+  description?: string;
+  imageSrc?: string;
+  /** When its information was searched online: it is not searched again */
+  metadataFetchedAt?: string | null;
 }
 
 export interface Album {
@@ -17,6 +22,8 @@ export interface Album {
   folder: string;
   description?: string;
   coverSrc: string;
+  /** When its information was searched online: it is not searched again */
+  metadataFetchedAt?: string | null;
 
   songs: Song[];
   albumArtists: AlbumArtist[];

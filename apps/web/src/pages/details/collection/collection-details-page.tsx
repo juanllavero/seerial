@@ -357,6 +357,7 @@ function CollectionDetailsPage() {
                     if (collection) {
                       openDialog('collection', {
                         id: collection.id,
+                        type,
                       });
                     }
                   }}

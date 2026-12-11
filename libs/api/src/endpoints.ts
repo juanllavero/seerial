@@ -168,7 +168,8 @@ export const API = {
     },
     artwork: {
         /** Local images of a content: paths by field (coverSrc, logoSrc, backgroundSrc) */
-        list: (owner: string, id: string) => `/artwork/${owner}/${id}`,
+        list: (owner: string, id: string, kind?: string) =>
+            `/artwork/${owner}/${id}${kind ? `?kind=${kind}` : ''}`,
         upload: (owner: string, id: string) => `/artwork/${owner}/${id}/upload`,
         download: (owner: string, id: string, field: string) => `/artwork/${owner}/${id}/${field}`,
     },
@@ -195,9 +196,10 @@ export const API = {
         create: '/collections',
         get: (id: string) => `/collections/${id}`,
         content: (id: string) => `/collections/${id}/content`,
+        albumsMetadata: (id: string) => `/collections/${id}/albums/metadata`,
         musicExtras: (collectionId: string) => `/collections/${collectionId}/music-extras`,
         reorderContent: (id: string) => `/collections/${id}/items/order`,
-        update: (id: string) => `/collections/${id}`,
+        update: (id: string, kind?: string) => `/collections/${id}${kind ? `?kind=${kind}` : ''}`,
         delete: (id: string) => `/collections/${id}`,
         addMovie: (id: string, movieId: string) => `/collections/${id}/movies/${movieId}`,
         addSeries: (id: string, seriesId: string) => `/collections/${id}/series/${seriesId}`,
@@ -214,6 +216,7 @@ export const API = {
         get: (id: string) => `/albums/${id}`,
         update: (id: string) => `/albums/${id}`,
         delete: (id: string) => `/albums/${id}`,
+        metadata: (id: string) => `/albums/${id}/metadata`,
     },
     watchLists: {
         updateWatchState: '/watch-lists/watch-state',

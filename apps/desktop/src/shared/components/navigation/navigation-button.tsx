@@ -1,6 +1,6 @@
 import { useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import type { CSSProperties } from 'react';
-import { memo } from 'react';
+import { memo, useEffect } from 'react';
 import { useLongPressEnter } from '@/shared/hooks/use-long-press-enter';
 import Tertiary from '../text/tertiary';
 import { Button } from '../ui/button';
@@ -17,6 +17,8 @@ interface FocusableButtonProps {
   onLongPress?: () => void;
   onFocus?: () => void;
   onBlur?: () => void;
+  /** For content that changes while the button is focused. */
+  onFocusChange?: (focused: boolean) => void;
   onArrowPress?: (direction: string) => boolean | undefined;
   customKey?: string;
   selected?: boolean;
@@ -77,6 +79,7 @@ function FocusableButton({
   onLongPress,
   onFocus,
   onBlur,
+  onFocusChange,
   onArrowPress,
   customKey,
   selected = false,
@@ -98,6 +101,10 @@ function FocusableButton({
       : undefined,
     focusKey: customKey,
   });
+
+  useEffect(() => {
+    onFocusChange?.(focused);
+  }, [focused, onFocusChange]);
 
   useLongPressEnter(
     focused,

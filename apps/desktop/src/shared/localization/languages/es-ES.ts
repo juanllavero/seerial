@@ -448,6 +448,7 @@ export const es = {
 
     // Settings
     general: 'General',
+    appearance: 'Apariencia',
     about: 'Acerca de',
     language: 'Idioma',
     watchedIndicator: 'Indicador de visto',
@@ -463,6 +464,7 @@ export const es = {
     skipSegmentsDesc:
       'Muestra botones para saltarlos y ofrece el siguiente episodio al empezar los créditos, con los tiempos de TheIntroDB',
     cardsPerRow: 'Tarjetas por fila',
+    cardSpacing: 'Espacio entre tarjetas',
     normalizeMultichannel: 'Normalizar el audio multicanal',
     normalizeMultichannelDesc:
       'Reducir el volumen para evitar cortes al convertir formatos de audio multicanal',

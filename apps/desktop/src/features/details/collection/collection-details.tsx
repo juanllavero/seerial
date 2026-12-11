@@ -15,9 +15,9 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { shallow } from 'zustand/shallow';
 import { DetailsWithRelatedContent, useRelatedContent } from '@/features/details/shared';
-import { openFromCard, useCardEntering, useRiseBase } from '@/shared/transitions/card-transition';
-import PageBackground from '@/shared/components/backgrounds/page-background';
+import { useCollectionAlbumsMetadata } from '@/features/details/shared/use-online-metadata';
 import GradientBackground from '@/shared/components/backgrounds/gradient-background';
+import PageBackground from '@/shared/components/backgrounds/page-background';
 import { NavigationScrollView } from '@/shared/components/navigation';
 import Page from '@/shared/components/page';
 import { ListTitle, Subtitle, Tertiary } from '@/shared/components/text';
@@ -25,6 +25,12 @@ import CardContextMenu from '@/shared/components/ui/card-context-menu';
 import ContentCard, { type ReorderingArrows } from '@/shared/components/ui/content-card';
 import FlexBox from '@/shared/components/ui/flex-box';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
+import {
+  openFromCard,
+  reportPageBackdrop,
+  useCardEntering,
+  useRiseBase,
+} from '@/shared/transitions/card-transition';
 
 type CollectionSectionKey = 'albums' | 'movies' | 'shows';
 
@@ -264,6 +270,7 @@ function CollectionDetails({
     <DetailsWithRelatedContent
       collectionId={collectionId}
       libraryType={libraryType}
+      backgroundSrc={details?.backgroundSrc ?? collection?.backgroundSrc}
       background={
         <>
           {/* The colors of the poster: the page has them from the first frame, and they are what is
@@ -317,12 +324,19 @@ function CollectionDetailsContent({
   );
   useKeyboardBack();
 
+  // Going back to its card the page leaves with the background that it has
+  const backgroundSrc = details?.backgroundSrc ?? collection?.backgroundSrc;
+  useEffect(() => {
+    if (!isLoading) reportPageBackdrop(`collection:${collectionId}`, backgroundSrc);
+  }, [collectionId, backgroundSrc, isLoading]);
+
   const isAdmin = useIsAdmin();
   const queryClient = useQueryClient();
   const { mutateAsync: reorderContent } = useReorderCollectionContent(collectionId);
   const { data: fetchedContent } = useGetCollectionContent<CollectionContentData>(collectionId, {
     enabled: !!collectionId,
   });
+  useCollectionAlbumsMetadata(collectionId, !!fetchedContent?.albums?.length);
   // Order chosen by the user, shown at once while the server saves it
   const [orderOverride, setOrderOverride] = useState<Partial<Record<ContentKey, string[]>>>({});
   const [reordering, setReordering] = useState<{ itemId: string } | null>(null);
@@ -578,7 +592,7 @@ function CollectionDetailsContent({
 
             <NavigationScrollView
               direction="horizontal"
-              className="z-10 w-full min-w-0 gap-5"
+              className="z-10 w-full min-w-0 gap-(--card-gap)"
               scrollMode="center"
               focusedElementId={lastFocusedElementId}
               isRestoringFocus={isScrollRestoring}
@@ -650,6 +664,7 @@ function CollectionDetailsContent({
                           type: section.itemType,
                           id: item.id,
                           backgroundSrc: item.details?.backgroundSrc,
+                          colorsSrc: item.coverSrc,
                           kind: section.itemType === 'album' ? 'cover' : 'backdrop',
                         },
                         () =>

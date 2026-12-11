@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import AboutSettings from './categories/about-settings';
 import AccountSettings from './categories/account-settings';
+import AppearanceSettings from './categories/appearance-settings';
 import AudioSettings from './categories/audio-settings';
 import GeneralSettings from './categories/general-settings';
 import VideoSettings from './categories/video-settings';
@@ -14,6 +15,8 @@ function SettingsCategoryContent({ category }: SettingsCategoryContentProps) {
   switch (category) {
     case 'general':
       return <GeneralSettings />;
+    case 'appearance':
+      return <AppearanceSettings />;
     case 'audio':
       return <AudioSettings />;
     case 'video':

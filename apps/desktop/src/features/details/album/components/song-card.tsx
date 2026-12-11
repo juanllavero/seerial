@@ -1,9 +1,10 @@
 import { formatTime, type Song } from '@seerial/domain';
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import { AnimatedSoundBars } from '@/features/music-player';
 import { NavigationButton } from '@/shared/components/navigation';
 import { Tertiary } from '@/shared/components/text';
+import MarqueeText from '@/shared/components/text/marquee-text';
 import DolbyAtmosBadge from '@/shared/components/ui/dolby-atmos-badge';
 import FlexBox from '@/shared/components/ui/flex-box';
 import Image from '@/shared/components/ui/image';
@@ -32,6 +33,29 @@ interface SongCardProps {
   compact?: boolean;
 }
 
+/** Focused: a title that does not fit scrolls instead of being cut. */
+function SongTitle({
+  title,
+  focused,
+  compact,
+}: {
+  title: string;
+  focused: boolean;
+  compact: boolean;
+}) {
+  const maxWidth = compact ? 'max-w-[26dvh]' : 'max-w-[70dvh]';
+
+  if (!focused) {
+    return <Tertiary className={`text-current! truncate ${maxWidth}`}>{title}</Tertiary>;
+  }
+
+  return (
+    <div className={`min-w-0 ${maxWidth}`}>
+      <MarqueeText text={title} className="font-medium text-[1.9vh]" />
+    </div>
+  );
+}
+
 function SongCard({
   song,
   currentSongId,
@@ -51,6 +75,7 @@ function SongCard({
   compact = false,
 }: SongCardProps) {
   const isCurrentSong = currentSongId === song.id;
+  const [isFocused, setIsFocused] = useState(false);
 
   return (
     <NavigationButton
@@ -59,6 +84,7 @@ function SongCard({
       onClick={onClick}
       onLongPress={onLongPress}
       onFocus={onFocus}
+      onFocusChange={setIsFocused}
       onArrowPress={
         isReordering
           ? (direction) => {
@@ -78,7 +104,7 @@ function SongCard({
     >
       <FlexBox gap={1.5} justify="space-between" align="center" padding="0 1.5rem" width={'100%'}>
         <FlexBox gap={1.5} align="center" items="center" justify="center" className="relative">
-          <FlexBox justify="center" items="center" width={'1dvh'}>
+          <FlexBox justify="center" items="center" width={'1dvh'} className="shrink-0">
             {isCurrentSong ? (
               <AnimatedSoundBars
                 isPlaying={isPlaying}
@@ -99,14 +125,10 @@ function SongCard({
               className="shrink-0 rounded-md"
             />
           )}
-          <Tertiary
-            className={`text-current! truncate ${compact ? 'max-w-[26dvh]' : 'max-w-[70dvh]'}`}
-          >
-            {song.title}
-          </Tertiary>
+          <SongTitle title={song.title} focused={isFocused} compact={compact} />
           {/* Lowered so the baseline of the logo matches the title's: its box includes the
               descender of the "y", which leaves the wordmark high when the boxes are centered */}
-          <FlexBox align="center" style={{ position: 'relative', top: '0.3dvh' }}>
+          <FlexBox align="center" className="shrink-0" style={{ position: 'relative', top: '0.3dvh' }}>
             {!!song.hasDolbyAtmos && <DolbyAtmosBadge height="1.2dvh" />}
           </FlexBox>
         </FlexBox>

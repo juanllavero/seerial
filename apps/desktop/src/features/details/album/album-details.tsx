@@ -26,6 +26,7 @@ import FlexBox from '@/shared/components/ui/flex-box';
 import Image from '@/shared/components/ui/image';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
 import { useSettingsStore } from '@/shared/stores';
+import DescriptionOverlay from './components/description-overlay';
 import SongsList, { getPlaybackQueue } from './components/songs-list';
 
 interface AlbumDetailsProps {
@@ -85,6 +86,7 @@ function AlbumDetails({
       currentItemId={album?.id}
       currentItemType="album"
       libraryType={libraryType}
+      backgroundSrc={details?.backgroundSrc ?? fallbackBackgroundSrc}
       background={
         <>
           {/* The colors of the cover: already there when the page comes in (the shared gradient of
@@ -184,6 +186,7 @@ function AlbumDetailsContent({
   const [videoBlobUrl, setVideoBlobUrl] = useState<string | null>(null);
   const [isVideoReady, setIsVideoReady] = useState(false);
   const { t } = useTranslation();
+  const [isDescriptionOpen, setIsDescriptionOpen] = useState(false);
 
   /** Plays the album from its first song, or from a random one with the queue shuffled. */
   const playAlbum = (shuffle: boolean) => {
@@ -258,7 +261,7 @@ function AlbumDetailsContent({
         <NavigationScrollView
           direction="vertical"
           scrollMode="center"
-          className={`w-[55vw] max-w-dvh max-h-screen pt-[10vh] pb-[10vh]${isLeaving ? ' leave' : isEntering ? ' rise' : ''}`}
+          className={`w-[55vw] max-w-dvh max-h-screen pt-[10vh] pb-[10vh] ${isLeaving ? 'leave' : isEntering ? 'rise' : ''}`}
           style={
             isEntering && !isLeaving ? { ['--rise-delay' as string]: `${riseBaseMs}ms` } : undefined
           }
@@ -277,6 +280,9 @@ function AlbumDetailsContent({
             displayOptions={{
               hideButtons: true,
             }}
+            onDescriptionClick={() => setIsDescriptionOpen(true)}
+            // While it is open, back closes it instead of leaving the page
+            behaviorOptions={{ enableKeyboardBack: !isDescriptionOpen }}
           />
 
           <FlexBox gap={1} padding="0 4rem" className="pt-[3dvh]!">
@@ -319,6 +325,14 @@ function AlbumDetailsContent({
       </FlexBox>
 
       {/* Selected Album Songs */}
+
+      {isDescriptionOpen && !!details?.description && (
+        <DescriptionOverlay
+          title={details.title}
+          text={details.description}
+          onClose={() => setIsDescriptionOpen(false)}
+        />
+      )}
 
       <AppAlertDialog
         open={isErrorDialogOpen}

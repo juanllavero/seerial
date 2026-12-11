@@ -1205,6 +1205,7 @@ const models: TsoaRoute.Models = {
         "dataType": "refObject",
         "properties": {
             "url": {"dataType":"string","required":true},
+            "kind": {"dataType":"string"},
         },
         "additionalProperties": false,
     },
@@ -1248,6 +1249,7 @@ const models: TsoaRoute.Models = {
             "folder": {"dataType":"string","required":true},
             "description": {"dataType":"string"},
             "coverSrc": {"dataType":"string","required":true},
+            "metadataFetchedAt": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "songs": {"dataType":"array","array":{"dataType":"refObject","ref":"Song"},"required":true},
             "albumArtists": {"dataType":"array","array":{"dataType":"refObject","ref":"AlbumArtist"},"required":true},
         },
@@ -1259,6 +1261,9 @@ const models: TsoaRoute.Models = {
         "properties": {
             "id": {"dataType":"string","required":true},
             "name": {"dataType":"string","required":true},
+            "description": {"dataType":"string"},
+            "imageSrc": {"dataType":"string"},
+            "metadataFetchedAt": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
         },
         "additionalProperties": false,
     },
@@ -4576,6 +4581,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
         const argsArtworkController_getImages: Record<string, TsoaRoute.ParameterSchema> = {
                 owner: {"in":"path","name":"owner","required":true,"dataType":"string"},
                 id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                kind: {"in":"query","name":"kind","dataType":"string"},
         };
         app.get('/api/artwork/:owner/:id',
             authenticateMiddleware([{"adminAuth":[]}]),
@@ -4610,6 +4616,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
                 id: {"in":"path","name":"id","required":true,"dataType":"string"},
                 field: {"in":"formData","name":"field","required":true,"dataType":"string"},
                 image: {"in":"formData","name":"image","required":true,"dataType":"file"},
+                kind: {"in":"formData","name":"kind","dataType":"string"},
         };
         app.post('/api/artwork/:owner/:id/upload',
             authenticateMiddleware([{"adminAuth":[]}]),
@@ -4731,6 +4738,38 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
 
               await templateService.apiHandler({
                 methodName: 'get',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsAlbumsController_enrich: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.post('/api/albums/:id/metadata',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(AlbumsController)),
+            ...(fetchMiddlewares<RequestHandler>(AlbumsController.prototype.enrich)),
+
+            async function AlbumsController_enrich(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsAlbumsController_enrich, request, response });
+
+                const controller = new AlbumsController();
+
+              await templateService.apiHandler({
+                methodName: 'enrich',
                 controller,
                 response,
                 next,
@@ -4919,6 +4958,38 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
 
               await templateService.apiHandler({
                 methodName: 'create',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsCollectionsController_enrichAlbums: Record<string, TsoaRoute.ParameterSchema> = {
+                collectionId: {"in":"path","name":"collectionId","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.post('/api/collections/:collectionId/albums/metadata',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(CollectionsController)),
+            ...(fetchMiddlewares<RequestHandler>(CollectionsController.prototype.enrichAlbums)),
+
+            async function CollectionsController_enrichAlbums(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsCollectionsController_enrichAlbums, request, response });
+
+                const controller = new CollectionsController();
+
+              await templateService.apiHandler({
+                methodName: 'enrichAlbums',
                 controller,
                 response,
                 next,
@@ -5253,6 +5324,7 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
         const argsCollectionsController_update: Record<string, TsoaRoute.ParameterSchema> = {
                 id: {"in":"path","name":"id","required":true,"dataType":"string"},
                 body: {"in":"body","name":"body","required":true,"ref":"UpdateCollectionDTO"},
+                kind: {"in":"query","name":"kind","dataType":"union","subSchemas":[{"dataType":"enum","enums":["video"]},{"dataType":"enum","enums":["music"]}]},
         };
         app.patch('/api/collections/:id',
             authenticateMiddleware([{"adminAuth":[]}]),

@@ -1,16 +1,18 @@
 import { getCurrentFocusKey, setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import type { ItemType, LibraryType } from '@seerial/domain';
-import { domAnimation, LazyMotion, m } from 'framer-motion';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigationType } from 'react-router';
 import { NavigationContainer } from '@/shared/components/navigation';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
+import BlurredBackdrop from './blurred-backdrop';
 import RelatedContentContext from './related-content-context';
 import RelatedContentPage, { useRelatedContentData } from './related-content-page';
 
 interface DetailsWithRelatedContentProps {
   children: React.ReactNode;
   background?: React.ReactNode;
+  /** Image of that background, shown blurred behind the related content. */
+  backgroundSrc?: string;
   collectionId?: string;
   currentItemId?: string;
   currentItemType?: ItemType;
@@ -19,11 +21,11 @@ interface DetailsWithRelatedContentProps {
   isFocusBoundary?: boolean;
 }
 
-const slideTransition = {
-  type: 'tween' as const,
-  duration: 0.35,
-  ease: 'easeInOut' as const,
-};
+/**
+ * The curve of the sheets of iOS: it leaves fast and takes most of the time to settle. As a CSS
+ * transition, which the compositor runs whatever the main thread is doing.
+ */
+const SLIDE_TIMING = '650ms cubic-bezier(0.32, 0.72, 0, 1)';
 
 /**
  * Chain of items opened from the related content page, starting at `originItemId`. Coming back to
@@ -37,6 +39,7 @@ const relatedReturn: { originItemId?: string; currentItemId?: string; focusKey?:
 function DetailsWithRelatedContent({
   children,
   background,
+  backgroundSrc,
   collectionId,
   currentItemId,
   currentItemType,
@@ -127,55 +130,57 @@ function DetailsWithRelatedContent({
     hasRelatedContent,
   };
 
+  const slideStyle: React.CSSProperties = {
+    transform: isRelatedVisible ? 'translateY(-100%)' : 'none',
+    transition: `transform ${SLIDE_TIMING}`,
+  };
+
   // Both halves are always mounted (the related page waits below the screen to slide up). Each one is a
   // focus boundary and only the visible one is focusable: otherwise the arrows jumped to elements
   // of the hidden half and the focus seemed lost.
   return (
-    <LazyMotion features={domAnimation}>
-      <RelatedContentContext.Provider value={contextValue}>
-        <div className="relative w-screen h-screen overflow-hidden">
-          {background}
-          <m.div
-            className="absolute inset-0 w-full h-full z-10"
-            animate={{ y: isRelatedVisible ? '-100%' : '0%' }}
-            transition={slideTransition}
+    <RelatedContentContext.Provider value={contextValue}>
+      <div className="relative w-screen h-screen overflow-hidden">
+        {background}
+        {hasRelatedContent && (
+          <BlurredBackdrop
+            imageSrc={backgroundSrc}
+            visible={isRelatedVisible}
+            transition={SLIDE_TIMING}
+          />
+        )}
+        <div className="absolute inset-0 w-full h-full z-10" style={slideStyle}>
+          <NavigationContainer
+            className="h-full w-full"
+            customFocusKey="details-main"
+            isFocusBoundary={isFocusBoundary}
+            focusable={!isRelatedVisible}
           >
+            {children}
+          </NavigationContainer>
+        </div>
+
+        <div className="absolute top-full left-0 w-full h-full z-10" style={slideStyle}>
+          {hasRelatedContent && (
             <NavigationContainer
               className="h-full w-full"
-              customFocusKey="details-main"
-              isFocusBoundary={isFocusBoundary}
-              focusable={!isRelatedVisible}
+              customFocusKey="details-related"
+              isFocusBoundary
+              focusable={isRelatedVisible}
             >
-              {children}
+              <RelatedContentPage
+                collectionId={collectionId}
+                data={relatedData}
+                isVisible={isRelatedVisible}
+                initialFocusKey={restoreFocusKey}
+                onOpenItem={handleOpenRelatedItem}
+                onNavigateBack={navigateFromRelated}
+              />
             </NavigationContainer>
-          </m.div>
-
-          <m.div
-            className="absolute top-full left-0 w-full h-full z-10"
-            animate={{ y: isRelatedVisible ? '-100%' : '0%' }}
-            transition={slideTransition}
-          >
-            {hasRelatedContent && (
-              <NavigationContainer
-                className="h-full w-full"
-                customFocusKey="details-related"
-                isFocusBoundary
-                focusable={isRelatedVisible}
-              >
-                <RelatedContentPage
-                  collectionId={collectionId}
-                  data={relatedData}
-                  isVisible={isRelatedVisible}
-                  initialFocusKey={restoreFocusKey}
-                  onOpenItem={handleOpenRelatedItem}
-                  onNavigateBack={navigateFromRelated}
-                />
-              </NavigationContainer>
-            )}
-          </m.div>
+          )}
         </div>
-      </RelatedContentContext.Provider>
-    </LazyMotion>
+      </div>
+    </RelatedContentContext.Provider>
   );
 }
 

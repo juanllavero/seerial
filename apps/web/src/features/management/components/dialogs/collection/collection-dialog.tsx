@@ -31,7 +31,9 @@ function CollectionDialog() {
     }),
     shallow,
   );
-  const { id } = payload as { id: string };
+  // Opened from music, the poster that is edited is the one of the music of the collection
+  const { id, type } = payload as { id: string; type?: string };
+  const kind = type === 'Music' ? 'music' : undefined;
   const { data: collection } = useGetCollection(id);
 
   const [selectedTab, setSelectedTab] = useState<string | undefined>();
@@ -53,13 +55,13 @@ function CollectionDialog() {
     resetFormState({
       title: collection.title ?? '',
       description: collection.description ?? '',
-      covers: collection.coversUrls ?? [],
-      selectedCover: collection.coverSrc ?? '',
+      covers: (kind ? [] : collection.coversUrls) ?? [],
+      selectedCover: (kind ? collection.musicPosterSrc : collection.coverSrc) ?? '',
       backgrounds: collection.backgroundsUrls ?? [],
       selectedBackground: collection.backgroundSrc ?? '',
     });
     setSelectedTab(t('generalButton'));
-  }, [collection, resetFormState, t]);
+  }, [collection, kind, resetFormState, t]);
 
   if (!collection) return null;
 
@@ -67,7 +69,7 @@ function CollectionDialog() {
     await connectWS();
 
     // The server rejects any property that is not part of the DTO
-    const response = await update(API.collections.update(collection.id), {
+    const response = await update(API.collections.update(collection.id, kind), {
       title: form.title,
       description: form.description,
       coverSrc: form.selectedCover,
@@ -108,7 +110,7 @@ function CollectionDialog() {
             <ImageListTab
               type={ImageType.POSTER}
               imagesList={form.covers}
-              artwork={{ owner: 'collection', id: collection.id, field: 'coverSrc' }}
+              artwork={{ owner: 'collection', id: collection.id, field: 'coverSrc', kind }}
               selectImage={form.setSelectedCover}
               selectedImage={form.selectedCover}
             />

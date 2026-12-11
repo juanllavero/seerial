@@ -185,7 +185,11 @@ export function createMediaCardMenuContent({ item, t, userId, isAdmin, openDialo
   } satisfies DropdownContent;
 }
 
-export function openMediaCardEditDialog(item: LibraryItem, openDialog: OpenDialog) {
+export function openMediaCardEditDialog(
+  item: LibraryItem,
+  openDialog: OpenDialog,
+  libraryType?: LibraryType,
+) {
   const dialogByType: Record<WebItemType, 'collection' | 'series' | 'movie' | 'album'> = {
     collection: 'collection',
     series: 'series',
@@ -193,5 +197,7 @@ export function openMediaCardEditDialog(item: LibraryItem, openDialog: OpenDialo
     album: 'album',
   };
 
-  openDialog(dialogByType[item.type as WebItemType], { id: item.id });
+  const dialog = dialogByType[item.type as WebItemType];
+  if (dialog === 'collection') openDialog(dialog, { id: item.id, type: libraryType });
+  else openDialog(dialog, { id: item.id });
 }

@@ -10,6 +10,15 @@ export class ArtistModel extends BaseEntity {
   @Column({ type: 'varchar', nullable: false })
   name!: string;
 
+  @Column({ type: 'text', nullable: true })
+  description?: string;
+
+  @Column({ type: 'text', nullable: true })
+  imageSrc?: string;
+
+  @Column({ type: 'varchar', nullable: true })
+  metadataFetchedAt?: string | null;
+
   @OneToMany(
     () => AlbumArtistModel,
     (aa) => aa.artist,

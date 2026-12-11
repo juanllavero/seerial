@@ -24,8 +24,16 @@ import { findArtwork } from './artworkFiles';
 const clientField = (owner: ArtworkOwner, field: string) =>
   owner === 'collection' && field === 'posterSrc' ? 'coverSrc' : field;
 
+/** Name of an image field in ARTWORK_FIELDS, from the one that clients use */
 export const storedField = (owner: ArtworkOwner, field: string) =>
   owner === 'collection' && field === 'coverSrc' ? 'posterSrc' : field;
+
+/**
+ * Column where the image is saved. A collection has a poster for its videos and another one,
+ * square, for its music: the music one is shown instead of the poster in the music libraries.
+ */
+const columnOf = (owner: ArtworkOwner, field: string, kind?: ArtworkEntity['kind']) =>
+  owner === 'collection' && field === 'posterSrc' && kind === 'music' ? 'musicPosterSrc' : field;
 
 interface ContentModel {
   findOne(options: { where: { id: string } }): Promise<unknown>;
@@ -46,11 +54,14 @@ const MODELS = {
 export async function findContent(
   owner: ArtworkOwner,
   id: string,
+  kind?: ArtworkEntity['kind'],
 ): Promise<ArtworkEntity & Record<string, unknown>> {
   const content = await modelOf(owner).findOne({ where: { id } });
   if (!content) throw new NotFoundException(`${owner} ${id} not found`);
 
-  return content as unknown as ArtworkEntity & Record<string, unknown>;
+  // For collections, which kind of content the images are for decides the folder they go to
+  return (kind ? Object.assign(content, { kind }) : content) as unknown as ArtworkEntity &
+    Record<string, unknown>;
 }
 
 export async function saveContentFields(
@@ -69,6 +80,7 @@ export async function applyUserImages<T extends object>(
   owner: ArtworkOwner,
   id: string,
   data: T,
+  kind?: ArtworkEntity['kind'],
 ): Promise<T> {
   const values: Record<string, unknown> = { ...(data as Record<string, unknown>) };
   if (owner === 'collection' && 'coverSrc' in values) {
@@ -79,9 +91,12 @@ export async function applyUserImages<T extends object>(
   // Most updates do not change images
   if (!Object.keys(ARTWORK_FIELDS[owner]).some((field) => values[field])) return values as T;
 
-  const content = await findContent(owner, id);
+  const content = await findContent(owner, id, kind);
   // The same image stored as an address or as a path is not a change
   const current: Record<string, unknown> = { ...content };
+  if (columnOf(owner, 'posterSrc', kind) === 'musicPosterSrc') {
+    current.posterSrc = content.musicPosterSrc;
+  }
   for (const [field, value] of Object.entries(values)) {
     const before = current[field];
     if (typeof value === 'string' && typeof before === 'string') {
@@ -97,6 +112,12 @@ export async function applyUserImages<T extends object>(
     );
   }
 
+  // The music poster of a collection is saved in its own column
+  if (columnOf(owner, 'posterSrc', kind) === 'musicPosterSrc' && 'posterSrc' in values) {
+    values.musicPosterSrc = values.posterSrc;
+    delete values.posterSrc;
+  }
+
   return values as T;
 }
 
@@ -104,8 +125,9 @@ export async function applyUserImages<T extends object>(
 export async function getLocalImages(
   owner: ArtworkOwner,
   id: string,
+  kind?: ArtworkEntity['kind'],
 ): Promise<Record<string, string>> {
-  const found = await artworkService.find(owner, await findContent(owner, id));
+  const found = await artworkService.find(owner, await findContent(owner, id, kind));
   return Object.fromEntries(
     Object.entries(found).map(([field, file]) => [clientField(owner, field), file]),
   );
@@ -117,8 +139,9 @@ export async function setLocalImage(
   id: string,
   field: string,
   source: Buffer | string,
+  kind?: ArtworkEntity['kind'],
 ): Promise<string> {
-  const content = await findContent(owner, id);
+  const content = await findContent(owner, id, kind);
   const target = storedField(owner, field);
 
   let file: string;
@@ -130,7 +153,7 @@ export async function setLocalImage(
     );
   }
 
-  await saveContentFields(owner, id, { [target]: file });
+  await saveContentFields(owner, id, { [columnOf(owner, target, kind)]: file });
   return file;
 }
 

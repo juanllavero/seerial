@@ -9,6 +9,7 @@ import {
   Patch,
   Path,
   Post,
+  Query,
   Request,
   Route,
   Security,
@@ -60,6 +61,26 @@ export class CollectionsController extends Controller {
     const collection = await useCases.createCollectionWithItem().execute(body);
 
     return ApiResponse.success(collection, messages.success.create);
+  }
+
+  /**
+   * Complete the albums of a collection with online information. It goes on after answering: the
+   * clients are told about each album as it changes.
+   */
+  @Post('{collectionId}/albums/metadata')
+  @Security('cookieAuth')
+  public async enrichAlbums(
+    @Path() collectionId: string,
+    @Request() req: ExpressRequest,
+  ): Promise<ApiResponse<null>> {
+    await AccessControlService.assertAccess(
+      AccessControlService.requireUser(req),
+      'collection',
+      collectionId,
+    );
+    void useCases.enrichAlbum().executeForCollection(collectionId);
+
+    return ApiResponse.success(null, messages.success.fetch);
   }
 
   /**
@@ -219,8 +240,10 @@ export class CollectionsController extends Controller {
   public async update(
     @Path() id: string,
     @Body() body: UpdateCollectionDTO,
+    /** `music` when the images are the ones of the music of the collection */
+    @Query() kind?: 'video' | 'music',
   ): Promise<ApiResponse<Collection>> {
-    const data = await applyUserImages('collection', id, body);
+    const data = await applyUserImages('collection', id, body, kind);
     const result = await useCases.updateCollection().execute(id, data);
 
     return ApiResponse.success(result, messages.success.update);

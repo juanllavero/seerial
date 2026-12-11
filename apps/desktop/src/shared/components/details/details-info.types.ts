@@ -50,6 +50,8 @@ export interface DetailsInfoProps {
   /** Shown between the expanded description and the file details. */
   credits?: DetailsCredit[];
   onDescriptionExpandedChange?: (expanded: boolean) => void;
+  /** For screens that show the whole description themselves. */
+  onDescriptionClick?: () => void;
   /** Opens the expanded information (even without description) each time this number changes. */
   moreInfoRequest?: number;
 }

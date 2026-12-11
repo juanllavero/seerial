@@ -3,7 +3,7 @@ import type { Collection, DetailsData, Library, LibraryItem, Movie, Series } fro
 import { useServerStore } from '@seerial/stores';
 import { buildImageColorsParams } from '@/shared/images/image-colors';
 import { preloadImages } from '@/shared/images/image-preload';
-import { getBackdropSize, getImageSrc } from '@/shared/images/image-source';
+import { getBackdropSize, getHeroSize, getImageSrc } from '@/shared/images/image-source';
 
 /** The focus has to rest on a card this long: moving along a row requests nothing. */
 const FOCUS_DELAY_MS = 200;
@@ -36,9 +36,11 @@ async function fetchData<T>(
   }
 }
 
-function preloadBackdrop(imageSrc: string | undefined): void {
+/** `type` of the page: it has to be downloaded in the size that page will ask for. */
+function preloadBackdrop(imageSrc: string | undefined, type: string): void {
   if (!imageSrc) return;
-  preloadImages([getImageSrc(imageSrc, { tmdbSize: getBackdropSize() })]);
+  const tmdbSize = type === 'movie' || type === 'series' ? getHeroSize() : getBackdropSize();
+  preloadImages([getImageSrc(imageSrc, { tmdbSize })]);
 
   const params = buildImageColorsParams(imageSrc);
   const serverUrl = useServerStore.getState().selectedServer?.url ?? '';
@@ -83,11 +85,11 @@ export async function prefetchDetails({
   if (isPlayingVideo()) return;
 
   preloadLogo(details?.logoSrc);
-  preloadBackdrop(details?.backgroundSrc);
+  preloadBackdrop(details?.backgroundSrc, type);
 
   if (type === 'movie') {
     const movie = await fetchData<Movie>(['movies', 'get', id], API.movies.get(id));
-    if (!details?.backgroundSrc) preloadBackdrop(movie?.backgroundSrc ?? movie?.coverSrc);
+    if (!details?.backgroundSrc) preloadBackdrop(movie?.backgroundSrc ?? movie?.coverSrc, type);
     if (movie?.collectionId) fetchCollection(movie.collectionId);
   } else if (type === 'series') {
     const series = await fetchData<Series>(['series', 'get', id], API.series.get(id), {
@@ -95,7 +97,7 @@ export async function prefetchDetails({
     });
     const season =
       series?.seasons?.find((s) => s.seasonNumber === seasonNumber) ?? series?.seasons?.[0];
-    preloadBackdrop(season?.backgroundSrc || details?.backgroundSrc || series?.coverSrc);
+    preloadBackdrop(season?.backgroundSrc || details?.backgroundSrc || series?.coverSrc, type);
     preloadImages(
       (season?.episodes ?? [])
         .toSorted((a, b) => a.episodeNumber - b.episodeNumber)

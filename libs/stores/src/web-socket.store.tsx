@@ -161,6 +161,7 @@ function handleMutateAlbum(body: unknown): void {
 
   if (collectionId) {
     void seerialQueryClient.invalidateQueries({ queryKey: ['collections', 'get', collectionId] });
+    void seerialQueryClient.invalidateQueries({ queryKey: ['collections', 'content', collectionId] });
   }
 
   if (libraryId) {

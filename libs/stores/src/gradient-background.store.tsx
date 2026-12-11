@@ -14,13 +14,6 @@ interface ImageColorsPayload {
   colors?: string[];
 }
 
-const isAbsolutePath = (pathString: string): boolean => {
-  const windowsPathRegex = /^[a-zA-Z]:[\\/]/;
-  const unixPathRegex = /^\//;
-
-  return windowsPathRegex.test(pathString) || unixPathRegex.test(pathString);
-};
-
 const getServerOrigin = (): string | null => {
   const baseUrl = apiClient.defaults.baseURL;
 
@@ -42,16 +35,9 @@ const extractColorsFromImage = async (background?: string) => {
     if (background) {
       if (background.startsWith('http')) {
         query.url = background;
-      } else if (isAbsolutePath(background)) {
-        query.localPath = background;
       } else {
-        const serverOrigin = getServerOrigin();
-        if (!serverOrigin) {
-          return BLACK_GRADIENT;
-        }
-
-        const apiPath = `/api/${background.replace('resources/img', 'img')}`;
-        query.url = new URL(apiPath, serverOrigin).toString();
+        // Absolute, or relative to the application folder: the server resolves both
+        query.localPath = background;
       }
     } else {
       const serverOrigin = getServerOrigin();

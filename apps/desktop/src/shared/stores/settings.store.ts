@@ -30,7 +30,11 @@ export interface AppSettings {
   autoplayCountdown: number;
   /** Skip buttons for the intro, recap and credits, from TheIntroDB */
   skipSegments: boolean;
+
+  // Appearance (with `watchedIndicator`)
   cardsPerRow: number;
+  /** Space between content cards, in rem */
+  cardSpacing: number;
   cardRoundness: CardRoundness;
 
   // Audio
@@ -58,6 +62,9 @@ export interface AppSettings {
   videoQuality: VideoQuality;
 }
 
+/** Space between cards, in rem, that counts as 100 % (the lists were designed with it). */
+export const CARD_SPACING_BASE = 1.25;
+
 export const DEFAULT_SETTINGS: AppSettings = {
   language: resolveAppLanguage(
     navigator.languages,
@@ -74,6 +81,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoplayCountdown: 5,
   skipSegments: true,
   cardsPerRow: 8,
+  cardSpacing: 0.25,
   cardRoundness: 'rounded-lg',
 
   normalizeMultichannel: false,
@@ -114,6 +122,16 @@ function persistToStorage(settings: AppSettings) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
 }
 
+/**
+ * The lists of cards read the space between them from CSS (`--card-gap`, or `--card-gap-scale` for
+ * those with a space of their own): changing it does not render them again.
+ */
+function applyCardSpacing({ cardSpacing }: AppSettings) {
+  const { style } = document.documentElement;
+  style.setProperty('--card-gap', `${cardSpacing}rem`);
+  style.setProperty('--card-gap-scale', `${cardSpacing / CARD_SPACING_BASE}`);
+}
+
 interface SettingsState {
   settings: AppSettings;
   updateSetting: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => void;
@@ -127,7 +145,10 @@ export const useSettingsStore = createWithEqualityFn<SettingsState>((set) => ({
       const next = { ...state.settings, [key]: value };
       if (key === 'language') next.languageChosen = true;
       persistToStorage(next);
+      if (key === 'cardSpacing') applyCardSpacing(next);
       return { settings: next };
     });
   },
 }));
+
+applyCardSpacing(useSettingsStore.getState().settings);

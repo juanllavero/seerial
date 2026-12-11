@@ -1,4 +1,7 @@
 //#region IMPORTS
+import { EnrichAlbumUseCase } from '@/api/v1/albums/application/usecases/EnrichAlbumUseCase';
+import { OnlineMusicMetadataAdapter } from '@/api/v1/albums/infrastructure/adapters/OnlineMusicMetadataAdapter';
+import { setLocalImage } from '@/api/v1/shared/infrastructure/services/artwork/contentArtwork';
 import { AddArtistToAlbumUseCase } from '@/api/v1/albums/application/usecases/AddArtistToAlbumUseCase';
 import { CreateAlbumUseCase } from '@/api/v1/albums/application/usecases/CreateAlbumUseCase';
 import { DeleteAlbumUseCase } from '@/api/v1/albums/application/usecases/DeleteAlbumUseCase';
@@ -256,6 +259,16 @@ export const catalogStreamService = new CatalogStreamService(
 );
 
 // Use cases factories
+// One instance: it remembers the albums being completed
+const enrichAlbum = new EnrichAlbumUseCase(
+  albumsRepo,
+  artistsRepo,
+  librariesRepo,
+  new OnlineMusicMetadataAdapter(),
+  notificationService,
+  (albumId, url) => setLocalImage('album', albumId, 'coverSrc', url),
+);
+
 export const useCases = {
   // Servers
   createServer: () => new CreateServerUseCase(serversRepo),
@@ -369,6 +382,7 @@ export const useCases = {
   // Albums
   getAlbums: () => new FindAllAlbumsUseCase(albumsRepo),
   getAlbumById: () => new FindAlbumByIdUseCase(albumsRepo),
+  enrichAlbum: () => enrichAlbum,
   createAlbum: () => new CreateAlbumUseCase(albumsRepo),
   deleteAlbum: () => new DeleteAlbumUseCase(albumsRepo),
   updateAlbum: () => new UpdateAlbumUseCase(albumsRepo),

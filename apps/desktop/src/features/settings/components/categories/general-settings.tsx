@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { useDownloadsStore } from '@/features/downloads/catalog';
 import langs from '@/shared/localization/langs';
 import {
-  type CardRoundness,
   type ScreensaverTimeout,
   type ThemeMusicVolume,
   useSettingsStore,
@@ -77,12 +76,6 @@ function GeneralSettings() {
         onChange={handleLanguageChange}
       />
       <SettingCheckbox
-        focusKey="settings-general-watchedIndicator"
-        label={t('watchedIndicator')}
-        checked={settings.watchedIndicator}
-        onChange={(v) => updateSetting('watchedIndicator', v)}
-      />
-      <SettingCheckbox
         focusKey="settings-general-feedbackSounds"
         label={t('feedbackSounds')}
         checked={settings.feedbackSounds}
@@ -137,29 +130,6 @@ function GeneralSettings() {
         description={t('skipSegmentsDesc')}
         checked={settings.skipSegments}
         onChange={(v) => updateSetting('skipSegments', v)}
-      />
-      <SettingSlider
-        focusKey="settings-general-cardsPerRow"
-        label={t('cardsPerRow')}
-        value={settings.cardsPerRow}
-        min={4}
-        max={20}
-        onChange={(v) => updateSetting('cardsPerRow', v)}
-      />
-      <SettingSelect
-        focusKey="settings-general-cardRoundness"
-        label={t('cardRoundness')}
-        value={settings.cardRoundness}
-        options={[
-          { label: t('cardRoundnessNone'), value: 'rounded-none' },
-          { label: t('cardRoundnessSmall'), value: 'rounded-sm' },
-          { label: t('cardRoundnessMedium'), value: 'rounded-md' },
-          { label: t('cardRoundnessBig'), value: 'rounded-lg' },
-          { label: t('cardRoundnessLarge'), value: 'rounded-xl' },
-          { label: t('cardRoundnessVeryLarge'), value: 'rounded-2xl' },
-          { label: t('cardRoundnessExtraLarge'), value: 'rounded-3xl' },
-        ]}
-        onChange={(v) => updateSetting('cardRoundness', v as CardRoundness)}
       />
       <SettingAction
         focusKey="settings-general-downloadFolder"

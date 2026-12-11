@@ -32,10 +32,14 @@ import DetailsOptionsMenu from '@/shared/components/details/details-options-menu
 import Loading from '@/shared/components/loading';
 import Page from '@/shared/components/page';
 import { Subtitle, Title } from '@/shared/components/text';
+import { PerfProfiler, watchFrames } from '@/shared/debug/perf';
 import { useLingering } from '@/shared/hooks/use-lingering';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
-import { watchFrames, PerfProfiler } from '@/shared/debug/perf';
-import { useCardEntering, useRiseBase } from '@/shared/transitions/card-transition';
+import {
+  reportPageBackdrop,
+  useCardEntering,
+  useRiseBase,
+} from '@/shared/transitions/card-transition';
 import { HOME_LOGO_HEIGHT, HOME_TRANSITION } from '@/shared/transitions/home-to-details';
 import { setInputLocked } from '@/shared/transitions/input-lock';
 import { SceneContext, type SceneMode } from '@/shared/transitions/scene-context';
@@ -48,6 +52,8 @@ import { useSeriesModel } from './use-series-model';
 const HERO_GROWN_SCALE = 100 / 70;
 /** How much the image is darkened as the background of the details (a brightness of 0.1). */
 const DETAILS_DARKNESS = 0.9;
+/** The same over the colors, for a title with no background: only what the text needs. */
+const COLORS_DARKNESS = 0.2;
 /** The image of the home waits this long for the focus to rest before it changes. */
 const HERO_IMAGE_DELAY_MS = 90;
 /** Space between the info and what is under it. */
@@ -219,6 +225,11 @@ interface SceneBackdropProps {
   titleId: string | undefined;
   detailsImage: string | undefined;
   isVideoShown: boolean;
+  /**
+   * Image of the colors of a title with no background, whose details have the colors behind. Not
+   * set when they come from the home, where the image that grows is already there.
+   */
+  colorsOnlySrc: string | undefined;
   children: ReactNode;
 }
 
@@ -233,6 +244,7 @@ function SceneBackdrop({
   titleId,
   detailsImage,
   isVideoShown,
+  colorsOnlySrc,
   children,
 }: SceneBackdropProps) {
   // Deferred: the focus and the scroll of the cards do not wait for this to render, and the
@@ -241,7 +253,9 @@ function SceneBackdrop({
   const homeImage = element?.backgroundImage ?? element?.posterImage;
   // The card the details were opened from: it already has the simplified info
   const isSameTitle = !!element && (element.movieId ?? element.seriesId) === titleId;
-  const imageSrc = source === 'details' ? (detailsImage ?? homeImage) : homeImage;
+  const showsColors = mode === 'details' && !!colorsOnlySrc;
+  const detailsSrc = showsColors ? undefined : (detailsImage ?? homeImage);
+  const imageSrc = source === 'details' ? detailsSrc : homeImage;
   // A different image for the same title (the details of a series have the one of the season)
   // would change in the middle of the movement: the hero keeps the one it had until it ends
   const heldSrc = useHeldWhile(imageSrc, flipping);
@@ -257,12 +271,12 @@ function SceneBackdrop({
       <div
         className="absolute inset-0"
         style={{
-          opacity: mode === 'home' || isVideoShown ? 1 : 0,
-          transition: gradientTransition(mode === 'home', isVideoShown),
+          opacity: mode === 'home' || isVideoShown || showsColors ? 1 : 0,
+          transition: gradientTransition(mode === 'home' || showsColors, isVideoShown),
         }}
       >
         <GradientBackground
-          imageSrc={mode === 'home' || isSameTitle ? homeImage : imageSrc}
+          imageSrc={colorsOnlySrc ?? (mode === 'home' || isSameTitle ? homeImage : imageSrc)}
           index={0}
         />
       </div>
@@ -271,7 +285,7 @@ function SceneBackdrop({
       <HomeHeroImage
         imageSrc={heroSrc}
         whole={mode === 'details'}
-        darkness={mode === 'details' ? DETAILS_DARKNESS : 0}
+        darkness={mode === 'details' ? (showsColors ? COLORS_DARKNESS : DETAILS_DARKNESS) : 0}
         style={{
           // Over the theme video, which it hides until the video is shown
           zIndex: 1,
@@ -488,6 +502,23 @@ function TitleScene() {
     ? selectedSeason?.backgroundSrc || held.cachedDetails?.backgroundSrc || series?.coverSrc
     : (held.cachedDetails?.backgroundSrc ?? movie?.backgroundSrc ?? movie?.coverSrc);
 
+  // A title with no background has its colors, not its poster blown up (unless it came from the
+  // home, which already shows an image that grows into the page)
+  const backgroundSrc =
+    selectedSeason?.backgroundSrc || held.cachedDetails?.backgroundSrc || movie?.backgroundSrc;
+  const wasInHomeRef = useRef(false);
+  if (mode === 'home') wasInHomeRef.current = true;
+  const colorsOnlySrc =
+    !wasInHomeRef.current && !backgroundSrc && (held.cachedDetails || item)
+      ? held.cachedDetails?.coverSrc || item?.coverSrc
+      : undefined;
+  // Going back to its card the page leaves with the background that it has
+  useEffect(() => {
+    if (held.kind && held.id && !isLoading) {
+      reportPageBackdrop(`${held.kind}:${held.id}`, backgroundSrc);
+    }
+  }, [held.kind, held.id, backgroundSrc, isLoading]);
+
   // The list of the home waits (hidden) while the details are on screen, and comes back before it
   const isListMounted = mode === 'home' || transitioning;
   const [isListShown, setIsListShown] = useState(mode === 'home' && !transitioning);
@@ -626,6 +657,7 @@ function TitleScene() {
         currentItemType={isSeries ? 'series' : 'movie'}
         libraryType={libraryType}
         isFocusBoundary={mode === 'details'}
+        backgroundSrc={colorsOnlySrc ? undefined : detailsImage}
         background={
           <SceneBackdrop
             mode={mode}
@@ -634,6 +666,7 @@ function TitleScene() {
             titleId={held.id}
             detailsImage={detailsImage}
             isVideoShown={isBackgroundVideoVisible}
+            colorsOnlySrc={colorsOnlySrc}
           >
             <ScenePlayback show={mode === 'details'}>
               {!!item?.id && (

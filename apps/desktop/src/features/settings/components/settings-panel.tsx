@@ -12,9 +12,16 @@ import type { OptionsRequest } from './settings-options-context';
 import { SettingsOptionsContext } from './settings-options-context';
 import SettingsOptionsPanel from './settings-options-panel';
 
-export type SettingsCategory = 'general' | 'audio' | 'video' | 'account' | 'about';
+export type SettingsCategory = 'general' | 'appearance' | 'audio' | 'video' | 'account' | 'about';
 
-const CATEGORIES: SettingsCategory[] = ['general', 'audio', 'video', 'account', 'about'];
+const CATEGORIES: SettingsCategory[] = [
+  'general',
+  'appearance',
+  'audio',
+  'video',
+  'account',
+  'about',
+];
 
 const FIRST_CATEGORY_KEY = `settings-category-${CATEGORIES[0]}`;
 

@@ -1,6 +1,6 @@
 import { applyUserImages } from '@/api/v1/shared/infrastructure/services/artwork/contentArtwork';
 import type { Request as ExpressRequest } from 'express';
-import { Body, Controller, Delete, Get, Patch, Path, Request, Route, Security, Tags } from '@tsoa/runtime';
+import { Body, Controller, Delete, Get, Patch, Path, Post, Request, Route, Security, Tags } from '@tsoa/runtime';
 import { AccessControlService } from '@/api/v1/shared/infrastructure/services/AccessControlService';
 import { useCases } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { ApiResponse } from '@/api/v1/shared/infrastructure/web/http/APIResponse';
@@ -22,6 +22,21 @@ export class AlbumsController extends Controller {
   ): Promise<ApiResponse<Album | null>> {
     await AccessControlService.assertAccess(AccessControlService.requireUser(req), 'album', id);
     const result = await useCases.getAlbumById().execute(id);
+
+    return ApiResponse.success(result, messages.success.fetch);
+  }
+
+  /**
+   * Complete the album with online information, the first time it is opened
+   */
+  @Post('{id}/metadata')
+  @Security('cookieAuth')
+  public async enrich(
+    @Path() id: string,
+    @Request() req: ExpressRequest,
+  ): Promise<ApiResponse<Album | null>> {
+    await AccessControlService.assertAccess(AccessControlService.requireUser(req), 'album', id);
+    const result = await useCases.enrichAlbum().execute(id);
 
     return ApiResponse.success(result, messages.success.fetch);
   }
