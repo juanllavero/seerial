@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { shallow } from 'zustand/shallow';
 import { DetailsWithRelatedContent, useRelatedContent } from '@/features/details/shared';
+import { useCollectionAlbumsMetadata } from '@/features/details/shared/use-online-metadata';
 import GradientBackground from '@/shared/components/backgrounds/gradient-background';
 import PageBackground from '@/shared/components/backgrounds/page-background';
 import { NavigationScrollView } from '@/shared/components/navigation';
@@ -335,6 +336,7 @@ function CollectionDetailsContent({
   const { data: fetchedContent } = useGetCollectionContent<CollectionContentData>(collectionId, {
     enabled: !!collectionId,
   });
+  useCollectionAlbumsMetadata(collectionId, !!fetchedContent?.albums?.length);
   // Order chosen by the user, shown at once while the server saves it
   const [orderOverride, setOrderOverride] = useState<Partial<Record<ContentKey, string[]>>>({});
   const [reordering, setReordering] = useState<{ itemId: string } | null>(null);

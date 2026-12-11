@@ -52,6 +52,7 @@ function DetailsInfo({
   credits,
   onDescriptionExpandedChange,
   moreInfoRequest = 0,
+  onDescriptionClick,
 }: DetailsInfoProps) {
   const {
     isWatched,
@@ -263,8 +264,8 @@ function DetailsInfo({
         downloadKeys={downloadKeys}
         customDescription={customDescription}
         // Going back to the home the description is plain text from the first moment
-        clickableDescription={!hideButtons && scene?.mode !== 'home'}
-        onDescriptionClick={openExpandedDescription}
+        clickableDescription={!!onDescriptionClick || (!hideButtons && scene?.mode !== 'home')}
+        onDescriptionClick={onDescriptionClick ?? openExpandedDescription}
         descriptionMaxWidth={descriptionMaxWidth}
       />
 

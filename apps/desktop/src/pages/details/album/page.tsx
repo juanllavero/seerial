@@ -3,6 +3,7 @@ import { type Album, type DetailsData, type LibraryType, LibraryTypes } from '@s
 import { memo } from 'react';
 import { useLocation, useParams } from 'react-router';
 import { AlbumDetails } from '@/features/details';
+import { useAlbumHeader, useAlbumMetadata } from '@/features/details/shared/use-online-metadata';
 
 function AlbumDetailsPage() {
   const { albumId } = useParams();
@@ -17,13 +18,16 @@ function AlbumDetailsPage() {
     enabled: !!albumId,
   });
 
+  useAlbumMetadata(album);
+  const details = useAlbumHeader(album, cachedDetails);
+
   const collectionId: string | undefined = state?.collectionId ?? album?.collectionId ?? undefined;
 
   return (
     <AlbumDetails
       album={album}
       isLoading={isLoading}
-      details={cachedDetails}
+      details={details}
       initialFocusedSongId={focusSongId}
       collectionId={collectionId}
       libraryType={libraryType}

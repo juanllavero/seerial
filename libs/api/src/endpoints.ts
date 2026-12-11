@@ -196,6 +196,7 @@ export const API = {
         create: '/collections',
         get: (id: string) => `/collections/${id}`,
         content: (id: string) => `/collections/${id}/content`,
+        albumsMetadata: (id: string) => `/collections/${id}/albums/metadata`,
         musicExtras: (collectionId: string) => `/collections/${collectionId}/music-extras`,
         reorderContent: (id: string) => `/collections/${id}/items/order`,
         update: (id: string, kind?: string) => `/collections/${id}${kind ? `?kind=${kind}` : ''}`,
@@ -215,6 +216,7 @@ export const API = {
         get: (id: string) => `/albums/${id}`,
         update: (id: string) => `/albums/${id}`,
         delete: (id: string) => `/albums/${id}`,
+        metadata: (id: string) => `/albums/${id}/metadata`,
     },
     watchLists: {
         updateWatchState: '/watch-lists/watch-state',
