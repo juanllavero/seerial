@@ -8,7 +8,7 @@
 		"responses": {},
 		"schemas": {
 			"ApiResponse_null_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -204,7 +204,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_ContinueWatchingVideoDTO-Array_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -272,7 +272,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_PlaybackSessionResponseDTO_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -365,7 +365,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_number_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -406,7 +406,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_boolean_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -449,7 +449,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_SessionSubtitleResponseDTO_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -479,7 +479,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_string-or-null_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -1617,7 +1617,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_Video_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -1735,7 +1735,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_PlayBackInfo_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -1897,7 +1897,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_MediaSegments-or-null_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -1927,7 +1927,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_Chapter-Array_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -1980,7 +1980,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_OfflineOptionDTO-Array_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -2064,7 +2064,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_OfflineFileDTO_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -2172,7 +2172,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse__token-string--user-UserDTO__": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -2272,7 +2272,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_UserDTO_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -2354,7 +2354,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_UserDTO-Array_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -2406,7 +2406,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_LoginResponseDTO_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -2553,7 +2553,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_Song_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -2738,7 +2738,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_LyricsLine-Array_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -2822,7 +2822,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_MediaSearchResult-Array_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -2952,7 +2952,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_LibrarySearchItem-Array_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -2981,7 +2981,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_unknown_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -3064,7 +3064,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_HealthResponse_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -3094,7 +3094,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_string-Array_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -3139,7 +3139,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_FileItem-Array_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -3238,7 +3238,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse___91_field-string_93__58_string__": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -3268,7 +3268,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse__path-string__": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -3334,7 +3334,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_APIKeyResponse_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -3409,6 +3409,11 @@
 					"coverSrc": {
 						"type": "string"
 					},
+					"metadataFetchedAt": {
+						"type": "string",
+						"nullable": true,
+						"description": "When its information was searched online: it is not searched again"
+					},
 					"songs": {
 						"items": {
 							"$ref": "#/components/schemas/Song"
@@ -3442,6 +3447,18 @@
 					},
 					"name": {
 						"type": "string"
+					},
+					"description": {
+						"type": "string",
+						"description": "Biography and picture found online"
+					},
+					"imageSrc": {
+						"type": "string"
+					},
+					"metadataFetchedAt": {
+						"type": "string",
+						"nullable": true,
+						"description": "When its information was searched online: it is not searched again"
 					}
 				},
 				"required": [
@@ -3472,7 +3489,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_Album-or-null_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -3502,7 +3519,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_Album_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -3559,7 +3576,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_Artist_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -3619,7 +3636,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_CollectionSummaryDTO-Array_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -3723,7 +3740,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_Collection_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -3806,7 +3823,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_MusicExtrasDTO-Array_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -3953,7 +3970,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_CollectionContentDTO_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -4023,7 +4040,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_Collection-or-null_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -4086,7 +4103,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_Episode-or-null_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -4116,7 +4133,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_Episode_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -4309,7 +4326,7 @@
 				"description": "Library as returned by the list/detail endpoints: the (potentially huge) scan bookkeeping\r\n(`analyzedFiles`, `analyzedFolders`) is not sent to clients."
 			},
 			"ApiResponse_LibrarySummary-Array_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -4427,7 +4444,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_ScanActivity_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -4457,7 +4474,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_LibrarySummary_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -4487,7 +4504,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_LibraryItem-Array_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -4647,7 +4664,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_Movie_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -4872,7 +4889,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_MovieResult-Array_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -4961,7 +4978,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_PlayList-Array_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -5006,7 +5023,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_PlayList_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -5091,7 +5108,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_Season_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -5238,7 +5255,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_Series_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -5457,7 +5474,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_TvResult-Array_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -5544,7 +5561,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_TvEpisodeGroupsResponse-or-null_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -5574,7 +5591,7 @@
 				"additionalProperties": false
 			},
 			"MusicArtistRef": {
-				"description": "Music-only read models served by the `/music` endpoints.\nThey flatten the library structure (all the music libraries a user can read) and carry\neverything a list row or card needs, so clients do not have to join albums, songs and artists.",
+				"description": "Music-only read models served by the `/music` endpoints.\r\nThey flatten the library structure (all the music libraries a user can read) and carry\r\neverything a list row or card needs, so clients do not have to join albums, songs and artists.",
 				"properties": {
 					"id": {
 						"type": "string"
@@ -5643,7 +5660,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_MusicAlbumSummary-Array_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -5863,7 +5880,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_MusicAlbumDetail_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -5920,7 +5937,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_MusicArtistSummary-Array_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -5991,7 +6008,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_MusicArtistDetail_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -6051,7 +6068,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_MusicPage_MusicTrack__": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -6128,7 +6145,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_MusicPlaylistSummary-Array_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -6211,7 +6228,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_MusicPlaylistDetail_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -6241,7 +6258,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_MusicPlaylistSummary_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -6417,7 +6434,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_RecentlyPlayedItem-Array_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -6452,7 +6469,7 @@
 					"remux",
 					"transcode"
 				],
-				"description": "How the server delivers the audio:\n- passthrough: the original file, untouched (required for Dolby Atmos spatial audio on iOS)\n- remux: same audio, different container (e.g. E-AC-3 from .mka into .m4a)\n- transcode: converted to a codec the client can decode"
+				"description": "How the server delivers the audio:\r\n- passthrough: the original file, untouched (required for Dolby Atmos spatial audio on iOS)\r\n- remux: same audio, different container (e.g. E-AC-3 from .mka into .m4a)\r\n- transcode: converted to a codec the client can decode"
 			},
 			"MusicStreamDescriptor": {
 				"properties": {
@@ -6511,7 +6528,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_MusicStreamDescriptor_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -6648,7 +6665,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_MusicDownloadJob-Array_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -6705,7 +6722,7 @@
 				"additionalProperties": false
 			},
 			"CatalogArtistRef": {
-				"description": "Public music catalog (Deezer behind the server `/catalog` endpoints) and the jobs that add its\ncontent to a Seerial library (downloaded by the server with yt-dlp).",
+				"description": "Public music catalog (Deezer behind the server `/catalog` endpoints) and the jobs that add its\r\ncontent to a Seerial library (downloaded by the server with yt-dlp).",
 				"properties": {
 					"id": {
 						"type": "string"
@@ -6944,7 +6961,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_CatalogSearchResult_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -7027,7 +7044,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_CatalogHome_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -7057,7 +7074,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_CatalogTrack_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -7162,7 +7179,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_CatalogAlbumDetail_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -7255,7 +7272,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_CatalogArtistDetail_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -7285,7 +7302,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_CatalogTrack-Array_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -7348,7 +7365,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_SourceCandidateDTO-Array_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -7421,7 +7438,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_ServerPublicInfoResponse_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -7478,7 +7495,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_ServerStatusResponse_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -7518,7 +7535,7 @@
 				"additionalProperties": {}
 			},
 			"ApiResponse_ServerConfigResponse_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -7615,7 +7632,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_ServerConfigDTO_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -7777,7 +7794,7 @@
 				"additionalProperties": false
 			},
 			"ApiResponse_Server_": {
-				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
 				"properties": {
 					"success": {
 						"type": "boolean"
@@ -8000,7 +8017,7 @@
 						}
 					}
 				},
-				"description": "Decide how a video is delivered to this client (direct, remux with converted audio or full\ntranscode) and open the HLS session for the last two",
+				"description": "Decide how a video is delivered to this client (direct, remux with converted audio or full\r\ntranscode) and open the HLS session for the last two",
 				"tags": [
 					"Video Streaming"
 				],
@@ -8057,7 +8074,7 @@
 						}
 					}
 				},
-				"description": "Raise or lower the quality of a transcoding session without reloading the player. Returns the\nkbps being sent.",
+				"description": "Raise or lower the quality of a transcoding session without reloading the player. Returns the\r\nkbps being sent.",
 				"tags": [
 					"Video Streaming"
 				],
@@ -8177,7 +8194,7 @@
 						"description": "No content"
 					}
 				},
-				"description": "Playlist, segments and subtitles of a playback session. The unguessable session id is what\ngrants access, so the players need no token on every request.",
+				"description": "Playlist, segments and subtitles of a playback session. The unguessable session id is what\r\ngrants access, so the players need no token on every request.",
 				"tags": [
 					"Video Streaming"
 				],
@@ -8254,7 +8271,7 @@
 						}
 					}
 				},
-				"description": "Generate a JWT-signed URL for a subtitle file next to a video (see the `externalFile` of its\nsubtitle tracks), for players that load it on their own, like mpv.",
+				"description": "Generate a JWT-signed URL for a subtitle file next to a video (see the `externalFile` of its\r\nsubtitle tracks), for players that load it on their own, like mpv.",
 				"tags": [
 					"Video Streaming"
 				],
@@ -10176,6 +10193,42 @@
 				]
 			}
 		},
+		"/albums/{id}/metadata": {
+			"post": {
+				"operationId": "Enrich",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_Album-or-null_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Complete the album with online information, the first time it is opened",
+				"tags": [
+					"Albums"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
 		"/artists/{id}": {
 			"get": {
 				"operationId": "GetById",
@@ -10316,6 +10369,42 @@
 						}
 					}
 				}
+			}
+		},
+		"/collections/{collectionId}/albums/metadata": {
+			"post": {
+				"operationId": "EnrichAlbums",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_null_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Complete the albums of a collection with online information. It goes on after answering: the\r\nclients are told about each album as it changes.",
+				"tags": [
+					"Collections"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "collectionId",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
 			}
 		},
 		"/collections/{collectionId}/music-extras": {
@@ -11421,7 +11510,7 @@
 						}
 					}
 				},
-				"description": "What the server is scanning or downloading in the background right now.\nDeclared before the `{id}` routes so it is not captured as an id.",
+				"description": "What the server is scanning or downloading in the background right now.\r\nDeclared before the `{id}` routes so it is not captured as an id.",
 				"tags": [
 					"Libraries"
 				],
@@ -11642,7 +11731,7 @@
 						}
 					}
 				},
-				"description": "Reorder libraries.\nDeclared before the `{id}` PATCH route so `/order` is not captured as an id.",
+				"description": "Reorder libraries.\r\nDeclared before the `{id}` PATCH route so `/order` is not captured as an id.",
 				"tags": [
 					"Libraries"
 				],
@@ -12091,7 +12180,7 @@
 						}
 					}
 				},
-				"description": "Get the playlists the current user can read.\nAdmins get all of them; other users get the playlists of the libraries they can access\nplus the playlists an admin granted them.",
+				"description": "Get the playlists the current user can read.\r\nAdmins get all of them; other users get the playlists of the libraries they can access\r\nplus the playlists an admin granted them.",
 				"tags": [
 					"Playlists"
 				],
@@ -14166,7 +14255,7 @@
 						}
 					}
 				},
-				"description": "Signed stream of a catalog track (12 hours). The first time, the server downloads the audio\n(a few seconds); the next times it comes from the cache.",
+				"description": "Signed stream of a catalog track (12 hours). The first time, the server downloads the audio\r\n(a few seconds); the next times it comes from the cache.",
 				"tags": [
 					"Catalog"
 				],
@@ -14350,7 +14439,7 @@
 						}
 					}
 				},
-				"description": "Minimal public server info, used by clients before login to detect the server and show the\nprofile picker. Deliberately exposes nothing else (no API key status, no config).",
+				"description": "Minimal public server info, used by clients before login to detect the server and show the\r\nprofile picker. Deliberately exposes nothing else (no API key status, no config).",
 				"tags": [
 					"Servers"
 				],
@@ -14502,7 +14591,7 @@
 						}
 					}
 				},
-				"description": "Update server configuration.\nDeclared after the static `config` routes: otherwise `PATCH /servers/config` would be\ncaptured by this `{id}` route.",
+				"description": "Update server configuration.\r\nDeclared after the static `config` routes: otherwise `PATCH /servers/config` would be\r\ncaptured by this `{id}` route.",
 				"tags": [
 					"Servers"
 				],

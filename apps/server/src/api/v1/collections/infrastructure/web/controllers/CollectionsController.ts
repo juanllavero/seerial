@@ -64,6 +64,26 @@ export class CollectionsController extends Controller {
   }
 
   /**
+   * Complete the albums of a collection with online information. It goes on after answering: the
+   * clients are told about each album as it changes.
+   */
+  @Post('{collectionId}/albums/metadata')
+  @Security('cookieAuth')
+  public async enrichAlbums(
+    @Path() collectionId: string,
+    @Request() req: ExpressRequest,
+  ): Promise<ApiResponse<null>> {
+    await AccessControlService.assertAccess(
+      AccessControlService.requireUser(req),
+      'collection',
+      collectionId,
+    );
+    void useCases.enrichAlbum().executeForCollection(collectionId);
+
+    return ApiResponse.success(null, messages.success.fetch);
+  }
+
+  /**
    * Get music extras for a collection
    */
   @Get('{collectionId}/music-extras')

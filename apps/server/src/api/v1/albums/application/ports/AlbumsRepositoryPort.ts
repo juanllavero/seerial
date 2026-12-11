@@ -7,6 +7,8 @@ export interface AlbumsRepositoryPort {
   update(id: string, album: Partial<Album>): Promise<Album>;
   delete(id: string): Promise<void>;
   findByFolder(folder: string): Promise<Album | null>;
+  /** Ids of the albums of a collection whose information has not been searched online */
+  findPendingMetadata(collectionId: string): Promise<string[]>;
   addArtistToAlbum(
     artistId: string,
     albumId: string,

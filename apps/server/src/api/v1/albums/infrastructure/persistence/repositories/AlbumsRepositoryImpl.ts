@@ -1,3 +1,4 @@
+import { IsNull } from 'typeorm';
 import { BaseRepository } from '@/api/v1/base-repository/BaseRepository';
 import { GenericRepositoryHelper } from '@/helpers/GenericRepositoryHelper';
 import type { AlbumsRepositoryPort } from '../../../application/ports/AlbumsRepositoryPort';
@@ -55,6 +56,17 @@ export class AlbumsRepositoryImpl extends BaseRepository implements AlbumsReposi
 
   async findByFolder(folder: string): Promise<Album | null> {
     return this.helper.findByField('folder', folder);
+  }
+
+  async findPendingMetadata(collectionId: string): Promise<string[]> {
+    const albums = await AlbumModel.find({
+      select: { id: true },
+      where: {
+        collectionId: this.validateId(collectionId, 'Collection ID'),
+        metadataFetchedAt: IsNull(),
+      },
+    });
+    return albums.map((album) => album.id);
   }
 
   async addArtistToAlbum(

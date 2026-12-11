@@ -141,6 +141,10 @@ export class DatabaseManager {
       // does not have to copy the whole Song table
       await DatabaseManager.dropRemovedSongColumns();
 
+      // Columns of the online album information: added in place, so the schema rebuild below
+      // does not have to copy the Album and Artist tables
+      await DatabaseManager.addMetadataColumns();
+
       await DatabaseManager.dataSource.synchronize();
 
       // One-time data migration: copy collection membership from the old junction tables
@@ -313,6 +317,39 @@ export class DatabaseManager {
    * Drops the Song columns of the removed karaoke feature. `ALTER TABLE ... DROP COLUMN` keeps
    * every other column and row untouched, and it is skipped once the columns are gone.
    */
+  private static async addMetadataColumns(): Promise<void> {
+    const dataSource = DatabaseManager.dataSource;
+    if (!dataSource) {
+      return;
+    }
+
+    const added = {
+      Album: { metadata_fetched_at: 'varchar' },
+      Artist: { description: 'text', image_src: 'text', metadata_fetched_at: 'varchar' },
+    };
+
+    const qr = dataSource.createQueryRunner();
+    await qr.connect();
+    try {
+      for (const [table, wanted] of Object.entries(added)) {
+        const columns: string[] = (await qr.query(`PRAGMA table_info("${table}")`)).map(
+          (r: { name: string }) => r.name,
+        );
+        // A new database: the synchronization creates the whole table
+        if (columns.length === 0) continue;
+
+        for (const [column, type] of Object.entries(wanted)) {
+          if (!columns.includes(column)) {
+            await qr.query(`ALTER TABLE "${table}" ADD COLUMN "${column}" ${type}`);
+            dbLogger.info({ table, column }, 'Added column');
+          }
+        }
+      }
+    } finally {
+      await qr.release();
+    }
+  }
+
   private static async dropRemovedSongColumns(): Promise<void> {
     const dataSource = DatabaseManager.dataSource;
     if (!dataSource) {

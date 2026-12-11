@@ -6,6 +6,7 @@ import {
 import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react';
 import { memo, useCallback, useEffect, useRef } from 'react';
 import { shallow } from 'zustand/shallow';
+import MarqueeText from '@/shared/components/text/marquee-text';
 import { useSettingsStore } from '@/shared/stores';
 import DolbyAtmosBadge from './dolby-atmos-badge';
 import FlexBox from './flex-box';
@@ -327,7 +328,13 @@ function ContentCard({
       </div>
       {!noInfo && (
         <div className="flex scale-95 min-h-0 w-full flex-col justify-center overflow-hidden pt-1">
-          {title && <span className="truncate text-[1.5vh] leading-tight">{title}</span>}
+          {/* Focused: a title that does not fit scrolls instead of being cut */}
+          {title &&
+            (focused ? (
+              <MarqueeText text={title} className="text-(--foreground) text-[1.5vh] leading-tight" />
+            ) : (
+              <span className="truncate text-[1.5vh] leading-tight">{title}</span>
+            ))}
           {subtitle && (
             <span
               className="truncate text-[1.25vh] leading-tight"
