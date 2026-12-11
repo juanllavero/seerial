@@ -1,8 +1,8 @@
-import ISO6391 from 'iso-639-1';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { shallow } from 'zustand/shallow';
 import LabeledInputWrapper from '@/shared/forms/labeled-input-wrapper';
+import { languageLabel, languageOptions } from '@/shared/localization/language-names';
 import { Button } from '@/shared/ui/button';
 import { Checkbox } from '@/shared/ui/checkbox';
 import FlexBox from '@/shared/ui/flex-box';
@@ -57,12 +57,7 @@ function ServerLanguages() {
     ((serverSettings['preferSubsLan'] as string) ?? '').split('-')[0] || currentLanguage,
   );
 
-  const languageCodes = ISO6391.getAllCodes();
-
-  const languagesOptions = languageCodes.map((code) => ({
-    key: code,
-    value: ISO6391.getNativeName(code),
-  }));
+  const languagesOptions = languageOptions();
 
   const handleSave = () => {
     setServerSetting('autoSelectTracks', autoSelectTracks);
@@ -120,7 +115,7 @@ function ServerLanguages() {
           <LabeledInputWrapper direction="row" label={t('preferAudio')}>
             <SelectableWrapper
               options={languagesOptions}
-              defaultValue={ISO6391.getNativeName(preferAudioLan)}
+              defaultValue={languageLabel(preferAudioLan)}
               onValueChange={handlePreferAudioLanChange}
             />
           </LabeledInputWrapper>
@@ -136,7 +131,7 @@ function ServerLanguages() {
           <LabeledInputWrapper direction="row" label={t('preferSubs')}>
             <SelectableWrapper
               options={languagesOptions}
-              defaultValue={ISO6391.getNativeName(preferSubLan)}
+              defaultValue={languageLabel(preferSubLan)}
               onValueChange={handlePreferSubLanChange}
             />
           </LabeledInputWrapper>
