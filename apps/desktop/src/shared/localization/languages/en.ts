@@ -443,6 +443,7 @@ export const en = {
 
     // Settings
     general: 'General',
+    appearance: 'Appearance',
     about: 'About',
     language: 'Language',
     watchedIndicator: 'Watched indicator',
@@ -458,6 +459,7 @@ export const en = {
     skipSegmentsDesc:
       'Shows buttons to skip them and offers the next episode when the credits start, with the times of TheIntroDB',
     cardsPerRow: 'Cards per row',
+    cardSpacing: 'Card spacing',
     normalizeMultichannel: 'Normalize multichannel audio',
     normalizeMultichannelDesc:
       'Reduce volume to avoid clipping when converting multichannel audio formats',

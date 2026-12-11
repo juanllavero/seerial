@@ -132,7 +132,7 @@ function Row({ title, cards, square, focused, onFocus, first }: RowProps) {
       <ListTitle>{title}</ListTitle>
       <NavigationScrollView
         direction="horizontal"
-        className="w-full min-w-0 gap-5 py-[1dvh]"
+        className="w-full min-w-0 gap-(--card-gap) py-[1dvh]"
         scrollMode="center"
         focusedElementId={focused}
         isRestoringFocus={false}

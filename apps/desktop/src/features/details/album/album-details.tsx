@@ -85,6 +85,7 @@ function AlbumDetails({
       currentItemId={album?.id}
       currentItemType="album"
       libraryType={libraryType}
+      backgroundSrc={details?.backgroundSrc ?? fallbackBackgroundSrc}
       background={
         <>
           {/* The colors of the cover: already there when the page comes in (the shared gradient of

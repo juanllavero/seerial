@@ -10,7 +10,6 @@ import { useNavigate } from 'react-router';
 import { NavigationGridView } from '@/shared/components/navigation';
 import Page from '@/shared/components/page';
 import CardContextMenu from '@/shared/components/ui/card-context-menu';
-import { openFromCard, useCardTransition } from '@/shared/transitions/card-transition';
 import ContentCard, { type ReorderingArrows } from '@/shared/components/ui/content-card';
 import type { ScrollMode } from '@/shared/hooks/use-auto-scroll';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
@@ -18,10 +17,10 @@ import { preloadInBackground } from '@/shared/images/image-preload';
 import { getImageSrc } from '@/shared/images/image-source';
 import { prefetchDetails, prefetchOnFocus } from '@/shared/prefetch/prefetch';
 import { useSettingsStore } from '@/shared/stores';
+import { openFromCard, useCardTransition } from '@/shared/transitions/card-transition';
 import { getCardSubtitle, getCardWatchIndicator } from './card-info';
 import { useGridFocus } from './use-grid-focus';
 
-const GRID_GAP_REM = 1.25;
 
 interface LibraryContentState {
   contextMenuItem: LibraryItem | null;
@@ -184,7 +183,7 @@ function LibraryContent({
   // In music the menu only has the reorder mode, which is for administrators
   const canOpenMenu = isAdmin || !isMusicLibrary;
   const finalItemsPerRow = isMusicLibrary ? itemsPerRow - 1 : itemsPerRow; // Music libraries have smaller cards, so we can fit more in the same space.
-  const cardWidth = `calc((100% - ${(finalItemsPerRow - 1) * GRID_GAP_REM}rem) / ${finalItemsPerRow})`;
+  const cardWidth = `calc((100% - ${finalItemsPerRow - 1} * var(--card-gap)) / ${finalItemsPerRow})`;
   const defaultImageSrc = isMusicLibrary ? '/img/songDefault.png' : '/img/fileNotFound.jpg';
 
   const setLastFocusedElementId = useDataStore((state) => state.setLastFocusedElementId);
@@ -238,6 +237,7 @@ function LibraryContent({
           type: item.type,
           id: item.id,
           backgroundSrc: item.details?.backgroundSrc,
+          colorsSrc: item.coverSrc || item.images?.[0],
           // The cover of an album or a playlist is the poster itself, and travels to it
           kind: item.type === 'album' || item.type === 'playlist' ? 'cover' : 'backdrop',
         },
@@ -441,8 +441,7 @@ function LibraryContent({
   return (
     <Page padding="0 4dvh">
       <NavigationGridView
-        className="z-10 w-full flex-1 gap-5 content-start pt-[2dvh] pb-[4dvh]"
-        style={{ gap: `${GRID_GAP_REM}rem` }}
+        className="z-10 w-full flex-1 gap-(--card-gap) content-start pt-[2dvh] pb-[4dvh]"
         scrollMode={scrollMode}
         focusedElementId={focusedId}
         isRestoringFocus={isRestoringFocus}

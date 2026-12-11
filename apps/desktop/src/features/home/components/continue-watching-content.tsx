@@ -157,7 +157,7 @@ function ContinueWatchingContent({
         <ListTitle className="mt-5">{t('continueWatching')}</ListTitle>
 
         <NavigationScrollView
-          className="gap-5 pb-10 z-10 w-full"
+          className="gap-(--card-gap) pb-10 z-10 w-full"
           direction="horizontal"
           scrollMode="center"
           isRestoringFocus={false}

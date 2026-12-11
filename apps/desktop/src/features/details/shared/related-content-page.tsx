@@ -18,10 +18,10 @@ import { useNavigate } from 'react-router';
 import { NavigationScrollView } from '@/shared/components/navigation';
 import { ListTitle } from '@/shared/components/text';
 import ContentCard from '@/shared/components/ui/content-card';
-import { forgetOrigin, openFromCard } from '@/shared/transitions/card-transition';
-import { goToPlayer } from '@/shared/transitions/screen-cover';
 import FlexBox from '@/shared/components/ui/flex-box';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
+import { forgetOrigin, openFromCard } from '@/shared/transitions/card-transition';
+import { goToPlayer } from '@/shared/transitions/screen-cover';
 import MusicExtraCard from '../collection/music-extra-card';
 import RelatedSongsSection from './related-songs-section';
 
@@ -405,7 +405,7 @@ function RelatedContentPage({
 
             <NavigationScrollView
               direction="horizontal"
-              className="z-10 w-full min-w-0 gap-5"
+              className="z-10 w-full min-w-0 gap-(--card-gap)"
               scrollMode="center"
               focusedElementId={focusedElementId}
               isRestoringFocus={false}
@@ -433,6 +433,7 @@ function RelatedContentPage({
                         type: section.itemType,
                         id: item.id,
                         backgroundSrc: item.details?.backgroundSrc,
+                        colorsSrc: item.coverSrc,
                         kind: section.itemType === 'album' ? 'cover' : 'backdrop',
                       },
                       () =>
@@ -466,7 +467,7 @@ function RelatedContentPage({
 
             <NavigationScrollView
               direction="horizontal"
-              className="z-10 w-full min-w-0 gap-5"
+              className="z-10 w-full min-w-0 gap-(--card-gap)"
               scrollMode="center"
               focusedElementId={focusedElementId}
               isRestoringFocus={false}

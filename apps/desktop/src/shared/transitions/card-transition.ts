@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { watchFrames } from '@/shared/debug/perf';
 import { preloadImages } from '@/shared/images/image-preload';
-import { getBackdropSize, getImageSrc } from '@/shared/images/image-source';
+import { getBackdropSize, getHeroSize, getImageSrc } from '@/shared/images/image-source';
 import { setInputLocked } from './input-lock';
 
 /**
@@ -10,9 +10,10 @@ import { setInputLocked } from './input-lock';
  * details of what it shows. The poster of the card is the element that travels:
  *
  *  - Opening: it goes from its card to where the details page has it (the cover of an album or a
- *    playlist) or, for the rest (movies, series, collections), it grows and dissolves into the
- *    background of the page.
- *  - Going back: the same movement the other way, to the card the user came from.
+ *    playlist) or, for the rest (movies, series, collections), it grows to cover the screen while
+ *    the poster fades into the background of the page (its image, or the colors without one).
+ *  - Going back: the same movement the other way, to the card the user came from, where it lands
+ *    with a slight bounce. The background fades back into the poster near the end.
  *
  * What travels is a layer of its own (card-transition-layer), over everything, that only moves
  * (transform and opacity): the pages under it do not have to cooperate, only to show their cover
@@ -22,10 +23,20 @@ export const CARD_TRANSITION = {
   ease: 'cubic-bezier(0.22, 1, 0.36, 1)',
   /** The poster moving between a card and a cover. */
   moveMs: 360,
-  /** The poster of a movie or a series growing and dissolving into the page: slower. */
-  growMs: 1000,
-  /** How much of the way to covering the screen it grows before it is gone (0 to 1). */
-  growReach: 0.55,
+  /** The card of a movie, a series or a collection growing to cover the screen. */
+  growMs: 650,
+  /** When, while it grows, the page is opened: the card covers almost all of the screen. */
+  openPageAtMs: 480,
+  /** The layer going away once it covers the screen, over the page that it has opened. */
+  revealMs: 260,
+  /** The layer coming over the page, before it shrinks back to its card. */
+  coverPageMs: 140,
+  /** Going back to the card, bounce included. */
+  returnMs: 640,
+  /** The same for a cover, which has less way to go. */
+  returnCoverMs: 500,
+  /** How much smaller than its card it gets before it grows back to it. */
+  bounce: 0.06,
   /** The content of the page coming in after the poster has left. */
   riseMs: 420,
   riseStepMs: 60,
@@ -53,7 +64,13 @@ export interface CardOrigin {
   focusKey: string;
   box: Box;
   imageSrc: string;
+  /** Of the whole picture, which the card may be cropping (width / height). */
+  imageAspect: number;
   kind: CardKind;
+  /** Background of the page, as it is drawn there. Without it, the page has the colors. */
+  backdropSrc?: string;
+  /** Image the colors of the page come from. */
+  colorsSrc?: string;
   /** Border radius of the poster, in px. */
   radius: number;
 }
@@ -120,9 +137,25 @@ export function useCoverHidden(): boolean {
 /** Where each page was opened from: going back from it brings the poster back to that card. */
 const origins = new Map<string, CardOrigin>();
 
-/** The sections of a page rise after this: the poster of a cover goes first; otherwise, at once. */
+/**
+ * The sections of a page rise after this: the poster of a cover goes first; the card that covers the
+ * screen has to be going away.
+ */
 const COVER_RISE_MS = 220;
-const SECTIONS_RISE_MS = 100;
+const SECTIONS_RISE_MS = CARD_TRANSITION.growMs - CARD_TRANSITION.openPageAtMs;
+
+/** The details of a title and of a collection do not ask for their background in the same size. */
+function backdropUrl(itemKey: string, backgroundSrc: string | undefined): string | undefined {
+  const tmdbSize = itemKey.startsWith('collection:') ? getBackdropSize() : getHeroSize();
+  return getImageSrc(backgroundSrc || undefined, { tmdbSize });
+}
+
+/** The background that each page has on screen, which may not be the one its card knew about. */
+const pageBackdrops = new Map<string, string | undefined>();
+
+export function reportPageBackdrop(itemKey: string, backgroundSrc: string | undefined): void {
+  pageBackdrops.set(itemKey, backgroundSrc);
+}
 
 let failsafeTimer: ReturnType<typeof setTimeout> | undefined;
 let enteringTimer: ReturnType<typeof setTimeout> | undefined;
@@ -174,7 +207,7 @@ function start(partial: Partial<CardTransitionState>): void {
 function markEntering(riseBaseMs: number): void {
   clearTimeout(enteringTimer);
   useCardTransition.setState({ entering: true, riseBaseMs });
-  enteringTimer = setTimeout(() => useCardTransition.setState({ entering: false }), 1200);
+  enteringTimer = setTimeout(() => useCardTransition.setState({ entering: false }), 1500);
 }
 
 interface OpenFromCardOptions {
@@ -186,6 +219,8 @@ interface OpenFromCardOptions {
   kind: CardKind;
   /** Background of the page that opens: loaded before, so it does not fade in over the gradient. */
   backgroundSrc?: string;
+  /** Image the colors of that page come from. */
+  colorsSrc?: string;
 }
 
 /**
@@ -193,7 +228,7 @@ interface OpenFromCardOptions {
  * on screen, or with reduced motion, it is just `go`.
  */
 export function openFromCard(
-  { focusKey, type, id, kind, backgroundSrc }: OpenFromCardOptions,
+  { focusKey, type, id, kind, backgroundSrc, colorsSrc }: OpenFromCardOptions,
   go: () => void,
 ): void {
   const card = findCard(focusKey);
@@ -204,30 +239,40 @@ export function openFromCard(
     return;
   }
 
+  const itemKey = `${type}:${id}`;
+  const backdropSrc = backdropUrl(itemKey, backgroundSrc);
   // The background of the page, already loaded when it comes in
-  preloadImages([getImageSrc(backgroundSrc, { tmdbSize: getBackdropSize() })]);
+  preloadImages([backdropSrc]);
+  pageBackdrops.delete(itemKey);
 
   const origin: CardOrigin = {
-    itemKey: `${type}:${id}`,
+    itemKey,
+    backdropSrc,
+    colorsSrc,
     focusKey,
     box: boxOf(image),
     imageSrc: source,
+    imageAspect:
+      image.naturalWidth && image.naturalHeight
+        ? image.naturalWidth / image.naturalHeight
+        : image.clientWidth / image.clientHeight,
     kind,
     radius:
       Number.parseFloat(getComputedStyle(image.parentElement ?? image).borderTopLeftRadius) || 0,
   };
   origins.set(origin.itemKey, origin);
 
-  // A cover (album, playlist) travels from its card to the page. For the rest (movies, series,
-  // collections) there is no poster to carry: the page comes in and its sections rise one after
-  // the other. The origin is kept either way, to bring the poster back to its card when going back.
-  if (kind === 'cover') {
-    start({ phase: 'opening', origin, returnFrom: null, coverHidden: true });
-    markEntering(COVER_RISE_MS);
-  } else {
-    markEntering(SECTIONS_RISE_MS);
-  }
-  go();
+  start({ phase: 'opening', origin, returnFrom: null, coverHidden: kind === 'cover' });
+
+  // A cover (album, playlist) travels from its card to the page, which is there from the start. For
+  // the rest (movies, series, collections) the card grows over the list, and the page is opened
+  // when the list is almost out of sight
+  const openPage = () => {
+    markEntering(kind === 'cover' ? COVER_RISE_MS : SECTIONS_RISE_MS);
+    go();
+  };
+  if (kind === 'cover') openPage();
+  else setTimeout(openPage, CARD_TRANSITION.openPageAtMs);
 }
 
 /** The page was opened from somewhere else (the home): going back from it is not a card's business. */
@@ -250,9 +295,13 @@ export function tryCardReturn(navigateBack: () => void): boolean {
   const cover = origin.kind === 'cover' ? document.querySelector('[data-shared-cover]') : null;
   origins.delete(itemKey);
 
+  const backdropSrc = pageBackdrops.has(itemKey)
+    ? backdropUrl(itemKey, pageBackdrops.get(itemKey))
+    : origin.backdropSrc;
+
   start({
     phase: 'returning',
-    origin,
+    origin: { ...origin, backdropSrc },
     // A cover leaves from where it is; a poster that was the background comes from the whole screen
     returnFrom: cover ? boxOf(cover) : null,
     coverHidden: !!cover,
@@ -263,6 +312,9 @@ export function tryCardReturn(navigateBack: () => void): boolean {
     // on its cover, and goes to the card when it is there)
     useCardTransition.setState({ leaving: true });
     setTimeout(navigateBack, CARD_TRANSITION.leaveMs);
+  } else if (origin.kind === 'backdrop') {
+    // The layer covers the page first, so the list does not show through it
+    setTimeout(navigateBack, CARD_TRANSITION.coverPageMs);
   } else {
     navigateBack();
   }

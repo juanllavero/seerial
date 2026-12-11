@@ -72,7 +72,7 @@ function SearchResults({
             </div>
             <NavigationScrollView
               direction="horizontal"
-              className="gap-[1.6dvh] px-[1dvh]! py-[1dvh]"
+              className="gap-[calc(1.6dvh*var(--card-gap-scale))] px-[1dvh]! py-[1dvh]"
               scrollMode="center"
               focusedElementId={focusedResultKey}
               isRestoringFocus={false}
