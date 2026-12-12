@@ -182,10 +182,14 @@ describe('Collection use cases', () => {
     });
 
     it('returns music extras for a collection', async () => {
-      const extras = [{ id: 'extra-1', title: 'Live Track' }];
-      mockFindMusicExtras.mockResolvedValue(extras);
+      mockFindMusicExtras.mockResolvedValue([{ title: 'Live Track', src: 'live.mkv' }]);
+      const getFileThumbnails = jest.fn().mockResolvedValue([{ thumbnailSrc: 'thumb.jpg' }]);
+      const useCase = new GetMusicExtrasUseCase({ getFileThumbnails } as never);
 
-      await expect(new GetMusicExtrasUseCase().execute('collection-1')).resolves.toEqual(extras);
+      await expect(useCase.execute('collection-1')).resolves.toEqual([
+        { title: 'Live Track', src: 'live.mkv', thumbnailSrc: 'thumb.jpg' },
+      ]);
+      expect(getFileThumbnails).toHaveBeenCalledWith(['live.mkv']);
       expect(mockFindMusicExtras).toHaveBeenCalledWith('collection-1');
     });
   });

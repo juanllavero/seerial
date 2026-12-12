@@ -9,6 +9,9 @@ export interface VideoExtractionServicePort {
     startTime: number,
     res: ExpressResponse,
   ): Promise<void>;
+  getFileThumbnails(
+    videoPaths: string[],
+  ): Promise<{ thumbnailSrc: string; thumbnailPending?: boolean }[]>;
   generateVideoThumbnail(videoId: string, videoPath: string, time: number): Promise<string>;
   generateChapterThumbnails(
     videoId: string,

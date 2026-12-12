@@ -1523,7 +1523,7 @@
 					},
 					"externalFile": {
 						"type": "string",
-						"description": "Name of the subtitle file next to the video when the track is not inside it (e.g.\r\n\"Movie (2001).es.srt\"). Its `id` is then not a stream of the video but\r\n{@link EXTERNAL_SUBTITLE_ID_BASE} plus its position among the files."
+						"description": "Name of the subtitle file next to the video when the track is not inside it (e.g.\n\"Movie (2001).es.srt\"). Its `id` is then not a stream of the video but\n{@link EXTERNAL_SUBTITLE_ID_BASE} plus its position among the files."
 					}
 				},
 				"required": [
@@ -2522,23 +2522,23 @@
 					"coverSrc": {
 						"type": "string",
 						"nullable": true,
-						"description": "Picture embedded in the file of a song without album: null until it is looked for, empty when\r\nthe file has none. Inside a playlist, songs of an album carry the album cover here."
+						"description": "Picture embedded in the file of a song without album: null until it is looked for, empty when\nthe file has none. Inside a playlist, songs of an album carry the album cover here."
 					},
 					"year": {
 						"type": "string",
 						"nullable": true,
-						"description": "Year from the file's date tag ('' when it has none, null when it was not read yet). Inside a\r\nplaylist, songs of an album carry the album's year here."
+						"description": "Year from the file's date tag ('' when it has none, null when it was not read yet). Inside a\nplaylist, songs of an album carry the album's year here."
 					},
 					"atmosFileSrc": {
 						"type": "string",
 						"nullable": true,
-						"description": "Dolby Atmos version of a song whose original file is not Atmos (`name.atmos.ext`).\r\nNull when the original is already Atmos or there is no valid Atmos companion file."
+						"description": "Dolby Atmos version of a song whose original file is not Atmos (`name.atmos.ext`).\nNull when the original is already Atmos or there is no valid Atmos companion file."
 					},
 					"atmosMatchGainDb": {
 						"type": "number",
 						"format": "double",
 						"nullable": true,
-						"description": "Gain in dB (zero or negative) that brings the original file down to the loudness of its Dolby\r\nAtmos version. Atmos is passed through untouched, so only the original can be adjusted.\r\nNull when there is no Atmos version or it could not be measured."
+						"description": "Gain in dB (zero or negative) that brings the original file down to the loudness of its Dolby\nAtmos version. Atmos is passed through untouched, so only the original can be adjusted.\nNull when there is no Atmos version or it could not be measured."
 					},
 					"loudnessLufs": {
 						"type": "number",
@@ -2550,7 +2550,7 @@
 						"type": "number",
 						"format": "double",
 						"nullable": true,
-						"description": "Gain in dB (zero or negative) that brings a song with no Atmos version to the loudness the\r\nserver is set to normalize to. Null when normalization is off or the song cannot be adjusted."
+						"description": "Gain in dB (zero or negative) that brings a song with no Atmos version to the loudness the\nserver is set to normalize to. Null when normalization is off or the song cannot be adjusted."
 					},
 					"fileModifiedAt": {
 						"type": "number",
@@ -3832,11 +3832,26 @@
 					"title": {
 						"type": "string"
 					},
+					"subtitle": {
+						"type": "string"
+					},
+					"year": {
+						"type": "number",
+						"format": "double"
+					},
 					"src": {
 						"type": "string"
 					},
 					"type": {
 						"type": "string"
+					},
+					"thumbnailSrc": {
+						"type": "string",
+						"description": "Resource path of the thumbnail, empty while there is none"
+					},
+					"thumbnailPending": {
+						"type": "boolean",
+						"description": "The thumbnail is being generated: ask again to get it"
 					}
 				},
 				"required": [
@@ -4351,7 +4366,7 @@
 			},
 			"LibrarySummary": {
 				"$ref": "#/components/schemas/Omit_Library.analyzedFiles-or-analyzedFolders_",
-				"description": "Library as returned by the list/detail endpoints: the (potentially huge) scan bookkeeping\r\n(`analyzedFiles`, `analyzedFolders`) is not sent to clients."
+				"description": "Library as returned by the list/detail endpoints: the (potentially huge) scan bookkeeping\n(`analyzedFiles`, `analyzedFolders`) is not sent to clients."
 			},
 			"ApiResponse_LibrarySummary-Array_": {
 				"description": "Standard API Response structure.\nThis class creates a consistent envelope for all API responses.",
@@ -8652,7 +8667,7 @@
 						}
 					}
 				},
-				"description": "Save the audio/subtitle track the current user picked for a video.\r\nOnly affects that user; the default selection of the video is not changed.\r\nFor an episode the choice is also applied to the rest of the episodes of its series.",
+				"description": "Save the audio/subtitle track the current user picked for a video.\nOnly affects that user; the default selection of the video is not changed.\nFor an episode the choice is also applied to the rest of the episodes of its series.",
 				"tags": [
 					"Videos"
 				],
@@ -8780,7 +8795,7 @@
 						}
 					}
 				},
-				"description": "Skippable parts of a video (intro, recap, credits, preview) from TheIntroDB.\r\nNull when they are not known: extras, media without TMDB match, or not in TheIntroDB.",
+				"description": "Skippable parts of a video (intro, recap, credits, preview) from TheIntroDB.\nNull when they are not known: extras, media without TMDB match, or not in TheIntroDB.",
 				"tags": [
 					"Videos"
 				],
@@ -8816,7 +8831,7 @@
 						}
 					}
 				},
-				"description": "Get or generate chapter thumbnails for a video.\r\nThumbnails are stored on disk and reused on subsequent requests. It does not wait for them:\r\nthe ones being generated come with `thumbnailPending`.",
+				"description": "Get or generate chapter thumbnails for a video.\nThumbnails are stored on disk and reused on subsequent requests. It does not wait for them:\nthe ones being generated come with `thumbnailPending`.",
 				"tags": [
 					"Videos"
 				],
@@ -10418,7 +10433,7 @@
 						}
 					}
 				},
-				"description": "Complete the albums of a collection with online information. It goes on after answering: the\r\nclients are told about each album as it changes.",
+				"description": "Complete the albums of a collection with online information. It goes on after answering: the\nclients are told about each album as it changes.",
 				"tags": [
 					"Collections"
 				],
@@ -13306,7 +13321,7 @@
 						}
 					}
 				},
-				"description": "Songs of every music library the user can read, sorted by title (paginated).\r\n`q` keeps the songs whose title or artists contain it.",
+				"description": "Songs of every music library the user can read, sorted by title (paginated).\n`q` keeps the songs whose title or artists contain it.",
 				"tags": [
 					"Music"
 				],
@@ -13804,7 +13819,7 @@
 						}
 					}
 				},
-				"description": "Signed stream URL of a song for a mobile client.\r\n\r\nThe audio is sent untouched when the device can decode it (Dolby Atmos E-AC-3 in M4A/MP4 is\r\nalways sent untouched, so iOS can play it with spatial audio and head tracking). Otherwise it\r\nis remuxed or transcoded once and cached. The URL lasts 12 hours.",
+				"description": "Signed stream URL of a song for a mobile client.\n\nThe audio is sent untouched when the device can decode it (Dolby Atmos E-AC-3 in M4A/MP4 is\nalways sent untouched, so iOS can play it with spatial audio and head tracking). Otherwise it\nis remuxed or transcoded once and cached. The URL lasts 12 hours.",
 				"tags": [
 					"Music"
 				],
@@ -13850,7 +13865,7 @@
 						}
 					}
 				},
-				"description": "Same as the stream URL, for saving the song on the device (offline). Requires the\r\n\"allow downloads\" permission of the user.",
+				"description": "Same as the stream URL, for saving the song on the device (offline). Requires the\n\"allow downloads\" permission of the user.",
 				"tags": [
 					"Music"
 				],

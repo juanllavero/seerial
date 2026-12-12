@@ -69,6 +69,8 @@ function VideoPlayerFilePage() {
   const filePath = searchParams.get('path') ?? '';
   const collectionId = searchParams.get('collectionId') ?? undefined;
   const title = searchParams.get('title') ?? filePath.split(/[\\/]/).pop() ?? '';
+  const subtitle = searchParams.get('subtitle') ?? undefined;
+  const year = searchParams.get('year') ?? undefined;
 
   const navigate = useNavigate();
   const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
@@ -349,6 +351,7 @@ function VideoPlayerFilePage() {
       {!!videoLoaded && !isRecoveringPlaybackError && (
         <VideoPlayer
           video={video}
+          fileInfo={{ subtitle, info: year }}
           trackSelection={trackSelection}
           onSeekCommitted={handleSeekCommitted}
         />

@@ -3,6 +3,7 @@ import type { LyricsLine } from '@seerial/domain';
 import { fileSystemService, useCases } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { messages } from '@/config/messages';
 import { extraTypes, videoExtensions } from '@/utils/constants';
+import { type ExtraFileName, parseExtraFileName } from './extraFileName';
 import logger from '@/utils/logger';
 import { buildLyricsFromLrc, buildLyricsFromTtml } from '@/utils/lyricsParser';
 import { findContent } from './artwork/contentArtwork';
@@ -249,13 +250,13 @@ export async function findLyricsForSong(songId: string): Promise<LyricsLine[]> {
   }
 }
 
+type FoundExtra = ExtraFileName & { src: string; type: string };
+
 /**
  * Finds extra files in a folder and extracts metadata based on filename patterns.
  */
-async function findExtrasInFolder(
-  folder: string,
-): Promise<{ title: string; src: string; type: string }[]> {
-  const foundExtras: { title: string; src: string; type: string }[] = [];
+async function findExtrasInFolder(folder: string): Promise<FoundExtra[]> {
+  const foundExtras: FoundExtra[] = [];
 
   // Check for the existence of 'extras' or 'Extras'
   const extrasPathCandidates = [path.join(folder, 'extras'), path.join(folder, 'Extras')];
@@ -287,12 +288,8 @@ async function findExtrasInFolder(
       const suffix = `-${type}`;
       if (baseName.endsWith(suffix)) {
         const nameWithoutSuffix = baseName.substring(0, baseName.length - suffix.length);
-        const titleParts = nameWithoutSuffix.split(' - ');
-        const title =
-          titleParts.length > 1 ? titleParts.slice(1).join(' - ').trim() : nameWithoutSuffix.trim();
-
         foundExtras.push({
-          title,
+          ...parseExtraFileName(nameWithoutSuffix),
           src: path.join(extrasPath, file),
           type,
         });
@@ -327,5 +324,6 @@ export async function findMusicExtras(collectionId: string) {
   const promises = Array.from(rootFolders).map((folder) => findExtrasInFolder(folder));
 
   const results = await Promise.all(promises);
-  return results.flat();
+  // Newest first; the ones without a date keep their order, after them
+  return results.flat().sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
 }

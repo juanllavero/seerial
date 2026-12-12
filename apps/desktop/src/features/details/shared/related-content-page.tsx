@@ -12,6 +12,7 @@ import {
   LibraryTypes,
 } from '@seerial/domain';
 import { useMusicStore } from '@seerial/stores';
+import type { TFunction } from 'i18next';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -33,8 +34,25 @@ interface CollectionContentData {
 
 interface MusicExtra {
   title: string;
+  subtitle?: string;
+  year?: number;
   src: string;
   type: string;
+  thumbnailSrc?: string;
+  thumbnailPending?: boolean;
+}
+
+/** How often the extras are asked again while some thumbnail is being generated. */
+const THUMBNAIL_POLL_MS = 2000;
+
+/** Up to this many extras go in a single list; with more, there is one list per type. */
+const MAX_EXTRAS_IN_ONE_LIST = 5;
+
+interface ExtraSection {
+  key: string;
+  title: string;
+  /** `index`: position among all the extras, what their focus key is made of. */
+  items: { extra: MusicExtra; index: number; subtitle?: string }[];
 }
 
 type ContentSectionKey = 'movies' | 'shows' | 'albums';
@@ -105,6 +123,53 @@ function getItemFocusKey(sectionKey: ContentSectionKey, itemId: string): string 
   return `related-${sectionKey}-${itemId}`;
 }
 
+/** The lists of extras. Grouped by type, the title of the list already says what each video is. */
+function getExtraSections(extras: MusicExtra[], t: TFunction): ExtraSection[] {
+  if (extras.length === 0) return [];
+
+  const getTypeName = (type: string) => t(`extraType.${type}`, { defaultValue: type });
+
+  if (extras.length <= MAX_EXTRAS_IN_ONE_LIST) {
+    const items = extras.map((extra, index) => ({
+      extra,
+      index,
+      // The only list says nothing about each video: the type goes with its own subtitle
+      subtitle: [getTypeName(extra.type), extra.subtitle].filter(Boolean).join(' · '),
+    }));
+    return [{ key: 'extras', title: t('extras'), items }];
+  }
+
+  // In the order each type first appears, so the first extra stays the first card
+  const sections = new Map<string, ExtraSection>();
+  extras.forEach((extra, index) => {
+    const section = sections.get(extra.type) ?? {
+      key: `extras-${extra.type}`,
+      title: getTypeName(extra.type),
+      items: [],
+    };
+    section.items.push({ extra, index, subtitle: extra.subtitle });
+    sections.set(extra.type, section);
+  });
+  return [...sections.values()];
+}
+
+function getExtraPlayerPath(
+  extra: MusicExtra,
+  collectionId: string,
+  collectionTitle: string | undefined,
+): string {
+  const params = new URLSearchParams({
+    path: extra.src,
+    collectionId,
+    title: collectionTitle ? `${collectionTitle} - ${extra.title}` : extra.title,
+  });
+  if (extra.subtitle) params.set('subtitle', extra.subtitle);
+  // A subtitle that is just the year already shows it
+  if (extra.year && extra.subtitle !== String(extra.year)) params.set('year', String(extra.year));
+
+  return `/video-player/file?${params}`;
+}
+
 /** The element to restore when it still exists, else the first song, else the first item. */
 function resolveInitialFocusKey(
   sections: ContentSection[],
@@ -163,6 +228,8 @@ export function useRelatedContentData({
   const isMusic = libraryType === LibraryTypes.MUSIC || currentItemType === 'album';
   const { data: musicExtras } = useGetCollectionMusicExtras<MusicExtra[]>(collectionId ?? '', {
     enabled: !!collectionId && isMusic,
+    refetchInterval: (query) =>
+      query.state.data?.some((extra) => extra.thumbnailPending) ? THUMBNAIL_POLL_MS : false,
   });
   const extras = useMemo(() => musicExtras ?? [], [musicExtras]);
 
@@ -281,6 +348,7 @@ function RelatedContentPage({
     firstSongFocusId,
     extras,
   } = data;
+  const extraSections = useMemo(() => getExtraSections(extras, t), [extras, t]);
   const [focusedElementId, setFocusedElementId] = useState<string | undefined>();
   const hasFocusedRef = useRef(false);
   const lastFocusedSongIdRef = useRef<string | undefined>(undefined);
@@ -461,9 +529,15 @@ function RelatedContentPage({
             </NavigationScrollView>
           </FlexBox>
         ))}
-        {extras.length > 0 && (
-          <FlexBox direction="column" gap={1.5} width="100%" css={{ minWidth: 0 }}>
-            <ListTitle>{t('extras')}</ListTitle>
+        {extraSections.map((extraSection, sectionIndex) => (
+          <FlexBox
+            key={extraSection.key}
+            direction="column"
+            gap={1.5}
+            width="100%"
+            css={{ minWidth: 0 }}
+          >
+            <ListTitle>{extraSection.title}</ListTitle>
 
             <NavigationScrollView
               direction="horizontal"
@@ -472,31 +546,28 @@ function RelatedContentPage({
               focusedElementId={focusedElementId}
               isRestoringFocus={false}
             >
-              {extras.map((extra, index) => (
+              {extraSection.items.map(({ extra, index, subtitle }) => (
                 <MusicExtraCard
                   key={`extra-${extra.src}`}
                   customKey={getExtraFocusKey(index)}
-                  src={extra.src}
-                  collectionId={collectionId}
+                  thumbnailSrc={extra.thumbnailSrc}
                   title={extra.title}
-                  subtitle={t(`extraType.${extra.type}`, { defaultValue: extra.type })}
+                  subtitle={subtitle}
                   width="30vh"
                   onFocus={() => setFocusedElementId(getExtraFocusKey(index))}
                   onArrowPress={(direction) =>
-                    handleArrowFromCard(direction, sections.length === 0)
+                    handleArrowFromCard(direction, sections.length === 0 && sectionIndex === 0)
                   }
                   action={() =>
                     void goToPlayer(() =>
-                      navigate(
-                        `/video-player/file?path=${encodeURIComponent(extra.src)}&collectionId=${encodeURIComponent(collectionId)}&title=${encodeURIComponent(`${collection?.title ? `${collection.title} - ` : ''}${extra.title}`)}`,
-                      ),
+                      navigate(getExtraPlayerPath(extra, collectionId, collection?.title)),
                     )
                   }
                 />
               ))}
             </NavigationScrollView>
           </FlexBox>
-        )}
+        ))}
       </NavigationScrollView>
     </FlexBox>
   );

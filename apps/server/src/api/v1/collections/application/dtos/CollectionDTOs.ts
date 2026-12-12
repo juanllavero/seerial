@@ -13,8 +13,14 @@ export interface ReorderItemDTO {
 
 export interface MusicExtrasDTO {
   title: string;
+  subtitle?: string;
+  year?: number;
   src: string;
   type: string;
+  /** Resource path of the thumbnail, empty while there is none */
+  thumbnailSrc?: string;
+  /** The thumbnail is being generated: ask again to get it */
+  thumbnailPending?: boolean;
 }
 
 export interface ReorderContentDTO {

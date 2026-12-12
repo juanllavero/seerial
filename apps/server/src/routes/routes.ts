@@ -1406,8 +1406,12 @@ const models: TsoaRoute.Models = {
         "dataType": "refObject",
         "properties": {
             "title": {"dataType":"string","required":true},
+            "subtitle": {"dataType":"string"},
+            "year": {"dataType":"double"},
             "src": {"dataType":"string","required":true},
             "type": {"dataType":"string","required":true},
+            "thumbnailSrc": {"dataType":"string"},
+            "thumbnailPending": {"dataType":"boolean"},
         },
         "additionalProperties": false,
     },

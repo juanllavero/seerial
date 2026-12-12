@@ -25,6 +25,7 @@ type ControlsMode = 'hidden' | 'full' | 'compact';
 
 interface ControlsProps {
   video: Video;
+  fileInfo?: { subtitle?: string; info?: string };
   trackSelection: TrackSelection;
   runtime?: number;
   controlsMode: ControlsMode;
@@ -37,6 +38,7 @@ interface ControlsProps {
 
 function Controls({
   video,
+  fileInfo,
   trackSelection,
   runtime,
   controlsMode,
@@ -175,8 +177,8 @@ function Controls({
         <FlexBox justify="space-between" gap={2} align="end" width={'100%'}>
           <VideoInfoComponent
             title={playBackInfo?.title ?? video.title ?? ''}
-            subtitle={playBackInfo?.subtitle ?? ''}
-            info={playBackInfo?.info ?? ''}
+            subtitle={playBackInfo?.subtitle ?? fileInfo?.subtitle ?? ''}
+            info={playBackInfo?.info ?? fileInfo?.info ?? ''}
             duration={duration}
           />
 
