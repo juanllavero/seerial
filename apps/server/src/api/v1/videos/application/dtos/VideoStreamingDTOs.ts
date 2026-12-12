@@ -40,7 +40,11 @@ export interface SessionSubtitleResponseDTO {
 }
 
 export interface SubtitleUrlDTO {
-  videoId: string;
+  /** Video of the library the subtitle file is next to (not for the extras of a collection). */
+  videoId?: string;
+  /** Extra of a music collection: path of the file, with its `collectionId`. */
+  filePath?: string;
+  collectionId?: string;
   /** Name of the subtitle file (the `externalFile` of the track). */
   file: string;
   expiresIn?: number | string;

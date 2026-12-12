@@ -696,7 +696,9 @@ pub fn get_volume(state: State<MpvState>) -> Result<f64, String> {
 #[cfg_attr(target_os = "macos", tauri::command(async))]
 pub fn set_audio_track(state: State<MpvState>, track_id: i64) -> Result<(), String> {
     state.with_mpv(|mpv| {
-        let resolved_track_id = if track_id <= 0 {
+        // Stream 0 is a valid audio track (files without a video stream first, like some extras):
+        // only a negative id turns the audio off
+        let resolved_track_id = if track_id < 0 {
             track_id
         } else {
             map_ff_index_to_mpv_track_id(mpv, "audio", track_id)?

@@ -108,6 +108,7 @@ function VideoPlayerFilePage() {
     undefined,
     undefined,
     playBackInfo,
+    { filePath, collectionId },
   );
 
   const lastKnownPositionRef = useRef(0);

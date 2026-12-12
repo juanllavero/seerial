@@ -403,7 +403,10 @@ export async function getSignedVideoStreamUrlPassthrough(
  * tracks), for players that load it on their own. Empty when the file is no longer there.
  */
 export async function getSignedExternalSubtitleUrl(request: {
-    videoId: string
+    videoId?: string
+    /** Extra of a music collection: its file, with the `collectionId` */
+    filePath?: string
+    collectionId?: string
     file: string
     expiresIn?: string
 }): Promise<string> {

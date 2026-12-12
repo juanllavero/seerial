@@ -416,17 +416,22 @@ export class VideoStreamingController extends Controller {
     @Request() req: ExpressRequest,
   ): Promise<ApiResponse<string | null>> {
     const userId = (req as AuthenticatedRequest).user?.id as string;
-    const { videoId, file, expiresIn } = body;
+    const { videoId, filePath, collectionId, file, expiresIn } = body;
 
-    await AccessControlService.assertAccess(
-      AccessControlService.requireUser(req),
-      'video',
-      videoId,
-    );
-    const video = await useCases.getVideoById().execute(videoId);
+    let videoSrc: string | null | undefined;
+    if (collectionId && filePath) {
+      // An extra of a collection the user can read: a plain file, not a library video
+      videoSrc = await this.findCollectionExtraPath(filePath, collectionId, req);
+    } else if (videoId) {
+      await AccessControlService.assertAccess(
+        AccessControlService.requireUser(req),
+        'video',
+        videoId,
+      );
+      videoSrc = (await useCases.getVideoById().execute(videoId))?.fileSrc;
+    }
     // Only the subtitle files found next to the video: never any other file of the folder
-    const subtitlePath =
-      video?.fileSrc && file ? await resolveExternalSubtitlePath(video.fileSrc, file) : null;
+    const subtitlePath = videoSrc && file ? await resolveExternalSubtitlePath(videoSrc, file) : null;
 
     if (!subtitlePath) {
       return ApiResponse.success(null, messages.success.fetch);

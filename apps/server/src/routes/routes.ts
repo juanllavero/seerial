@@ -269,7 +269,9 @@ const models: TsoaRoute.Models = {
     "SubtitleUrlDTO": {
         "dataType": "refObject",
         "properties": {
-            "videoId": {"dataType":"string","required":true},
+            "videoId": {"dataType":"string"},
+            "filePath": {"dataType":"string"},
+            "collectionId": {"dataType":"string"},
             "file": {"dataType":"string","required":true},
             "expiresIn": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"string"}]},
         },
