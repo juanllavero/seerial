@@ -335,6 +335,9 @@ export class WatchListRepositoryImpl extends BaseRepository implements WatchList
   async addMovie(userId: string, movieId: string): Promise<void> {
     const { userId: uId, movieId: mId } = this.validateIds({ userId, movieId });
 
+    // A watched movie has nothing left to watch: the time that was left in its videos is forgotten
+    await WatchListModel.update({ userId: uId, movieId: mId }, { timeWatched: 0 });
+
     const existing = await WatchListModel.findOne({
       where: { userId: uId, movieId: mId },
     });
@@ -377,8 +380,10 @@ export class WatchListRepositoryImpl extends BaseRepository implements WatchList
       where: { userId: uId, videoId: vId },
     });
     if (existing) {
-      if (!existing.watched) {
+      // A watched video has nothing left to watch: the time that was left is forgotten
+      if (!existing.watched || existing.timeWatched) {
         existing.watched = true;
+        existing.timeWatched = 0;
         await existing.save();
       }
       return;
@@ -388,6 +393,7 @@ export class WatchListRepositoryImpl extends BaseRepository implements WatchList
       userId: uId,
       videoId: vId,
       watched: true,
+      timeWatched: 0,
     };
 
     await this.helper.create(newWatchListData, true);
