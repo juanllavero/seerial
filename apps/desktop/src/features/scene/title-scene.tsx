@@ -348,7 +348,11 @@ function SceneInfo({
   const homeDetails = useMemo(
     () => ({
       title: element?.title ?? '',
-      subtitle: element?.subtitle ?? '',
+      // A movie that shows its title next to the logo has it as subtitle
+      subtitle:
+        element?.movieId && element.logoImage && element.titleWithLogo
+          ? element.title
+          : (element?.subtitle ?? ''),
       genres: element?.genres.join(', ') ?? '',
       description: element?.overview ?? '',
       // Movies show their logo, when they have one, instead of the title
@@ -610,8 +614,16 @@ function TitleScene() {
     const progress = movieModel.progress;
     titleInfo = {
       details: held.cachedDetails,
+      // With a logo, the title can go next to it, as the episode title does in a series
       subtitle:
-        movie?.videos && movie.videos.length > 1 ? movieModel.selectedVideo?.title : undefined,
+        [
+          movie?.titleWithLogo && held.cachedDetails?.logoSrc
+            ? (held.cachedDetails.title ?? movie.name)
+            : undefined,
+          movie?.videos && movie.videos.length > 1 ? movieModel.selectedVideo?.title : undefined,
+        ]
+          .filter(Boolean)
+          .join(' · ') || undefined,
       expandedImageSrc: held.cachedDetails?.coverSrc ?? movie?.coverSrc,
       expandedTitle: held.cachedDetails?.title ?? movie?.name,
       cast: movie?.cast,

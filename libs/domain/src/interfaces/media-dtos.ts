@@ -121,6 +121,7 @@ export interface UpdateMovieDTO {
     videoSrc?: string;
     musicSrc?: string;
     logoSrc?: string;
+    showTitleWithLogo?: boolean | null;
     logosUrls?: string[];
     backgroundSrc?: string;
     backgroundsUrls?: string[];
@@ -155,5 +156,6 @@ export interface UpdateCollectionDTO {
     coverSrc?: string;
     coversUrls?: string[];
     musicPosterSrc?: string;
+    showTitlesWithLogo?: boolean;
 }
 //endregion

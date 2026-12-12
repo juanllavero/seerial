@@ -249,6 +249,37 @@ describe('music posters of collections', () => {
   });
 });
 
+describe('removing the logo', () => {
+  it('keeps the logo removed when the user empties it, even with a logo in the folder', async () => {
+    const folder = path.join(root, 'Akira');
+    const logo = write(path.join(folder, 'logo.png'), PNG);
+    await addMovie('m', folder, { logoSrc: logo });
+
+    const data = await applyUserImages('movie', 'm', { logoSrc: '' });
+    expect(data).toEqual({ logoSrc: '', logoHidden: true });
+    await MovieModel.update({ id: 'm' }, data as object);
+
+    const movie = await MovieModel.findOneByOrFail({ id: 'm' });
+    expect(await artworkService.sync('movie', movie)).toEqual({});
+  });
+
+  it('does not hide the logo of a movie that had none', async () => {
+    const folder = path.join(root, 'Akira');
+    await addMovie('m', folder);
+
+    expect(await applyUserImages('movie', 'm', { logoSrc: '' })).toEqual({ logoSrc: '' });
+  });
+
+  it('shows logos again when the user chooses one', async () => {
+    const folder = path.join(root, 'Akira');
+    fs.mkdirSync(folder, { recursive: true });
+    await addMovie('m', folder, { logoHidden: true } as object);
+
+    const data = await applyUserImages('movie', 'm', { logoSrc: REMOTE });
+    expect(data).toMatchObject({ logoHidden: false });
+  });
+});
+
 describe('user edits', () => {
   const setup = async () => {
     const folder = path.join(root, 'Akira');

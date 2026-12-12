@@ -547,6 +547,7 @@ export class WatchListRepositoryImpl extends BaseRepository implements WatchList
         backgroundImage: movie.backgroundSrc,
         posterImage: movie.coverSrc,
         logoImage: movie.logoSrc,
+        titleWithLogo: (movie as { titleWithLogo?: boolean }).titleWithLogo,
         videoImage: itemVideo.imgSrc,
         movieId: movie.id,
         videoId: itemVideo.id,

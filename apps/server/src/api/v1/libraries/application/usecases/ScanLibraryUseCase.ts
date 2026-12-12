@@ -244,7 +244,10 @@ export class ScanLibraryUseCase {
     for (const [folderPath, contentId] of Object.entries(library.analyzedFolders)) {
       if (!this.isAccessibleRoot(folderPath, accessibleRoots)) continue;
 
-      const missing = await this.isFolderMissing(folderPath);
+      // A movie loose in the root of the library is registered with the path of its file
+      const missing = (await this.filesManager.isFile(folderPath))
+        ? await this.isFileMissing(folderPath)
+        : await this.isFolderMissing(folderPath);
       if (missing) {
         logger.info(
           { folderPath, contentId, libraryType: library.type },

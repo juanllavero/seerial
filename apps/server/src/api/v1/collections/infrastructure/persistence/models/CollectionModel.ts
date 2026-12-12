@@ -35,6 +35,10 @@ export class CollectionModel extends BaseEntity {
   })
   musicPosterSrc!: string;
 
+  /** Its movies show their title next to the logo, unless they choose otherwise */
+  @Column({ type: 'boolean', nullable: false, default: false, name: 'show_titles_with_logo' })
+  showTitlesWithLogo!: boolean;
+
   @Column({
     type: 'simple-json',
     nullable: false,

@@ -106,6 +106,7 @@ function SeriesDialog() {
             <ImageListTab
               imagesList={images.logos}
               type={ImageType.LOGO}
+              allowDeselect
               artwork={{ owner: 'series', id: series.id, field: 'logoSrc' }}
               selectImage={images.setSelectedLogo}
               selectedImage={images.selectedLogo}

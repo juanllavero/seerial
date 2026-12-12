@@ -142,7 +142,7 @@ export class UpdateMovieMetadataUseCase {
     // Logos
     if (images.logos && images.logos.length > 0) {
       movie.logosUrls = images.logos.map((img) => `${baseUrl}${img.file_path}`);
-      movie.logoSrc = movie.logosUrls[0];
+      if (!movie.logoHidden) movie.logoSrc = movie.logosUrls[0];
     }
 
     // Posters

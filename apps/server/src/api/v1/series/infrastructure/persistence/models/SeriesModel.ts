@@ -77,6 +77,10 @@ export class SeriesModel extends BaseEntity {
   @Column({ type: 'varchar', nullable: false, default: '' })
   logoSrc!: string;
 
+  /** The user chose to show the title instead of a logo: no logo is selected again by itself */
+  @Column({ type: 'boolean', default: false })
+  logoHidden!: boolean;
+
   @Column({
     type: 'simple-json',
     nullable: false,
