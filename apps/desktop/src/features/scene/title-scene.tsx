@@ -612,13 +612,19 @@ function TitleScene() {
     };
   } else {
     const progress = movieModel.progress;
+    // The card that opened the details gave a copy of its data, which can be older than the movie
+    // (a logo changed since the list was loaded): the logo is the one the movie has now
+    const movieDetails =
+      held.cachedDetails && movie
+        ? { ...held.cachedDetails, logoSrc: movie.logoSrc ?? '' }
+        : held.cachedDetails;
     titleInfo = {
-      details: held.cachedDetails,
+      details: movieDetails,
       // With a logo, the title can go next to it, as the episode title does in a series
       subtitle:
         [
-          movie?.titleWithLogo && held.cachedDetails?.logoSrc
-            ? (held.cachedDetails.title ?? movie.name)
+          movie?.titleWithLogo && movieDetails?.logoSrc
+            ? (movieDetails.title ?? movie.name)
             : undefined,
           movie?.videos && movie.videos.length > 1 ? movieModel.selectedVideo?.title : undefined,
         ]
