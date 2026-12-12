@@ -1,10 +1,18 @@
 import { useMusicAlbum } from '@seerial/api';
 import * as Haptics from 'expo-haptics';
-import { useRouter } from 'expo-router';
+import { useNavigation, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  PanResponder,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -14,6 +22,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
 import { isCatalogTrack } from '@/shared/catalog/catalog-tracks';
 import { AnimatedArtwork } from '@/shared/components/animated-artwork';
 import { ArtworkGradient } from '@/shared/components/artwork-gradient';
@@ -64,6 +73,9 @@ const MORE_SIZE = 30;
 const MORPH_MS = 520;
 const MORPH = { duration: MORPH_MS, easing: Easing.bezier(0.32, 0.72, 0, 1) };
 const FADE_OUT_MS = 160;
+// Time the player takes to leave the screen once released, depending on how fast it was thrown
+const DISMISS_MIN_MS = 160;
+const DISMISS_MAX_MS = 320;
 
 const lerp = (from: number, to: number, progress: number) => {
   'worklet';
@@ -72,6 +84,8 @@ const lerp = (from: number, to: number, progress: number) => {
 
 export default function PlayerScreen() {
   const router = useRouter();
+  const navigation = useNavigation();
+  const { height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const track = usePlayerStore(selectCurrentTrack);
   const isPlaying = usePlayerStore(selectIsPlaying);
@@ -129,9 +143,29 @@ export default function PlayerScreen() {
     if (!track) router.back();
   }, [track, router]);
 
-  // Swipe down on the top of the screen to close it (it is a full screen modal)
-  const closeRef = useRef(() => router.back());
-  closeRef.current = () => router.back();
+  // Swipe down on the top of the screen to close it. The view itself leaves the screen, keeping the
+  // speed of the finger, and only then the route is closed, without a second animation
+  const dismiss = () => {
+    navigation.setOptions({ animation: 'none' });
+    requestAnimationFrame(() => router.back());
+  };
+  const closeRef = useRef((_dy: number, _vy: number) => {});
+  closeRef.current = (dy, vy) => {
+    const remaining = Math.max(0, windowHeight - dy);
+    // An ease out cubic starts at 3 * distance / duration: this matches the speed of the release
+    const duration = Math.min(
+      DISMISS_MAX_MS,
+      Math.max(DISMISS_MIN_MS, (3 * remaining) / Math.max(vy, 0.01)),
+    );
+    dragY.value = withTiming(
+      windowHeight,
+      { duration, easing: Easing.out(Easing.cubic) },
+      (finished) => {
+        'worklet';
+        if (finished) scheduleOnRN(dismiss);
+      },
+    );
+  };
   const responder = useMemo(
     () =>
       PanResponder.create({
@@ -140,7 +174,7 @@ export default function PlayerScreen() {
           dragY.value = Math.max(0, gesture.dy);
         },
         onPanResponderRelease: (_, gesture) => {
-          if (gesture.dy > 120 || gesture.vy > 0.9) closeRef.current();
+          if (gesture.dy > 120 || gesture.vy > 0.9) closeRef.current(gesture.dy, gesture.vy);
           else dragY.value = withSpring(0);
         },
         onPanResponderTerminate: () => {

@@ -309,7 +309,7 @@ function CollectionDetailsContent({
   libraryType,
   collageImages,
 }: CollectionDetailsProps) {
-  const { navigateToRelated, hasRelatedContent } = useRelatedContent();
+  const { navigateToRelated, hasRelatedContent, isRelatedVisible } = useRelatedContent();
   const isEntering = useCardEntering();
   const riseBaseMs = useRiseBase();
   const { t } = useTranslation();
@@ -470,7 +470,8 @@ function CollectionDetailsContent({
   const isScrollRestoring = isRestoringFocus && !hasFocusedRef.current;
 
   useEffect(() => {
-    if (!firstFocusedElementId) {
+    // Behind the related page (back from playing an extra): the focus is not for this page yet
+    if (!firstFocusedElementId || isRelatedVisible) {
       return;
     }
 
@@ -521,6 +522,7 @@ function CollectionDetailsContent({
     isRestoringFocus,
     lastFocusedElementId,
     setLastFocusedElementId,
+    isRelatedVisible,
   ]);
 
   useEffect(() => {

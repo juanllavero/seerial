@@ -34,6 +34,8 @@ interface ImageListTabProps {
   selectImage: (image: string) => void;
   selectedImage: string;
   type?: ImageType;
+  /** Selecting the selected image again leaves none selected (logos: the title is shown) */
+  allowDeselect?: boolean;
 }
 
 function ImageListTab({
@@ -43,6 +45,7 @@ function ImageListTab({
   selectImage,
   selectedImage,
   type = ImageType.BACKDROP,
+  allowDeselect = false,
 }: ImageListTabProps) {
   const { t } = useTranslation();
   const [pastingUrl, setPastingUrl] = useState<boolean>(false);
@@ -258,6 +261,7 @@ function ImageListTab({
             type={type}
             selectedImage={selectedImage}
             selectImage={selectImage}
+            allowDeselect={allowDeselect}
           />
         ))}
 
@@ -271,6 +275,7 @@ function ImageListTab({
               isLocal
               selectedImage={selectedImage}
               selectImage={selectImage}
+              allowDeselect={allowDeselect}
             />
           ))}
       </FlexBox>

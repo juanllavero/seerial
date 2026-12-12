@@ -146,10 +146,10 @@ describe('SmartScanScheduler', () => {
     return { scheduler, scanAllLibraries };
   };
 
-  it('scans everything on the first check (server start)', async () => {
+  it('does not scan on the first check (server start)', async () => {
     const { scheduler, scanAllLibraries } = build({ enabled: true, period: 'daily' }, { t: 0 });
-    expect(await scheduler.tick()).toBe(true);
-    expect(scanAllLibraries).toHaveBeenCalledTimes(1);
+    expect(await scheduler.tick()).toBe(false);
+    expect(scanAllLibraries).not.toHaveBeenCalled();
   });
 
   it('does nothing when the smart scan is off', async () => {
@@ -168,6 +168,9 @@ describe('SmartScanScheduler', () => {
     expect(await scheduler.tick()).toBe(false);
     clock.t += 1;
     expect(await scheduler.tick()).toBe(true);
+    expect(scanAllLibraries).toHaveBeenCalledTimes(1);
+    clock.t += interval;
+    expect(await scheduler.tick()).toBe(true);
     expect(scanAllLibraries).toHaveBeenCalledTimes(2);
   });
 
@@ -180,8 +183,12 @@ describe('SmartScanScheduler', () => {
       now: () => clock.t,
     });
 
-    expect(await scheduler.tick()).toBe(false);
+    await scheduler.tick();
     clock.t += SMART_SCAN_INTERVALS_MS.daily - 1;
     expect(await scheduler.tick()).toBe(false);
+    expect(scanAllLibraries).not.toHaveBeenCalled();
+    clock.t += 1;
+    expect(await scheduler.tick()).toBe(false);
+    expect(scanAllLibraries).toHaveBeenCalledTimes(1);
   });
 });

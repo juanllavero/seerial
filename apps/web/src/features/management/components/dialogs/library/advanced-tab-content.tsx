@@ -1,5 +1,5 @@
-import ISO6391 from 'iso-639-1';
 import { useTranslation } from 'react-i18next';
+import { languageOptions } from '@/shared/localization/language-names';
 import LabeledInputWrapper from '@/shared/forms/labeled-input-wrapper';
 import { Button } from '@/shared/ui/button';
 import FlexBox from '@/shared/ui/flex-box';
@@ -21,11 +21,6 @@ interface AdvancedTabContentProps {
   edit?: boolean;
 }
 
-const languagesOptions = ISO6391.getAllCodes().map((code) => ({
-  key: code,
-  value: ISO6391.getNativeName(code),
-}));
-
 function AdvancedTabContent({
   preferAudioLan,
   setPreferAudioLan,
@@ -39,6 +34,7 @@ function AdvancedTabContent({
   edit,
 }: AdvancedTabContentProps) {
   const { t } = useTranslation();
+  const languagesOptions = languageOptions();
 
   const subtitleModeOptions = [
     { key: 'alwaysSubs', value: t('alwaysSubs') },

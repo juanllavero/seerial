@@ -8,6 +8,7 @@ import {
   ManyToOne,
   OneToMany,
   PrimaryColumn,
+  VirtualColumn,
 } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 import { CollectionModel } from '@/api/v1/collections/infrastructure/persistence/models/CollectionModel';
@@ -159,6 +160,22 @@ export class MovieModel extends BaseEntity {
 
   @Column({ type: 'varchar', nullable: true, default: '' })
   logoSrc!: string;
+
+  /** The user chose to show the title instead of a logo: no logo is selected again by itself */
+  @Column({ type: 'boolean', default: false })
+  logoHidden!: boolean;
+
+  /** Shows the title next to the logo. Empty: the collection decides */
+  @Column({ type: 'boolean', nullable: true, default: null, name: 'show_title_with_logo' })
+  showTitleWithLogo!: boolean | null;
+
+  /** What is shown in the end: the choice of the movie, or else the one of its collection */
+  @VirtualColumn({
+    type: 'boolean',
+    query: (alias) =>
+      `SELECT COALESCE(${alias}.show_title_with_logo, (SELECT c.show_titles_with_logo FROM Collection c WHERE c.id = ${alias}.collection_id), 0)`,
+  })
+  titleWithLogo!: boolean;
 
   @Column({
     type: 'simple-json',

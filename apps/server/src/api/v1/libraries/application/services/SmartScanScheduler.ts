@@ -30,8 +30,8 @@ export function resolveSmartScanInterval(period: string): number {
 }
 
 /**
- * Smart scan: scans all the libraries when the server starts and then again every day, week or
- * month (the setting is read each time, so changes apply without restarting). The scans themselves
+ * Smart scan: scans all the libraries every day, week or month, counting from the server start
+ * (starting the server does not scan by itself; the setting is read each time, so changes apply without restarting). The scans themselves
  * go through the scan queue, so they never overlap with each other or with manual scans.
  */
 export class SmartScanScheduler {
@@ -53,17 +53,18 @@ export class SmartScanScheduler {
     this.timer = null;
   }
 
-  /** Scans everything when the smart scan is on and it is the first check or the period passed. */
+  /** Scans everything when the smart scan is on and the period passed since the last check. */
   async tick(): Promise<boolean> {
     const now = (this.deps.now ?? Date.now)();
 
     try {
+      // The first check (server start) only sets the reference time: no scan on startup
+      if (this.lastScanAt === null) this.lastScanAt = now;
+
       const { enabled, period } = this.deps.getSettings();
       if (!enabled) return false;
 
-      const due =
-        this.lastScanAt === null || now - this.lastScanAt >= resolveSmartScanInterval(period);
-      if (!due) return false;
+      if (now - this.lastScanAt < resolveSmartScanInterval(period)) return false;
 
       this.lastScanAt = now;
       logger.info({ period }, 'Smart scan: scanning all libraries');

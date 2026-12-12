@@ -28,6 +28,8 @@ import { useIsWarmingUp } from '@/shared/utils/playback-delay';
 
 interface VideoPlayerProps {
   video: Video;
+  /** What is known of a plain file, which the server has no playback info of. */
+  fileInfo?: { subtitle?: string; info?: string };
   trackSelection: TrackSelection;
   onSeekCommitted?: (position: number) => void;
   nextEpisode?: Episode | null;
@@ -36,6 +38,7 @@ interface VideoPlayerProps {
 
 export default function VideoPlayer({
   video,
+  fileInfo,
   trackSelection,
   onSeekCommitted,
   nextEpisode,
@@ -180,6 +183,7 @@ export default function VideoPlayer({
         >
           <Controls
             video={video}
+            fileInfo={fileInfo}
             trackSelection={trackSelection}
             controlsMode={mode}
             onSeekCommitted={onSeekCommitted}

@@ -330,7 +330,7 @@ describe('Watch-list use cases', () => {
       expect(repo.addVideo).toHaveBeenCalledWith('user-1', 'video-1');
       expect(repo.update).toHaveBeenCalledWith(
         persistedWatchList.id,
-        expect.objectContaining({ watched: true, timeWatched: 340 }),
+        expect.objectContaining({ watched: true, timeWatched: 0 }),
       );
     });
 

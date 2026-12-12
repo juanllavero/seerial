@@ -1,5 +1,5 @@
-import { getSignedVideoStreamUrlPassthrough } from '@seerial/api';
-import type { Video } from '@seerial/domain';
+import { getSignedVideoStreamUrlPassthrough, useGetMusicExtraPlaybackInfo } from '@seerial/api';
+import type { PlayBackInfo, Video } from '@seerial/domain';
 import { useServerStore } from '@seerial/stores';
 import { memo, useCallback, useEffect, useReducer, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
@@ -69,6 +69,8 @@ function VideoPlayerFilePage() {
   const filePath = searchParams.get('path') ?? '';
   const collectionId = searchParams.get('collectionId') ?? undefined;
   const title = searchParams.get('title') ?? filePath.split(/[\\/]/).pop() ?? '';
+  const subtitle = searchParams.get('subtitle') ?? undefined;
+  const year = searchParams.get('year') ?? undefined;
 
   const navigate = useNavigate();
   const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
@@ -76,7 +78,16 @@ function VideoPlayerFilePage() {
   useAppSettingsMpv();
 
   const mpv = useMpvPlayer();
-  const video = buildMinimalVideo(filePath, title);
+  const { data: playBackInfo } = useGetMusicExtraPlaybackInfo<PlayBackInfo>(
+    collectionId ?? '',
+    filePath,
+    { enabled: !!collectionId && !!filePath && !!serverUrl },
+  );
+  const video = {
+    ...buildMinimalVideo(filePath, title),
+    audioTracks: playBackInfo?.mediaInfoData?.audioTracks,
+    subtitleTracks: playBackInfo?.mediaInfoData?.subtitleTracks,
+  };
 
   const [playerViewState, dispatchPlayerViewState] = useReducer(
     playerViewReducer,
@@ -91,7 +102,13 @@ function VideoPlayerFilePage() {
     isPlayerLoading,
     isPlaybackBuffering,
   } = playerViewState;
-  const trackSelection = useTrackSelection(video, videoLoaded);
+  const trackSelection = useTrackSelection(
+    video,
+    videoLoaded,
+    undefined,
+    undefined,
+    playBackInfo,
+  );
 
   const lastKnownPositionRef = useRef(0);
   const completedFirstLoadAttemptRef = useRef(false);
@@ -349,6 +366,7 @@ function VideoPlayerFilePage() {
       {!!videoLoaded && !isRecoveringPlaybackError && (
         <VideoPlayer
           video={video}
+          fileInfo={{ subtitle, info: year }}
           trackSelection={trackSelection}
           onSeekCommitted={handleSeekCommitted}
         />

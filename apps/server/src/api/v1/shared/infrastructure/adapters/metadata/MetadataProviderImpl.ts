@@ -801,7 +801,7 @@ export class MetadataProviderImpl implements MetadataProviderPort {
 
     if (images?.logos && images.logos.length > 0) {
       movie.logosUrls = images.logos.map((img) => `${this.BASE_URL}${img.file_path}`);
-      movie.logoSrc = movie.logosUrls[0];
+      if (!movie.logoHidden) movie.logoSrc = movie.logosUrls[0];
     }
 
     if (images?.posters && images.posters.length > 0) {
@@ -840,7 +840,7 @@ export class MetadataProviderImpl implements MetadataProviderPort {
       // Download logos
       if (images.logos && images.logos.length > 0) {
         series.logosUrls = images.logos.map((logo) => `${this.BASE_URL}${logo.file_path}`);
-        series.logoSrc = series.logosUrls[0];
+        if (!series.logoHidden) series.logoSrc = series.logosUrls[0];
       }
 
       // Download posters

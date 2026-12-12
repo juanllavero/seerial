@@ -313,6 +313,8 @@ export class ArtworkService {
 
     const values = entity as unknown as Record<string, string | undefined>;
     for (const field of Object.keys(ARTWORK_FIELDS[owner])) {
+      // The user chose to show the title: the logo of the folder is not selected again
+      if (field === 'logoSrc' && (entity as { logoHidden?: boolean }).logoHidden) continue;
       const slot = this.slot(location, owner, field);
       const value = values[field];
       try {

@@ -4,6 +4,9 @@ import { t as translate } from 'i18next';
 import { shallow } from 'zustand/shallow';
 import useEditDialog from '@/features/management/hooks/use-edit-dialog';
 import { ImageType } from '@/shared/lib/constants';
+import LabeledInputWrapper from '@/shared/forms/labeled-input-wrapper';
+import FlexBox from '@/shared/ui/flex-box';
+import SelectableWrapper from '@/shared/ui/selectable-wrapper';
 import { ModalWrapper } from '@/shared/ui/modal-wrapper';
 import { useDialogStore } from '../../../stores/dialog-store';
 import GenericFormTab from '../components/generic-form-tab';
@@ -18,6 +21,8 @@ interface MovieImageState {
   selectedBackground: string;
   posters: string[];
   selectedPoster: string;
+  /** Title next to the logo: of the collection (`default`), always (`on`) or never (`off`) */
+  titleWithLogo: 'default' | 'on' | 'off';
 }
 
 function MovieDialog() {
@@ -45,6 +50,7 @@ function MovieDialog() {
       selectedBackground: '',
       posters: [],
       selectedPoster: '',
+      titleWithLogo: 'default',
     },
     getImagesFromEntity: (m) => ({
       logos: m.logosUrls || [],
@@ -53,9 +59,13 @@ function MovieDialog() {
       selectedLogo: m.logoSrc || '',
       selectedPoster: m.coverSrc || '',
       selectedBackground: m.backgroundSrc || '',
+      titleWithLogo:
+        m.showTitleWithLogo == null ? 'default' : m.showTitleWithLogo ? 'on' : 'off',
     }),
     getExtraSubmitData: (imgs, m) => ({
       logoSrc: imgs.selectedLogo ?? m.logoSrc,
+      showTitleWithLogo:
+        imgs.titleWithLogo === 'default' ? null : imgs.titleWithLogo === 'on',
       coverSrc: imgs.selectedPoster ?? m.coverSrc,
       backgroundSrc: imgs.selectedBackground ?? m.backgroundSrc,
     }),
@@ -85,6 +95,7 @@ function MovieDialog() {
       'videoSrc',
       'musicSrc',
       'logoSrc',
+      'showTitleWithLogo',
       'logosUrls',
       'backgroundSrc',
       'backgroundsUrls',
@@ -94,6 +105,12 @@ function MovieDialog() {
   });
 
   if (!movie) return null;
+
+  const titleWithLogoOptions = [
+    { key: 'default', value: t('titleWithLogoDefault') },
+    { key: 'on', value: t('titleWithLogoOn') },
+    { key: 'off', value: t('titleWithLogoOff') },
+  ];
 
   return (
     <ModalWrapper
@@ -111,13 +128,25 @@ function MovieDialog() {
         {
           title: t('logosButton'),
           content: (
-            <ImageListTab
-              imagesList={images.logos}
-              type={ImageType.LOGO}
-              artwork={{ owner: 'movie', id: movie.id, field: 'logoSrc' }}
-              selectImage={images.setSelectedLogo}
-              selectedImage={images.selectedLogo}
-            />
+            <FlexBox direction="column" gap={1} height="100%">
+              <LabeledInputWrapper direction="row" label={t('titleWithLogo')}>
+                <SelectableWrapper
+                  options={titleWithLogoOptions}
+                  value={titleWithLogoOptions.find((o) => o.key === images.titleWithLogo)?.value}
+                  onValueChange={(key: string) =>
+                    images.setTitleWithLogo(key as MovieImageState['titleWithLogo'])
+                  }
+                />
+              </LabeledInputWrapper>
+              <ImageListTab
+                imagesList={images.logos}
+                type={ImageType.LOGO}
+                allowDeselect
+                artwork={{ owner: 'movie', id: movie.id, field: 'logoSrc' }}
+                selectImage={images.setSelectedLogo}
+                selectedImage={images.selectedLogo}
+              />
+            </FlexBox>
           ),
         },
         {

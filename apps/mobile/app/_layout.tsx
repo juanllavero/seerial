@@ -26,9 +26,11 @@ export default function RootLayout() {
             <Stack.Screen
               name="player"
               options={{
-                presentation: 'fullScreenModal',
+                // Transparent: the screen below stays on screen, so it shows while the player is
+                // dragged down
+                presentation: 'transparentModal',
                 animation: 'slide_from_bottom',
-                contentStyle: { backgroundColor: 'black' },
+                contentStyle: { backgroundColor: 'transparent' },
               }}
             />
             <Stack.Screen

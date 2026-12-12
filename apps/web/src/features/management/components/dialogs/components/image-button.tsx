@@ -71,6 +71,8 @@ interface ImageButtonProps {
   selectedImage: string;
   isLocal?: boolean;
   selectImage: (image: string) => void;
+  /** Selecting the selected image again leaves none selected */
+  allowDeselect?: boolean;
 }
 
 function ImageButton({
@@ -79,6 +81,7 @@ function ImageButton({
   selectedImage,
   isLocal = false,
   selectImage,
+  allowDeselect = false,
 }: ImageButtonProps) {
   const imageUrl = getImageUrl(image, isLocal);
 
@@ -93,7 +96,7 @@ function ImageButton({
       type="button"
       className={getButtonClassName(isSelected, width, height)}
       style={isSelected ? SELECTED_IMAGE_STYLE : undefined}
-      onClick={() => selectImage(imageValue)}
+      onClick={() => selectImage(allowDeselect && isSelected ? '' : imageValue)}
     >
       {/* Checkmark overlay for selected image */}
       {isSelected && (

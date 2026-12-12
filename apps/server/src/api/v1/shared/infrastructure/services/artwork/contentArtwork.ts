@@ -88,6 +88,13 @@ export async function applyUserImages<T extends object>(
     delete values.coverSrc;
   }
 
+  // Removing the logo is a choice, kept by the scans and the metadata refreshes
+  if ((owner === 'movie' || owner === 'series') && typeof values.logoSrc === 'string') {
+    const content = await findContent(owner, id);
+    if (values.logoSrc) values.logoHidden = false;
+    else if (content.logoSrc) values.logoHidden = true;
+  }
+
   // Most updates do not change images
   if (!Object.keys(ARTWORK_FIELDS[owner]).some((field) => values[field])) return values as T;
 

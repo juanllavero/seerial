@@ -86,6 +86,7 @@ export function useMovieModel(movieId: string | undefined, details: DetailsData 
 
     await setMovieWatchState({ watched: !isWatched });
     await queryClient.invalidateQueries({ queryKey: ['movies', 'get', movie.id] });
+    await queryClient.invalidateQueries({ queryKey: ['continueWatching'] });
     await queryClient.invalidateQueries({ queryKey: ['libraries'] });
   }, [movie, isUpdatingWatchState, isWatched, queryClient, setMovieWatchState]);
 

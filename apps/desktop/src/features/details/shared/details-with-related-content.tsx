@@ -1,7 +1,7 @@
 import { getCurrentFocusKey, setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import type { ItemType, LibraryType } from '@seerial/domain';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigationType } from 'react-router';
+import { useLocation, useNavigationType } from 'react-router';
 import { NavigationContainer } from '@/shared/components/navigation';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
 import BlurredBackdrop from './blurred-backdrop';
@@ -36,6 +36,12 @@ const SLIDE_TIMING = '650ms cubic-bezier(0.32, 0.72, 0, 1)';
  */
 const relatedReturn: { originItemId?: string; currentItemId?: string; focusKey?: string } = {};
 
+/**
+ * The extra opened in the player and the entry of the history it was opened from: coming back to
+ * that entry reopens the related page on it. The player is another route, so nothing else is kept.
+ */
+const playbackReturn: { locationKey?: string; focusKey?: string } = {};
+
 function DetailsWithRelatedContent({
   children,
   background,
@@ -47,8 +53,27 @@ function DetailsWithRelatedContent({
   isFocusBoundary = true,
 }: DetailsWithRelatedContentProps) {
   const navigationType = useNavigationType();
-  const [isRelatedVisible, setIsRelatedVisible] = useState(false);
-  const [restoreFocusKey, setRestoreFocusKey] = useState<string | undefined>(undefined);
+  const { key: locationKey } = useLocation();
+  // From the first render, so that the related page is already there instead of sliding in
+  const [returningFocusKey] = useState(() =>
+    navigationType === 'POP' && playbackReturn.locationKey === locationKey
+      ? playbackReturn.focusKey
+      : undefined,
+  );
+  const [isRelatedVisible, setIsRelatedVisible] = useState(returningFocusKey !== undefined);
+  const [restoreFocusKey, setRestoreFocusKey] = useState(returningFocusKey);
+
+  useEffect(() => {
+    if (playbackReturn.locationKey === locationKey) playbackReturn.locationKey = undefined;
+  }, [locationKey]);
+
+  const handlePlayExtra = useCallback(
+    (focusKey: string) => {
+      playbackReturn.locationKey = locationKey;
+      playbackReturn.focusKey = focusKey;
+    },
+    [locationKey],
+  );
   const previousFocusRef = useRef<string>(NavigationFocusKeys.details.playButton);
   const relatedData = useRelatedContentData({
     collectionId,
@@ -128,6 +153,7 @@ function DetailsWithRelatedContent({
   const contextValue = {
     navigateToRelated,
     hasRelatedContent,
+    isRelatedVisible,
   };
 
   const slideStyle: React.CSSProperties = {
@@ -174,6 +200,7 @@ function DetailsWithRelatedContent({
                 isVisible={isRelatedVisible}
                 initialFocusKey={restoreFocusKey}
                 onOpenItem={handleOpenRelatedItem}
+                onPlayExtra={handlePlayExtra}
                 onNavigateBack={navigateFromRelated}
               />
             </NavigationContainer>

@@ -402,6 +402,7 @@ export function useSeriesModel(
       await queryClient.invalidateQueries({
         queryKey: ['series', 'get', series.id],
       });
+      await queryClient.invalidateQueries({ queryKey: ['continueWatching'] });
       await queryClient.invalidateQueries({ queryKey: ['libraries'] });
     } finally {
       isMarkingWatchedRef.current = false;

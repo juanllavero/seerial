@@ -45,6 +45,8 @@ export interface Collection {
   coversUrls: string[];
   numberOfItems?: number;
   musicPosterSrc?: string;
+  /** Its movies show their title next to the logo, unless they choose otherwise */
+  showTitlesWithLogo?: boolean;
   shows: Series[];
   movies: Movie[];
   albums: Album[];
@@ -146,6 +148,12 @@ export interface Movie {
   musicSrc: string;
   folder: string;
   logoSrc: string;
+  /** The title is shown instead of a logo, chosen by the user */
+  logoHidden?: boolean;
+  /** The title is shown next to the logo (empty: the collection decides) */
+  showTitleWithLogo?: boolean | null;
+  /** What is shown in the end, with the choice of the collection */
+  titleWithLogo?: boolean;
   logosUrls: string[];
   backgroundSrc: string;
   backgroundsUrls: string[];
@@ -213,6 +221,8 @@ export interface Series {
   tagline: string;
   taglineLock: boolean;
   logoSrc: string;
+  /** The title is shown instead of a logo, chosen by the user */
+  logoHidden?: boolean;
   logosUrls: string[];
   coverSrc: string;
   coversUrls: string[];

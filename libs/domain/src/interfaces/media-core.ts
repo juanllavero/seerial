@@ -68,6 +68,8 @@ export interface ContinueWatchingVideoDTO {
     backgroundImage: string;
     posterImage: string;
     logoImage: string;
+    /** The movie shows its title next to the logo */
+    titleWithLogo?: boolean;
     videoImage: string;
     movieId?: string;
     episodeId?: string;

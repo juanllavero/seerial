@@ -130,6 +130,7 @@ const models: TsoaRoute.Models = {
             "backgroundImage": {"dataType":"string","required":true},
             "posterImage": {"dataType":"string","required":true},
             "logoImage": {"dataType":"string","required":true},
+            "titleWithLogo": {"dataType":"boolean"},
             "videoImage": {"dataType":"string","required":true},
             "movieId": {"dataType":"string"},
             "episodeId": {"dataType":"string"},
@@ -393,6 +394,9 @@ const models: TsoaRoute.Models = {
             "musicSrc": {"dataType":"string","required":true},
             "folder": {"dataType":"string","required":true},
             "logoSrc": {"dataType":"string","required":true},
+            "logoHidden": {"dataType":"boolean"},
+            "showTitleWithLogo": {"dataType":"union","subSchemas":[{"dataType":"boolean"},{"dataType":"enum","enums":[null]}]},
+            "titleWithLogo": {"dataType":"boolean"},
             "logosUrls": {"dataType":"array","array":{"dataType":"string"},"required":true},
             "backgroundSrc": {"dataType":"string","required":true},
             "backgroundsUrls": {"dataType":"array","array":{"dataType":"string"},"required":true},
@@ -446,6 +450,7 @@ const models: TsoaRoute.Models = {
             "tagline": {"dataType":"string","required":true},
             "taglineLock": {"dataType":"boolean","required":true},
             "logoSrc": {"dataType":"string","required":true},
+            "logoHidden": {"dataType":"boolean"},
             "logosUrls": {"dataType":"array","array":{"dataType":"string"},"required":true},
             "coverSrc": {"dataType":"string","required":true},
             "coversUrls": {"dataType":"array","array":{"dataType":"string"},"required":true},
@@ -1365,6 +1370,7 @@ const models: TsoaRoute.Models = {
             "coversUrls": {"dataType":"array","array":{"dataType":"string"},"required":true},
             "numberOfItems": {"dataType":"double"},
             "musicPosterSrc": {"dataType":"string"},
+            "showTitlesWithLogo": {"dataType":"boolean"},
             "shows": {"dataType":"array","array":{"dataType":"refObject","ref":"Series"},"required":true},
             "movies": {"dataType":"array","array":{"dataType":"refObject","ref":"Movie"},"required":true},
             "albums": {"dataType":"array","array":{"dataType":"refObject","ref":"Album"},"required":true},
@@ -1400,8 +1406,12 @@ const models: TsoaRoute.Models = {
         "dataType": "refObject",
         "properties": {
             "title": {"dataType":"string","required":true},
+            "subtitle": {"dataType":"string"},
+            "year": {"dataType":"double"},
             "src": {"dataType":"string","required":true},
             "type": {"dataType":"string","required":true},
+            "thumbnailSrc": {"dataType":"string"},
+            "thumbnailPending": {"dataType":"boolean"},
         },
         "additionalProperties": false,
     },
@@ -1504,6 +1514,7 @@ const models: TsoaRoute.Models = {
             "coverSrc": {"dataType":"string"},
             "coversUrls": {"dataType":"array","array":{"dataType":"string"}},
             "musicPosterSrc": {"dataType":"string"},
+            "showTitlesWithLogo": {"dataType":"boolean"},
         },
         "additionalProperties": false,
     },
@@ -1743,6 +1754,7 @@ const models: TsoaRoute.Models = {
             "videoSrc": {"dataType":"string"},
             "musicSrc": {"dataType":"string"},
             "logoSrc": {"dataType":"string"},
+            "showTitleWithLogo": {"dataType":"union","subSchemas":[{"dataType":"boolean"},{"dataType":"enum","enums":[null]}]},
             "logosUrls": {"dataType":"array","array":{"dataType":"string"}},
             "backgroundSrc": {"dataType":"string"},
             "backgroundsUrls": {"dataType":"array","array":{"dataType":"string"}},
@@ -5022,6 +5034,39 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
 
               await templateService.apiHandler({
                 methodName: 'getMusicExtras',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsCollectionsController_getMusicExtraPlaybackInfo: Record<string, TsoaRoute.ParameterSchema> = {
+                collectionId: {"in":"path","name":"collectionId","required":true,"dataType":"string"},
+                path: {"in":"query","name":"path","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.get('/api/collections/:collectionId/music-extras/playback-info',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(CollectionsController)),
+            ...(fetchMiddlewares<RequestHandler>(CollectionsController.prototype.getMusicExtraPlaybackInfo)),
+
+            async function CollectionsController_getMusicExtraPlaybackInfo(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsCollectionsController_getMusicExtraPlaybackInfo, request, response });
+
+                const controller = new CollectionsController();
+
+              await templateService.apiHandler({
+                methodName: 'getMusicExtraPlaybackInfo',
                 controller,
                 response,
                 next,

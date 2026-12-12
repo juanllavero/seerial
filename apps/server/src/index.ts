@@ -354,8 +354,7 @@ if (hasSingleInstanceLock) {
       notificationService.broadcast(JSON.stringify({ header: 'SCAN_ACTIVITY', body: activity })),
     );
 
-    // Smart scan: all the libraries now and then every day / week / month (see the settings)
-    let smartScanRuns = 0;
+    // Smart scan: all the libraries every day / week / month (see the settings), not on startup
     new SmartScanScheduler({
       getSettings: () => {
         const { config } = loadServerConfig();
@@ -367,8 +366,7 @@ if (hasSingleInstanceLock) {
       scanAllLibraries: async () => {
         await tmdbReady;
         // yt-dlp breaks when YouTube changes: keep it up to date for long-running servers too
-        // (the startup already updated it, so the first scan does not repeat it)
-        if (smartScanRuns++ > 0) await downloaderService.updateYoutubeDownloader();
+        await downloaderService.updateYoutubeDownloader();
 
         const libraries = await useCases.getLibraries().execute();
         for (const library of libraries) {
@@ -376,9 +374,8 @@ if (hasSingleInstanceLock) {
         }
 
         // "Update automatically": the scheduled scan is the quiet moment to install a downloaded
-        // version (not the scan run on startup, the server has just started)
+        // version
         if (
-          smartScanRuns > 1 &&
           loadServerConfig().config.automaticUpdates === true &&
           appUpdaterService.getStatus().state === 'ready'
         ) {

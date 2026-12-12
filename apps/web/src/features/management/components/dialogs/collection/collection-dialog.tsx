@@ -19,6 +19,7 @@ interface CollectionFormState {
   selectedCover: string;
   backgrounds: string[];
   selectedBackground: string;
+  showTitlesWithLogo: boolean;
 }
 
 function CollectionDialog() {
@@ -46,6 +47,7 @@ function CollectionDialog() {
     selectedCover: '',
     backgrounds: [],
     selectedBackground: '',
+    showTitlesWithLogo: false,
   });
   const { resetFormState } = form;
 
@@ -59,6 +61,7 @@ function CollectionDialog() {
       selectedCover: (kind ? collection.musicPosterSrc : collection.coverSrc) ?? '',
       backgrounds: collection.backgroundsUrls ?? [],
       selectedBackground: collection.backgroundSrc ?? '',
+      showTitlesWithLogo: collection.showTitlesWithLogo ?? false,
     });
     setSelectedTab(t('generalButton'));
   }, [collection, kind, resetFormState, t]);
@@ -74,6 +77,8 @@ function CollectionDialog() {
       description: form.description,
       coverSrc: form.selectedCover,
       backgroundSrc: form.selectedBackground,
+      // Music has no logos: its edit does not touch this
+      ...(kind ? {} : { showTitlesWithLogo: form.showTitlesWithLogo }),
     } satisfies UpdateCollectionDTO);
 
     if (!response) {
@@ -101,6 +106,8 @@ function CollectionDialog() {
               setTitle={form.setTitle}
               description={form.description}
               setDescription={form.setDescription}
+              showTitlesWithLogo={kind ? undefined : form.showTitlesWithLogo}
+              setShowTitlesWithLogo={form.setShowTitlesWithLogo}
             />
           ),
         },

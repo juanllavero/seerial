@@ -111,7 +111,8 @@ export class UpdateWatchStateUseCase {
     }
 
     await this.watchListRepo.update(watchList.id, {
-      timeWatched,
+      // Once watched, no time is left to resume
+      timeWatched: watched ? 0 : timeWatched,
       watched,
       lastWatched: new Date().toLocaleString(),
     } as Partial<WatchList>);

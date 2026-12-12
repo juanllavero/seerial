@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
 import os from 'node:os';
 import nodePath from 'node:path';
 import type { Chapter } from '@seerial/domain';
@@ -34,6 +35,14 @@ interface Generation {
 const pendingThumbnails = new Map<string, Generation>();
 /** When the generation of each output path last failed */
 const failedThumbnails = new Map<string, number>();
+
+/** Second of the video shown in the thumbnail of a plain file */
+const FILE_THUMBNAIL_SECONDS = 10;
+const FILE_THUMBNAILS_DIR = 'resources/img/thumbnails/extras';
+
+/** Thumbnails of plain files waiting or being generated */
+const pendingFileThumbnails = new Set<string>();
+let fileThumbnailQueue: Promise<void> = Promise.resolve();
 
 interface ThumbnailJob {
   time: number;
@@ -94,7 +103,69 @@ async function extractThumbnails(videoPath: string, jobs: ThumbnailJob[], remain
   await Promise.all(Array.from({ length: THUMBNAIL_CONCURRENCY }, worker));
 }
 
+/** Written under another name and renamed when complete: a cached thumbnail is never half done. */
+async function generateFileThumbnail(videoPath: string, outputPath: string) {
+  const temporaryPath = outputPath.replace(/\.jpg$/, '.tmp.jpg');
+  try {
+    // Seeking past the end of a shorter video fails: its first frame then
+    await extractThumbnail(videoPath, {
+      time: FILE_THUMBNAIL_SECONDS,
+      outputPath: temporaryPath,
+    }).catch(() => undefined);
+    if (!fileSystemService.existsSync(temporaryPath)) {
+      await extractThumbnail(videoPath, { time: 0, outputPath: temporaryPath });
+    }
+    await fs.rename(temporaryPath, outputPath);
+    failedThumbnails.delete(outputPath);
+  } catch (err) {
+    failedThumbnails.set(outputPath, Date.now());
+    await fs.rm(temporaryPath, { force: true });
+    videoExtractionLogger.error({ err, videoPath }, 'Failed to generate file thumbnail');
+  }
+}
+
 export class VideoExtractionServiceImpl implements VideoExtractionServicePort {
+  /**
+   * Thumbnails of video files that are not in the library. Each one is generated once and kept on
+   * disk; a file that changes gets a new one. Answers at once: the missing ones are generated in
+   * the background and marked with `thumbnailPending`.
+   */
+  public async getFileThumbnails(
+    videoPaths: string[],
+  ): Promise<{ thumbnailSrc: string; thumbnailPending?: boolean }[]> {
+    fileSystemService.createFolder(fileSystemService.getExternalPath(FILE_THUMBNAILS_DIR));
+
+    return Promise.all(
+      videoPaths.map(async (videoPath) => {
+        const stats = await fs.stat(videoPath).catch(() => null);
+        if (!stats) return { thumbnailSrc: '' };
+
+        const hash = crypto
+          .createHash('sha1')
+          .update(JSON.stringify([videoPath, stats.size, stats.mtimeMs]))
+          .digest('hex');
+        const relativePath = `${FILE_THUMBNAILS_DIR}/${hash}.jpg`;
+        const outputPath = fileSystemService.getExternalPath(relativePath);
+
+        if (!pendingFileThumbnails.has(outputPath)) {
+          if (fileSystemService.existsSync(outputPath)) return { thumbnailSrc: relativePath };
+          if (Date.now() - (failedThumbnails.get(outputPath) ?? 0) <= FAILED_RETRY_MS) {
+            return { thumbnailSrc: '' };
+          }
+
+          pendingFileThumbnails.add(outputPath);
+          fileThumbnailQueue = fileThumbnailQueue.then(() =>
+            generateFileThumbnail(videoPath, outputPath).finally(() =>
+              pendingFileThumbnails.delete(outputPath),
+            ),
+          );
+        }
+
+        return { thumbnailSrc: '', thumbnailPending: true };
+      }),
+    );
+  }
+
   /**
    * Stores a frame of the video as its thumbnail, for the videos without images in TMDb.
    * Returns the relative resource path, empty if it failed.

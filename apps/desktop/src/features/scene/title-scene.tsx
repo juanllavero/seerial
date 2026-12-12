@@ -309,6 +309,8 @@ interface SceneInfoProps {
   titleId: string | undefined;
   /** What the info shows in the details, as the data of the title has it (empty until loaded). */
   titleInfo: DetailsInfoProps;
+  /** The video whose progress is shown is loaded: the card no longer stands in for it. */
+  isProgressLoaded: boolean;
   isWatched: boolean;
   hideUnwatchedThumbnails: boolean | undefined;
   /** Bottom padding of the info: what decides where it rests. */
@@ -331,6 +333,7 @@ function SceneInfo({
   isSeries,
   titleId,
   titleInfo,
+  isProgressLoaded,
   isWatched,
   hideUnwatchedThumbnails,
   infoBottomPx,
@@ -348,7 +351,11 @@ function SceneInfo({
   const homeDetails = useMemo(
     () => ({
       title: element?.title ?? '',
-      subtitle: element?.subtitle ?? '',
+      // A movie that shows its title next to the logo has it as subtitle
+      subtitle:
+        element?.movieId && element.logoImage && element.titleWithLogo
+          ? element.title
+          : (element?.subtitle ?? ''),
       genres: element?.genres.join(', ') ?? '',
       description: element?.overview ?? '',
       // Movies show their logo, when they have one, instead of the title
@@ -369,8 +376,9 @@ function SceneInfo({
       ...titleInfo,
       infoItems: titleInfo.infoItems?.length || !isSameTitle ? titleInfo.infoItems : homeInfoItems,
       durationInfo: titleInfo.durationInfo ?? (isSameTitle ? element?.duration : undefined),
+      // No progress in a loaded video means there is none (watched), not that it is unknown
       timeWatchedInfo:
-        titleInfo.timeWatchedInfo ?? (isSameTitle ? element?.timeWatched : undefined),
+        isProgressLoaded || !isSameTitle ? titleInfo.timeWatchedInfo : element?.timeWatched,
       customDescription:
         titleInfo.customDescription ?? (isSeries && isSameTitle ? element?.overview : undefined),
     };
@@ -608,10 +616,24 @@ function TitleScene() {
     };
   } else {
     const progress = movieModel.progress;
+    // The card that opened the details gave a copy of its data, which can be older than the movie
+    // (a logo changed since the list was loaded): the logo is the one the movie has now
+    const movieDetails =
+      held.cachedDetails && movie
+        ? { ...held.cachedDetails, logoSrc: movie.logoSrc ?? '' }
+        : held.cachedDetails;
     titleInfo = {
-      details: held.cachedDetails,
+      details: movieDetails,
+      // With a logo, the title can go next to it, as the episode title does in a series
       subtitle:
-        movie?.videos && movie.videos.length > 1 ? movieModel.selectedVideo?.title : undefined,
+        [
+          movie?.titleWithLogo && movieDetails?.logoSrc
+            ? (movieDetails.title ?? movie.name)
+            : undefined,
+          movie?.videos && movie.videos.length > 1 ? movieModel.selectedVideo?.title : undefined,
+        ]
+          .filter(Boolean)
+          .join(' · ') || undefined,
       expandedImageSrc: held.cachedDetails?.coverSrc ?? movie?.coverSrc,
       expandedTitle: held.cachedDetails?.title ?? movie?.name,
       cast: movie?.cast,
@@ -691,6 +713,7 @@ function TitleScene() {
             isSeries={isSeries}
             titleId={held.id}
             titleInfo={titleInfo}
+            isProgressLoaded={isSeries ? !!selectedEpisode : !!movieModel.selectedVideo}
             isWatched={isSeries ? seriesModel.isWatched : movieModel.isWatched}
             hideUnwatchedThumbnails={isSeries ? seriesModel.hideUnwatchedThumbnails : undefined}
             infoBottomPx={infoBottomPx}
