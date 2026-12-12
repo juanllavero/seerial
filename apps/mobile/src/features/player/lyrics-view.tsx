@@ -29,8 +29,16 @@ import {
 import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
-import { memo, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  PanResponder,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import Animated, {
   Easing,
   FadeIn,
@@ -38,6 +46,7 @@ import Animated, {
   type SharedValue,
   useAnimatedStyle,
   useSharedValue,
+  withDecay,
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
@@ -55,6 +64,14 @@ const DIMMED = 0.3;
 const BLEED = 20;
 /** Space between the lines and the sides of the lyrics */
 const LINE_MARGIN = 24;
+/** Opacity of the lines that are not the current one while the user browses the lyrics */
+const BROWSE_OPACITY = 0.55;
+/** Time without touching after the user scrolls, before the lyrics go back to the current line */
+const BROWSE_RESUME_MS = 4000;
+/** Lines stay rendered this long after the browsing ends, while they glide back */
+const BROWSE_LINGER_MS = 900;
+const BROWSE_EDGE = 8;
+const BROWSE_BOTTOM_ROOM = 120;
 
 // The layout and the motion of the lines are the ones of the desktop and web clients (see
 // `lyrics-motion` in @seerial/domain). Distances there are in units: here a unit is the dp that make
@@ -344,6 +361,10 @@ interface StageLineProps {
   motion: LineMotion;
   delayMs: number;
   position: SharedValue<number>;
+  /** Scroll of the user (dp), added to the position of every line */
+  offset: SharedValue<number>;
+  /** The user is browsing: every line is readable, and the lines do not move with the song */
+  browsing: boolean;
   onHeight: (index: number, height: number) => void;
   onPress: () => void;
 }
@@ -363,12 +384,15 @@ const StageLine = memo(function StageLine({
   motion,
   delayMs,
   position,
+  offset,
+  browsing,
   onHeight,
   onPress,
 }: StageLineProps) {
-  const sharpTarget = role === 'current' ? 1 : 0;
+  const isCurrent = role === 'current';
+  const sharpTarget = isCurrent ? 1 : browsing ? BROWSE_OPACITY : 0;
   const isUpcoming = role === 'next' || role === 'second' || role === 'waiting';
-  const blurTarget = isUpcoming ? opacity : 0;
+  const blurTarget = isUpcoming && !browsing ? opacity : 0;
 
   const yValue = useSharedValue(y);
   const sharpValue = useSharedValue(motion.isReady ? sharpTarget : 0);
@@ -392,7 +416,9 @@ const StageLine = memo(function StageLine({
     blurValue.value = withDelay(delayMs, withTiming(blurTarget, fade));
   }, [motion, y, delayMs, sharpTarget, blurTarget, yValue, sharpValue, blurValue]);
 
-  const moveStyle = useAnimatedStyle(() => ({ transform: [{ translateY: yValue.value }] }));
+  const moveStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: yValue.value + offset.value }],
+  }));
   const sharpStyle = useAnimatedStyle(() => ({ opacity: sharpValue.value }));
   const blurStyle = useAnimatedStyle(() => ({ opacity: blurValue.value }));
 
@@ -424,7 +450,11 @@ const StageLine = memo(function StageLine({
   );
 });
 
-/** Synced lyrics: the current line is centered, the others hang above and below it */
+/**
+ * Synced lyrics: the current line is centered, the others hang above and below it. The user can
+ * scroll them (every line is then rendered and the layout stops following the song), tap a line to
+ * seek to it, and if they leave them alone they glide back to the current line.
+ */
 function SyncedLyrics({
   lyrics,
   groups,
@@ -446,20 +476,108 @@ function SyncedLyrics({
     lineHeights,
   );
 
+  const offset = useSharedValue(0);
+  const [browsing, setBrowsing] = useState(false);
+  const [wide, setWide] = useState(false);
+  // The line the layout hangs from while browsing, so the lines stay still as the song goes on
+  const [frozenIndex, setFrozenIndex] = useState(activeIndex);
+  const resumeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lingerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const bounds = useRef({ min: 0, max: 0 });
+  const startOffset = useRef(0);
+  const browsingRef = useRef(false);
+  const activeRef = useRef(activeIndex);
+  browsingRef.current = browsing;
+  activeRef.current = activeIndex;
+
+  const clearTimers = useCallback(() => {
+    if (resumeTimer.current) clearTimeout(resumeTimer.current);
+    if (lingerTimer.current) clearTimeout(lingerTimer.current);
+    resumeTimer.current = null;
+    lingerTimer.current = null;
+  }, []);
+
+  const resume = useCallback(() => {
+    if (resumeTimer.current) clearTimeout(resumeTimer.current);
+    resumeTimer.current = null;
+    setBrowsing(false);
+    offset.value = withTiming(0, { duration: 450, easing: MOVE_EASING });
+    if (lingerTimer.current) clearTimeout(lingerTimer.current);
+    lingerTimer.current = setTimeout(() => setWide(false), BROWSE_LINGER_MS);
+  }, [offset]);
+
+  const scheduleResume = useCallback(() => {
+    if (resumeTimer.current) clearTimeout(resumeTimer.current);
+    resumeTimer.current = setTimeout(resume, BROWSE_RESUME_MS);
+  }, [resume]);
+
+  useEffect(() => clearTimers, [clearTimers]);
+
+  const responder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, gesture) =>
+          Math.abs(gesture.dy) > 6 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: () => {
+          clearTimers();
+          // Assigning the current value stops a glide that is still going
+          const current = offset.value;
+          offset.value = current;
+          startOffset.current = current;
+          setFrozenIndex((previous) => (browsingRef.current ? previous : activeRef.current));
+          browsingRef.current = true;
+          setBrowsing(true);
+          setWide(true);
+        },
+        onPanResponderMove: (_, gesture) => {
+          const { min, max } = bounds.current;
+          offset.value = Math.min(max, Math.max(min, startOffset.current + gesture.dy));
+        },
+        onPanResponderRelease: (_, gesture) => {
+          const { min, max } = bounds.current;
+          offset.value = withDecay({ velocity: gesture.vy * 1000, clamp: [min, max] });
+          scheduleResume();
+        },
+        onPanResponderTerminate: () => scheduleResume(),
+      }),
+    [offset, clearTimers, scheduleResume],
+  );
+  const anchor = browsing ? frozenIndex : activeIndex;
+  const first = wide ? 0 : firstRenderedLine;
+  const last = wide ? groups.length - 1 : lastRenderedLine;
+
   const centers = useMemo(
-    () => buildLineCenters(groups, activeIndex, lineHeights, firstRenderedLine, lastRenderedLine),
-    [groups, activeIndex, lineHeights, firstRenderedLine, lastRenderedLine],
+    () => buildLineCenters(groups, anchor, lineHeights, first, last),
+    [groups, anchor, lineHeights, first, last],
   );
 
+  const heightOf = (index: number) =>
+    lineHeights[index] ??
+    getGroupHeightWeight(groups[index]) * UNMEASURED_LINE_UNITS_PER_WEIGHT * UNIT;
+
+  // How far the user can scroll: from the first line at the top to the last one near the bottom
+  const firstCenter = centers[0];
+  const lastCenter = centers[groups.length - 1];
+  if (firstCenter && lastCenter) {
+    const top = viewportHeight / 2 + toDp(firstCenter) - heightOf(0) / 2;
+    const bottom = viewportHeight / 2 + toDp(lastCenter) + heightOf(groups.length - 1) / 2;
+    bounds.current = {
+      min: Math.min(0, viewportHeight - BROWSE_BOTTOM_ROOM - bottom),
+      max: Math.max(0, BROWSE_EDGE - top),
+    };
+  } else {
+    bounds.current = { min: -Infinity, max: Infinity };
+  }
+
   const lines = [];
-  for (let index = firstRenderedLine; index <= lastRenderedLine; index += 1) {
+  for (let index = first; index <= last; index += 1) {
     const group = groups[index];
     const center = centers[index];
     if (!group || !center) continue;
 
     const role = getLineRole(index, activeIndex);
-    const height =
-      lineHeights[index] ?? getGroupHeightWeight(group) * UNMEASURED_LINE_UNITS_PER_WEIGHT * UNIT;
+    const height = heightOf(index);
 
     lines.push(
       <StageLine
@@ -470,17 +588,27 @@ function SyncedLyrics({
         opacity={getLineOpacity(role, activeIndex)}
         y={viewportHeight / 2 + toDp(center) - height / 2}
         motion={motion}
-        delayMs={getLineDelayMs(role, index, activeIndex, motion.staggerMs)}
+        delayMs={browsing ? 0 : getLineDelayMs(role, index, activeIndex, motion.staggerMs)}
         position={position}
+        offset={offset}
+        browsing={browsing}
         onHeight={(lineIndex, lineHeight) =>
           reportHeights([{ index: lineIndex, height: lineHeight }])
         }
-        onPress={() => void player.seek(group.time * 1000)}
+        onPress={() => {
+          void player.seek(group.time * 1000);
+          if (browsingRef.current) resume();
+        }}
       />,
     );
   }
 
-  return <>{lines}</>;
+  // Clipped, so the lines that are out of the lyrics (above or below) do not take the touches
+  return (
+    <View style={styles.stage} {...responder.panHandlers}>
+      {lines}
+    </View>
+  );
 }
 
 /** Lyrics without timing: a plain list to read (and scroll) */
@@ -676,9 +804,14 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     marginHorizontal: -BLEED,
+    overflow: 'hidden',
   },
   scroll: {
     flex: 1,
+  },
+  stage: {
+    ...StyleSheet.absoluteFill,
+    overflow: 'hidden',
   },
   // Lines of the stage: each one is placed with a transform from the top
   stageLine: {
