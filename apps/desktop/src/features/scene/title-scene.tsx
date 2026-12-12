@@ -309,6 +309,8 @@ interface SceneInfoProps {
   titleId: string | undefined;
   /** What the info shows in the details, as the data of the title has it (empty until loaded). */
   titleInfo: DetailsInfoProps;
+  /** The video whose progress is shown is loaded: the card no longer stands in for it. */
+  isProgressLoaded: boolean;
   isWatched: boolean;
   hideUnwatchedThumbnails: boolean | undefined;
   /** Bottom padding of the info: what decides where it rests. */
@@ -331,6 +333,7 @@ function SceneInfo({
   isSeries,
   titleId,
   titleInfo,
+  isProgressLoaded,
   isWatched,
   hideUnwatchedThumbnails,
   infoBottomPx,
@@ -373,8 +376,9 @@ function SceneInfo({
       ...titleInfo,
       infoItems: titleInfo.infoItems?.length || !isSameTitle ? titleInfo.infoItems : homeInfoItems,
       durationInfo: titleInfo.durationInfo ?? (isSameTitle ? element?.duration : undefined),
+      // No progress in a loaded video means there is none (watched), not that it is unknown
       timeWatchedInfo:
-        titleInfo.timeWatchedInfo ?? (isSameTitle ? element?.timeWatched : undefined),
+        isProgressLoaded || !isSameTitle ? titleInfo.timeWatchedInfo : element?.timeWatched,
       customDescription:
         titleInfo.customDescription ?? (isSeries && isSameTitle ? element?.overview : undefined),
     };
@@ -709,6 +713,7 @@ function TitleScene() {
             isSeries={isSeries}
             titleId={held.id}
             titleInfo={titleInfo}
+            isProgressLoaded={isSeries ? !!selectedEpisode : !!movieModel.selectedVideo}
             isWatched={isSeries ? seriesModel.isWatched : movieModel.isWatched}
             hideUnwatchedThumbnails={isSeries ? seriesModel.hideUnwatchedThumbnails : undefined}
             infoBottomPx={infoBottomPx}
