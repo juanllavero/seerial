@@ -226,7 +226,7 @@ export function useRelatedContentData({
 
   // The extras (videos) are a music collection thing
   const isMusic = libraryType === LibraryTypes.MUSIC || currentItemType === 'album';
-  const { data: musicExtras } = useGetCollectionMusicExtras<MusicExtra[]>(collectionId ?? '', {
+  const { data: musicExtras, isLoading: isLoadingExtras } = useGetCollectionMusicExtras<MusicExtra[]>(collectionId ?? '', {
     enabled: !!collectionId && isMusic,
     refetchInterval: (query) =>
       query.state.data?.some((extra) => extra.thumbnailPending) ? THUMBNAIL_POLL_MS : false,
@@ -312,6 +312,7 @@ export function useRelatedContentData({
     collectionSongs,
     firstSongFocusId,
     extras,
+    isLoadingExtras,
     hasContent,
   };
 }
@@ -326,6 +327,8 @@ interface RelatedContentPageProps {
   initialFocusKey?: string;
   /** Called with the focus key and id of the item about to be opened; `true`: replace the current entry of the history. */
   onOpenItem?: (focusKey: string, itemId: string) => boolean;
+  /** Called with the focus key of the extra about to be played. */
+  onPlayExtra?: (focusKey: string) => void;
   onNavigateBack: () => void;
 }
 
@@ -335,6 +338,7 @@ function RelatedContentPage({
   isVisible,
   initialFocusKey,
   onOpenItem,
+  onPlayExtra,
   onNavigateBack,
 }: RelatedContentPageProps) {
   const { t } = useTranslation();
@@ -347,6 +351,7 @@ function RelatedContentPage({
     collectionSongs,
     firstSongFocusId,
     extras,
+    isLoadingExtras,
   } = data;
   const extraSections = useMemo(() => getExtraSections(extras, t), [extras, t]);
   const [focusedElementId, setFocusedElementId] = useState<string | undefined>();
@@ -404,7 +409,7 @@ function RelatedContentPage({
   useEffect(() => {
     if (!isVisible || hasFocusedRef.current) return;
     // Restoring a focus: wait for all the content, not just the part that loaded first
-    if (initialFocusKey && (!collectionContent || !collection)) return;
+    if (initialFocusKey && (!collectionContent || !collection || isLoadingExtras)) return;
 
     const focusId = resolveInitialFocusKey(
       sections,
@@ -430,6 +435,7 @@ function RelatedContentPage({
     extras,
     firstSongFocusId,
     initialFocusKey,
+    isLoadingExtras,
     isVisible,
     sections,
   ]);
@@ -558,11 +564,12 @@ function RelatedContentPage({
                   onArrowPress={(direction) =>
                     handleArrowFromCard(direction, sections.length === 0 && sectionIndex === 0)
                   }
-                  action={() =>
+                  action={() => {
+                    onPlayExtra?.(getExtraFocusKey(index));
                     void goToPlayer(() =>
                       navigate(getExtraPlayerPath(extra, collectionId, collection?.title)),
-                    )
-                  }
+                    );
+                  }}
                 />
               ))}
             </NavigationScrollView>

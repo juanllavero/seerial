@@ -55,13 +55,16 @@ export function useTrackSelection(
   delivery?: PlaybackDelivery,
   /** Loads the video again: a converted stream only carries the audio it was asked for */
   restartPlayback?: () => Promise<void>,
+  /** Of a loose file, asked by its page: the server has nothing by video id for it */
+  fileInfo?: PlayBackInfo,
 ): TrackSelection {
   const { i18n } = useTranslation();
   const mpv = useMpvPlayer();
   const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
-  const { data: playBackInfo } = useGetVideoPlaybackInfo<PlayBackInfo>(video?.id ?? '', {
+  const { data: videoInfo } = useGetVideoPlaybackInfo<PlayBackInfo>(video?.id ?? '', {
     enabled: !!video?.id && (serverUrl !== '' || !!downloadedVideo(video.id)),
   });
+  const playBackInfo = fileInfo ?? videoInfo;
   // The track choice belongs to the user: it never changes what other users get
   const { mutate: saveSelection } = useSetVideoTrackSelection<
     void,
@@ -314,7 +317,8 @@ export function useTrackSelection(
       const index = track
         ? (subtitleTracks ?? []).findIndex((t) => t.id === track.id)
         : SUBTITLES_OFF;
-      if (!track || index !== -1) saveSelection({ selectedSubtitleTrack: index });
+      // A loose file has no video to keep the choice in
+      if (video.id && (!track || index !== -1)) saveSelection({ selectedSubtitleTrack: index });
     },
     [video, subtitleTracks, showSubtitle, saveSelection],
   );

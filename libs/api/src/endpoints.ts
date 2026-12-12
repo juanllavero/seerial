@@ -198,6 +198,8 @@ export const API = {
         content: (id: string) => `/collections/${id}/content`,
         albumsMetadata: (id: string) => `/collections/${id}/albums/metadata`,
         musicExtras: (collectionId: string) => `/collections/${collectionId}/music-extras`,
+        musicExtraPlaybackInfo: (collectionId: string) =>
+            `/collections/${collectionId}/music-extras/playback-info`,
         reorderContent: (id: string) => `/collections/${id}/items/order`,
         update: (id: string, kind?: string) => `/collections/${id}${kind ? `?kind=${kind}` : ''}`,
         delete: (id: string) => `/collections/${id}`,

@@ -10490,6 +10490,50 @@
 				]
 			}
 		},
+		"/collections/{collectionId}/music-extras/playback-info": {
+			"get": {
+				"operationId": "GetMusicExtraPlaybackInfo",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_PlayBackInfo_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Tracks and playback preferences of one of the music extras of a collection",
+				"tags": [
+					"Collections"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "collectionId",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"in": "query",
+						"name": "path",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
 		"/collections/{collectionId}/content": {
 			"get": {
 				"operationId": "GetCollectionContent",

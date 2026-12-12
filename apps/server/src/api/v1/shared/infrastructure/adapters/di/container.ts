@@ -34,6 +34,7 @@ import { FindCollectionByIdUseCase } from '@/api/v1/collections/application/usec
 import { FindCollectionsInLibraryUseCase } from '@/api/v1/collections/application/usecases/FindCollectionsInLibraryUseCase';
 import { GetAllCollectionsUseCase } from '@/api/v1/collections/application/usecases/GetAllCollectionsUseCase';
 import { GetCollectionContentUseCase } from '@/api/v1/collections/application/usecases/GetCollectionContentUseCase';
+import { GetMusicExtraPlaybackInfoUseCase } from '@/api/v1/collections/application/usecases/GetMusicExtraPlaybackInfoUseCase';
 import { GetMusicExtrasUseCase } from '@/api/v1/collections/application/usecases/GetMusicExtrasUseCase';
 import { LinkCollectionLibrariesUseCase } from '@/api/v1/collections/application/usecases/LinkCollectionLibrariesUseCase';
 import { RemoveAlbumFromCollectionUseCase } from '@/api/v1/collections/application/usecases/RemoveAlbumFromCollectionUseCase';
@@ -314,6 +315,11 @@ export const useCases = {
   updateCollection: () => new UpdateCollectionUseCase(collectionsRepo),
   linkCollectionLibraries: () => new LinkCollectionLibrariesUseCase(collectionsRepo),
   getMusicExtras: () => new GetMusicExtrasUseCase(videoExtractionService),
+  getMusicExtraPlaybackInfo: () =>
+    new GetMusicExtraPlaybackInfoUseCase(
+      new FindCollectionByIdUseCase(collectionsRepo),
+      new GetLibraryUseCase(librariesRepo),
+    ),
   reorderCollectionItems: () => new ReorderCollectionItemsUseCase(collectionsRepo),
   addLibraryToCollection: () => new AddLibraryToCollectionUseCase(collectionsRepo),
   addAlbumToCollection: () => new AddAlbumToCollectionUseCase(collectionsRepo),

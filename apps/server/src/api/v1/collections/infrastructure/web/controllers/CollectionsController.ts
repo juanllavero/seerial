@@ -1,5 +1,5 @@
 import { applyUserImages } from '@/api/v1/shared/infrastructure/services/artwork/contentArtwork';
-import type { Collection, UpdateCollectionDTO } from '@seerial/domain';
+import type { Collection, PlayBackInfo, UpdateCollectionDTO } from '@seerial/domain';
 import type { Request as ExpressRequest } from 'express';
 import {
   Body,
@@ -100,6 +100,26 @@ export class CollectionsController extends Controller {
     const musicExtras = await useCases.getMusicExtras().execute(collectionId);
 
     return ApiResponse.success(musicExtras, messages.success.fetch);
+  }
+
+  /**
+   * Tracks and playback preferences of one of the music extras of a collection
+   */
+  @Get('{collectionId}/music-extras/playback-info')
+  @Security('cookieAuth')
+  public async getMusicExtraPlaybackInfo(
+    @Path() collectionId: string,
+    @Query() path: string,
+    @Request() req: ExpressRequest,
+  ): Promise<ApiResponse<PlayBackInfo>> {
+    await AccessControlService.assertAccess(
+      AccessControlService.requireUser(req),
+      'collection',
+      collectionId,
+    );
+    const info = await useCases.getMusicExtraPlaybackInfo().execute(collectionId, path);
+
+    return ApiResponse.success(info, messages.success.fetch);
   }
 
   /**

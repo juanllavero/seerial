@@ -155,6 +155,17 @@ export const useGetCollectionMusicExtras = <TResponse = unknown>(
         options,
     )
 
+export const useGetMusicExtraPlaybackInfo = <TResponse = unknown>(
+    collectionId: string,
+    path: string,
+    options?: QueryHookOptions<TResponse>,
+): ApiQueryResult<TResponse> =>
+    useApiQuery<TResponse>(
+        ['collections', 'musicExtraPlaybackInfo', collectionId, path],
+        API.collections.musicExtraPlaybackInfo(collectionId),
+        { ...options, params: { path }, queryKey: ['collections', 'musicExtraPlaybackInfo', collectionId, path] },
+    )
+
 export const useReorderCollectionContent = <TResponse = unknown, TBody = unknown>(
     collectionId: string,
     options?: MutationHookOptions<TResponse, TBody>,
