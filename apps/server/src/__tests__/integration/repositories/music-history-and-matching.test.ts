@@ -160,6 +160,18 @@ describe('library matcher', () => {
     expect(await matcher.getLibraryArtistNames(['music-b'])).toEqual(['ROSALÍA']);
   });
 
+  it('finds the album song of a song that has no album', async () => {
+    await seedLibrary();
+    matcher.invalidate();
+
+    await expect(
+      matcher.findAlbumSongs({ title: 'Saoko', artists: ['Rosalia'], duration: 137 }),
+    ).resolves.toEqual([{ songId: 's1', albumId: 'album-1' }]);
+    await expect(
+      matcher.findAlbumSongs({ title: 'Saoko', artists: ['Someone else'] }),
+    ).resolves.toEqual([]);
+  });
+
   it('respects the libraries the user can read and the links of imported songs', async () => {
     await seedLibrary();
     await CatalogLinkModel.save({

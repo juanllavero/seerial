@@ -1,6 +1,10 @@
 import path from 'node:path';
 import type { ExtrasOwner, LyricsLine } from '@seerial/domain';
-import { fileSystemService, useCases } from '@/api/v1/shared/infrastructure/adapters/di/container';
+import {
+  fileSystemService,
+  libraryMatcher,
+  useCases,
+} from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { messages } from '@/config/messages';
 import { extraTypes, videoExtensions } from '@/utils/constants';
 import { type ExtraFileName, parseExtraFileName } from './extraFileName';
@@ -353,30 +357,50 @@ export async function findAlbumMusicVideos(albumId: string) {
 }
 
 /**
- * The videos of the songs of a playlist: from the extras of the playlist, or else from the ones of
- * the album of the song (a playlist made by hand has no folder of its own).
+ * The videos of the songs of a playlist: from the extras of the playlist, or else the ones the song
+ * has in its album. A song of a playlist folder has no album: the same song of the library is used.
  */
 export async function findPlayListMusicVideos(playlistId: string) {
   const songs = (await getPlayListOrFail(playlistId)).songs ?? [];
   const own = matchMusicVideos(songs, await findPlayListExtras(playlistId));
   const found = new Set(own.map((video) => video.songId));
 
-  const pending = songs.filter((song) => song.albumId && !found.has(song.id ?? ''));
-  const albumIds = [...new Set(pending.map((song) => song.albumId as string))];
-  const albums = await Promise.all(albumIds.map((id) => useCases.getAlbumById().execute(id)));
-
-  // The albums of an artist share the folder: it is read once
-  const songsByFolder = new Map<string, typeof pending>();
-  for (const [index, album] of albums.entries()) {
-    for (const folder of album ? albumExtrasFolders(album) : []) {
-      const ofAlbum = pending.filter((song) => song.albumId === albumIds[index]);
-      songsByFolder.set(folder, [...(songsByFolder.get(folder) ?? []), ...ofAlbum]);
+  // Albums are read once, and so are the folders: the albums of an artist share it
+  const videosByAlbum = new Map<string, Promise<ReturnType<typeof matchMusicVideos<FoundExtra>>>>();
+  const extrasByFolder = new Map<string, Promise<FoundExtra[]>>();
+  const videosOfAlbum = (albumId: string) => {
+    let videos = videosByAlbum.get(albumId);
+    if (!videos) {
+      videos = useCases
+        .getAlbumById()
+        .execute(albumId)
+        .then(async (album) => {
+          const [folder] = album ? albumExtrasFolders(album) : [];
+          if (!album || !folder) return [];
+          const extras = extrasByFolder.get(folder) ?? findExtrasInFolders([folder]);
+          extrasByFolder.set(folder, extras);
+          return matchMusicVideos(album.songs ?? [], await extras);
+        });
+      videosByAlbum.set(albumId, videos);
     }
-  }
+    return videos;
+  };
+
   const fromAlbums = await Promise.all(
-    [...songsByFolder].map(async ([folder, folderSongs]) =>
-      matchMusicVideos(folderSongs, await findExtrasInFolders([folder])),
-    ),
+    songs.map(async (song) => {
+      if (!song.id || found.has(song.id)) return [];
+
+      const sources = song.albumId
+        ? [{ songId: song.id, albumId: song.albumId }]
+        : await libraryMatcher.findAlbumSongs(song);
+      for (const source of sources) {
+        const video = (await videosOfAlbum(source.albumId)).find(
+          ({ songId }) => songId === source.songId,
+        );
+        if (video) return [{ ...video, songId: song.id }];
+      }
+      return [];
+    }),
   );
 
   return [...own, ...fromAlbums.flat()];
