@@ -122,6 +122,8 @@ function DetailsBackgroundAudioPlayer({
           invoke('load_url', {
             url: `${serverUrl}${signedUrl}`,
             audioOnly: source === 'themeVideo',
+            // Also a Dolby theme: the feedback sounds can only be mixed into decoded sound
+            decode: true,
           }),
         ]);
 

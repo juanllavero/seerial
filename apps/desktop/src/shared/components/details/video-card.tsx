@@ -5,7 +5,12 @@ import { Check } from 'lucide-react';
 import { memo } from 'react';
 import { useNavigate } from 'react-router';
 import { shallow } from 'zustand/shallow';
+import CardOutline from '@/shared/components/ui/card-outline';
 import Image from '@/shared/components/ui/image';
+import {
+  useBadgedImageClass,
+  useCardBadgeClass,
+} from '@/shared/components/ui/use-card-badge-class';
 import WatchProgressBar from '@/shared/components/ui/watch-progress-bar';
 import { useSettingsStore } from '@/shared/stores';
 import { goToPlayer } from '@/shared/transitions/screen-cover';
@@ -45,6 +50,8 @@ function VideoCard({
   const { cardRoundness } = useSettingsStore((state) => ({
     cardRoundness: state.settings.cardRoundness,
   }));
+  const badgeClass = useCardBadgeClass('topRight', 'top-2.5 right-2.5');
+  const imageClass = useBadgedImageClass(!!topInfo);
   const { ref, focused } = useFocusable({
     focusKey: focusId,
     onFocus: () => onFocus?.(),
@@ -69,8 +76,8 @@ function VideoCard({
     <div
       ref={ref}
       data-focus-key={focusId}
-      className={`relative shrink-0 p-0 ${outOfFocus ? 'opacity-50' : ''}
-      ${cardRoundness} scale-95 border-2 border-transparent transition-all duration-350 ${focused ? 'transform scale-100 border-white' : ''}`}
+      className={`relative shrink-0 overflow-hidden p-0 ${outOfFocus ? 'opacity-50' : ''}
+      ${cardRoundness} transition-all duration-350 ${focused ? 'transform scale-100' : 'scale-95'}`}
       style={{
         height: '22vh',
       }}
@@ -79,7 +86,7 @@ function VideoCard({
         url={imageSrc}
         height="100%"
         width="100%"
-        className={`h-full w-full ${cardRoundness}`}
+        className={`h-full w-full rounded-[inherit] ${imageClass}`}
         aspectRatio="16/9"
         tmdbSize="w500"
       />
@@ -87,11 +94,14 @@ function VideoCard({
         <WatchProgressBar duration={progress.duration} timeWatched={progress.timeWatched} showAny />
       )}
       {topInfo && (
-        <div className="absolute top-2 right-2 flex items-center gap-2 bg-black/70 rounded-lg px-2 py-1 text-sm">
+        <div
+          className={`flex items-center gap-2 bg-black/70 px-[0.9dvh] py-[0.5dvh] text-sm ${badgeClass}`}
+        >
           {isVideoWatched && <Check strokeWidth={3} size={24} />}
           <Tertiary>{topInfo}</Tertiary>
         </div>
       )}
+      <CardOutline focused={focused} />
     </div>
   );
 }

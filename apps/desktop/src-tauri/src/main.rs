@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod video;
+mod ui_sound;
 mod image_cache;
 mod downloads;
 mod discovery;
@@ -24,7 +25,7 @@ use video::{
     set_hwdec,
     // Audio (MPV)
     set_audio_track, set_audio_delay, get_track_titles,
-    set_audio_normalize, set_audio_exclusive, set_audio_stream_silence, set_audio_samplerate, warm_audio_device, is_paused, get_audio_track,
+    set_audio_normalize, set_audio_exclusive, set_audio_stream_silence, set_audio_samplerate, warm_audio_device, play_ui_sound, queue_next, keep_current_only, is_paused, get_audio_track,
     get_audio_output_format,
     // Subtitles
     set_subtitle_track, set_subtitle_delay, add_external_subtitle, set_external_subtitle_track,
@@ -170,6 +171,9 @@ async fn main() {
             set_audio_stream_silence,
             set_audio_samplerate,
             warm_audio_device,
+            play_ui_sound,
+            queue_next,
+            keep_current_only,
             is_paused,
             get_audio_track,
             get_audio_output_format,

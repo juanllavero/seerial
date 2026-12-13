@@ -128,12 +128,16 @@ function SongCard({
             />
           )}
           <SongTitle title={song.title} focused={isFocused} compact={compact} />
-          {hasMusicVideo && <Tv size="1.8dvh" className="shrink-0 opacity-70" />}
           {/* Lowered so the baseline of the logo matches the title's: its box includes the
               descender of the "y", which leaves the wordmark high when the boxes are centered */}
-          <FlexBox align="center" className="shrink-0" style={{ position: 'relative', top: '0.3dvh' }}>
+          <FlexBox
+            align="center"
+            className="shrink-0"
+            style={{ position: 'relative', top: '0.3dvh' }}
+          >
             {!!song.hasDolbyAtmos && <DolbyAtmosBadge height="1.2dvh" />}
           </FlexBox>
+          {hasMusicVideo && <Tv size="1.8dvh" className="shrink-0 opacity-70" />}
         </FlexBox>
         <FlexBox gap={1.5} align="center" items="center">
           {isReordering && (

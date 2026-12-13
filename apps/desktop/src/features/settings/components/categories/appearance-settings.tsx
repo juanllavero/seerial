@@ -60,6 +60,18 @@ function AppearanceSettings() {
         options={roundnessOptions}
         onChange={(v) => updateSetting('cardRoundness', v as CardRoundness)}
       />
+      <SettingCheckbox
+        focusKey="settings-appearance-cardOutline"
+        label={t('cardOutline')}
+        checked={settings.cardOutline}
+        onChange={(v) => updateSetting('cardOutline', v)}
+      />
+      <SettingCheckbox
+        focusKey="settings-appearance-attachedBadges"
+        label={t('attachedBadges')}
+        checked={settings.attachedBadges}
+        onChange={(v) => updateSetting('attachedBadges', v)}
+      />
     </div>
   );
 }

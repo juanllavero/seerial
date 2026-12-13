@@ -75,11 +75,15 @@ function GeneralSettings() {
         options={languageOptions}
         onChange={handleLanguageChange}
       />
-      <SettingCheckbox
+      <SettingSlider
         focusKey="settings-general-feedbackSounds"
         label={t('feedbackSounds')}
-        checked={settings.feedbackSounds}
-        onChange={(v) => updateSetting('feedbackSounds', v)}
+        value={settings.feedbackSoundVolume}
+        min={0}
+        max={4}
+        step={0.25}
+        displayValue={`${Math.round(settings.feedbackSoundVolume * 100)} %`}
+        onChange={(v) => updateSetting('feedbackSoundVolume', v)}
       />
       <SettingSelect
         focusKey="settings-general-themeMusicVolume"

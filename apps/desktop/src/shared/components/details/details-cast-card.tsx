@@ -1,6 +1,7 @@
 import type { CastData } from '@seerial/domain';
 import { NavigationButton } from '@/shared/components/navigation';
 import Image from '@/shared/components/ui/image';
+import { useSettingsStore } from '@/shared/stores';
 import Tertiary from '../text/tertiary';
 
 interface DetailsCastCardProps {
@@ -16,6 +17,8 @@ function DetailsCastCard({
   onFocused,
   isSelected = false,
 }: DetailsCastCardProps) {
+  const cardOutline = useSettingsStore((state) => state.settings.cardOutline);
+
   return (
     <NavigationButton
       customKey={focusKey}
@@ -31,7 +34,7 @@ function DetailsCastCard({
           width="15dvh"
           height="15dvh"
           aspectRatio="1"
-          className={`border-2 border-transparent rounded-full transition-transform duration-300! ease-in-out ${isSelected ? 'scale-100 border-white' : 'scale-90'}`}
+          className={`border-2 border-transparent rounded-full transition-[transform,scale,border-color]! duration-300! ease-in-out ${isSelected ? 'scale-100' : 'scale-90'} ${isSelected && cardOutline ? 'border-white' : ''}`}
           objectFit="cover"
           tmdbSize="w185"
         />

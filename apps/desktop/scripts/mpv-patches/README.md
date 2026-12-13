@@ -8,6 +8,7 @@ receiver never loses the stream with exclusive audio / S/PDIF passthrough.
 | `0001-spdif-filler-bursts` | Sends IEC 61937 null/pause bursts while paused or seeking (`--audio-stream-silence`), so the receiver keeps its decoder locked. Tunable with `MPV_SPDIF_FILLER` (`null`/`pause`/`off`) and `MPV_SPDIF_FILLER_MS`. |
 | `0002-keep-ao-while-idle` | Keeps the audio device open between songs (idle loop resets the AO instead of closing it). |
 | `0003-pcm-noise-filler` | Fills PCM padding with very low noise (default -84 dBFS, `MPV_PCM_NOISE_DB`, `off` disables) because a receiver treats pure zeros as "no signal". |
+| `0004-mix-sound` | Adds `ao-overlay`, which mixes a short sound on top of the PCM output without touching playback: the feedback sounds of the app, the only ones that can be heard with exclusive audio. Not possible with passthrough. |
 
 ## Where the build comes from
 
