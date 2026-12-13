@@ -4,6 +4,5 @@ export {
   DetailsWithRelatedContent,
   RelatedContentContext,
   RelatedContentPage,
-  RelatedSongsSection,
   useRelatedContent,
 } from './shared';
