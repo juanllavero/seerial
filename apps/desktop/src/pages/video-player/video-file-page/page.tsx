@@ -67,7 +67,10 @@ function buildMinimalVideo(filePath: string, title: string): Video {
 function VideoPlayerFilePage() {
   const [searchParams] = useSearchParams();
   const filePath = searchParams.get('path') ?? '';
+  // What the file is an extra of: one of the three
   const collectionId = searchParams.get('collectionId') ?? undefined;
+  const albumId = searchParams.get('albumId') ?? undefined;
+  const playlistId = searchParams.get('playlistId') ?? undefined;
   const title = searchParams.get('title') ?? filePath.split(/[\\/]/).pop() ?? '';
   const subtitle = searchParams.get('subtitle') ?? undefined;
   const year = searchParams.get('year') ?? undefined;
@@ -79,9 +82,9 @@ function VideoPlayerFilePage() {
 
   const mpv = useMpvPlayer();
   const { data: playBackInfo } = useGetMusicExtraPlaybackInfo<PlayBackInfo>(
-    collectionId ?? '',
+    { collectionId, albumId, playlistId },
     filePath,
-    { enabled: !!collectionId && !!filePath && !!serverUrl },
+    { enabled: !!(collectionId || albumId || playlistId) && !!filePath && !!serverUrl },
   );
   const video = {
     ...buildMinimalVideo(filePath, title),
@@ -108,7 +111,7 @@ function VideoPlayerFilePage() {
     undefined,
     undefined,
     playBackInfo,
-    { filePath, collectionId },
+    { filePath, collectionId, albumId, playlistId },
   );
 
   const lastKnownPositionRef = useRef(0);
@@ -131,7 +134,9 @@ function VideoPlayerFilePage() {
       try {
         const url = await getSignedVideoStreamUrlPassthrough({
           filePath,
-          collectionId: collectionId || undefined,
+          collectionId,
+          albumId,
+          playlistId,
           expiresIn: '2m',
         });
         // The server answers with an empty URL when the file is unknown or not accessible
@@ -171,7 +176,7 @@ function VideoPlayerFilePage() {
         }
       }
     },
-    [filePath, collectionId, serverUrl, mpv.loadUrl, mpv.setPosition, mpv.waitForReady],
+    [filePath, collectionId, albumId, playlistId, serverUrl, mpv.loadUrl, mpv.setPosition, mpv.waitForReady],
   );
 
   useEffect(() => {

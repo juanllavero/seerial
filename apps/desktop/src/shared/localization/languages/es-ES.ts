@@ -515,6 +515,7 @@ export const es = {
     markAsWatched: 'Marcar como visto',
     markAsUnwatched: 'Marcar como no visto',
     reorderMode: 'Reordenar',
+    playMusicVideo: 'Reproducir vídeo musical',
     // Search page
     searchPlaceholder: 'Busca películas, series y música',
     searchSpace: 'Espacio',

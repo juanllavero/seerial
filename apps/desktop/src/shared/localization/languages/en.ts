@@ -510,6 +510,7 @@ export const en = {
     markAsWatched: 'Mark as watched',
     markAsUnwatched: 'Mark as unwatched',
     reorderMode: 'Reorder',
+    playMusicVideo: 'Play music video',
     // Search page
     searchPlaceholder: 'Search movies, shows and music',
     searchSpace: 'Space',

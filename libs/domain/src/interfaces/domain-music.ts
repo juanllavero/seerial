@@ -194,3 +194,20 @@ export function isLosslessCodec(codec: string | null | undefined): boolean {
   const normalized = codec.toLowerCase();
   return LOSSLESS_CODECS.has(normalized) || normalized.startsWith('pcm_');
 }
+
+/** What some extra videos belong to: one of the three is given */
+export interface ExtrasOwner {
+  collectionId?: string;
+  albumId?: string;
+  playlistId?: string;
+}
+
+/** The extra video that is the music video of a song */
+export interface MusicVideo {
+  songId: string;
+  title: string;
+  subtitle?: string;
+  year?: number;
+  src: string;
+  type: string;
+}

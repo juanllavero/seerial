@@ -1,5 +1,5 @@
 import { formatTime, type Song } from '@seerial/domain';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronUp, Tv } from 'lucide-react';
 import { memo, useState } from 'react';
 import { AnimatedSoundBars } from '@/features/music-player';
 import { NavigationButton } from '@/shared/components/navigation';
@@ -31,6 +31,7 @@ interface SongCardProps {
   focusKey?: string;
   /** Narrower title, for the queue panel. */
   compact?: boolean;
+  hasMusicVideo?: boolean;
 }
 
 /** Focused: a title that does not fit scrolls instead of being cut. */
@@ -73,6 +74,7 @@ function SongCard({
   onNavigateToRelated,
   focusKey,
   compact = false,
+  hasMusicVideo = false,
 }: SongCardProps) {
   const isCurrentSong = currentSongId === song.id;
   const [isFocused, setIsFocused] = useState(false);
@@ -126,6 +128,7 @@ function SongCard({
             />
           )}
           <SongTitle title={song.title} focused={isFocused} compact={compact} />
+          {hasMusicVideo && <Tv size="1.8dvh" className="shrink-0 opacity-70" />}
           {/* Lowered so the baseline of the logo matches the title's: its box includes the
               descender of the "y", which leaves the wordmark high when the boxes are centered */}
           <FlexBox align="center" className="shrink-0" style={{ position: 'relative', top: '0.3dvh' }}>

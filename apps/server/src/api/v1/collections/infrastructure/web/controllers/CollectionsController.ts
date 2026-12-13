@@ -117,7 +117,7 @@ export class CollectionsController extends Controller {
       'collection',
       collectionId,
     );
-    const info = await useCases.getMusicExtraPlaybackInfo().execute(collectionId, path);
+    const info = await useCases.getMusicExtraPlaybackInfo().execute({ collectionId }, path);
 
     return ApiResponse.success(info, messages.success.fetch);
   }

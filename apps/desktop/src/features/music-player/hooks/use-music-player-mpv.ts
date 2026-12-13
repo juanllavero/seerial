@@ -82,6 +82,15 @@ async function waitForAudioReady(timeoutMs: number): Promise<boolean> {
   return pollUntilReady();
 }
 
+/** Stops the music and closes its player. */
+export async function stopMusic(): Promise<void> {
+  cancelPlaybackHold();
+  forgetPreparedFormat();
+  const stopped = invoke('stop').catch(console.error);
+  useMusicStore.getState().resetPlayerState();
+  await stopped;
+}
+
 /**
  * Encapsulates all MPV native player calls for the music player.
  * Components should use this hook instead of calling invoke() directly.
@@ -101,7 +110,6 @@ export function useMusicPlayerMpv(): UseMusicPlayerMpvResult {
     setDuration,
     setProgress,
     setIsAtmosEnabled,
-    resetPlayerState,
     handleNext,
   } = useMusicStore(
     (state) => ({
@@ -117,7 +125,6 @@ export function useMusicPlayerMpv(): UseMusicPlayerMpvResult {
       setDuration: state.setDuration,
       setProgress: state.setProgress,
       setIsAtmosEnabled: state.setIsAtmosEnabled,
-      resetPlayerState: state.resetPlayerState,
       handleNext: state.handleNext,
     }),
     shallow,
@@ -409,12 +416,7 @@ export function useMusicPlayerMpv(): UseMusicPlayerMpvResult {
     }
   }, [isPlaying, setIsPlaying]);
 
-  const stopPlayback = useCallback(() => {
-    cancelPlaybackHold();
-    forgetPreparedFormat();
-    invoke('stop').catch(console.error);
-    resetPlayerState();
-  }, [resetPlayerState]);
+  const stopPlayback = useCallback(() => void stopMusic(), []);
 
   // Embed MPV on mount
   useEffect(() => {

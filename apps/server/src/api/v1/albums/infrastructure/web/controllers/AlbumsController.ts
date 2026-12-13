@@ -1,11 +1,12 @@
 import { applyUserImages } from '@/api/v1/shared/infrastructure/services/artwork/contentArtwork';
 import type { Request as ExpressRequest } from 'express';
-import { Body, Controller, Delete, Get, Patch, Path, Post, Request, Route, Security, Tags } from '@tsoa/runtime';
+import { Body, Controller, Delete, Get, Patch, Path, Post, Query, Request, Route, Security, Tags } from '@tsoa/runtime';
 import { AccessControlService } from '@/api/v1/shared/infrastructure/services/AccessControlService';
 import { useCases } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { ApiResponse } from '@/api/v1/shared/infrastructure/web/http/APIResponse';
 import { messages } from '@/config/messages';
-import type { UpdateAlbumDTO } from '@seerial/domain';
+import type { MusicVideo, PlayBackInfo, UpdateAlbumDTO } from '@seerial/domain';
+import { findAlbumMusicVideos } from '@/api/v1/shared/infrastructure/services/MediaDetailsService';
 import type { Album } from '../../../domain/Album';
 
 @Route('albums')
@@ -24,6 +25,36 @@ export class AlbumsController extends Controller {
     const result = await useCases.getAlbumById().execute(id);
 
     return ApiResponse.success(result, messages.success.fetch);
+  }
+
+  /**
+   * Songs of the album that have a music video among the extras
+   */
+  @Get('{id}/music-videos')
+  @Security('cookieAuth')
+  public async getMusicVideos(
+    @Path() id: string,
+    @Request() req: ExpressRequest,
+  ): Promise<ApiResponse<MusicVideo[]>> {
+    await AccessControlService.assertAccess(AccessControlService.requireUser(req), 'album', id);
+
+    return ApiResponse.success(await findAlbumMusicVideos(id), messages.success.fetch);
+  }
+
+  /**
+   * Tracks and playback preferences of one of the music videos of an album
+   */
+  @Get('{id}/music-extras/playback-info')
+  @Security('cookieAuth')
+  public async getMusicExtraPlaybackInfo(
+    @Path() id: string,
+    @Query() path: string,
+    @Request() req: ExpressRequest,
+  ): Promise<ApiResponse<PlayBackInfo>> {
+    await AccessControlService.assertAccess(AccessControlService.requireUser(req), 'album', id);
+    const info = await useCases.getMusicExtraPlaybackInfo().execute({ albumId: id }, path);
+
+    return ApiResponse.success(info, messages.success.fetch);
   }
 
   /**

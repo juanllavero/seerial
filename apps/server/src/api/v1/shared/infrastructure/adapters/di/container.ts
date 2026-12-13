@@ -319,6 +319,8 @@ export const useCases = {
     new GetMusicExtraPlaybackInfoUseCase(
       new FindCollectionByIdUseCase(collectionsRepo),
       new GetLibraryUseCase(librariesRepo),
+      new FindAlbumByIdUseCase(albumsRepo),
+      new FindPlayListByIdUseCase(playlistRepo),
     ),
   reorderCollectionItems: () => new ReorderCollectionItemsUseCase(collectionsRepo),
   addLibraryToCollection: () => new AddLibraryToCollectionUseCase(collectionsRepo),

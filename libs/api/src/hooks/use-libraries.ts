@@ -1,4 +1,4 @@
-import type { Collection, ContinueWatching, Library, PlayList } from '@seerial/domain'
+import type { ExtrasOwner, Collection, ContinueWatching, Library, PlayList } from '@seerial/domain'
 import { API } from '../endpoints'
 import { type ApiMutationResult, type ApiQueryResult, asBody, asVoid, type MutationHookOptions, type QueryHookOptions, useApiMutation, useApiQuery } from './common'
 
@@ -155,16 +155,43 @@ export const useGetCollectionMusicExtras = <TResponse = unknown>(
         options,
     )
 
-export const useGetMusicExtraPlaybackInfo = <TResponse = unknown>(
-    collectionId: string,
-    path: string,
+export const useGetPlaylistMusicExtras = <TResponse = unknown>(
+    playlistId: string,
     options?: QueryHookOptions<TResponse>,
 ): ApiQueryResult<TResponse> =>
     useApiQuery<TResponse>(
-        ['collections', 'musicExtraPlaybackInfo', collectionId, path],
-        API.collections.musicExtraPlaybackInfo(collectionId),
-        { ...options, params: { path }, queryKey: ['collections', 'musicExtraPlaybackInfo', collectionId, path] },
+        ['playlists', 'musicExtras', playlistId],
+        API.playlists.musicExtras(playlistId),
+        options,
     )
+
+/** Songs of an album or a playlist that have a music video */
+export const useGetMusicVideos = <TResponse = unknown>(
+    { albumId, playlistId }: ExtrasOwner,
+    options?: QueryHookOptions<TResponse>,
+): ApiQueryResult<TResponse> =>
+    useApiQuery<TResponse>(
+        ['musicVideos', albumId, playlistId],
+        playlistId
+            ? API.playlists.musicVideos(playlistId)
+            : API.albums.musicVideos(albumId ?? ''),
+        options,
+    )
+
+export const useGetMusicExtraPlaybackInfo = <TResponse = unknown>(
+    { collectionId, albumId, playlistId }: ExtrasOwner,
+    path: string,
+    options?: QueryHookOptions<TResponse>,
+): ApiQueryResult<TResponse> => {
+    const queryKey = ['musicExtraPlaybackInfo', collectionId, albumId, playlistId, path]
+    const url = albumId
+        ? API.albums.musicExtraPlaybackInfo(albumId)
+        : playlistId
+          ? API.playlists.musicExtraPlaybackInfo(playlistId)
+          : API.collections.musicExtraPlaybackInfo(collectionId ?? '')
+
+    return useApiQuery<TResponse>(queryKey, url, { ...options, params: { path }, queryKey })
+}
 
 export const useReorderCollectionContent = <TResponse = unknown, TBody = unknown>(
     collectionId: string,

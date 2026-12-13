@@ -4,7 +4,7 @@ import {
   useGetVideoPlaybackInfo,
   useSetVideoTrackSelection,
 } from '@seerial/api';
-import type { AudioTrack, PlayBackInfo, SubtitleTrack, Video } from '@seerial/domain';
+import type { AudioTrack, PlayBackInfo, SubtitleTrack, Video, ExtrasOwner } from '@seerial/domain';
 import {
   findPreferredSubtitleIndex,
   getAudioTrack,
@@ -57,8 +57,8 @@ export function useTrackSelection(
   restartPlayback?: () => Promise<void>,
   /** Of a loose file, asked by its page: the server has nothing by video id for it */
   fileInfo?: PlayBackInfo,
-  /** Of an extra of a music collection: its subtitle files are asked for by file */
-  extra?: { filePath: string; collectionId?: string },
+  /** Of an extra video: its subtitle files are asked for by file */
+  extra?: { filePath: string } & ExtrasOwner,
 ): TrackSelection {
   const { i18n } = useTranslation();
   const mpv = useMpvPlayer();
@@ -203,7 +203,7 @@ export function useTrackSelection(
           const url = local
             ? ''
             : await getSignedExternalSubtitleUrl(
-                extraFile?.collectionId
+                extraFile
                   ? { ...extraFile, file: track.externalFile }
                   : { videoId, file: track.externalFile },
               );

@@ -3,13 +3,17 @@ import {
   useGetCollection,
   useGetCollectionContent,
   useGetCollectionMusicExtras,
+  useGetPlaylist,
+  useGetPlaylistMusicExtras,
 } from '@seerial/api';
 import {
   type Collection,
+  type ExtrasOwner,
   type ItemType,
   type LibraryItem,
   type LibraryType,
   LibraryTypes,
+  type PlayList,
 } from '@seerial/domain';
 import { useMusicStore } from '@seerial/stores';
 import type { TFunction } from 'i18next';
@@ -22,8 +26,8 @@ import ContentCard from '@/shared/components/ui/content-card';
 import FlexBox from '@/shared/components/ui/flex-box';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
 import { forgetOrigin, openFromCard } from '@/shared/transitions/card-transition';
-import { goToPlayer } from '@/shared/transitions/screen-cover';
 import MusicExtraCard from '../collection/music-extra-card';
+import { playExtra } from './play-extra';
 
 interface CollectionContentData {
   movies: LibraryItem[];
@@ -138,23 +142,6 @@ function getExtraSections(extras: MusicExtra[], t: TFunction): ExtraSection[] {
   return [...sections.values()];
 }
 
-function getExtraPlayerPath(
-  extra: MusicExtra,
-  collectionId: string,
-  collectionTitle: string | undefined,
-): string {
-  const params = new URLSearchParams({
-    path: extra.src,
-    collectionId,
-    title: collectionTitle ? `${collectionTitle} - ${extra.title}` : extra.title,
-  });
-  if (extra.subtitle) params.set('subtitle', extra.subtitle);
-  // A subtitle that is just the year already shows it
-  if (extra.year && extra.subtitle !== String(extra.year)) params.set('year', String(extra.year));
-
-  return `/video-player/file?${params}`;
-}
-
 /** The element to restore when it still exists, else the first item. */
 function resolveInitialFocusKey(
   sections: ContentSection[],
@@ -177,6 +164,7 @@ function resolveInitialFocusKey(
 
 interface RelatedContentQuery {
   collectionId?: string;
+  playlistId?: string;
   currentItemId?: string;
   currentItemType?: ItemType;
   libraryType?: LibraryType;
@@ -185,6 +173,7 @@ interface RelatedContentQuery {
 /** What the related page shows. Also tells the details whether there is anything to open. */
 export function useRelatedContentData({
   collectionId,
+  playlistId,
   currentItemId,
   currentItemType,
   libraryType,
@@ -205,11 +194,23 @@ export function useRelatedContentData({
 
   // The extras (videos) are a music collection thing
   const isMusic = libraryType === LibraryTypes.MUSIC || currentItemType === 'album';
-  const { data: musicExtras, isLoading: isLoadingExtras } = useGetCollectionMusicExtras<MusicExtra[]>(collectionId ?? '', {
+  const refetchWhilePending = (query: { state: { data?: MusicExtra[] } }) =>
+    query.state.data?.some((extra) => extra.thumbnailPending) ? THUMBNAIL_POLL_MS : false;
+  const collectionExtras = useGetCollectionMusicExtras<MusicExtra[]>(collectionId ?? '', {
     enabled: !!collectionId && isMusic,
-    refetchInterval: (query) =>
-      query.state.data?.some((extra) => extra.thumbnailPending) ? THUMBNAIL_POLL_MS : false,
+    refetchInterval: refetchWhilePending,
   });
+  // A playlist has no collection: its extras are the ones of its own folder
+  const playlistExtras = useGetPlaylistMusicExtras<MusicExtra[]>(playlistId ?? '', {
+    enabled: !!playlistId,
+    refetchInterval: refetchWhilePending,
+  });
+  const { data: playlist } = useGetPlaylist<PlayList>(playlistId ?? '', {
+    enabled: !!playlistId,
+  });
+  const { data: musicExtras, isLoading: isLoadingExtras } = playlistId
+    ? playlistExtras
+    : collectionExtras;
   const extras = useMemo(() => musicExtras ?? [], [musicExtras]);
 
   const sections = useMemo<ContentSection[]>(() => {
@@ -276,7 +277,11 @@ export function useRelatedContentData({
 
   const hasContent = sections.length > 0 || extras.length > 0;
 
+  const owner: ExtrasOwner = playlistId ? { playlistId } : { collectionId };
+
   return {
+    owner,
+    title: playlistId ? playlist?.title : collection?.title,
     collection,
     collectionContent,
     sections,
@@ -289,7 +294,6 @@ export function useRelatedContentData({
 export type RelatedContentData = ReturnType<typeof useRelatedContentData>;
 
 interface RelatedContentPageProps {
-  collectionId: string;
   data: RelatedContentData;
   isVisible: boolean;
   /** Focus this element instead of the first one when the page opens (coming back to it). */
@@ -302,7 +306,6 @@ interface RelatedContentPageProps {
 }
 
 function RelatedContentPage({
-  collectionId,
   data,
   isVisible,
   initialFocusKey,
@@ -312,7 +315,8 @@ function RelatedContentPage({
 }: RelatedContentPageProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { collectionContent, collection, sections, extras, isLoadingExtras } = data;
+  const { owner, title, collectionContent, collection, sections, extras, isLoadingExtras } = data;
+  const { collectionId } = owner;
   const extraSections = useMemo(() => getExtraSections(extras, t), [extras, t]);
   const [focusedElementId, setFocusedElementId] = useState<string | undefined>();
   const hasFocusedRef = useRef(false);
@@ -349,7 +353,8 @@ function RelatedContentPage({
   useEffect(() => {
     if (!isVisible || hasFocusedRef.current) return;
     // Restoring a focus: wait for all the content, not just the part that loaded first
-    if (initialFocusKey && (!collectionContent || !collection || isLoadingExtras)) return;
+    const isLoadingCollection = !!collectionId && (!collectionContent || !collection);
+    if (initialFocusKey && (isLoadingCollection || isLoadingExtras)) return;
 
     const focusId = resolveInitialFocusKey(sections, extras, initialFocusKey);
     if (!focusId) return;
@@ -365,6 +370,7 @@ function RelatedContentPage({
   }, [
     collection,
     collectionContent,
+    collectionId,
     extras,
     initialFocusKey,
     isLoadingExtras,
@@ -486,9 +492,7 @@ function RelatedContentPage({
                   }
                   action={() => {
                     onPlayExtra?.(getExtraFocusKey(index));
-                    void goToPlayer(() =>
-                      navigate(getExtraPlayerPath(extra, collectionId, collection?.title)),
-                    );
+                    void playExtra(navigate, extra, owner, title);
                   }}
                 />
               ))}
