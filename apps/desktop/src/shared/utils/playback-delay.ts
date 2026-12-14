@@ -50,6 +50,11 @@ export function forgetPreparedFormat(): void {
   preparedFormat = null;
 }
 
+/** For when something else reopened the audio device in another format. */
+export function invalidatePreparedFormat(): void {
+  preparedFormat = null;
+}
+
 /** Format sent to the audio device, once mpv has opened it. */
 async function getOutputFormat(): Promise<string | null> {
   for (let attempt = 0; attempt < 10; attempt++) {
@@ -174,6 +179,23 @@ export async function playAfterDelay({
 
   startPosition = null;
   setHolding(false);
+  return true;
+}
+
+/**
+ * For a song mpv went on to by itself: if it reopened the device in another format, the receiver
+ * needs its warm-up, and the song starts over after it.
+ *
+ * @returns true when it did
+ */
+export async function warmUpIfFormatChanged(): Promise<boolean> {
+  if (getDelayMs('music') <= 0 || isHolding) return false;
+  const format = await invoke<string>('get_audio_output_format').catch(() => null);
+  if (format === null || preparedFormat === null || format === preparedFormat) return false;
+
+  await invoke('pause');
+  await invoke('set_position', { position: 0 });
+  await playAfterDelay({ onlyIfFormatChanges: true, kind: 'music' });
   return true;
 }
 

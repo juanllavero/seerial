@@ -20,7 +20,8 @@ import GradientBackground from '@/shared/components/backgrounds/gradient-backgro
 import PageBackground from '@/shared/components/backgrounds/page-background';
 import { NavigationScrollView } from '@/shared/components/navigation';
 import Page from '@/shared/components/page';
-import { ListTitle, Subtitle, Tertiary } from '@/shared/components/text';
+import { ListTitle, Subtitle } from '@/shared/components/text';
+import Secondary from '@/shared/components/text/secondary';
 import CardContextMenu from '@/shared/components/ui/card-context-menu';
 import ContentCard, { type ReorderingArrows } from '@/shared/components/ui/content-card';
 import FlexBox from '@/shared/components/ui/flex-box';
@@ -551,7 +552,7 @@ function CollectionDetailsContent({
         align="start"
         justify="start"
         padding="6dvh 4dvw 0"
-        gap={1}
+        gap={0.4}
         width={'100%'}
         className="z-50 shrink-0"
       >
@@ -561,11 +562,11 @@ function CollectionDetailsContent({
         >
           {details?.title ?? collection?.title ?? ''}
         </Subtitle>
-        <Tertiary>
+        <Secondary>
           {[getCollectionYears(details?.year), buildContentSummary(t, collectionContent)]
             .filter(Boolean)
             .join(' · ')}
-        </Tertiary>
+        </Secondary>
       </FlexBox>
 
       <NavigationScrollView

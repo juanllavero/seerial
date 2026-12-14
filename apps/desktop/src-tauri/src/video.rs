@@ -5,6 +5,7 @@ use libmpv2::{Mpv, mpv_node::MpvNode};
 use serde::Serialize;
 use tauri::{AppHandle, State, Window};
 use raw_window_handle::{HasWindowHandle};
+use crate::ui_sound;
 
 // ─── Enums ───────────────────────────────────────────────────────────────────
 
@@ -171,6 +172,8 @@ pub struct PlaybackStatus {
     pub seeking: bool,
     pub idle_active: bool,
     pub eof_reached: bool,
+    /// Entry of the playlist that is playing: 1 once mpv has moved on to the one of `queue_next`
+    pub playlist_pos: Option<i64>,
     /// Seconds buffered ahead of the position
     pub cache_duration: Option<f64>,
     /// Frames dropped since the file was loaded (slow decoding or rendering)
@@ -606,31 +609,88 @@ pub fn load_url(
     url: String,
     gain_db: Option<f64>,
     audio_only: Option<bool>,
+    decode: Option<bool>,
 ) -> Result<(), String> {
-    // A stream of the server, or a downloaded file (mpv splits its arguments by spaces: quoted)
-    let target = if url.starts_with("http://") || url.starts_with("https://") {
-        url.clone()
-    } else if std::path::Path::new(&url).is_absolute() && std::path::Path::new(&url).is_file() {
-        quote_mpv_arg(&url)
-    } else {
-        return Err("Invalid URL: neither an address nor a file".to_string());
+    let target = load_target(&url)?;
+    let options = gain_option(gain_db);
+
+    // With `decode`, nothing goes bit for bit to the receiver: it is background sound, and only
+    // decoded sound can have the feedback sounds mixed in. Set on every load so it never leaks
+    let exclusive = state.exclusive_audio.load(Ordering::SeqCst);
+    let passthrough = match decode.unwrap_or(false) {
+        true => String::new(),
+        false => state.passthrough_codecs.lock().map_err(|e| e.to_string())?.clone(),
     };
 
-    // Fixed gain on top of the volume slider, used to make a song as loud as its Dolby Atmos
-    // version. It is reset on every load so it never leaks into the next file, and it only
-    // affects decoded audio: a passthrough bitstream is never modified.
-    let gain = gain_db.unwrap_or(0.0).clamp(-40.0, 0.0);
-
     let result = state.with_mpv(|mpv| {
-        mpv.set_property("volume-gain", gain)?;
+        if exclusive {
+            mpv.set_property("audio-spdif", passthrough.as_str())?;
+        }
+        // The end of a file stops there: only `queue_next` lets mpv go on by itself
+        mpv.set_property("keep-open", "always")?;
         // Only the sound of a video (the theme video of the details, whose picture is drawn by the
         // webview). Set on every load so it never leaks into the next file
         mpv.set_property("vid", if audio_only.unwrap_or(false) { "no" } else { "auto" })?;
-        mpv.command("loadfile", &[target.as_str(), "replace"])
+        mpv.command("loadfile", &[target.as_str(), "replace", "-1", options.as_str()])
     });
     #[cfg(target_os = "macos")]
     state.macos_watch();
     result
+}
+
+/// A stream of the server, or a downloaded file (mpv splits its arguments by spaces: quoted)
+fn load_target(url: &str) -> Result<String, String> {
+    if url.starts_with("http://") || url.starts_with("https://") {
+        Ok(url.to_string())
+    } else if std::path::Path::new(url).is_absolute() && std::path::Path::new(url).is_file() {
+        Ok(quote_mpv_arg(url))
+    } else {
+        Err("Invalid URL: neither an address nor a file".to_string())
+    }
+}
+
+/// Fixed gain on top of the volume slider, used to even out the loudness of the songs. It goes with
+/// the file, so it never leaks into another one, and it only affects decoded audio: a passthrough
+/// bitstream is never modified.
+fn gain_option(gain_db: Option<f64>) -> String {
+    format!("volume-gain={}", gain_db.unwrap_or(0.0).clamp(-40.0, 0.0))
+}
+
+/// Leaves ready what follows the current file, so mpv goes on to it without a gap: it keeps the
+/// audio device open between files of the same format. Without `url` nothing follows.
+///
+/// @returns false, changing nothing, when mpv has already moved on to the previous one
+#[cfg_attr(not(target_os = "macos"), tauri::command)]
+#[cfg_attr(target_os = "macos", tauri::command(async))]
+pub fn queue_next(state: State<MpvState>, url: Option<String>, gain_db: Option<f64>) -> Result<bool, String> {
+    let target = url.as_deref().map(load_target).transpose()?;
+    let options = gain_option(gain_db);
+    state.with_mpv(|mpv| {
+        if mpv.get_property::<i64>("playlist-pos").unwrap_or(-1) != 0 {
+            return Ok(false);
+        }
+        mpv.command("playlist-clear", &[])?;
+        let Some(target) = &target else {
+            mpv.set_property("keep-open", "always")?;
+            return Ok(true);
+        };
+        mpv.set_property("gapless-audio", "weak")?;
+        // Opens it before the current one ends, so a slow server does not leave a gap
+        mpv.set_property("prefetch-playlist", "yes")?;
+        mpv.set_property("keep-open", "yes")?;
+        mpv.command("loadfile", &[target.as_str(), "append", "-1", options.as_str()])?;
+        Ok(true)
+    })
+}
+
+/// To call once mpv has moved on: drops the previous entry, so the current one is the only one.
+#[cfg_attr(not(target_os = "macos"), tauri::command)]
+#[cfg_attr(target_os = "macos", tauri::command(async))]
+pub fn keep_current_only(state: State<MpvState>) -> Result<(), String> {
+    state.with_mpv(|mpv| {
+        mpv.command("playlist-clear", &[])?;
+        mpv.set_property("keep-open", "always")
+    })
 }
 
 #[cfg_attr(not(target_os = "macos"), tauri::command)]
@@ -671,6 +731,7 @@ pub fn get_playback_status(state: State<MpvState>) -> Result<PlaybackStatus, Str
             seeking: mpv.get_property("seeking").unwrap_or(false),
             idle_active: mpv.get_property("idle-active").unwrap_or(false),
             eof_reached: mpv.get_property("eof-reached").unwrap_or(false),
+            playlist_pos: mpv.get_property("playlist-pos").ok(),
             cache_duration: mpv.get_property("demuxer-cache-duration").ok(),
             dropped_frames: mpv.get_property::<i64>("decoder-frame-drop-count").unwrap_or(0)
                 + mpv.get_property::<i64>("frame-drop-count").unwrap_or(0),
@@ -696,7 +757,9 @@ pub fn get_volume(state: State<MpvState>) -> Result<f64, String> {
 #[cfg_attr(target_os = "macos", tauri::command(async))]
 pub fn set_audio_track(state: State<MpvState>, track_id: i64) -> Result<(), String> {
     state.with_mpv(|mpv| {
-        let resolved_track_id = if track_id <= 0 {
+        // Stream 0 is a valid audio track (files without a video stream first, like some extras):
+        // only a negative id turns the audio off
+        let resolved_track_id = if track_id < 0 {
             track_id
         } else {
             map_ff_index_to_mpv_track_id(mpv, "audio", track_id)?
@@ -904,6 +967,11 @@ pub fn set_audio_stream_silence(state: State<MpvState>, enabled: bool) -> Result
 /// keeps that cost out of the first song.
 #[tauri::command]
 pub async fn warm_audio_device(state: State<'_, MpvState>) -> Result<(), String> {
+    open_audio_device(&state)
+}
+
+/// Opens the device in PCM (also when it was left open in a passthrough format) and leaves it open.
+fn open_audio_device(state: &MpvState) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         const SOURCE: &str = "av://lavfi:anullsrc=r=48000:cl=stereo";
@@ -928,9 +996,10 @@ pub async fn warm_audio_device(state: State<'_, MpvState>) -> Result<(), String>
             if path != SOURCE {
                 return Ok(());
             }
+            // Until it has been reopened, the format is still the previous one
             if state
                 .with_mpv(|mpv| mpv.get_property::<String>("audio-out-params/format"))
-                .is_ok()
+                .is_ok_and(|format| !format.starts_with("spdif"))
             {
                 break;
             }
@@ -945,6 +1014,47 @@ pub async fn warm_audio_device(state: State<'_, MpvState>) -> Result<(), String>
     #[cfg(not(target_os = "windows"))]
     let _ = &state;
     Ok(())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UiSound {
+    /// False when mpv cannot play it: it does not hold the device, or it is in a passthrough format
+    pub played: bool,
+    /// The device was reopened in PCM: the next playback has to warm the receiver up again
+    pub changed_format: bool,
+}
+
+/// Plays a feedback sound of the interface through mpv: with exclusive audio nothing else can be
+/// heard. It is mixed into what is playing, without touching it. `volume`: 1 is that of its file.
+#[tauri::command(async)]
+pub fn play_ui_sound(state: State<'_, MpvState>, sound: String, volume: f64) -> Result<UiSound, String> {
+    let mut result = UiSound { played: false, changed_format: false };
+    if !cfg!(target_os = "windows") || !state.exclusive_audio.load(Ordering::SeqCst) {
+        return Ok(result);
+    }
+
+    // The device stays in the passthrough format of what was played last, where nothing can be
+    // mixed: with nothing loaded, it goes back to PCM. Paused means a playback is being prepared
+    let left_in_passthrough = state.with_mpv(|mpv| {
+        Ok(mpv.get_property("idle-active").unwrap_or(false)
+            && !mpv.get_property("pause").unwrap_or(false)
+            && mpv
+                .get_property::<String>("audio-out-params/format")
+                .is_ok_and(|format| format.starts_with("spdif")))
+    })?;
+    if left_in_passthrough {
+        open_audio_device(&state)?;
+        result.changed_format = true;
+    }
+
+    let target = quote_mpv_arg(&ui_sound::file(&sound)?.to_string_lossy());
+    let rate = ui_sound::RATE.to_string();
+    let gain = volume.clamp(0.0, 4.0).to_string();
+    result.played = state
+        .with_mpv(|mpv| mpv.command("ao-overlay", &[target.as_str(), rate.as_str(), gain.as_str()]))
+        .is_ok();
+    Ok(result)
 }
 
 /// Forces the PCM sample rate (0 = each file's own). It does not apply to passthrough.

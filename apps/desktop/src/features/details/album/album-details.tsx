@@ -27,7 +27,7 @@ import Image from '@/shared/components/ui/image';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
 import { useSettingsStore } from '@/shared/stores';
 import DescriptionOverlay from './components/description-overlay';
-import SongsList, { getPlaybackQueue } from './components/songs-list';
+import SongsList, { getPlaybackQueue, useVideoReturnSongId } from './components/songs-list';
 
 interface AlbumDetailsProps {
   album: Album | undefined;
@@ -83,6 +83,8 @@ function AlbumDetails({
   return (
     <DetailsWithRelatedContent
       collectionId={collectionId}
+      // `keepSongOrder`: the "album" is a playlist
+      playlistId={keepSongOrder ? album?.id : undefined}
       currentItemId={album?.id}
       currentItemType="album"
       libraryType={libraryType}
@@ -187,6 +189,7 @@ function AlbumDetailsContent({
   const [isVideoReady, setIsVideoReady] = useState(false);
   const { t } = useTranslation();
   const [isDescriptionOpen, setIsDescriptionOpen] = useState(false);
+  const videoReturnSongId = useVideoReturnSongId();
 
   /** Plays the album from its first song, or from a random one with the queue shuffled. */
   const playAlbum = (shuffle: boolean) => {
@@ -282,7 +285,11 @@ function AlbumDetailsContent({
             }}
             onDescriptionClick={() => setIsDescriptionOpen(true)}
             // While it is open, back closes it instead of leaving the page
-            behaviorOptions={{ enableKeyboardBack: !isDescriptionOpen }}
+            behaviorOptions={{
+              enableKeyboardBack: !isDescriptionOpen,
+              // Back from the video of a song, the focus returns to it
+              disableInitialFocus: !!videoReturnSongId,
+            }}
           />
 
           <FlexBox gap={1} padding="0 4rem" className="pt-[3dvh]!">
@@ -319,6 +326,7 @@ function AlbumDetailsContent({
               focusedSongId={focusedSongId}
               onSongFocus={setFocusedSongId}
               onNavigateToRelated={hasRelatedContent ? navigateToRelated : undefined}
+              restoreFocusSongId={videoReturnSongId}
             />
           )}
         </NavigationScrollView>

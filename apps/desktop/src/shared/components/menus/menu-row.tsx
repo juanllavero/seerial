@@ -1,9 +1,39 @@
 import { Check } from 'lucide-react';
 import { NavigationButton } from '@/shared/components/navigation';
 
-/** Keeps the focused row visible: spatial navigation does not scroll by itself. */
+function findScrollList(element: HTMLElement) {
+  for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+    const { overflowY } = window.getComputedStyle(parent);
+    if (overflowY === 'auto' || overflowY === 'scroll') {
+      return parent;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Keeps the focused row visible: spatial navigation does not scroll by itself.
+ * `scrollIntoView` is not used because it also scrolls the whole interface behind the menu.
+ */
 export function scrollFocusedRowIntoView(focusKey: string) {
-  document.querySelector(`[data-focus-key="${focusKey}"]`)?.scrollIntoView({ block: 'nearest' });
+  const row = document.querySelector<HTMLElement>(`[data-focus-key="${focusKey}"]`);
+  const list = row && findScrollList(row);
+  if (!row || !list) {
+    return;
+  }
+
+  const padding = Number.parseFloat(window.getComputedStyle(list).scrollPaddingTop) || 0;
+  const rowRect = row.getBoundingClientRect();
+  const listRect = list.getBoundingClientRect();
+  const above = rowRect.top - (listRect.top + padding);
+  const below = rowRect.bottom - (listRect.bottom - padding);
+
+  if (above < 0) {
+    list.scrollTop += above;
+  } else if (below > 0) {
+    list.scrollTop += below;
+  }
 }
 
 /** Shared look of the rows of the menus (overrides the size and radius of the button). */

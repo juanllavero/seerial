@@ -1,6 +1,6 @@
 import { getSignedSongStreamUrl } from '@seerial/api';
-import { getSongMatchGainDb, getSongPlaybackFilePath, RepeateMode } from '@seerial/domain';
-import { useMusicStore, useServerStore } from '@seerial/stores';
+import { getSongMatchGainDb, getSongPlaybackFilePath, RepeateMode, type Song } from '@seerial/domain';
+import { type NextSong, useMusicStore, useServerStore } from '@seerial/stores';
 import { invoke } from '@tauri-apps/api/core';
 import { useCallback, useEffect, useRef } from 'react';
 import { shallow } from 'zustand/shallow';
@@ -12,6 +12,7 @@ import {
   isPlaybackHolding,
   playAfterDelay,
   preparePlaybackHold,
+  warmUpIfFormatChanged,
 } from '@/shared/utils/playback-delay';
 import { isGenuineEnd } from '@/shared/utils/playback-end';
 
@@ -33,6 +34,51 @@ function getPlaybackGainDb(
   if (song.atmosFileSrc || song.hasDolbyAtmos) return getSongMatchGainDb(song, preferAtmos);
   return Math.min(0, song.volumeGainDb ?? 0);
 }
+/**
+ * Gain a song plays with inside the queue. Songs of an album played in order share the one of the
+ * loudest: with one each, the level would jump between songs that run into each other.
+ */
+function getQueueGainDb(song: Song, preferAtmos: boolean): number {
+  const { isShuffling, songQueue } = useMusicStore.getState();
+  if (isShuffling || !song.albumId) return getPlaybackGainDb(song, preferAtmos);
+  return Math.min(
+    getPlaybackGainDb(song, preferAtmos),
+    ...songQueue
+      .filter((other) => other.albumId === song.albumId)
+      .map((other) => getPlaybackGainDb(other, preferAtmos)),
+  );
+}
+
+/** Seconds before the end at which the next song is handed to mpv */
+const QUEUE_NEXT_SECONDS = 30;
+/** Polls after a gapless change during which the output format may still change */
+const FORMAT_CHECKS = 6;
+
+/** Address mpv loads a song from: a downloaded one plays from the device */
+async function getSongUrl(filePath: string, serverUrl: string): Promise<string | null> {
+  const local = downloadedSongFile(filePath);
+  if (local) return local;
+  const signedUrl = await getSignedSongStreamUrl({ filePath, expiresIn: '10m', isDesktop: true });
+  return signedUrl ? `${serverUrl}${signedUrl}` : null;
+}
+
+/**
+ * Hands mpv what follows the current song (nothing with a null path).
+ *
+ * @returns false when it was not done: the song changed meanwhile, or mpv had already moved on
+ */
+async function queueInMpv(
+  filePath: string | null,
+  gainDb: number,
+  serverUrl: string,
+  isStillCurrent: () => boolean,
+): Promise<boolean> {
+  const url = filePath ? await getSongUrl(filePath, serverUrl) : null;
+  if (!isStillCurrent() || (filePath && !url)) return false;
+  const done = await invoke<boolean>('queue_next', { url, gainDb });
+  return done && isStillCurrent();
+}
+
 /** Songs that end before their real end this many times in a row stop the queue instead of skipping on. */
 const MAX_CONSECUTIVE_PREMATURE_ENDS = 3;
 const SONG_STARTED_SECONDS = 3;
@@ -40,6 +86,8 @@ interface PlaybackStatus {
   position?: number;
   duration?: number;
   eofReached: boolean;
+  playlistPos?: number;
+  idleActive: boolean;
 }
 
 interface PlaybackResumeState {
@@ -82,6 +130,15 @@ async function waitForAudioReady(timeoutMs: number): Promise<boolean> {
   return pollUntilReady();
 }
 
+/** Stops the music and closes its player. */
+export async function stopMusic(): Promise<void> {
+  cancelPlaybackHold();
+  forgetPreparedFormat();
+  const stopped = invoke('stop').catch(console.error);
+  useMusicStore.getState().resetPlayerState();
+  await stopped;
+}
+
 /**
  * Encapsulates all MPV native player calls for the music player.
  * Components should use this hook instead of calling invoke() directly.
@@ -101,7 +158,6 @@ export function useMusicPlayerMpv(): UseMusicPlayerMpvResult {
     setDuration,
     setProgress,
     setIsAtmosEnabled,
-    resetPlayerState,
     handleNext,
   } = useMusicStore(
     (state) => ({
@@ -117,7 +173,6 @@ export function useMusicPlayerMpv(): UseMusicPlayerMpvResult {
       setDuration: state.setDuration,
       setProgress: state.setProgress,
       setIsAtmosEnabled: state.setIsAtmosEnabled,
-      resetPlayerState: state.resetPlayerState,
       handleNext: state.handleNext,
     }),
     shallow,
@@ -129,6 +184,13 @@ export function useMusicPlayerMpv(): UseMusicPlayerMpvResult {
   const lastPlayingPositionRef = useRef(0);
   const prematureEndsRef = useRef(0);
   const pendingResumeRef = useRef<PlaybackResumeState | null>(null);
+  // Gapless: the song mpv has ready after this one, the one picked for it, and what is left to do
+  // once it has moved on to it
+  const queuedRef = useRef<{ key: string; next: NextSong } | null>(null);
+  const isQueueingRef = useRef(false);
+  const pickedRef = useRef<{ from: unknown[]; next: NextSong | null } | null>(null);
+  const adoptedVersionRef = useRef<number | null>(null);
+  const formatChecksRef = useRef(0);
 
   const getActivePlaybackStatus = useCallback(
     (): Promise<PlaybackStatus> => invoke<PlaybackStatus>('get_playback_status'),
@@ -218,11 +280,90 @@ export function useMusicPlayerMpv(): UseMusicPlayerMpvResult {
     [updatePlaybackProgress],
   );
 
+  /** The next song, the same one while nothing it depends on changes (shuffle picks at random) */
+  const pickNextSong = useCallback((): NextSong | null => {
+    const { currentSong: song, songQueue, repeateMode, isShuffling, peekNext } =
+      useMusicStore.getState();
+    const from = [song, songQueue, repeateMode, isShuffling];
+    if (!pickedRef.current?.from.every((value, i) => value === from[i])) {
+      pickedRef.current = { from, next: peekNext() };
+    }
+    return pickedRef.current.next;
+  }, []);
+
+  /** What mpv should have ready now: nothing until the end of the song is near */
+  const planNextSong = useCallback(
+    ({ position, duration: length }: PlaybackStatus) => {
+      const { repeateMode, isAtmosEnabled: preferAtmos } = useMusicStore.getState();
+      // Repeating one song rewinds it when it ends
+      const isNear =
+        typeof position === 'number' &&
+        typeof length === 'number' &&
+        length - position <= QUEUE_NEXT_SECONDS &&
+        repeateMode !== RepeateMode.REPEAT_ONE;
+      const next = isNear ? pickNextSong() : null;
+      if (!next) return { next, filePath: null, gainDb: 0, key: null };
+      const filePath = getSongPlaybackFilePath(next.song, preferAtmos);
+      const gainDb = getQueueGainDb(next.song, preferAtmos);
+      return { next, filePath, gainDb, key: `${next.song.id}|${filePath}|${gainDb}` };
+    },
+    [pickNextSong],
+  );
+
+  /** Near the end of a song, hands the next one to mpv, and keeps it up to date. */
+  const syncQueuedSong = useCallback(
+    async (status: PlaybackStatus) => {
+      if (isQueueingRef.current || isPlaybackHolding() || status.eofReached) return;
+      const { next, filePath, gainDb, key } = planNextSong(status);
+      if (key === (queuedRef.current?.key ?? null)) return;
+
+      const attempt = loadAttemptRef.current;
+      isQueueingRef.current = true;
+      try {
+        const isStillCurrent = () => attempt === loadAttemptRef.current;
+        if (await queueInMpv(filePath, gainDb, serverUrl, isStillCurrent)) {
+          queuedRef.current = next && key ? { key, next } : null;
+        }
+      } finally {
+        isQueueingRef.current = false;
+      }
+    },
+    [planNextSong, serverUrl],
+  );
+
+  /** mpv went on to the queued song by itself: the player follows without loading anything. */
+  const followQueuedSong = useCallback((status: PlaybackStatus): boolean => {
+    const queued = queuedRef.current;
+    // Idle: it could not open the queued song
+    const failed = status.idleActive;
+    if (!queued || (status.playlistPos !== 1 && !failed)) return false;
+
+    queuedRef.current = null;
+    loadAttemptRef.current += 1;
+    lastPlayingPositionRef.current = 0;
+    void invoke('keep_current_only').catch(console.error);
+    const { advanceTo, playbackVersion: version } = useMusicStore.getState();
+    // When it failed it is loaded again, the usual way
+    if (!failed) {
+      adoptedVersionRef.current = version + 1;
+      formatChecksRef.current = FORMAT_CHECKS;
+    }
+    advanceTo(queued.next);
+    return true;
+  }, []);
+
   const processPlaybackStatus = useCallback(
     (status: PlaybackStatus) => {
       // While a source is loading the status still belongs to the previous one (possibly at EOF)
       if (useMusicStore.getState().isLoading) {
         return;
+      }
+
+      if (followQueuedSong(status)) return;
+
+      if (formatChecksRef.current > 0) {
+        formatChecksRef.current -= 1;
+        void warmUpIfFormatChanged().catch(console.error);
       }
 
       trackSongPosition(status);
@@ -234,8 +375,10 @@ export function useMusicPlayerMpv(): UseMusicPlayerMpvResult {
       if (status.eofReached && !eofGuardRef.current) {
         handleSongEnded(status.duration);
       }
+
+      void syncQueuedSong(status).catch(console.error);
     },
-    [handleSongEnded, setDuration, trackSongPosition],
+    [followQueuedSong, handleSongEnded, setDuration, syncQueuedSong, trackSongPosition],
   );
 
   const loadMpvSource = useCallback(
@@ -245,12 +388,12 @@ export function useMusicPlayerMpv(): UseMusicPlayerMpvResult {
       resume?: PlaybackResumeState,
       gainDb = 0,
     ): Promise<boolean> => {
-      // A downloaded song plays from the device
-      const local = downloadedSongFile(filePath);
-      const signedUrl =
-        local ?? (await getSignedSongStreamUrl({ filePath, expiresIn: '10m', isDesktop: true }));
+      // Loading replaces whatever was queued
+      queuedRef.current = null;
+      formatChecksRef.current = 0;
+      const url = await getSongUrl(filePath, serverUrl);
 
-      if (!signedUrl || attempt !== loadAttemptRef.current) {
+      if (!url || attempt !== loadAttemptRef.current) {
         return false;
       }
 
@@ -279,7 +422,7 @@ export function useMusicPlayerMpv(): UseMusicPlayerMpvResult {
         codecs: receiverFormats,
       }).catch(console.error);
 
-      await invoke('load_url', { url: local ?? `${serverUrl}${signedUrl}`, gainDb });
+      await invoke('load_url', { url, gainDb });
 
       const ready = await waitForAudioReady(LOAD_TIMEOUT_MS);
       if (!ready || attempt !== loadAttemptRef.current) {
@@ -308,6 +451,11 @@ export function useMusicPlayerMpv(): UseMusicPlayerMpvResult {
   );
 
   const loadCurrentSong = useCallback(async () => {
+    // Already playing: mpv got there by itself
+    const adopted = adoptedVersionRef.current;
+    adoptedVersionRef.current = null;
+    if (adopted === useMusicStore.getState().playbackVersion) return;
+
     const downloaded = !!currentSong && !!downloadedSongFile(currentSong.fileSrc);
     if (!currentSong || (!serverUrl && !downloaded) || !isShown) {
       return;
@@ -325,7 +473,7 @@ export function useMusicPlayerMpv(): UseMusicPlayerMpvResult {
         filePath,
         currentAttempt,
         resume,
-        getPlaybackGainDb(currentSong, useMusicStore.getState().isAtmosEnabled),
+        getQueueGainDb(currentSong, useMusicStore.getState().isAtmosEnabled),
       );
     } catch (error) {
       console.error(error);
@@ -357,7 +505,7 @@ export function useMusicPlayerMpv(): UseMusicPlayerMpvResult {
         getSongPlaybackFilePath(currentSong, nextEnabled),
         currentAttempt,
         resume,
-        getPlaybackGainDb(currentSong, nextEnabled),
+        getQueueGainDb(currentSong, nextEnabled),
       ).catch((error) => {
         console.error(error);
         return false;
@@ -373,7 +521,7 @@ export function useMusicPlayerMpv(): UseMusicPlayerMpvResult {
         getSongPlaybackFilePath(currentSong, !nextEnabled),
         currentAttempt,
         resume,
-        getPlaybackGainDb(currentSong, !nextEnabled),
+        getQueueGainDb(currentSong, !nextEnabled),
       );
     } catch (error) {
       console.error(error);
@@ -409,12 +557,7 @@ export function useMusicPlayerMpv(): UseMusicPlayerMpvResult {
     }
   }, [isPlaying, setIsPlaying]);
 
-  const stopPlayback = useCallback(() => {
-    cancelPlaybackHold();
-    forgetPreparedFormat();
-    invoke('stop').catch(console.error);
-    resetPlayerState();
-  }, [resetPlayerState]);
+  const stopPlayback = useCallback(() => void stopMusic(), []);
 
   // Embed MPV on mount
   useEffect(() => {

@@ -49,9 +49,9 @@ function cardImageBox(focusKey: string): Box | null {
   return card ? boxOf(card.querySelector('img') ?? card) : null;
 }
 
-/** A card with the focus is the one that is bordered: it has grown to its final size. */
+/** A card with the focus has grown to its final size. */
 function isCardFocused(focusKey: string): boolean {
-  return !!findCard(focusKey)?.querySelector('.border-white');
+  return !!findCard(focusKey)?.querySelector('[data-card-focused]');
 }
 
 /**

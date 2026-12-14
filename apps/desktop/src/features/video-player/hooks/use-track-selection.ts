@@ -4,7 +4,7 @@ import {
   useGetVideoPlaybackInfo,
   useSetVideoTrackSelection,
 } from '@seerial/api';
-import type { AudioTrack, PlayBackInfo, SubtitleTrack, Video } from '@seerial/domain';
+import type { AudioTrack, PlayBackInfo, SubtitleTrack, Video, ExtrasOwner } from '@seerial/domain';
 import {
   findPreferredSubtitleIndex,
   getAudioTrack,
@@ -57,6 +57,8 @@ export function useTrackSelection(
   restartPlayback?: () => Promise<void>,
   /** Of a loose file, asked by its page: the server has nothing by video id for it */
   fileInfo?: PlayBackInfo,
+  /** Of an extra video: its subtitle files are asked for by file */
+  extra?: { filePath: string } & ExtrasOwner,
 ): TrackSelection {
   const { i18n } = useTranslation();
   const mpv = useMpvPlayer();
@@ -95,6 +97,8 @@ export function useTrackSelection(
   // Through a ref: a new callback must not apply the tracks again
   const restartPlaybackRef = useRef(restartPlayback);
   restartPlaybackRef.current = restartPlayback;
+  const extraRef = useRef(extra);
+  extraRef.current = extra;
 
   useEffect(
     () => () => {
@@ -195,9 +199,14 @@ export function useTrackSelection(
         try {
           // The copy of a downloaded video, or the one of the server
           const local = downloadedVideo(videoId)?.subtitles?.[track.externalFile];
+          const extraFile = extraRef.current;
           const url = local
             ? ''
-            : await getSignedExternalSubtitleUrl({ videoId, file: track.externalFile });
+            : await getSignedExternalSubtitleUrl(
+                extraFile
+                  ? { ...extraFile, file: track.externalFile }
+                  : { videoId, file: track.externalFile },
+              );
           if (!local && !url) continue;
           const mpvId = await mpv.addExternalSubtitle(
             local ?? `${serverUrl}${url}`,

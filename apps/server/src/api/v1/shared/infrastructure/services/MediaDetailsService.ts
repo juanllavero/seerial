@@ -1,9 +1,14 @@
 import path from 'node:path';
-import type { LyricsLine } from '@seerial/domain';
-import { fileSystemService, useCases } from '@/api/v1/shared/infrastructure/adapters/di/container';
+import type { ExtrasOwner, LyricsLine } from '@seerial/domain';
+import {
+  fileSystemService,
+  libraryMatcher,
+  useCases,
+} from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { messages } from '@/config/messages';
 import { extraTypes, videoExtensions } from '@/utils/constants';
 import { type ExtraFileName, parseExtraFileName } from './extraFileName';
+import { matchMusicVideos } from './musicVideoMatch';
 import logger from '@/utils/logger';
 import { buildLyricsFromLrc, buildLyricsFromTtml } from '@/utils/lyricsParser';
 import { findContent } from './artwork/contentArtwork';
@@ -250,7 +255,7 @@ export async function findLyricsForSong(songId: string): Promise<LyricsLine[]> {
   }
 }
 
-type FoundExtra = ExtraFileName & { src: string; type: string };
+export type FoundExtra = ExtraFileName & { src: string; type: string };
 
 /**
  * Finds extra files in a folder and extracts metadata based on filename patterns.
@@ -302,6 +307,16 @@ async function findExtrasInFolder(folder: string): Promise<FoundExtra[]> {
   return foundExtras;
 }
 
+/** The extras of some folders. Newest first; the ones without a date keep their order, after them */
+async function findExtrasInFolders(folders: string[]): Promise<FoundExtra[]> {
+  const results = await Promise.all(folders.map((folder) => findExtrasInFolder(folder)));
+  return results.flat().sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
+}
+
+/** The extras of an album are next to its folder, with the ones of the rest of the artist */
+const albumExtrasFolders = (album: { folder?: string }) =>
+  album.folder ? [path.dirname(album.folder)] : [];
+
 /**
  * Finds extra video files (concerts, interviews, etc.) in the folders
  * of albums belonging to a specific collection.
@@ -314,16 +329,99 @@ export async function findMusicExtras(collectionId: string) {
     throw new NotFoundException(messages.errors.notFound.collection);
   }
 
-  const rootFolders = new Set<string>();
-  for (const album of collection.albums) {
-    if (album.folder) {
-      rootFolders.add(path.dirname(album.folder));
+  return findExtrasInFolders([...new Set(collection.albums.flatMap(albumExtrasFolders))]);
+}
+
+async function getAlbumOrFail(albumId: string) {
+  const album = await useCases.getAlbumById().execute(albumId);
+  if (!album) throw new NotFoundException(messages.errors.notFound.album);
+  return album;
+}
+
+async function getPlayListOrFail(playlistId: string) {
+  const playList = await useCases.getPlayListById().execute(playlistId);
+  if (!playList) throw new NotFoundException(messages.errors.notFound.playlist);
+  return playList;
+}
+
+/** The extras of a playlist: the ones of its own folder, if it comes from one */
+export async function findPlayListExtras(playlistId: string) {
+  const { folder } = await getPlayListOrFail(playlistId);
+  return findExtrasInFolders(folder ? [folder] : []);
+}
+
+export async function findAlbumMusicVideos(albumId: string) {
+  const album = await getAlbumOrFail(albumId);
+  const extras = await findExtrasInFolders(albumExtrasFolders(album));
+  return matchMusicVideos(album.songs ?? [], extras);
+}
+
+/**
+ * The videos of the songs of a playlist: from the extras of the playlist, or else the ones the song
+ * has in its album. A song of a playlist folder has no album: the same song of the library is used.
+ */
+export async function findPlayListMusicVideos(playlistId: string) {
+  const songs = (await getPlayListOrFail(playlistId)).songs ?? [];
+  const own = matchMusicVideos(songs, await findPlayListExtras(playlistId));
+  const found = new Set(own.map((video) => video.songId));
+
+  // Albums are read once, and so are the folders: the albums of an artist share it
+  const videosByAlbum = new Map<string, Promise<ReturnType<typeof matchMusicVideos<FoundExtra>>>>();
+  const extrasByFolder = new Map<string, Promise<FoundExtra[]>>();
+  const videosOfAlbum = (albumId: string) => {
+    let videos = videosByAlbum.get(albumId);
+    if (!videos) {
+      videos = useCases
+        .getAlbumById()
+        .execute(albumId)
+        .then(async (album) => {
+          const [folder] = album ? albumExtrasFolders(album) : [];
+          if (!album || !folder) return [];
+          const extras = extrasByFolder.get(folder) ?? findExtrasInFolders([folder]);
+          extrasByFolder.set(folder, extras);
+          return matchMusicVideos(album.songs ?? [], await extras);
+        });
+      videosByAlbum.set(albumId, videos);
     }
+    return videos;
+  };
+
+  const fromAlbums = await Promise.all(
+    songs.map(async (song) => {
+      if (!song.id || found.has(song.id)) return [];
+
+      const sources = song.albumId
+        ? [{ songId: song.id, albumId: song.albumId }]
+        : await libraryMatcher.findAlbumSongs(song);
+      for (const source of sources) {
+        const video = (await videosOfAlbum(source.albumId)).find(
+          ({ songId }) => songId === source.songId,
+        );
+        if (video) return [{ ...video, songId: song.id }];
+      }
+      return [];
+    }),
+  );
+
+  return [...own, ...fromAlbums.flat()];
+}
+
+/** Every extra file that can be played as part of a collection, an album or a playlist */
+export async function findExtrasOf({
+  collectionId,
+  albumId,
+  playlistId,
+}: ExtrasOwner): Promise<FoundExtra[]> {
+  if (collectionId) return findMusicExtras(collectionId);
+  if (albumId) {
+    return findExtrasInFolders(albumExtrasFolders(await getAlbumOrFail(albumId)));
   }
-
-  const promises = Array.from(rootFolders).map((folder) => findExtrasInFolder(folder));
-
-  const results = await Promise.all(promises);
-  // Newest first; the ones without a date keep their order, after them
-  return results.flat().sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
+  if (playlistId) {
+    const [own, videos] = await Promise.all([
+      findPlayListExtras(playlistId),
+      findPlayListMusicVideos(playlistId),
+    ]);
+    return [...own, ...videos];
+  }
+  return [];
 }

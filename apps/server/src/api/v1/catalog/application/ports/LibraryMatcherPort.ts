@@ -6,6 +6,12 @@ export interface LibraryMatcherPort {
     tracks: T[],
     allowedLibraryIds: string[] | null,
   ): Promise<T[]>;
+  /** The same song in the albums of the library (title and artist), closest duration first */
+  findAlbumSongs(song: {
+    title: string;
+    artists?: string[];
+    duration?: number;
+  }): Promise<{ songId: string; albumId: string }[]>;
   matchAlbums<T extends CatalogAlbum>(
     albums: T[],
     allowedLibraryIds: string[] | null,

@@ -69,7 +69,7 @@ function EpisodesList({
           <div
             key={key}
             className={`shrink-0 p-0
-              ${cardRoundness} scale-95 border-2 border-transparent transition-all duration-350`}
+              ${cardRoundness} scale-95 transition-all duration-350`}
             style={{
               height: '22vh',
             }}

@@ -14,6 +14,8 @@ interface DetailsWithRelatedContentProps {
   /** Image of that background, shown blurred behind the related content. */
   backgroundSrc?: string;
   collectionId?: string;
+  /** For the page of a playlist, which has its own extras. */
+  playlistId?: string;
   currentItemId?: string;
   currentItemType?: ItemType;
   libraryType?: LibraryType;
@@ -47,6 +49,7 @@ function DetailsWithRelatedContent({
   background,
   backgroundSrc,
   collectionId,
+  playlistId,
   currentItemId,
   currentItemType,
   libraryType,
@@ -77,19 +80,20 @@ function DetailsWithRelatedContent({
   const previousFocusRef = useRef<string>(NavigationFocusKeys.details.playButton);
   const relatedData = useRelatedContentData({
     collectionId,
+    playlistId,
     currentItemId,
     currentItemType,
     libraryType,
   });
   // Nothing else in the collection (the type of the library it came from is not repeated): nothing to open
-  const hasRelatedContent = !!collectionId && relatedData.hasContent;
+  const hasRelatedContent = !!(collectionId || playlistId) && relatedData.hasContent;
 
   const navigateToRelated = useCallback(() => {
-    if (!collectionId || !hasRelatedContent) return;
+    if (!hasRelatedContent) return;
     previousFocusRef.current = getCurrentFocusKey() || NavigationFocusKeys.details.playButton;
     setRestoreFocusKey(undefined);
     setIsRelatedVisible(true);
-  }, [collectionId, hasRelatedContent]);
+  }, [hasRelatedContent]);
 
   const navigateFromRelated = useCallback(() => {
     setIsRelatedVisible(false);
@@ -195,7 +199,6 @@ function DetailsWithRelatedContent({
               focusable={isRelatedVisible}
             >
               <RelatedContentPage
-                collectionId={collectionId}
                 data={relatedData}
                 isVisible={isRelatedVisible}
                 initialFocusKey={restoreFocusKey}

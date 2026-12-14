@@ -1,7 +1,9 @@
 import { setFocus, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import { memo } from 'react';
+import CardOutline from '@/shared/components/ui/card-outline';
 import FlexBox from '@/shared/components/ui/flex-box';
 import { getImageSrc } from '@/shared/images/image-source';
+import { useSettingsStore } from '@/shared/stores';
 import { MusicExtraCardFocusProvider, useMusicExtraCardFocus } from './music-extra-card-context';
 
 interface MusicExtraCardProps {
@@ -36,6 +38,7 @@ function MusicExtraCardComponent({
   });
 
   const { setFocusedKey } = useMusicExtraCardFocus();
+  const cardRoundness = useSettingsStore((state) => state.settings.cardRoundness);
 
   const thumbnail = getImageSrc(thumbnailSrc, { tmdbSize: 'w500' });
 
@@ -52,17 +55,18 @@ function MusicExtraCardComponent({
       className="shrink-0 overflow-hidden"
       css={{ flex: `0 0 ${width}`, maxWidth: width }}
     >
-      <div className="relative w-full overflow-hidden rounded-md" style={{ aspectRatio: '16 / 9' }}>
+      <div className="relative w-full overflow-hidden" style={{ aspectRatio: '16 / 9' }}>
         <div
-          className={`h-full w-full rounded-md border-2 border-transparent transition-all duration-350 ${
-            focused ? 'scale-100 border-white' : 'scale-95'
+          className={`relative h-full w-full overflow-hidden ${cardRoundness} transition-all duration-350 ${
+            focused ? 'scale-100' : 'scale-95'
           }`}
         >
           {thumbnail ? (
-            <img src={thumbnail} alt={title} className="h-full w-full rounded-md object-cover" />
+            <img src={thumbnail} alt={title} className="h-full w-full rounded-[inherit] object-cover" />
           ) : (
-            <div className="h-full w-full rounded-md bg-zinc-800" />
+            <div className="h-full w-full bg-zinc-800" />
           )}
+          <CardOutline focused={focused} />
         </div>
       </div>
 

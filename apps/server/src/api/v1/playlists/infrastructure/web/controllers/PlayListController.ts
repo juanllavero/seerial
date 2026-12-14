@@ -1,4 +1,7 @@
+import type { MusicVideo, PlayBackInfo } from '@seerial/domain';
 import type { Request as ExpressRequest } from 'express';
+import type { MusicExtrasDTO } from '@/api/v1/collections/application/dtos/CollectionDTOs';
+import { findPlayListMusicVideos } from '@/api/v1/shared/infrastructure/services/MediaDetailsService';
 import {
   Body,
   Controller,
@@ -8,6 +11,7 @@ import {
   Path,
   Post,
   Put,
+  Query,
   Request,
   Route,
   Security,
@@ -84,6 +88,51 @@ export class PlayListController extends Controller {
     }
 
     return ApiResponse.success(result, messages.success.fetch);
+  }
+
+  /**
+   * Extra videos of the folder of a playlist
+   */
+  @Get('{id}/music-extras')
+  @Security('cookieAuth')
+  public async getMusicExtras(
+    @Path() id: string,
+    @Request() req: ExpressRequest,
+  ): Promise<ApiResponse<MusicExtrasDTO[]>> {
+    await AccessControlService.assertAccess(AccessControlService.requireUser(req), 'playlist', id);
+    const extras = await useCases.getMusicExtras().executeForPlayList(id);
+
+    return ApiResponse.success(extras, messages.success.fetch);
+  }
+
+  /**
+   * Songs of the playlist that have a music video among the extras
+   */
+  @Get('{id}/music-videos')
+  @Security('cookieAuth')
+  public async getMusicVideos(
+    @Path() id: string,
+    @Request() req: ExpressRequest,
+  ): Promise<ApiResponse<MusicVideo[]>> {
+    await AccessControlService.assertAccess(AccessControlService.requireUser(req), 'playlist', id);
+
+    return ApiResponse.success(await findPlayListMusicVideos(id), messages.success.fetch);
+  }
+
+  /**
+   * Tracks and playback preferences of one of the extras or music videos of a playlist
+   */
+  @Get('{id}/music-extras/playback-info')
+  @Security('cookieAuth')
+  public async getMusicExtraPlaybackInfo(
+    @Path() id: string,
+    @Query() path: string,
+    @Request() req: ExpressRequest,
+  ): Promise<ApiResponse<PlayBackInfo>> {
+    await AccessControlService.assertAccess(AccessControlService.requireUser(req), 'playlist', id);
+    const info = await useCases.getMusicExtraPlaybackInfo().execute({ playlistId: id }, path);
+
+    return ApiResponse.success(info, messages.success.fetch);
   }
 
   /**

@@ -1,3 +1,4 @@
+import type { ExtrasOwner } from '@seerial/domain';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { pipeline, Readable } from 'node:stream';
@@ -31,7 +32,7 @@ import {
 } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/externalSubtitles';
 import { AccessControlService } from '@/api/v1/shared/infrastructure/services/AccessControlService';
 import { findThemeMedia } from '@/api/v1/shared/infrastructure/services/artwork/themeMedia';
-import { findMusicExtras } from '@/api/v1/shared/infrastructure/services/MediaDetailsService';
+import { findExtrasOf } from '@/api/v1/shared/infrastructure/services/MediaDetailsService';
 import {
   getSystemAllowedPaths,
   sanitizeFilePathWithExtension,
@@ -89,6 +90,9 @@ function sessionFileUrl(sessionId: string, file: string): string {
   return `/video-streaming/hls/${sessionId}/${file}`;
 }
 
+const hasOwner = ({ collectionId, albumId, playlistId }: ExtrasOwner) =>
+  !!(collectionId || albumId || playlistId);
+
 @Route('video-streaming')
 @Tags('Video Streaming')
 export class VideoStreamingController extends Controller {
@@ -104,17 +108,20 @@ export class VideoStreamingController extends Controller {
     return ip.startsWith('127.');
   }
 
-  private async findCollectionExtraPath(
+  private async findExtraPath(
     filePath: string,
-    collectionId: string,
+    owner: ExtrasOwner,
     req: ExpressRequest,
   ): Promise<string | null> {
     if (!req.user) return null;
-    await AccessControlService.assertAccess(req.user, 'collection', collectionId);
+    const { collectionId, albumId, playlistId } = owner;
+    if (collectionId) await AccessControlService.assertAccess(req.user, 'collection', collectionId);
+    else if (albumId) await AccessControlService.assertAccess(req.user, 'album', albumId);
+    else if (playlistId) await AccessControlService.assertAccess(req.user, 'playlist', playlistId);
 
     const normalize = (value: string) => path.resolve(value).toLowerCase();
     const wanted = normalize(filePath);
-    const extras = await findMusicExtras(collectionId);
+    const extras = await findExtrasOf(owner);
     return extras.find((extra) => normalize(extra.src) === wanted)?.src ?? null;
   }
 
@@ -122,7 +129,7 @@ export class VideoStreamingController extends Controller {
     filePath: string,
     localId?: string,
     req?: ExpressRequest,
-    collectionId?: string,
+    owner: ExtrasOwner = {},
   ): Promise<string | null> {
     if (!localId) {
       const normalizedPath = (filePath || '').trim();
@@ -130,10 +137,10 @@ export class VideoStreamingController extends Controller {
         return null;
       }
 
-      // Extras of a music collection are plain files, not library videos: accept the path only
-      // when it is one of the extras of a collection the user can read.
-      if (collectionId && req?.user) {
-        const extraPath = await this.findCollectionExtraPath(normalizedPath, collectionId, req);
+      // Extra videos are plain files, not library videos: accept the path only when it is one of
+      // the extras of a collection, album or playlist the user can read.
+      if (hasOwner(owner) && req?.user) {
+        const extraPath = await this.findExtraPath(normalizedPath, owner, req);
         if (extraPath) return extraPath;
       }
 
@@ -376,9 +383,13 @@ export class VideoStreamingController extends Controller {
     @Request() req: ExpressRequest,
   ): Promise<ApiResponse<string | null>> {
     const userId = (req as AuthenticatedRequest).user?.id as string;
-    const { filePath, localId, collectionId, expiresIn } = body;
+    const { filePath, localId, collectionId, albumId, playlistId, expiresIn } = body;
 
-    let path = await this.resolveVideoPath(filePath, localId, req, collectionId);
+    let path = await this.resolveVideoPath(filePath, localId, req, {
+      collectionId,
+      albumId,
+      playlistId,
+    });
 
     if (!path) {
       return ApiResponse.success(null, messages.success.fetch);
@@ -416,17 +427,24 @@ export class VideoStreamingController extends Controller {
     @Request() req: ExpressRequest,
   ): Promise<ApiResponse<string | null>> {
     const userId = (req as AuthenticatedRequest).user?.id as string;
-    const { videoId, file, expiresIn } = body;
+    const { videoId, filePath, file, expiresIn } = body;
+    const { collectionId, albumId, playlistId } = body;
+    const owner = { collectionId, albumId, playlistId };
 
-    await AccessControlService.assertAccess(
-      AccessControlService.requireUser(req),
-      'video',
-      videoId,
-    );
-    const video = await useCases.getVideoById().execute(videoId);
+    let videoSrc: string | null | undefined;
+    if (hasOwner(owner) && filePath) {
+      // An extra video the user can read: a plain file, not a library video
+      videoSrc = await this.findExtraPath(filePath, owner, req);
+    } else if (videoId) {
+      await AccessControlService.assertAccess(
+        AccessControlService.requireUser(req),
+        'video',
+        videoId,
+      );
+      videoSrc = (await useCases.getVideoById().execute(videoId))?.fileSrc;
+    }
     // Only the subtitle files found next to the video: never any other file of the folder
-    const subtitlePath =
-      video?.fileSrc && file ? await resolveExternalSubtitlePath(video.fileSrc, file) : null;
+    const subtitlePath = videoSrc && file ? await resolveExternalSubtitlePath(videoSrc, file) : null;
 
     if (!subtitlePath) {
       return ApiResponse.success(null, messages.success.fetch);

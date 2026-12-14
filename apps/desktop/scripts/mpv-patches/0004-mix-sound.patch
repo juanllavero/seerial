@@ -1,0 +1,175 @@
+diff --git a/audio/out/ao.h b/audio/out/ao.h
+--- a/audio/out/ao.h
++++ b/audio/out/ao.h
+@@ -101,6 +101,8 @@ void ao_start(struct ao *ao);
+ void ao_set_paused(struct ao *ao, bool paused, bool eof);
+ void ao_drain(struct ao *ao);
+ bool ao_is_playing(struct ao *ao);
++bool ao_mix_sound(struct ao *ao, const float *samples, int frames, int rate,
++                  float gain);
+ struct mp_async_queue;
+ struct mp_async_queue *ao_get_queue(struct ao *ao);
+ int ao_query_and_reset_events(struct ao *ao, int events);
+diff --git a/audio/out/buffer.c b/audio/out/buffer.c
+--- a/audio/out/buffer.c
++++ b/audio/out/buffer.c
+@@ -66,6 +66,12 @@ struct buffer_state {
+     // S/PDIF passthrough filler: frames left until the next filler burst
+     int spdif_filler_wait;
+ 
++    // Short sound mixed on top of the output (ao_mix_sound()), NULL when none.
++    float *sound;               // interleaved stereo
++    int sound_frames;
++    double sound_pos;           // next frame, in frames of the sound
++    double sound_step;          // frames of the sound per output sample
++
+     int64_t end_time_ns;        // absolute output time of last played sample
+     int64_t queued_time_ns;     // duration of samples that have been queued to
+                                 // the device but have not been played.
+@@ -227,6 +233,87 @@ static void fill_pcm_noise(struct ao *ao, uint8_t *dst, int samples)
+     }
+ }
+ 
++// Add the pending sound on top of the first samples of data. Called locked.
++static void mix_sound(struct ao *ao, void **data, int samples)
++{
++    struct buffer_state *p = ao->buffer_state;
++    if (!p->sound)
++        return;
++
++    int format = af_fmt_from_planar(ao->format);
++    bool planar = af_fmt_is_planar(ao->format);
++    int channels = ao->channels.num;
++
++    for (int i = 0; i < samples; i++) {
++        int from = p->sound_pos;
++        if (from >= p->sound_frames - 1) {
++            TA_FREEP(&p->sound);
++            return;
++        }
++        double t = p->sound_pos - from;
++        double left = p->sound[from * 2] * (1 - t) + p->sound[from * 2 + 2] * t;
++        double right = p->sound[from * 2 + 1] * (1 - t) + p->sound[from * 2 + 3] * t;
++
++        // The front channels come first in every layout
++        for (int c = 0; c < MPMIN(channels, 2); c++) {
++            double v = channels == 1 ? (left + right) / 2 : c ? right : left;
++            void *plane = data[planar ? c : 0];
++            int index = planar ? i : i * channels + c;
++            switch (format) {
++            case AF_FORMAT_S16: {
++                int16_t *d = plane;
++                d[index] = MPCLAMP(d[index] + v * 32767.0, INT16_MIN, INT16_MAX);
++                break;
++            }
++            case AF_FORMAT_S32: {
++                int32_t *d = plane;
++                d[index] = MPCLAMP(d[index] + v * 2147483647.0, INT32_MIN, INT32_MAX);
++                break;
++            }
++            case AF_FORMAT_FLOAT: {
++                float *d = plane;
++                d[index] = MPCLAMP(d[index] + v, -1.0, 1.0);
++                break;
++            }
++            case AF_FORMAT_DOUBLE: {
++                double *d = plane;
++                d[index] = MPCLAMP(d[index] + v, -1.0, 1.0);
++                break;
++            }
++            }
++        }
++        p->sound_pos += p->sound_step;
++    }
++}
++
++// Play a short sound mixed with whatever the AO outputs, replacing the one that
++// is sounding. It does not touch playback: it also sounds while paused or idle,
++// as long as the AO keeps running (--audio-stream-silence). Returns false if the
++// AO cannot mix it (passthrough).
++bool ao_mix_sound(struct ao *ao, const float *samples, int frames, int rate,
++                  float gain)
++{
++    struct buffer_state *p = ao->buffer_state;
++    int format = af_fmt_from_planar(ao->format);
++    if (frames < 2 || rate <= 0 || (format != AF_FORMAT_S16 &&
++        format != AF_FORMAT_S32 && format != AF_FORMAT_FLOAT &&
++        format != AF_FORMAT_DOUBLE))
++        return false;
++
++    mp_mutex_lock(&p->lock);
++    TA_FREEP(&p->sound);
++    p->sound = talloc_array(NULL, float, frames * 2);
++    for (int n = 0; n < frames * 2; n++)
++        p->sound[n] = samples[n] * gain;
++    p->sound_frames = frames;
++    p->sound_pos = 0;
++    p->sound_step = rate / (double)ao->samplerate;
++    mp_mutex_unlock(&p->lock);
++
++    ao_wakeup(ao);
++    return true;
++}
++
+ // Special behavior with data==NULL: caller uses p->pending.
+ static int read_buffer(struct ao *ao, void **data, int samples, bool *eof,
+                        bool pad_silence)
+@@ -291,6 +378,8 @@ static int read_buffer(struct ao *ao, void **data, int samples, bool *eof,
+     }
+ 
+     ao_post_process_data(ao, data, pos);
++    // After the volume of the player, which does not apply to it
++    mix_sound(ao, data, pad_silence ? samples : pos);
+     return pos;
+ }
+ 
+@@ -654,6 +743,7 @@ void ao_uninit(struct ao *ao)
+         talloc_free(p->pending);
+         talloc_free(p->convert_buffer);
+         talloc_free(p->temp_buf);
++        talloc_free(p->sound);
+ 
+         mp_cond_destroy(&p->wakeup);
+         mp_mutex_destroy(&p->lock);
+diff --git a/player/command.c b/player/command.c
+--- a/player/command.c
++++ b/player/command.c
+@@ -7165,6 +7165,24 @@ static void cmd_ao_reload(void *p)
+     reload_audio_output(mpctx);
+ }
+ 
++// ao-overlay <file> <rate> <gain>: the file holds raw interleaved stereo floats.
++static void cmd_ao_overlay(void *p)
++{
++    struct mp_cmd_ctx *cmd = p;
++    struct MPContext *mpctx = cmd->mpctx;
++    cmd->success = false;
++    if (!mpctx->ao)
++        return;
++
++    void *tmp = talloc_new(NULL);
++    struct bstr data = stream_read_file(cmd->args[0].v.s, tmp, mpctx->global,
++                                        4 * 1024 * 1024);
++    cmd->success = ao_mix_sound(mpctx->ao, (const float *)data.start,
++                                data.len / (2 * sizeof(float)),
++                                cmd->args[1].v.i, cmd->args[2].v.d);
++    talloc_free(tmp);
++}
++
+ static void cmd_filter(void *p)
+ {
+     struct mp_cmd_ctx *cmd = p;
+@@ -8066,6 +8084,13 @@ const struct mp_cmd_def mp_cmds[] = {
+         .priv = &(const int){STREAM_VIDEO} },
+ 
+     { "ao-reload", cmd_ao_reload },
++    { "ao-overlay", cmd_ao_overlay,
++        {
++            {"url", OPT_STRING(v.s)},
++            {"rate", OPT_INT(v.i)},
++            {"gain", OPT_DOUBLE(v.d)},
++        },
++    },
+ 
+     { "script-binding", cmd_script_binding,
+         {

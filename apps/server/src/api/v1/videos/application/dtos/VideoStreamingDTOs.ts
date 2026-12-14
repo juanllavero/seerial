@@ -40,7 +40,13 @@ export interface SessionSubtitleResponseDTO {
 }
 
 export interface SubtitleUrlDTO {
-  videoId: string;
+  /** Video of the library the subtitle file is next to (not for the extras of a collection). */
+  videoId?: string;
+  /** Extra video: path of the file, with its `collectionId`, `albumId` or `playlistId`. */
+  filePath?: string;
+  collectionId?: string;
+  albumId?: string;
+  playlistId?: string;
   /** Name of the subtitle file (the `externalFile` of the track). */
   file: string;
   expiresIn?: number | string;
@@ -51,6 +57,9 @@ export interface VideoUrlDTO {
   localId?: string;
   /** Music collection the file belongs to (its extras). Lets users stream extras that are not library videos. */
   collectionId?: string;
+  /** Album or playlist whose songs the file is a video of, in the same way. */
+  albumId?: string;
+  playlistId?: string;
   /** Accepted for parity with the shared client request type; direct streaming ignores it. */
   start?: number;
   /** Accepted for parity with the shared client request type; direct streaming ignores it. */

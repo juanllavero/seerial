@@ -22,6 +22,8 @@ interface FocusableButtonProps {
   onArrowPress?: (direction: string) => boolean | undefined;
   customKey?: string;
   selected?: boolean;
+  /** Background of the selected button while it is not focused. None by default. */
+  selectedBackgroundColor?: string;
   variant?: 'primary' | 'secondary' | 'ghost';
   hideText?: boolean;
   animateText?: boolean;
@@ -83,6 +85,7 @@ function FocusableButton({
   onArrowPress,
   customKey,
   selected = false,
+  selectedBackgroundColor,
   variant = 'primary',
   hideText = false,
   animateText = false,
@@ -113,7 +116,10 @@ function FocusableButton({
   );
 
   const textColor = getTextColor(focused, selected);
-  const backgroundColor = getBackgroundColor(focused, selected, variant);
+  const backgroundColor =
+    selected && !focused && selectedBackgroundColor
+      ? selectedBackgroundColor
+      : getBackgroundColor(focused, selected, variant);
   const rounded = (icon && hideText && !focused) || (!icon && !text);
   const shouldAnimate = animateText && hideText;
   const showText = !hideText || focused;

@@ -4,6 +4,7 @@ import DownloadBadge from '@/features/downloads/components/download-badge';
 import { NavigationButton } from '@/shared/components/navigation';
 import FlexBox from '@/shared/components/ui/flex-box';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
+import { useScene } from '@/shared/transitions/scene-context';
 import { TransitionReveal } from '@/shared/transitions/scene-reveal';
 import Tertiary from '../text/tertiary';
 import DetailsRating from './details-rating';
@@ -36,6 +37,7 @@ function DetailsSummary({
   descriptionMaxWidth = '50dvh',
 }: DetailsSummaryProps) {
   const [descriptionFocused, setDescriptionFocused] = useState(false);
+  const scene = useScene();
 
   // Nothing is above the description: "up" stays
   const handleDescriptionArrow = useCallback((direction: string) => direction !== 'up', []);
@@ -75,13 +77,15 @@ function DetailsSummary({
         </TransitionReveal>
       ) : null}
 
-      {details?.genres && (
+      {/* Its line stays too: a title may come without genres */}
+      {(details?.genres || scene) && (
         <Tertiary className="text-[1.7vh]!" style={{ color: 'var(--text-secondary)' }}>
-          {details.genres}
+          {details?.genres || '\u00a0'}
         </Tertiary>
       )}
 
-      {descriptionText && (
+      {/* In the home and its details the space stays without a description: nothing moves */}
+      {(descriptionText || scene) && (
         <FlexBox
           css={{
             maxWidth: descriptionMaxWidth,
@@ -90,36 +94,37 @@ function DetailsSummary({
             paddingLeft: 5,
           }}
         >
-          {clickableDescription ? (
-            <NavigationButton
-              customKey={NavigationFocusKeys.details.descriptionButton}
-              title={descriptionText}
-              onClick={onDescriptionClick}
-              onFocus={() => setDescriptionFocused(true)}
-              onBlur={() => setDescriptionFocused(false)}
-              onArrowPress={handleDescriptionArrow}
-              variant="ghost"
-              className="h-[10dvh] w-full max-h-none! justify-start! items-start! rounded-lg! p-2! translate-x-[-1dvh] whitespace-normal!"
-            >
-              <div className="w-full overflow-hidden">
-                <Tertiary
-                  className="line-clamp-3! text-left"
-                  style={{
-                    color: descriptionFocused ? 'var(--text-primary)' : 'var(--text-secondary)',
-                  }}
-                >
-                  {descriptionText}
-                </Tertiary>
-              </div>
-            </NavigationButton>
-          ) : (
-            <Tertiary
-              className="line-clamp-3 ellipsis text-left"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              {descriptionText}
-            </Tertiary>
-          )}
+          {descriptionText &&
+            (clickableDescription ? (
+              <NavigationButton
+                customKey={NavigationFocusKeys.details.descriptionButton}
+                title={descriptionText}
+                onClick={onDescriptionClick}
+                onFocus={() => setDescriptionFocused(true)}
+                onBlur={() => setDescriptionFocused(false)}
+                onArrowPress={handleDescriptionArrow}
+                variant="ghost"
+                className="h-[10dvh] w-full max-h-none! justify-start! items-start! rounded-lg! p-2! translate-x-[-1dvh] whitespace-normal!"
+              >
+                <div className="w-full overflow-hidden">
+                  <Tertiary
+                    className="line-clamp-3! text-left"
+                    style={{
+                      color: descriptionFocused ? 'var(--text-primary)' : 'var(--text-secondary)',
+                    }}
+                  >
+                    {descriptionText}
+                  </Tertiary>
+                </div>
+              </NavigationButton>
+            ) : (
+              <Tertiary
+                className="line-clamp-3 ellipsis text-left"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                {descriptionText}
+              </Tertiary>
+            ))}
         </FlexBox>
       )}
     </FlexBox>

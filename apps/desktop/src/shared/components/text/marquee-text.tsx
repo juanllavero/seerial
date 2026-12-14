@@ -58,14 +58,7 @@ function MarqueeText({ text, className = '' }: { text: string; className?: strin
   return (
     <div
       ref={containerRef}
-      className="max-w-full min-w-0 overflow-hidden whitespace-nowrap"
-      style={
-        scroll
-          ? {
-              maskImage: 'linear-gradient(to right, transparent, black 5%, black 95%, transparent)',
-            }
-          : undefined
-      }
+      className={`max-w-full min-w-0 overflow-hidden whitespace-nowrap ${scroll ? 'marquee-fade' : ''}`}
       title={scroll ? text : undefined}
     >
       <div className={`flex w-max ${scroll ? 'marquee-track' : ''}`} style={trackStyle}>

@@ -21,7 +21,8 @@ export interface AppSettings {
   /** Without a choice of the user, the language is the one of the system */
   languageChosen: boolean;
   watchedIndicator: boolean;
-  feedbackSounds: boolean;
+  /** 1 is the volume of the sound files, 0 turns the sounds off */
+  feedbackSoundVolume: number;
   themeMusicVolume: ThemeMusicVolume;
   screensaver: ScreensaverTimeout;
   reduceAnimations: boolean;
@@ -36,6 +37,10 @@ export interface AppSettings {
   /** Space between content cards, in rem */
   cardSpacing: number;
   cardRoundness: CardRoundness;
+  /** White outline around the focused card */
+  cardOutline: boolean;
+  /** Badges of the cards against their edge, instead of separated from it */
+  attachedBadges: boolean;
 
   // Audio
   normalizeMultichannel: boolean;
@@ -72,7 +77,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   ),
   languageChosen: false,
   watchedIndicator: true,
-  feedbackSounds: true,
+  feedbackSoundVolume: 1,
   themeMusicVolume: 'medium',
   screensaver: 'off',
   reduceAnimations: false,
@@ -83,6 +88,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   cardsPerRow: 8,
   cardSpacing: 0.25,
   cardRoundness: 'rounded-lg',
+  cardOutline: true,
+  attachedBadges: false,
 
   normalizeMultichannel: false,
   exclusiveAudio: false,
@@ -105,7 +112,10 @@ function loadFromStorage(): AppSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      const stored: Partial<AppSettings> = JSON.parse(raw);
+      const stored: Partial<AppSettings> & { feedbackSounds?: boolean } = JSON.parse(raw);
+      // The sounds were only on or off
+      if (stored.feedbackSounds === false) stored.feedbackSoundVolume ??= 0;
+      delete stored.feedbackSounds;
       // Every setting is saved together: before `languageChosen`, "en" was just the old default
       if (!stored.languageChosen && stored.language === 'en') {
         stored.language = DEFAULT_SETTINGS.language;

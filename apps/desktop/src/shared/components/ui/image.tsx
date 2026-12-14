@@ -86,8 +86,8 @@ const Image: React.FC<ImageProps> = ({
       }}
     >
       {showSkeleton && isLoading && (
-        <div className="appear-delayed absolute inset-0">
-          <Skeleton className="h-full w-full" />
+        <div className="appear-delayed absolute inset-0 rounded-[inherit]">
+          <Skeleton className="h-full w-full rounded-[inherit]" />
         </div>
       )}
 

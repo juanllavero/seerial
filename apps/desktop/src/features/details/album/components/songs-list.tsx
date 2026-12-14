@@ -1,11 +1,14 @@
-import { API, apiClient } from '@seerial/api';
-import type { Album, Song } from '@seerial/domain';
+import { API, apiClient, useGetMusicVideos } from '@seerial/api';
+import type { Album, MusicVideo, Song } from '@seerial/domain';
 import { useIsAdmin } from '@seerial/hooks';
+import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { useMusicStore } from '@seerial/stores';
 import { useQueryClient } from '@tanstack/react-query';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLocation, useNavigate, useNavigationType } from 'react-router';
 import { shallow } from 'zustand/shallow';
+import { playExtra } from '@/features/details/shared/play-extra';
 import { songActions } from '@/features/downloads/actions';
 import ListTitle from '@/shared/components/text/list-title';
 import CardContextMenu from '@/shared/components/ui/card-context-menu';
@@ -21,6 +24,31 @@ interface SongsListProps {
   onNavigateToRelated?: () => void;
   /** Keep the given order and number the rows 1..n (playlists), ignoring disc and track numbers. */
   keepOrder?: boolean;
+  /** Song to focus when the list appears (back from its video). */
+  restoreFocusSongId?: string;
+}
+
+/**
+ * The song whose video was opened in the player, and the entry of the history it was opened from:
+ * the player is another route, so nothing else of the page is kept.
+ */
+const videoReturn: { locationKey?: string; songId?: string } = {};
+
+/** The song to focus when the page is shown again after watching its video. */
+export function useVideoReturnSongId(): string | undefined {
+  const navigationType = useNavigationType();
+  const { key: locationKey } = useLocation();
+  const [songId] = useState(() =>
+    navigationType === 'POP' && videoReturn.locationKey === locationKey
+      ? videoReturn.songId
+      : undefined,
+  );
+
+  useEffect(() => {
+    if (videoReturn.locationKey === locationKey) videoReturn.locationKey = undefined;
+  }, [locationKey]);
+
+  return songId;
 }
 
 function getSafeDiscNumber(song: Song): number {
@@ -50,8 +78,41 @@ function SongsList({
   onSongFocus,
   onNavigateToRelated,
   keepOrder,
+  restoreFocusSongId,
 }: SongsListProps) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { key: locationKey } = useLocation();
+
+  // `keepOrder`: the "album" is a playlist
+  const { data: musicVideos } = useGetMusicVideos<MusicVideo[]>(
+    keepOrder ? { playlistId: album.id } : { albumId: album.id },
+  );
+  const videoBySongId = useMemo(
+    () => new Map(musicVideos?.map((video) => [video.songId, video])),
+    [musicVideos],
+  );
+
+  const playMusicVideo = (songId: string, video: MusicVideo) => {
+    videoReturn.locationKey = locationKey;
+    videoReturn.songId = songId;
+    void playExtra(
+      navigate,
+      video,
+      keepOrder ? { playlistId: album.id } : { albumId: album.id },
+      album.title,
+    );
+  };
+  const hasRestoredFocusRef = useRef(false);
+  useEffect(() => {
+    if (!restoreFocusSongId || hasRestoredFocusRef.current || songs.length === 0) return;
+
+    const frame = window.requestAnimationFrame(() => {
+      hasRestoredFocusRef.current = true;
+      setFocus(restoreFocusSongId);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [restoreFocusSongId, songs.length]);
   const { currentSong, isPlaying, setPlaybackContext } = useMusicStore(
     (state) => ({
       currentSong: state.currentSong,
@@ -152,6 +213,8 @@ function SongsList({
     return null;
   }
 
+  const menuVideo = menuSong?.id ? videoBySongId.get(menuSong.id) : undefined;
+
   return (
     <FlexBox direction="column" gap={1} width="100%" padding="0 4rem">
       {showTracksHeader ? (
@@ -165,6 +228,7 @@ function SongsList({
                   song={song}
                   displayNumber={keepOrder ? index + 1 : undefined}
                   showCover={keepOrder}
+                  hasMusicVideo={!!song.id && videoBySongId.has(song.id)}
                   currentSongId={currentSong?.id}
                   focusedSongId={focusedSongId}
                   isPlaying={isPlaying}
@@ -204,6 +268,7 @@ function SongsList({
                     <SongCard
                       key={song.id ?? `${song.title}-${song.fileSrc}`}
                       song={song}
+                      hasMusicVideo={!!song.id && videoBySongId.has(song.id)}
                       currentSongId={currentSong?.id}
                       focusedSongId={focusedSongId}
                       isPlaying={isPlaying}
@@ -229,6 +294,14 @@ function SongsList({
           previousFocusKey={menuSong.id}
           onClose={() => setMenuSong(null)}
           items={[
+            ...(menuVideo
+              ? [
+                  {
+                    label: t('playMusicVideo'),
+                    action: () => playMusicVideo(menuVideo.songId, menuVideo),
+                  },
+                ]
+              : []),
             // `keepOrder`: the "album" is a playlist
             ...songActions(
               menuSong,

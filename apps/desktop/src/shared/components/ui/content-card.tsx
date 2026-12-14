@@ -8,9 +8,11 @@ import { memo, useCallback, useEffect, useRef } from 'react';
 import { shallow } from 'zustand/shallow';
 import MarqueeText from '@/shared/components/text/marquee-text';
 import { useSettingsStore } from '@/shared/stores';
+import CardOutline from './card-outline';
 import DolbyAtmosBadge from './dolby-atmos-badge';
 import FlexBox from './flex-box';
 import Image from './image';
+import { useBadgedImageClass, useCardBadgeClass } from './use-card-badge-class';
 import WatchProgressBar from './watch-progress-bar';
 
 const IMAGE_HEIGHT_PERCENTAGE = 0.9;
@@ -42,7 +44,7 @@ export interface ReorderingArrows {
 
 /** Round mark in the top right corner of a card. */
 const CARD_BADGE_CLASS =
-  'absolute top-[0.4dvh] right-[0.4dvh] flex h-[3.2dvh] min-w-[3.2dvh] items-center justify-center rounded-lg bg-black/80 px-[0.8dvh] font-bold text-[1.7dvh] text-white shadow-md';
+  'flex h-[3.2dvh] min-w-[3.2dvh] items-center justify-center bg-black/80 px-[0.8dvh] font-bold text-[1.7dvh] text-white shadow-md';
 
 interface CardProps {
   imgSrc: string;
@@ -159,6 +161,19 @@ function ContentCard({
     shallow,
   );
 
+  const badgeClass = useCardBadgeClass(
+    'topRight',
+    'top-[calc(0.4dvh+2px)] right-[calc(0.4dvh+2px)]',
+  );
+  const atmosBadgeClass = useCardBadgeClass(
+    'bottomLeft',
+    'bottom-[calc(0.4dvh+2px)] left-[calc(0.4dvh+2px)]',
+  );
+
+  const imageClass = useBadgedImageClass(
+    watched || (showRemainingItems && !!remainingItems && remainingItems > 0) || hasDolbyAtmos,
+  );
+
   useEffect(() => {
     if (focused) stableOnFocus();
   }, [focused, stableOnFocus]);
@@ -230,16 +245,12 @@ function ContentCard({
         alignSelf: 'flex-start',
       }}
     >
-      <div
-        className={`${noInfo ? 'h-full' : 'h-[90%]'} relative w-full overflow-hidden rounded-md`}
-      >
+      <div className={`${noInfo ? 'h-full' : 'h-[90%]'} relative w-full overflow-hidden`}>
         <div
-          className={`relative h-full w-full scale-95 ${cardRoundness} border-2 transition-transform duration-350 ${
-            isReordering
-              ? 'transform scale-[1] border-yellow-400'
-              : focused
-                ? 'transform scale-100 border-white'
-                : 'border-transparent'
+          // The card transition waits for this to know that the card has grown
+          data-card-focused={focused || undefined}
+          className={`relative h-full w-full overflow-hidden ${cardRoundness} transition-transform duration-350 ${
+            isReordering || focused ? 'transform scale-100' : 'scale-95'
           }`}
         >
           {/* Image */}
@@ -256,7 +267,7 @@ function ContentCard({
               height="100%"
               width="100%"
               tmdbSize="w500"
-              className={`h-full w-full ${cardRoundness}`}
+              className={`h-full w-full rounded-[inherit] ${imageClass}`}
               aspectRatio="auto"
             />
           ) : (
@@ -267,7 +278,7 @@ function ContentCard({
               height="100%"
               width="100%"
               tmdbSize="w500"
-              className={`h-full w-full ${cardRoundness}`}
+              className={`h-full w-full rounded-[inherit] ${imageClass}`}
               aspectRatio="auto"
             />
           )}
@@ -277,19 +288,23 @@ function ContentCard({
 
           {/* Remaining Items */}
           {!!watched && (
-            <div className={CARD_BADGE_CLASS}>
+            <div className={`${CARD_BADGE_CLASS} ${badgeClass}`}>
               <Check className="size-[2dvh]" strokeWidth={3} />
             </div>
           )}
           {!watched && showRemainingItems && !!remainingItems && remainingItems > 0 && (
-            <div className={CARD_BADGE_CLASS}>{remainingItems}</div>
+            <div className={`${CARD_BADGE_CLASS} ${badgeClass}`}>{remainingItems}</div>
           )}
 
           {hasDolbyAtmos && (
-            <div className="absolute bottom-[0.4dvh] left-[0.4dvh] flex items-center justify-center rounded-md bg-black/60 px-[0.6dvh] py-[0.4dvh] text-white">
+            <div
+              className={`flex items-center justify-center bg-black/60 px-[0.6dvh] py-[0.4dvh] text-white ${atmosBadgeClass}`}
+            >
               <DolbyAtmosBadge height="1.6dvh" />
             </div>
           )}
+
+          <CardOutline focused={focused} reordering={isReordering} />
 
           {/* Reorder direction arrows */}
           {isReordering && (
@@ -331,7 +346,10 @@ function ContentCard({
           {/* Focused: a title that does not fit scrolls instead of being cut */}
           {title &&
             (focused ? (
-              <MarqueeText text={title} className="text-(--foreground) text-[1.5vh] leading-tight" />
+              <MarqueeText
+                text={title}
+                className="text-(--foreground) text-[1.5vh] leading-tight"
+              />
             ) : (
               <span className="truncate text-[1.5vh] leading-tight">{title}</span>
             ))}

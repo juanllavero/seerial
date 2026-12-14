@@ -1,5 +1,6 @@
 import { useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import type { Chapter } from '@seerial/domain';
+import CardOutline from '@/shared/components/ui/card-outline';
 import Image from '@/shared/components/ui/image';
 import { useSettingsStore } from '@/shared/stores';
 
@@ -33,16 +34,17 @@ function ChapterCard({ chapter, isActive, focusKey, onEnterPress, onFocus }: Cha
       style={{ width: '22vh' }}
     >
       <div
-        className={`relative w-full overflow-hidden ${cardRoundness} border-2 transition-all duration-300 ${focused ? 'scale-100 border-white' : 'scale-95 border-transparent'}`}
+        className={`relative w-full overflow-hidden ${cardRoundness} transition-all duration-300 ${focused ? 'scale-100' : 'scale-95'}`}
         style={{ aspectRatio: '16/9' }}
       >
         <Image
           url={chapter.thumbnailSrc || undefined}
           width="100%"
           height="100%"
-          className={`h-full w-full ${cardRoundness}`}
+          className="h-full w-full rounded-[inherit]"
           aspectRatio="16/9"
         />
+        <CardOutline focused={focused} />
       </div>
       <div className="flex scale-95 flex-col pt-1 overflow-hidden min-h-0">
         <span className="truncate text-[1.5vh] leading-tight text-white">{chapter.title}</span>

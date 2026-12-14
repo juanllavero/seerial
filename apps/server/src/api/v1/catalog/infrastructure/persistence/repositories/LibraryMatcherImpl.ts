@@ -23,6 +23,7 @@ const INDEX_TTL_MS = 60_000;
 interface IndexedSong {
   id: string;
   libraryId: string;
+  albumId: string;
   duration: number;
 }
 
@@ -114,16 +115,16 @@ export class LibraryMatcherImpl implements LibraryMatcherPort {
     });
     for (const song of songs) {
       const libraryId = song.albumId ? albumLibrary.get(song.albumId) : undefined;
-      if (!libraryId) continue;
+      if (!song.albumId || !libraryId) continue;
       index.songLibrary.set(song.id, libraryId);
       const names = song.artists?.length
         ? song.artists
-        : (albumArtists.get(song.albumId ?? '') ?? []);
+        : (albumArtists.get(song.albumId) ?? []);
       for (const name of names) {
         const key = `${titleKey(song.title)}|${artistKey(name)}`;
         index.songs.set(key, [
           ...(index.songs.get(key) ?? []),
-          { id: song.id, libraryId, duration: song.duration || 0 },
+          { id: song.id, libraryId, albumId: song.albumId, duration: song.duration || 0 },
         ]);
       }
     }
@@ -162,6 +163,20 @@ export class LibraryMatcherImpl implements LibraryMatcherPort {
       }
       return { ...track, libraryMatch: null };
     });
+  }
+
+  async findAlbumSongs(song: { title: string; artists?: string[]; duration?: number }) {
+    const index = await this.getIndex();
+    const title = titleKey(song.title);
+    const difference = (candidate: IndexedSong) =>
+      Math.abs(candidate.duration - (song.duration || 0));
+
+    const candidates = (song.artists ?? []).flatMap(
+      (artist) => index.songs.get(`${title}|${artistKey(artist)}`) ?? [],
+    );
+    return [...new Map(candidates.map((candidate) => [candidate.id, candidate])).values()]
+      .sort((a, b) => difference(a) - difference(b))
+      .map(({ id, albumId }) => ({ songId: id, albumId }));
   }
 
   async matchAlbums<T extends CatalogAlbum>(

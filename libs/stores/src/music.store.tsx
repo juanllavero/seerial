@@ -50,6 +50,12 @@ function pickShuffledSong(
   return { song, playedIds: nextPlayedIds };
 }
 
+/** The song that follows, with the shuffle cycle it leaves. */
+export interface NextSong {
+  song: Song;
+  shufflePlayedIds: string[];
+}
+
 interface MusicState {
   currentSong: Song | null;
   album: Album | null;
@@ -113,6 +119,10 @@ interface MusicState {
   handleChangeRepeatState: (e: React.MouseEvent) => void;
   handlePrevious: () => void;
   handleNext: () => void;
+  /** What `handleNext` would play (random on each call when shuffling), null at the end. */
+  peekNext: () => NextSong | null;
+  /** For a player that already went on to the next song by itself (gapless): nothing to load. */
+  advanceTo: (next: NextSong) => void;
   /** Manual "next": shuffle-aware, and a no-op at the end of the queue unless shuffling. */
   skipToNext: () => void;
   handleSongSelect: (index: number) => void;
@@ -300,15 +310,8 @@ const useMusicStore = createWithEqualityFn<MusicState>((set, get) => ({
     seekTo(0);
   },
 
-  handleNext: () => {
-    const {
-      currentSong,
-      songQueue,
-      repeateMode,
-      isShuffling,
-      shufflePlayedIds,
-      selectSong,
-    } = get();
+  peekNext: () => {
+    const { currentSong, songQueue, repeateMode, isShuffling, shufflePlayedIds } = get();
 
     if (isShuffling && songQueue.length > 1) {
       const next = pickShuffledSong(
@@ -317,25 +320,42 @@ const useMusicStore = createWithEqualityFn<MusicState>((set, get) => ({
         shufflePlayedIds,
         repeateMode === RepeateMode.REPEAT_ALL,
       );
-
-      if (next) {
-        set({ shufflePlayedIds: next.playedIds });
-        selectSong(next.song);
-      } else {
-        get().resetPlayerState();
-      }
-      return;
+      return next && { song: next.song, shufflePlayedIds: next.playedIds };
     }
 
     const currentIndex = songQueue.findIndex((song) => song.id === currentSong?.id);
-    if (currentIndex < songQueue.length - 1) {
-      selectSong(songQueue[currentIndex + 1]);
-    } else if (repeateMode === RepeateMode.REPEAT_ALL) {
-      selectSong(songQueue[0]);
-    } else {
-      get().resetPlayerState();
-    }
+    const song =
+      currentIndex < songQueue.length - 1
+        ? songQueue[currentIndex + 1]
+        : repeateMode === RepeateMode.REPEAT_ALL
+          ? songQueue[0]
+          : undefined;
+    return song ? { song, shufflePlayedIds } : null;
   },
+
+  handleNext: () => {
+    const { peekNext, selectSong, resetPlayerState } = get();
+    const next = peekNext();
+
+    if (!next) {
+      resetPlayerState();
+      return;
+    }
+
+    set({ shufflePlayedIds: next.shufflePlayedIds });
+    selectSong(next.song);
+  },
+
+  advanceTo: ({ song, shufflePlayedIds }) =>
+    set((state) => ({
+      currentSong: song,
+      shufflePlayedIds,
+      progress: 0,
+      duration: song.duration ?? 0,
+      currentTime: 0,
+      isLoading: false,
+      playbackVersion: state.playbackVersion + 1,
+    })),
 
   skipToNext: () => {
     const { currentSong, songQueue, isShuffling, shufflePlayedIds, selectSong } = get();

@@ -381,6 +381,9 @@ interface SignedStreamUrlRequest {
     localId?: string
     /** Music collection the file is an extra of (lets the server authorize a non-library file) */
     collectionId?: string
+    /** Album or playlist whose songs the file is a video of, in the same way */
+    albumId?: string
+    playlistId?: string
     start?: number
     audio?: number
     expiresIn?: string
@@ -403,7 +406,12 @@ export async function getSignedVideoStreamUrlPassthrough(
  * tracks), for players that load it on their own. Empty when the file is no longer there.
  */
 export async function getSignedExternalSubtitleUrl(request: {
-    videoId: string
+    videoId?: string
+    /** Extra video: its file, with its `collectionId`, `albumId` or `playlistId` */
+    filePath?: string
+    collectionId?: string
+    albumId?: string
+    playlistId?: string
     file: string
     expiresIn?: string
 }): Promise<string> {

@@ -152,6 +152,19 @@ function MusicPlayerControlsContent({
     showTranslation,
   } = lyricsUi;
 
+  // The options menu is centred on its button, moved left when it would not fit on screen
+  const [lyricsMenuShift, setLyricsMenuShift] = useState(0);
+  const lyricsMenuRef = useCallback((menu: HTMLDivElement | null) => {
+    const anchor = menu?.parentElement?.getBoundingClientRect();
+    if (!menu || !anchor) {
+      return;
+    }
+
+    const screenMargin = window.innerHeight * 0.02;
+    const centeredRightEdge = anchor.left + anchor.width / 2 + menu.offsetWidth / 2;
+    setLyricsMenuShift(Math.min(0, window.innerWidth - screenMargin - centeredRightEdge));
+  }, []);
+
   return (
     <div
       className={`pointer-events-none absolute inset-x-0 bottom-[3.5vh] z-30 flex justify-center px-[4vh] transition-opacity duration-300 linear ${
@@ -159,7 +172,7 @@ function MusicPlayerControlsContent({
       }`}
     >
       <div className="pointer-events-auto w-full max-w-[160dvh]">
-        <div className="flex w-[160dvh] justify-between pb-4">
+        <div className="flex w-full justify-between pb-4">
           {!!isLoading && (
             <div className="mb-[2vh] flex h-[7dvh] justify-center">
               <Loading />
@@ -260,6 +273,8 @@ function MusicPlayerControlsContent({
                     {isLyricsOptionsOpen && (
                       <m.div
                         key="lyrics-options-menu"
+                        ref={lyricsMenuRef}
+                        style={{ marginLeft: lyricsMenuShift }}
                         initial={{ opacity: 0, y: 16 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: 16 }}

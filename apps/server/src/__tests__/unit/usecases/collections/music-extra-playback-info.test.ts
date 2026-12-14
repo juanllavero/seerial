@@ -1,7 +1,7 @@
 import { GetMusicExtraPlaybackInfoUseCase } from '@/api/v1/collections/application/usecases/GetMusicExtraPlaybackInfoUseCase';
 
 jest.mock('@/api/v1/shared/infrastructure/services/MediaDetailsService', () => ({
-  findMusicExtras: jest.fn(async () => [
+  findExtrasOf: jest.fn(async () => [
     { title: 'Vivarium', src: 'vivarium.mkv', type: 'lyrics' },
     { title: 'Show', src: 'show.mkv', type: 'live' },
   ]),
@@ -13,7 +13,12 @@ jest.mock('@/api/v1/shared/infrastructure/adapters/ffmpeg/mediaInfo', () => ({
 function buildUseCase(subsMode?: string) {
   const findCollection = { execute: jest.fn(async () => ({ albums: [{ libraryId: 'music' }] })) };
   const getLibrary = { execute: jest.fn(async () => ({ subsMode })) };
-  return new GetMusicExtraPlaybackInfoUseCase(findCollection as never, getLibrary as never);
+  return new GetMusicExtraPlaybackInfoUseCase(
+    findCollection as never,
+    getLibrary as never,
+    { execute: jest.fn() } as never,
+    { execute: jest.fn() } as never,
+  );
 }
 
 describe('GetMusicExtraPlaybackInfoUseCase', () => {
@@ -22,12 +27,12 @@ describe('GetMusicExtraPlaybackInfoUseCase', () => {
     ['vivarium.mkv', 'manualSubs', 'manualSubs'],
     ['show.mkv', undefined, 'autoSubs'],
   ])('chooses how %s shows subtitles with a library in %s', async (file, mode, expected) => {
-    const info = await buildUseCase(mode).execute('collection-1', file);
+    const info = await buildUseCase(mode).execute({ collectionId: 'collection-1' }, file);
 
     expect(info.playBackConfig?.subsMode).toBe(expected);
   });
 
   it('does not read a file that is not an extra of the collection', async () => {
-    await expect(buildUseCase().execute('collection-1', 'secret.mkv')).rejects.toThrow();
+    await expect(buildUseCase().execute({ collectionId: 'collection-1' }, 'secret.mkv')).rejects.toThrow();
   });
 });

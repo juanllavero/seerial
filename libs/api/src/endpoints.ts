@@ -146,6 +146,9 @@ export const API = {
         removeSong: (id: string, songId: string) => `/playlists/${id}/songs/${songId}`,
         reorderSongs: (id: string) => `/playlists/${id}/order`,
         reorder: '/playlists/order',
+        musicExtras: (id: string) => `/playlists/${id}/music-extras`,
+        musicExtraPlaybackInfo: (id: string) => `/playlists/${id}/music-extras/playback-info`,
+        musicVideos: (id: string) => `/playlists/${id}/music-videos`,
     },
     updates: {
         /** Server self-update state (admins) */
@@ -219,6 +222,8 @@ export const API = {
         update: (id: string) => `/albums/${id}`,
         delete: (id: string) => `/albums/${id}`,
         metadata: (id: string) => `/albums/${id}/metadata`,
+        musicExtraPlaybackInfo: (id: string) => `/albums/${id}/music-extras/playback-info`,
+        musicVideos: (id: string) => `/albums/${id}/music-videos`,
     },
     watchLists: {
         updateWatchState: '/watch-lists/watch-state',
