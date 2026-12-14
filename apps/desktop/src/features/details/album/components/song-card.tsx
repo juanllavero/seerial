@@ -105,7 +105,8 @@ function SongCard({
       }
     >
       <FlexBox gap={1.5} justify="space-between" align="center" padding="0 1.5rem" width={'100%'}>
-        <FlexBox gap={1.5} align="center" items="center" justify="center" className="relative">
+        {/* Takes what the duration leaves, so a long title is cut instead of pushing it out */}
+        <FlexBox gap={1.5} align="center" items="center" className="relative min-w-0 flex-1">
           <FlexBox justify="center" items="center" width={'1dvh'} className="shrink-0">
             {isCurrentSong ? (
               <AnimatedSoundBars
@@ -139,7 +140,7 @@ function SongCard({
           </FlexBox>
           {hasMusicVideo && <Tv size="1.8dvh" className="shrink-0 opacity-70" />}
         </FlexBox>
-        <FlexBox gap={1.5} align="center" items="center">
+        <FlexBox gap={1.5} align="center" items="center" className="shrink-0">
           {isReordering && (
             <FlexBox gap={0.5} align="center" items="center">
               <ChevronUp size="2.5dvh" className={canMoveUp ? '' : 'opacity-25'} />
