@@ -695,6 +695,7 @@ function TitleScene() {
                 // One per title: another one must not inherit what the last one was doing
                 <DetailsBackgroundPlayback
                   key={item.id}
+                  active={mode === 'details'}
                   audioLocalIds={playbackIds}
                   videoLocalIds={playbackIds}
                   wideVideoScreenFraction={isSeries ? undefined : 2.5 / 3}

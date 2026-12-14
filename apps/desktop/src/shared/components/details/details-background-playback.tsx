@@ -2,8 +2,27 @@ import { getSignedVideoStreamUrlPassthrough } from '@seerial/api';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import DetailsBackgroundAudioPlayer from '@/shared/components/details/details-background-audio-player';
 import DetailsBackgroundVideoPlayer from '@/shared/components/details/details-background-video-player';
+import { HOME_TRANSITION } from '@/shared/transitions/home-to-details';
 
 type PlaybackMode = 'none' | 'audio' | 'video';
+
+/** The theme music waits for the page to be in place: starting mpv while it moves makes it stutter. */
+const MUSIC_START_DELAY_MS = HOME_TRANSITION.totalMs;
+/** A theme video starts later still, once the page has been seen. */
+const VIDEO_START_DELAY_MS = MUSIC_START_DELAY_MS + 2000;
+
+/** True once `active` has lasted `ms`, and from then on. */
+function useStartDelay(ms: number, active: boolean): boolean {
+  const [isDue, setIsDue] = useState(false);
+
+  useEffect(() => {
+    if (!active || isDue) return;
+    const timer = window.setTimeout(() => setIsDue(true), ms);
+    return () => window.clearTimeout(timer);
+  }, [ms, active, isDue]);
+
+  return isDue;
+}
 
 function normalizeLocalIds(localIds: Array<string | null | undefined>): string[] {
   return Array.from(new Set(localIds.filter((value): value is string => Boolean(value))));
@@ -29,6 +48,8 @@ async function findThemeVideoIndex(localIds: string[]): Promise<number> {
 interface DetailsBackgroundPlaybackProps {
   audioLocalIds: Array<string | null | undefined>;
   videoLocalIds: Array<string | null | undefined>;
+  /** The page is staying: nothing starts while it is being left. */
+  active: boolean;
   onVideoVisibilityChange?: (isVisible: boolean) => void;
   /** Part of the screen width a wide theme video takes. */
   wideVideoScreenFraction?: number;
@@ -37,9 +58,13 @@ interface DetailsBackgroundPlaybackProps {
 function DetailsBackgroundPlayback({
   audioLocalIds,
   videoLocalIds,
+  active,
   onVideoVisibilityChange,
   wideVideoScreenFraction,
 }: DetailsBackgroundPlaybackProps) {
+  const canStartMusic = useStartDelay(MUSIC_START_DELAY_MS, active);
+  const canStartVideo = useStartDelay(VIDEO_START_DELAY_MS, active);
+
   const audioCandidates = useMemo(() => normalizeLocalIds(audioLocalIds), [audioLocalIds]);
   const videoCandidates = useMemo(() => normalizeLocalIds(videoLocalIds), [videoLocalIds]);
 
@@ -138,7 +163,7 @@ function DetailsBackgroundPlayback({
   const activeAudioLocalId = audioCandidates[audioIndex];
   const activeVideoLocalId = videoCandidates[videoIndex];
 
-  if (mode === 'video' && activeVideoLocalId) {
+  if (mode === 'video' && activeVideoLocalId && canStartVideo) {
     return (
       <DetailsBackgroundVideoPlayer
         localId={activeVideoLocalId}
@@ -150,7 +175,7 @@ function DetailsBackgroundPlayback({
     );
   }
 
-  if (mode === 'audio' && activeAudioLocalId) {
+  if (mode === 'audio' && activeAudioLocalId && canStartMusic) {
     return (
       <DetailsBackgroundAudioPlayer
         localId={activeAudioLocalId}
