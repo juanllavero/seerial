@@ -12,6 +12,8 @@ interface NavigationScrollViewProps {
   style?: React.CSSProperties;
   scrollMode?: ScrollMode;
   focusedElementId?: string;
+  /** Child that gets the focus every time it enters the list, instead of the last focused one. */
+  preferredChildFocusKey?: string;
   isRestoringFocus?: boolean;
   isFocusBoundary?: boolean;
   focusBoundaryDirections?: ('left' | 'right' | 'up' | 'down')[];
@@ -25,6 +27,7 @@ const NavigationScrollView = ({
   style,
   scrollMode = 'start',
   focusedElementId,
+  preferredChildFocusKey,
   isRestoringFocus = true,
   isFocusBoundary = false,
   focusBoundaryDirections,
@@ -32,7 +35,8 @@ const NavigationScrollView = ({
   const { ref, focusKey } = useFocusable({
     trackChildren: true,
     focusKey: customFocusKey,
-    saveLastFocusedChild: true,
+    saveLastFocusedChild: !preferredChildFocusKey,
+    preferredChildFocusKey,
     isFocusBoundary,
     focusBoundaryDirections,
   });

@@ -38,6 +38,7 @@ function SeasonSelector({ seasons, selectedSeasonId, onSelectSeason }: SeasonSel
           direction="horizontal"
           scrollMode="center"
           focusedElementId={focusedSeasonId ?? selectedSeasonId}
+          preferredChildFocusKey={selectedSeasonId}
           isRestoringFocus={false}
         >
           {sortedSeasons.map((season) => (
@@ -47,6 +48,7 @@ function SeasonSelector({ seasons, selectedSeasonId, onSelectSeason }: SeasonSel
               customKey={season.id}
               text={getSeasonDisplayName(season, t)}
               selected={selectedSeasonId === season.id}
+              selectedBackgroundColor="rgb(255 255 255 / 0.15)"
               className={`shrink-0 ${selectedSeasonId === season.id ? 'color-app-color' : ''}`}
               // The last thing on the screen: going down from here opens the related content
               onArrowPress={(direction) => {

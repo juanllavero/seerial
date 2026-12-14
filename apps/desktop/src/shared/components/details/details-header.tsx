@@ -24,6 +24,8 @@ function DetailsHeader({ details, subtitle, logoHeight }: DetailsHeaderProps) {
   // a logo shows it in both, and only changes its size
   const homeShowsTitle = !!scene && !scene.homeShowsLogo;
   const titleClassName = `leading-none ${hasSubtitle ? '' : 'mb-5'}`;
+  // A compact logo with a subtitle gives it its line, so both take what the logo alone does
+  const isCompactWithSubtitle = !!logoHeight && hasSubtitle;
 
   return (
     <>
@@ -44,12 +46,14 @@ function DetailsHeader({ details, subtitle, logoHeight }: DetailsHeaderProps) {
       {hasLogo ? (
         <TransitionReveal fullWidth open={!(homeShowsTitle && isHome)}>
           <AlignedImage
-            className={
+            className={`transition-[margin] duration-500 ${
               logoHeight
-                ? 'shrink-0 mb-[calc(1.5dvh+0.75rem)] transition-[margin] duration-500'
-                : 'my-3 transition-[margin] duration-500'
-            }
-            height={logoHeight}
+                ? isCompactWithSubtitle
+                  ? 'shrink-0'
+                  : 'shrink-0 mb-[calc(1.5dvh+0.75rem)]'
+                : 'my-3'
+            }`}
+            height={isCompactWithSubtitle ? `calc(${logoHeight} - 4.5dvh)` : logoHeight}
             imageUrl={details?.logoSrc ?? ''}
           />
         </TransitionReveal>
