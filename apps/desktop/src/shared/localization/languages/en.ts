@@ -391,6 +391,7 @@ export const en = {
     duration: 'Duration',
     collections: 'Collections',
     albums: 'Albums',
+    liveAlbums: 'Live albums',
     tracks: 'Tracks',
     singles: 'Singles',
     extras: 'Extras',

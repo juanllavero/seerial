@@ -1,5 +1,5 @@
 import { useCatalogArtist } from '@seerial/api';
-import type { CatalogAlbum } from '@seerial/domain';
+import { type CatalogAlbum, splitLiveAlbums } from '@seerial/domain';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useMemo } from 'react';
@@ -64,6 +64,7 @@ export default function CatalogArtistScreen() {
   if (error || !artist) return <ErrorState message={error} onRetry={() => void refetch()} />;
 
   const libraryArtistId = artist.libraryMatch?.artistId;
+  const { albums, liveAlbums } = splitLiveAlbums(artist.albums);
 
   return (
     <>
@@ -111,7 +112,8 @@ export default function CatalogArtistScreen() {
             </View>
           )}
 
-          <AlbumShelf title="Álbumes" albums={artist.albums} />
+          <AlbumShelf title="Álbumes" albums={albums} />
+          <AlbumShelf title="Álbumes en directo" albums={liveAlbums} />
           <AlbumShelf title="Sencillos y EP" albums={artist.singles} />
 
           {artist.related.length > 0 && (

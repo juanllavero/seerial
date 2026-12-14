@@ -1,4 +1,5 @@
 import { useCatalogSearch, useMusicArtist } from '@seerial/api';
+import { type MusicAlbumSummary, splitLiveAlbums } from '@seerial/domain';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -16,11 +17,37 @@ import { colors } from '@/shared/theme/colors';
 
 const TOP_SONGS = 5;
 
+function AlbumShelf({ title, albums }: { title: string; albums: MusicAlbumSummary[] }) {
+  const { openAlbum } = useMediaLinks();
+  if (albums.length === 0) return null;
+  return (
+    <View style={styles.section}>
+      <Text style={styles.sectionTitle}>{title}</Text>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.shelf}
+      >
+        {albums.map((album) => (
+          <MediaCard
+            key={album.id}
+            title={album.title}
+            subtitle={album.year}
+            imageSrc={album.coverSrc}
+            width={160}
+            onPress={() => openAlbum(album.id)}
+          />
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
 export default function ArtistScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: artist, isLoading, error, refetch } = useMusicArtist(id);
   const currentId = usePlayerStore((state) => state.queue[state.index]?.id);
-  const { openAlbum, openCatalogArtist } = useMediaLinks();
+  const { openCatalogArtist } = useMediaLinks();
   const showActions = useTrackActions();
   // The same artist in the public catalog, for the rest of the discography
   const { data: catalogResults } = useCatalogSearch(artist?.name ?? '');
@@ -31,6 +58,7 @@ export default function ArtistScreen() {
   if (isLoading) return <LoadingState />;
   if (error || !artist) return <ErrorState message={error} onRetry={() => void refetch()} />;
 
+  const { albums, liveAlbums } = splitLiveAlbums(artist.albums);
   const topSongs = artist.tracks.slice(0, TOP_SONGS);
   const context = {
     type: 'artist' as const,
@@ -88,27 +116,8 @@ export default function ArtistScreen() {
             </View>
           )}
 
-          {artist.albums.length > 0 && (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Álbumes</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.shelf}
-              >
-                {artist.albums.map((album) => (
-                  <MediaCard
-                    key={album.id}
-                    title={album.title}
-                    subtitle={album.year}
-                    imageSrc={album.coverSrc}
-                    width={160}
-                    onPress={() => openAlbum(album.id)}
-                  />
-                ))}
-              </ScrollView>
-            </View>
-          )}
+          <AlbumShelf title="Álbumes" albums={albums} />
+          <AlbumShelf title="Álbumes en directo" albums={liveAlbums} />
         </ScrollView>
       </ArtworkBackground>
     </>

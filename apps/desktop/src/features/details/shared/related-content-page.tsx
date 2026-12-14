@@ -14,6 +14,7 @@ import {
   type LibraryType,
   LibraryTypes,
   type PlayList,
+  splitLiveAlbums,
 } from '@seerial/domain';
 import { useMusicStore } from '@seerial/stores';
 import type { TFunction } from 'i18next';
@@ -58,7 +59,7 @@ interface ExtraSection {
   items: { extra: MusicExtra; index: number; subtitle?: string }[];
 }
 
-type ContentSectionKey = 'movies' | 'shows' | 'albums';
+type ContentSectionKey = 'movies' | 'shows' | 'albums' | 'liveAlbums';
 
 interface ContentSection {
   key: ContentSectionKey;
@@ -79,6 +80,7 @@ function getSectionTitle(
       movies: t('movies'),
       shows: t('shows'),
       albums: t('albums'),
+      liveAlbums: t('liveAlbums'),
     };
     return titleMap[key];
   }
@@ -87,6 +89,7 @@ function getSectionTitle(
     movies: t('moreMoviesInCollection'),
     shows: t('moreShowsInCollection'),
     albums: t('moreAlbumsInCollection'),
+    liveAlbums: t('liveAlbums'),
   };
   return moreTitleMap[key];
 }
@@ -216,6 +219,8 @@ export function useRelatedContentData({
   const sections = useMemo<ContentSection[]>(() => {
     if (!collectionContent) return [];
 
+    const { albums, liveAlbums } = splitLiveAlbums(collectionContent.albums);
+
     const allSections: ContentSection[] = [
       {
         key: 'movies',
@@ -248,7 +253,15 @@ export function useRelatedContentData({
           currentItemType === 'album' || currentItemTypeFromLibrary === 'album',
           t,
         ),
-        items: collectionContent.albums,
+        items: albums,
+        itemType: 'album',
+        aspectRatio: '1',
+        libraryType: LibraryTypes.MUSIC,
+      },
+      {
+        key: 'liveAlbums',
+        title: t('liveAlbums'),
+        items: liveAlbums,
         itemType: 'album',
         aspectRatio: '1',
         libraryType: LibraryTypes.MUSIC,

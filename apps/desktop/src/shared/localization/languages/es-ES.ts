@@ -396,6 +396,7 @@ export const es = {
     duration: 'Duración',
     collections: 'Colecciones',
     albums: 'Álbumes',
+    liveAlbums: 'Álbumes en directo',
     tracks: 'Pistas',
     singles: 'Sencillos',
     extras: 'Extras',
