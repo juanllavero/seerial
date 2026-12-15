@@ -12,6 +12,7 @@ import { isDownloadsPath } from '@/features/downloads/scope';
 import { useHomeSelection } from '@/features/scene/home-selection';
 import { SettingsPanel } from '@/features/settings';
 import { NavigationButton, NavigationContainer } from '@/shared/components/navigation';
+import { useKeyboardShortcut } from '@/shared/hooks/use-keyboard-shortcut';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
 import LibrariesList, { type TopBarSubmenuItem } from './libraries-list';
 
@@ -213,6 +214,19 @@ function TopBar() {
     setFocus(useHomeSelection.getState().element?.id ?? 'home');
     return false;
   }, [pathname]);
+
+  // Back closes the submenu first: otherwise it reaches the page behind (on the home, the dialog to
+  // leave the app) and the submenu stays open over the focus
+  useKeyboardShortcut({
+    key: ['Escape', 'Backspace'],
+    enabled: showLibraries,
+    capture: true,
+    onKeyDown: (event: KeyboardEvent) => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      hideLibraries();
+    },
+  });
 
   const handleContainerBlur = useCallback(() => {
     isInsideTopBarRef.current = false;

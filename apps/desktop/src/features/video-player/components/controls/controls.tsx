@@ -221,7 +221,9 @@ function Controls({
           />
         )}
         {showFullControls && (
-          <FlexBox align="center" justify="end" gap={0.5} className="ml-auto">
+          // `margin` and not `ml-auto`: FlexBox writes its own margin inline, which wins over the class.
+          // Without the queue buttons this is the only child, and it must stay on the right
+          <FlexBox align="center" justify="end" gap={0.5} margin="0 0 0 auto">
             <TracksSelectors
               trackSelection={trackSelection}
               onPanelChange={handleTracksPanelInternalChange}
