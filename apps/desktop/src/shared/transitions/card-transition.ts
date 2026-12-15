@@ -261,6 +261,7 @@ export function openFromCard(
       Number.parseFloat(getComputedStyle(image.parentElement ?? image).borderTopLeftRadius) || 0,
   };
   origins.set(origin.itemKey, origin);
+  lastCardWidth = origin.box.width;
 
   start({ phase: 'opening', origin, returnFrom: null, coverHidden: kind === 'cover' });
 
@@ -273,6 +274,14 @@ export function openFromCard(
   };
   if (kind === 'cover') openPage();
   else setTimeout(openPage, CARD_TRANSITION.openPageAtMs);
+}
+
+/** Width of the last card that opened a page: what a cover is compared with to scale its corners. */
+let lastCardWidth = 0;
+
+/** How many times wider than the cards a cover of `coverWidth` px is. 1 while no card is known. */
+export function coverScaleOverCard(coverWidth: number): number {
+  return lastCardWidth > 0 ? Math.max(1, coverWidth / lastCardWidth) : 1;
 }
 
 /** The page was opened from somewhere else (the home): going back from it is not a card's business. */

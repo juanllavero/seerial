@@ -10,7 +10,12 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import MenuRow from '@/shared/components/menus/menu-row';
+import MenuRow, {
+  MENU_BACKDROP_CLASS,
+  MENU_LIST_CLASS,
+  MENU_PANEL_CLASS,
+  MenuHeader,
+} from '@/shared/components/menus/menu-row';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
 import {
@@ -218,7 +223,7 @@ function DetailsOptionsMenu({
     // biome-ignore lint/a11y/noStaticElementInteractions: the backdrop closes the menu on click
     // biome-ignore lint/a11y/useKeyWithClickEvents: the keyboard closes it with the back keys
     <div
-      className="fixed inset-0 z-60 flex items-center justify-center bg-black/60"
+      className={`${MENU_BACKDROP_CLASS} z-60 flex items-center justify-center`}
       onClick={(event) => {
         if (event.target === event.currentTarget) close();
       }}
@@ -226,12 +231,10 @@ function DetailsOptionsMenu({
       <FocusContext.Provider value={focusKey}>
         <div
           ref={ref as React.Ref<HTMLDivElement>}
-          className="flex max-h-[76dvh] w-[min(68dvh,90vw)] flex-col overflow-hidden rounded-[2.4dvh] border border-white/15 bg-neutral-950 shadow-2xl"
+          className={`${MENU_PANEL_CLASS} max-h-[76dvh] w-[min(68dvh,90vw)]`}
         >
-          <div className="truncate border-white/10 border-b px-[2.6dvh] py-[1.8dvh] font-semibold text-[2.6dvh] text-white">
-            {heading}
-          </div>
-          <div className="min-h-0 overflow-y-auto scroll-py-[1.2dvh] p-[1.2dvh]">
+          <MenuHeader title={heading} />
+          <div className={MENU_LIST_CLASS}>
             {rows.map((row, index) => (
               <MenuRow
                 key={`${view}-${row.label}-${row.detail}`}

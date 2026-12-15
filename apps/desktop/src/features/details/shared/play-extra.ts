@@ -10,6 +10,8 @@ interface PlayableExtra {
   subtitle?: string;
   year?: number;
   src: string;
+  /** Of a movie's video: the audio and subtitles picked in the movie are the ones to play */
+  videoId?: string;
   /** Seconds of the file: only that part is played */
   start?: number;
   end?: number;
@@ -28,6 +30,7 @@ export function getExtraPlayerPath(
   });
   if (options.live) params.set('live', '1');
   if (extra.subtitle) params.set('subtitle', extra.subtitle);
+  if (extra.videoId) params.set('videoId', extra.videoId);
   if (extra.start !== undefined && extra.end !== undefined) {
     params.set('start', String(extra.start));
     params.set('end', String(extra.end));

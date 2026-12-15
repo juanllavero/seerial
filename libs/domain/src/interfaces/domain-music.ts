@@ -215,6 +215,8 @@ export interface LiveVersion {
   extraType?: string;
   /** Subtitle of the extra it comes from (second part of its file name) */
   extraSubtitle?: string;
+  /** Id of the video, when it is a movie's: the audio and subtitles picked there are used */
+  videoId?: string;
   /** The video has a Dolby Atmos audio track */
   hasDolbyAtmos?: boolean;
   /** Seconds. Without them it is the whole video */

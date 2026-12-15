@@ -93,7 +93,7 @@ function SettingRow({
       // biome-ignore lint/a11y/noStaticElementInteractions: the keyboard uses the arrow keys
       // biome-ignore lint/a11y/useKeyWithClickEvents: the keyboard uses the arrow keys
       <div
-        className="rounded-full p-[0.4dvh] hover:bg-black/15"
+        className="rounded-full p-[0.4dvh] hover:bg-white/15"
         onClick={() => onArrowPress(direction)}
       >
         <Icon className="size-[2.2dvh]!" />
@@ -103,7 +103,7 @@ function SettingRow({
 
   return (
     <NavigationButton
-      variant="ghost"
+      menu
       customKey={focusKey}
       disabled={disabled}
       className={`${MENU_ROW_CLASS} disabled:opacity-40`}
@@ -132,7 +132,7 @@ function SettingRow({
 
 function SectionTitle({ children }: { children: string }) {
   return (
-    <div className="px-[1.8dvh] pt-[1.6dvh] pb-[0.8dvh] font-bold text-[1.4dvh] text-app-color uppercase tracking-widest">
+    <div className="px-[1.8dvh] pt-[1.6dvh] pb-[0.8dvh] font-semibold text-[1.3dvh] text-white/45 uppercase tracking-[0.18em]">
       {children}
     </div>
   );

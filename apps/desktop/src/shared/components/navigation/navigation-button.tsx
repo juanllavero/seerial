@@ -27,10 +27,11 @@ interface FocusableButtonProps {
   variant?: 'primary' | 'secondary' | 'ghost';
   hideText?: boolean;
   animateText?: boolean;
-  /** Second line under `text`. With it (or `trailing`) the button is a wide two-line row. */
-  detail?: string;
-  /** Content at the right end of a two-line row */
-  trailing?: React.ReactNode | ((focused: boolean) => React.ReactNode);
+  /**
+   * A row of a menu: soft translucent focus instead of the white pill, and the content
+   * (`children`) lays itself out. The size and shape come from `className`.
+   */
+  menu?: boolean;
 }
 
 function getTextColor(focused: boolean, selected: boolean): string {
@@ -93,8 +94,7 @@ function FocusableButton({
   variant = 'primary',
   hideText = false,
   animateText = false,
-  detail,
-  trailing,
+  menu = false,
 }: FocusableButtonProps) {
   const { ref, focused } = useFocusable({
     // With a long press, Enter is handled on release (see useLongPressEnter)
@@ -130,36 +130,26 @@ function FocusableButton({
   const shouldAnimate = animateText && hideText;
   const showText = !hideText || focused;
 
-  if (detail || trailing) {
+  if (menu) {
     return (
       <Button
         ref={ref}
         size={null}
+        variant={null}
         title={title}
         data-focus-key={customKey}
-        className={`${className ?? ''} w-full justify-between gap-6 rounded-2xl px-6 py-3 text-left hover:text-black`}
-        style={{ color: textColor, backgroundColor }}
+        data-focused={focused || undefined}
+        className={`${className ?? ''} hover:bg-white/8`}
+        style={{
+          color: 'white',
+          backgroundColor: focused ? 'rgba(255, 255, 255, 0.16)' : undefined,
+          boxShadow: focused ? 'inset 0 0 0 1px rgba(255, 255, 255, 0.28)' : undefined,
+          transition: 'background-color 150ms ease, box-shadow 150ms ease',
+        }}
         disabled={disabled}
         onClick={onClick}
       >
-        <span className="flex min-w-0 flex-col items-start gap-1">
-          <Tertiary style={{ color: textColor }} className="max-w-full truncate">
-            {text}
-          </Tertiary>
-          {detail && (
-            <span
-              className="max-w-full truncate text-[1.8vh]"
-              style={{ color: textColor, opacity: 0.65 }}
-            >
-              {detail}
-            </span>
-          )}
-        </span>
-        {trailing && (
-          <span className="flex shrink-0 items-center" style={{ color: textColor }}>
-            {typeof trailing === 'function' ? trailing(focused) : trailing}
-          </span>
-        )}
+        {children}
       </Button>
     );
   }

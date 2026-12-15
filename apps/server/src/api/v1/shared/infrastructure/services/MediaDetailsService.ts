@@ -494,6 +494,7 @@ async function findLiveSources(album: {
           videos.map(
             async (video): Promise<LiveSource> => ({
               src: video.fileSrc,
+              videoId: video.id,
               title: videos.length > 1 ? `${movie.name} - ${video.title}` : movie.name,
               year: Number(movie.year) || undefined,
               wholeFileMatches: false,
@@ -550,6 +551,7 @@ function toLiveVersions(
       src: source.src,
       extraType: source.extraType,
       extraSubtitle: source.extraSubtitle,
+      videoId: source.videoId,
       hasDolbyAtmos: source.hasDolbyAtmos,
       start: chapter && round(chapter.start),
       end: chapter && round(chapter.end),

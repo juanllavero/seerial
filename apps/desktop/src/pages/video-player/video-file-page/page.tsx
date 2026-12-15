@@ -1,4 +1,8 @@
-import { getSignedVideoStreamUrlPassthrough, useGetMusicExtraPlaybackInfo } from '@seerial/api';
+import {
+  getSignedVideoStreamUrlPassthrough,
+  useGetMusicExtraPlaybackInfo,
+  useGetVideo,
+} from '@seerial/api';
 import type { PlayBackInfo, Video } from '@seerial/domain';
 import { useServerStore } from '@seerial/stores';
 import { memo, useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
@@ -80,6 +84,8 @@ function VideoPlayerFilePage() {
   const playlistId = searchParams.get('playlistId') ?? undefined;
   const title = searchParams.get('title') ?? filePath.split(/[\\/]/).pop() ?? '';
   const subtitle = searchParams.get('subtitle') ?? undefined;
+  // Set when the file is the video of a movie: its audio and subtitle choice is the one to play
+  const movieVideoId = searchParams.get('videoId') ?? undefined;
   const year = searchParams.get('year') ?? undefined;
   // A chapter of a longer video (a concert): only that part plays, as if it were the whole video
   const start = Number(searchParams.get('start'));
@@ -103,10 +109,17 @@ function VideoPlayerFilePage() {
     filePath,
     { enabled: !!(collectionId || albumId || playlistId) && !!filePath && !!serverUrl },
   );
+  const { data: movieVideo, isError: movieVideoFailed } = useGetVideo<Video>(movieVideoId ?? '', {
+    enabled: !!movieVideoId && serverUrl !== '',
+  });
+  // The default tracks are decided once: the choice of the movie has to be known by then
+  const isMovieChoiceKnown = !movieVideoId || !!movieVideo || movieVideoFailed;
   const video = {
     ...buildMinimalVideo(filePath, title),
     audioTracks: playBackInfo?.mediaInfoData?.audioTracks,
     subtitleTracks: playBackInfo?.mediaInfoData?.subtitleTracks,
+    selectedAudioTrack: movieVideo?.selectedAudioTrack,
+    selectedSubtitleTrack: movieVideo?.selectedSubtitleTrack,
   };
 
   const [playerViewState, dispatchPlayerViewState] = useReducer(
@@ -122,12 +135,14 @@ function VideoPlayerFilePage() {
     isPlayerLoading,
     isPlaybackBuffering,
   } = playerViewState;
-  const trackSelection = useTrackSelection(video, videoLoaded, undefined, undefined, playBackInfo, {
-    filePath,
-    collectionId,
-    albumId,
-    playlistId,
-  });
+  const trackSelection = useTrackSelection(
+    video,
+    videoLoaded,
+    undefined,
+    undefined,
+    isMovieChoiceKnown ? playBackInfo : undefined,
+    { filePath, collectionId, albumId, playlistId },
+  );
 
   const lastKnownPositionRef = useRef(0);
   // Set once playback was handed over to another version: nothing may touch mpv any more

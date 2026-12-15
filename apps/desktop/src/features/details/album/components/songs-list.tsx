@@ -8,11 +8,11 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useNavigationType } from 'react-router';
 import { shallow } from 'zustand/shallow';
-import DolbyAtmosBadge from '@/shared/components/ui/dolby-atmos-badge';
 import { playExtra, playLiveVersions } from '@/features/details/shared/play-extra';
 import { songActions } from '@/features/downloads/actions';
 import ListTitle from '@/shared/components/text/list-title';
 import CardContextMenu from '@/shared/components/ui/card-context-menu';
+import DolbyAtmosBadge from '@/shared/components/ui/dolby-atmos-badge';
 import FlexBox from '@/shared/components/ui/flex-box';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
 import SongCard from './song-card';
@@ -371,10 +371,9 @@ function SongsList({
             )
               .filter(Boolean)
               .join(' · '),
-            trailing: (focused: boolean) =>
-              version.hasDolbyAtmos ? (
-                <DolbyAtmosBadge height="1.4dvh" className={focused ? 'text-black' : 'text-white'} />
-              ) : null,
+            trailing: version.hasDolbyAtmos ? (
+              <DolbyAtmosBadge height="1.4dvh" className="text-white" />
+            ) : null,
             action: () => liveMenuSong.id && playLive(liveMenuSong.id, liveMenuVersions, index),
           }))}
         />

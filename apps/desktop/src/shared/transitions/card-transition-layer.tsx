@@ -251,6 +251,9 @@ function CardTransitionLayer() {
       const from = path(0);
       const picture = pictureSize(from, path(1), origin.imageAspect);
       setBox(layer, from);
+      // The layer is scaled along the flight and its corners with it: they start in the proportion
+      // of the size it starts at (a cover is bigger than a card) and end as the card has them
+      layer.style.borderRadius = `${origin.radius * (from.width / origin.box.width)}px`;
       centerImage(image, from, picture);
       const keyframes = flightKeyframes(path, picture, frames);
       const options = { duration: ms, easing: 'linear', fill: 'forwards' } as const;
