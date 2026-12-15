@@ -127,6 +127,7 @@ import { UpdateServerUseCase } from '@/api/v1/servers/application/usecases/Updat
 import { ServersRepositoryImpl } from '@/api/v1/servers/infrastructure/persistence/repositories/ServersRepositoryImpl';
 import { ContentCleanupService } from '@/api/v1/shared/application/services/ContentCleanupService';
 import { setLocalImage } from '@/api/v1/shared/infrastructure/services/artwork/contentArtwork';
+import { LocalizeLooseSongsUseCase } from '@/api/v1/songs/application/usecases/LocalizeLooseSongsUseCase';
 import { CreateSongUseCase } from '@/api/v1/songs/application/usecases/CreateSongUseCase';
 import { DeleteSongUseCase } from '@/api/v1/songs/application/usecases/DeleteSongUseCase';
 import { FindSongByAnyFilePathUseCase } from '@/api/v1/songs/application/usecases/FindSongByAnyFilePathUseCase';
@@ -282,6 +283,8 @@ const localizeAlbumNames = new LocalizeAlbumNamesUseCase(
   musicMetadata,
   notificationService,
 );
+
+const localizeLooseSongs = new LocalizeLooseSongsUseCase(songsRepo, musicMetadata);
 
 export const useCases = {
   // Servers
@@ -496,6 +499,7 @@ export const useCases = {
       playlistRepo,
       songsRepo,
       notificationService,
+      localizeLooseSongs,
     ),
 
   // ContinueWatching

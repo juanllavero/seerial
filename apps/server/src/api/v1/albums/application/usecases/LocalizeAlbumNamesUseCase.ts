@@ -15,7 +15,7 @@ export const hasAsianScript = (text: string | null | undefined): boolean =>
   !!text && ASIAN_SCRIPT.test(text);
 
 /** The catalog name has to be an improvement: different, and not in those scripts as well */
-const better = (current: string, international: string) =>
+export const better = (current: string, international: string) =>
   hasAsianScript(current) &&
   !!international &&
   !hasAsianScript(international) &&
@@ -24,7 +24,7 @@ const better = (current: string, international: string) =>
 /**
  * Gives the album, its songs and its artist the name that the catalogs use for the whole world
  * ("Hologram", not "ホログラム") when the files write them in Japanese, Korean or Chinese. The
- * release is recognized by the duration of its songs. It is tried once per album.
+ * release is recognized by the duration of its songs. Once found, it is not looked up again.
  */
 export class LocalizeAlbumNamesUseCase {
   constructor(
@@ -38,7 +38,7 @@ export class LocalizeAlbumNamesUseCase {
   /** Albums being looked up: the same one is not asked twice at the same time */
   private readonly running = new Set<string>();
 
-  /** Returns true when something changed. A failed request is tried again the next time. */
+  /** Returns true when something changed. What is not found or fails is tried again in the next scan. */
   async execute(albumId: string): Promise<boolean> {
     if (this.running.has(albumId)) return false;
     this.running.add(albumId);
@@ -51,14 +51,14 @@ export class LocalizeAlbumNamesUseCase {
 
   private async localize(albumId: string): Promise<boolean> {
     const album = await this.albumsRepo.findById(albumId);
-    if (!album || album.namesLocalizedAt) return false;
+    if (!album || album.internationalNamesAt) return false;
 
     const artists = album.albumArtists?.map((entry) => entry.artist.name) ?? [];
     const songs = album.songs ?? [];
     const needed =
       hasAsianScript(album.title) ||
       artists.some(hasAsianScript) ||
-      songs.some((song) => hasAsianScript(song.title) || song.artists.some(hasAsianScript));
+      songs.some((song) => hasAsianScript(song.title) || (song.artists ?? []).some(hasAsianScript));
     if (!needed) return false;
 
     const names = await this.provider.findInternationalNames({
@@ -78,17 +78,15 @@ export class LocalizeAlbumNamesUseCase {
       changed = Object.keys(albumChanges).length > 0;
       await this.albumsRepo.update(albumId, {
         ...albumChanges,
-        namesLocalizedAt: new Date().toISOString(),
+        internationalNamesAt: new Date().toISOString(),
       });
 
       const renamedSongs = await this.renameSongs(album.songs ?? [], names.tracks);
       const renamedArtist = await this.renameArtist(album, names.artist);
       await this.renameSongArtists(album.songs ?? [], names.artist, renamedArtist);
       changed = changed || renamedSongs || renamedArtist;
-    } else {
-      // Not in the catalog: it is not searched again
-      await this.albumsRepo.update(albumId, { namesLocalizedAt: new Date().toISOString() });
     }
+    // Not found: it is searched again in the next scan (the catalog may have it by then)
 
     localizeLogger.info(
       { albumId, title: album.title, found: !!names, changed },
@@ -147,9 +145,9 @@ export class LocalizeAlbumNamesUseCase {
   ): Promise<void> {
     if (!renamed) return;
     for (const song of songs) {
-      if (!song.id || !song.artists.some((name) => name === found.localName)) continue;
+      if (!song.id || !(song.artists ?? []).some((name) => name === found.localName)) continue;
       await this.songsRepo.update(song.id, {
-        artists: song.artists.map((name) => (name === found.localName ? found.name : name)),
+        artists: (song.artists ?? []).map((name) => (name === found.localName ? found.name : name)),
       });
     }
   }

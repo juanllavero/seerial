@@ -47,7 +47,7 @@ export class AlbumModel extends BaseEntity {
   metadataFetchedAt?: string | null;
 
   @Column({ type: 'varchar', nullable: true })
-  namesLocalizedAt?: string | null;
+  internationalNamesAt?: string | null;
 
   @Column({ type: 'varchar', nullable: true, default: null, name: 'collection_id' })
   collectionId!: string | null;

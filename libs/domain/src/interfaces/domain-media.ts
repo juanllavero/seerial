@@ -25,7 +25,7 @@ export interface Album {
   /** When its information was searched online: it is not searched again */
   metadataFetchedAt?: string | null;
   /** When its names in Japanese, Korean or Chinese were looked up in latin letters (once) */
-  namesLocalizedAt?: string | null;
+  internationalNamesAt?: string | null;
 
   songs: Song[];
   albumArtists: AlbumArtist[];

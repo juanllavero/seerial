@@ -1261,7 +1261,7 @@ const models: TsoaRoute.Models = {
             "description": {"dataType":"string"},
             "coverSrc": {"dataType":"string","required":true},
             "metadataFetchedAt": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
-            "namesLocalizedAt": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "internationalNamesAt": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "songs": {"dataType":"array","array":{"dataType":"refObject","ref":"Song"},"required":true},
             "albumArtists": {"dataType":"array","array":{"dataType":"refObject","ref":"AlbumArtist"},"required":true},
         },

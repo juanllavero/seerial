@@ -66,7 +66,7 @@ describe('LocalizeAlbumNamesUseCase', () => {
 
     expect(albums.update).toHaveBeenCalledWith(
       'album-1',
-      expect.objectContaining({ title: 'Hologram', namesLocalizedAt: expect.any(String) }),
+      expect.objectContaining({ title: 'Hologram', internationalNamesAt: expect.any(String) }),
     );
     expect(songs.update).toHaveBeenCalledWith('song-1', { title: 'Hologram' });
     expect(artists.update).toHaveBeenCalledWith('artist-1', { name: 'Hikaru Utada' });
@@ -117,15 +117,15 @@ describe('LocalizeAlbumNamesUseCase', () => {
     expect(provider.findInternationalNames).not.toHaveBeenCalled();
   });
 
-  it('marks an album that the catalog does not know, so it is not asked again', async () => {
+  it('leaves an album that the catalog does not know to be looked up in the next scan', async () => {
     const { useCase, albums } = setup(null);
 
     expect(await useCase.execute('album-1')).toBe(false);
-    expect(albums.update).toHaveBeenCalledWith('album-1', { namesLocalizedAt: expect.any(String) });
+    expect(albums.update).not.toHaveBeenCalled();
   });
 
   it('does nothing with an album already looked up', async () => {
-    const { useCase, provider } = setup(names, album({ namesLocalizedAt: '2026-01-01' }));
+    const { useCase, provider } = setup(names, album({ internationalNamesAt: '2026-01-01' }));
 
     expect(await useCase.execute('album-1')).toBe(false);
     expect(provider.findInternationalNames).not.toHaveBeenCalled();

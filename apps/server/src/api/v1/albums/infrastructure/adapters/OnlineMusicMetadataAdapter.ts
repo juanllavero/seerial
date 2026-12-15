@@ -37,9 +37,12 @@ const MAX_CANDIDATES = 4;
 /** Artists of the search that are compared with the songs of the library */
 const MAX_ARTIST_CANDIDATES = 3;
 /** Releases whose songs are compared with those of the library, for each search */
-const MAX_RELEASES_COMPARED = 10;
+const MAX_RELEASES_COMPARED = 60;
+/** Albums of an artist that are read at most, in pages of this size */
+const MAX_ARTIST_ALBUMS = 500;
+const ARTIST_ALBUMS_PAGE = 100;
 /** Seconds that the same song may last differently between releases */
-const DURATION_TOLERANCE = 3;
+const DURATION_TOLERANCE = 4;
 /** Share of the songs of the library that must be found in a release to accept it */
 const MIN_MATCHED_SONGS = 0.6;
 /** Deezer allows 50 requests every 5 seconds */
@@ -245,25 +248,27 @@ export class OnlineMusicMetadataAdapter implements MusicMetadataPort {
 
     let compared = 0;
     for (const localName of artistNames(query.artists)) {
-      const found = await this.deezerPaced<{ data?: { id: number; name: string }[] }>(
-        `/search/artist?q=${encodeURIComponent(localName)}&limit=${MAX_ARTIST_CANDIDATES}`,
+      const found = await this.once(`artist-search:${plain(localName)}`, () =>
+        this.deezerPaced<{ data?: { id: number; name: string }[] }>(
+          `/search/artist?q=${encodeURIComponent(localName)}&limit=${MAX_ARTIST_CANDIDATES}`,
+        ),
       );
 
       for (const artist of found.data ?? []) {
-        const albums = await this.deezerPaced<{
-          data?: { id: number; title: string; release_date?: string }[];
-        }>(`/artist/${artist.id}/albums?limit=100`);
+        const albums = await this.once(`artist-albums:${artist.id}`, () =>
+          this.deezerArtistAlbums(artist.id),
+        );
 
         // The ones of its year first: the library may hold another edition, so the rest follow
-        const all = albums.data ?? [];
+        const all = albums;
         const ofYear = (album: { release_date?: string }) =>
           !!query.year && yearFromTagDate(album.release_date) === query.year;
         const ordered = [...all.filter(ofYear), ...all.filter((album) => !ofYear(album))];
 
         for (const album of ordered) {
           if (compared++ >= MAX_RELEASES_COMPARED) break;
-          const tracks = await this.deezerPaced<{ data?: DeezerTrack[] }>(
-            `/album/${album.id}/tracks?limit=200`,
+          const tracks = await this.once(`album-tracks:${album.id}`, () =>
+            this.deezerPaced<{ data?: DeezerTrack[] }>(`/album/${album.id}/tracks?limit=200`),
           );
           const matched = matchTracks(localTracks, tracks.data ?? []);
           if (matched) {
@@ -278,6 +283,21 @@ export class OnlineMusicMetadataAdapter implements MusicMetadataPort {
       }
     }
     return null;
+  }
+
+  /** All the albums of an artist (Deezer gives them in pages of up to 100) */
+  private async deezerArtistAlbums(
+    artistId: number,
+  ): Promise<{ id: number; title: string; release_date?: string }[]> {
+    const albums: { id: number; title: string; release_date?: string }[] = [];
+    for (let index = 0; index < MAX_ARTIST_ALBUMS; index += ARTIST_ALBUMS_PAGE) {
+      const page = await this.deezerPaced<{
+        data?: { id: number; title: string; release_date?: string }[];
+      }>(`/artist/${artistId}/albums?limit=${ARTIST_ALBUMS_PAGE}&index=${index}`);
+      albums.push(...(page.data ?? []));
+      if ((page.data?.length ?? 0) < ARTIST_ALBUMS_PAGE) break;
+    }
+    return albums;
   }
 
   /** Deezer calls that go one after another, so that a whole library does not exceed its quota */
