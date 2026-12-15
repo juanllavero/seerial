@@ -178,6 +178,19 @@ export const useGetMusicVideos = <TResponse = unknown>(
         options,
     )
 
+/** Live performances of the songs of an album or a playlist */
+export const useGetLiveVersions = <TResponse = unknown>(
+    { albumId, playlistId }: ExtrasOwner,
+    options?: QueryHookOptions<TResponse>,
+): ApiQueryResult<TResponse> =>
+    useApiQuery<TResponse>(
+        ['liveVersions', albumId, playlistId],
+        playlistId
+            ? API.playlists.liveVersions(playlistId)
+            : API.albums.liveVersions(albumId ?? ''),
+        options,
+    )
+
 export const useGetMusicExtraPlaybackInfo = <TResponse = unknown>(
     { collectionId, albumId, playlistId }: ExtrasOwner,
     path: string,

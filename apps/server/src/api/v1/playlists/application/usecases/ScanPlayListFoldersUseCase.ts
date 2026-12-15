@@ -1,12 +1,16 @@
-import { syncContentImages } from '@/api/v1/shared/infrastructure/services/artwork/contentArtwork';
 import path from 'node:path';
 import type { LibrariesRepositoryPort } from '@/api/v1/libraries/application/ports/LibrariesRepositoryPort';
 import type { Library } from '@/api/v1/libraries/domain/Library';
 import type { FileSystemServicePort } from '@/api/v1/shared/application/ports/FileSystemServicePort';
 import type { NotificationServicePort } from '@/api/v1/shared/application/ports/NotificationServicePort';
+import { syncContentImages } from '@/api/v1/shared/infrastructure/services/artwork/contentArtwork';
 import type { SongsRepositoryPort } from '@/api/v1/songs/application/ports/SongsRepositoryPort';
 import { SongCoverService } from '@/api/v1/songs/application/services/SongCoverService';
-import { type SongCompanions, SongFileSyncService } from '@/api/v1/songs/application/services/SongFileSyncService';
+import {
+  type SongCompanions,
+  SongFileSyncService,
+} from '@/api/v1/songs/application/services/SongFileSyncService';
+import type { LocalizeLooseSongsUseCase } from '@/api/v1/songs/application/usecases/LocalizeLooseSongsUseCase';
 import logger from '@/utils/logger';
 import type { PlayList } from '../../domain/PlayList';
 import type { PlayListRepositoryPort } from '../ports/PlayListRepositoryPort';
@@ -28,6 +32,7 @@ export class ScanPlayListFoldersUseCase {
     private readonly playlistRepo: PlayListRepositoryPort,
     songsRepo: SongsRepositoryPort,
     private readonly notificationService: NotificationServicePort,
+    private readonly localizeNames?: LocalizeLooseSongsUseCase,
   ) {
     this.songFileSync = new SongFileSyncService(fileSystemService, songsRepo);
     this.songCovers = new SongCoverService(fileSystemService, songsRepo);
@@ -42,31 +47,58 @@ export class ScanPlayListFoldersUseCase {
     playlistLogger.info({ libraryId: library.id, playlistsRoot }, 'Starting playlists scan');
 
     const entries = await this.fileSystemService.getFilesInFolder(playlistsRoot);
+    const songIds: string[] = [];
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
 
       try {
-        await this.processPlayListFolder(library, path.join(playlistsRoot, entry.name));
+        songIds.push(
+          ...(await this.processPlayListFolder(library, path.join(playlistsRoot, entry.name))),
+        );
       } catch (error) {
         playlistLogger.error({ error, folder: entry.name }, 'Error processing playlist folder');
       }
     }
 
     this.notificationService.mutateLibrary(library.id);
+
+    // After answering: it asks catalogs on the internet, which takes a while
+    void this.localizeSongNames(library.id, songIds);
   }
 
-  private async processPlayListFolder(library: Library, folder: string): Promise<void> {
+  /** Gives the songs with names in Asian scripts their international names */
+  private async localizeSongNames(libraryId: string, songIds: string[]): Promise<void> {
+    if (!this.localizeNames || songIds.length === 0) return;
+    try {
+      if (await this.localizeNames.execute(songIds)) {
+        this.notificationService.mutateLibrary(libraryId);
+      }
+    } catch (error) {
+      playlistLogger.warn({ error }, 'Failed to look up the international names');
+    }
+  }
+
+  /** Returns the ids of the songs of the playlist */
+  private async processPlayListFolder(library: Library, folder: string): Promise<string[]> {
     const musicFiles = await this.fileSystemService.getValidMusicFiles(folder);
-    if (musicFiles.length === 0) return;
+    if (musicFiles.length === 0) return [];
 
     const playList = await this.getOrCreatePlayList(library, folder);
     // A cover.* in the folder of the playlist is its cover
     await syncContentImages('playlist', playList.id);
     const companions = await this.songFileSync.findCompanions(musicFiles);
 
+    const songIds: string[] = [];
     for (const musicFile of musicFiles) {
-      await this.processSong(library, playList, musicFile, companions.get(musicFile));
+      const songId = await this.processSong(
+        library,
+        playList,
+        musicFile,
+        companions.get(musicFile),
+      );
+      if (songId) songIds.push(songId);
     }
+    return songIds;
   }
 
   private async getOrCreatePlayList(library: Library, folder: string): Promise<PlayList> {
@@ -88,7 +120,7 @@ export class ScanPlayListFoldersUseCase {
     playList: PlayList,
     musicFile: string,
     companions?: SongCompanions,
-  ): Promise<void> {
+  ): Promise<string | undefined> {
     try {
       const song = await this.songFileSync.sync(musicFile, companions, (metadata) => ({
         title: metadata.title || path.parse(musicFile).name,
@@ -102,7 +134,7 @@ export class ScanPlayListFoldersUseCase {
 
       if (!song?.id) {
         playlistLogger.error({ musicFile }, 'Failed to create song');
-        return;
+        return undefined;
       }
 
       await this.playlistRepo.addSongToPlaylist(playList.id, song.id);
@@ -113,8 +145,10 @@ export class ScanPlayListFoldersUseCase {
       }
 
       await this.songCovers.sync(song);
+      return song.id;
     } catch (error) {
       playlistLogger.error({ error, musicFile }, 'Error processing playlist song');
+      return undefined;
     }
   }
 }

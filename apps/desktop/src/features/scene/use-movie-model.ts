@@ -24,8 +24,26 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { shallow } from 'zustand/shallow';
 import { goToPlayer } from '@/shared/transitions/screen-cover';
+import {
+  getRememberedMovieVideo,
+  rememberMovieVideo,
+  sortMovieVideos,
+} from '@/shared/utils/movie-videos';
 import { formatAudioSummary, formatSubtitleSummary } from '@/shared/utils/track-labels';
 import { getWatchProgress } from '@/shared/utils/watch-progress';
+
+/** The video to go on with: the one left halfway, or else the first not watched yet. */
+function getCurrentVideo(videos: Video[], userId: string | undefined): Video | undefined {
+  const watchState = (video: Video) => video.watchLists?.find((list) => list.userId === userId);
+  const [inProgress] = videos
+    .filter((video) => {
+      const state = watchState(video);
+      return !!state && !state.watched && state.timeWatched > 0;
+    })
+    .toSorted((a, b) => (watchState(b)?.timeWatched ?? 0) - (watchState(a)?.timeWatched ?? 0));
+
+  return inProgress ?? videos.find((video) => !watchState(video)?.watched) ?? videos[0];
+}
 
 /**
  * Everything the details of a movie show and do: its data, the selected video, the audio and
@@ -37,25 +55,40 @@ export function useMovieModel(movieId: string | undefined, details: DetailsData 
   const queryClient = useQueryClient();
   const currentUser = useServerStore((state) => state.currentUser, shallow);
 
-  const [selectedVideo, selectVideo] = useState<Video | null>(null);
+  const [focusedVideoId, setFocusedVideoId] = useState<string>();
+  const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
   const [resolvedVideoData, setResolvedVideoData] = useState<Map<string, Video>>(new Map());
   const [isBackgroundVideoVisible, setIsBackgroundVideoVisible] = useState(false);
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
   const [moreInfoRequest, setMoreInfoRequest] = useState(0);
 
   const { data: movie, isLoading } = useGetMovie<Movie>(movieId ?? '', { enabled: !!movieId });
+  const videos = useMemo(() => sortMovieVideos(movie?.videos ?? []), [movie]);
+
+  const selectedVideo = useMemo(() => {
+    const findVideo = (id: string | undefined) => videos.find((video) => video.id === id);
+    return (
+      findVideo(focusedVideoId) ??
+      findVideo(getRememberedMovieVideo(movie?.id ?? '')) ??
+      getCurrentVideo(videos, currentUser?.id) ??
+      null
+    );
+  }, [videos, focusedVideoId, movie?.id, currentUser?.id]);
+
+  const selectVideo = useCallback(
+    (videoId: string) => {
+      if (movie?.id) rememberMovieVideo(movie.id, videoId);
+      setFocusedVideoId(videoId);
+    },
+    [movie?.id],
+  );
+
   const { mutateAsync: setMovieWatchState, isPending: isUpdatingWatchState } =
     useSetMovieWatchState<unknown, { watched: boolean }>(movie?.id ?? '');
   const { mutateAsync: updateMediaInfo } = useUpdateVideoMediaInfo(selectedVideo?.id ?? '');
   const { data: library } = useGetLibrary(movie?.libraryId ?? '', {
     enabled: !!movie?.libraryId,
   });
-
-  useEffect(() => {
-    if (movie && movie.videos.length > 0) {
-      selectVideo(movie.videos[0]);
-    }
-  }, [movie]);
 
   const handlePlay = useCallback(() => {
     if (selectedVideo) {
@@ -162,6 +195,10 @@ export function useMovieModel(movieId: string | undefined, details: DetailsData 
     movie,
     isLoading,
     library,
+    videos,
+    selectVideo,
+    isDescriptionExpanded,
+    setIsDescriptionExpanded,
     selectedVideo,
     effectiveVideo,
     setResolvedVideoData,

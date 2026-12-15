@@ -27,6 +27,11 @@ interface FocusableButtonProps {
   variant?: 'primary' | 'secondary' | 'ghost';
   hideText?: boolean;
   animateText?: boolean;
+  /**
+   * A row of a menu: soft translucent focus instead of the white pill, and the content
+   * (`children`) lays itself out. The size and shape come from `className`.
+   */
+  menu?: boolean;
 }
 
 function getTextColor(focused: boolean, selected: boolean): string {
@@ -89,6 +94,7 @@ function FocusableButton({
   variant = 'primary',
   hideText = false,
   animateText = false,
+  menu = false,
 }: FocusableButtonProps) {
   const { ref, focused } = useFocusable({
     // With a long press, Enter is handled on release (see useLongPressEnter)
@@ -123,6 +129,30 @@ function FocusableButton({
   const rounded = (icon && hideText && !focused) || (!icon && !text);
   const shouldAnimate = animateText && hideText;
   const showText = !hideText || focused;
+
+  if (menu) {
+    return (
+      <Button
+        ref={ref}
+        size={null}
+        variant={null}
+        title={title}
+        data-focus-key={customKey}
+        data-focused={focused || undefined}
+        className={`${className ?? ''} hover:bg-white/8`}
+        style={{
+          color: 'white',
+          backgroundColor: focused ? 'rgba(255, 255, 255, 0.16)' : undefined,
+          boxShadow: focused ? 'inset 0 0 0 1px rgba(255, 255, 255, 0.28)' : undefined,
+          transition: 'background-color 150ms ease, box-shadow 150ms ease',
+        }}
+        disabled={disabled}
+        onClick={onClick}
+      >
+        {children}
+      </Button>
+    );
+  }
 
   return (
     <Button

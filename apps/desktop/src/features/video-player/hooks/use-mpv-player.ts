@@ -1,6 +1,12 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useCallback } from 'react';
 import { cancelPlaybackHold, forgetPreparedFormat } from '@/shared/utils/playback-delay';
+import {
+  getPlaybackSegment,
+  toFileTime,
+  toSegmentDuration,
+  toSegmentTime,
+} from '../utils/playback-segment';
 
 const READY_POLL_INTERVAL_MS = 250;
 /** mpv still idle this long after a load means the file could not be opened. */
@@ -26,7 +32,10 @@ export interface MpvPlaybackStatus {
 export function useMpvPlayer() {
   const embedMpv = useCallback(() => invoke('embed_mpv').catch(console.error), []);
 
-  const loadUrl = useCallback((url: string) => invoke('load_url', { url }), []);
+  const loadUrl = useCallback((url: string) => {
+    const segment = getPlaybackSegment();
+    return invoke('load_url', { url, start: segment?.start, end: segment?.end });
+  }, []);
 
   const play = useCallback(() => invoke('play').catch(console.error), []);
 
@@ -53,22 +62,36 @@ export function useMpvPlayer() {
     return invoke('toggle_play_pause').catch(console.error);
   }, []);
 
-  const getPosition = useCallback(() => invoke<number>('get_position'), []);
+  const getPosition = useCallback(
+    async () => toSegmentTime(await invoke<number>('get_position')),
+    [],
+  );
 
-  const getDuration = useCallback(() => invoke<number>('get_duration'), []);
+  const getDuration = useCallback(
+    async () => toSegmentDuration(await invoke<number>('get_duration')),
+    [],
+  );
 
   const setPosition = useCallback(
-    (position: number) => invoke<void>('set_position', { position }),
+    (position: number) => invoke<void>('set_position', { position: toFileTime(position) }),
     [],
   );
 
   /** Fast, approximate seek (nearest keyframe): for resuming, not for user seeks. */
   const seekToKeyframe = useCallback(
-    (position: number) => invoke<void>('seek_keyframe', { position }),
+    (position: number) => invoke<void>('seek_keyframe', { position: toFileTime(position) }),
     [],
   );
 
-  const getPlaybackStatus = useCallback(() => invoke<MpvPlaybackStatus>('get_playback_status'), []);
+  const getPlaybackStatus = useCallback(async () => {
+    const status = await invoke<MpvPlaybackStatus>('get_playback_status');
+    if (!getPlaybackSegment()) return status;
+    return {
+      ...status,
+      position: status.position === undefined ? undefined : toSegmentTime(status.position),
+      duration: status.duration === undefined ? undefined : toSegmentDuration(status.duration),
+    };
+  }, []);
 
   const setVolume = useCallback((volume: number) => invoke('set_volume', { volume }), []);
 

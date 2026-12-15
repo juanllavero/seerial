@@ -149,6 +149,7 @@ export const API = {
         musicExtras: (id: string) => `/playlists/${id}/music-extras`,
         musicExtraPlaybackInfo: (id: string) => `/playlists/${id}/music-extras/playback-info`,
         musicVideos: (id: string) => `/playlists/${id}/music-videos`,
+        liveVersions: (id: string) => `/playlists/${id}/live-versions`,
     },
     updates: {
         /** Server self-update state (admins) */
@@ -224,6 +225,7 @@ export const API = {
         metadata: (id: string) => `/albums/${id}/metadata`,
         musicExtraPlaybackInfo: (id: string) => `/albums/${id}/music-extras/playback-info`,
         musicVideos: (id: string) => `/albums/${id}/music-videos`,
+        liveVersions: (id: string) => `/albums/${id}/live-versions`,
     },
     watchLists: {
         updateWatchState: '/watch-lists/watch-state',

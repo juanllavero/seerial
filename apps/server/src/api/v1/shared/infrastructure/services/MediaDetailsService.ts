@@ -1,13 +1,26 @@
 import path from 'node:path';
-import type { ExtrasOwner, LyricsLine } from '@seerial/domain';
+import type { ExtrasOwner, LiveVersion, LyricsLine } from '@seerial/domain';
 import {
   fileSystemService,
   libraryMatcher,
+  songsRepo,
   useCases,
+  videosRepo,
 } from '@/api/v1/shared/infrastructure/adapters/di/container';
+import {
+  getAudioInfo,
+  summaryHasDolbyAtmos,
+} from '@/api/v1/shared/infrastructure/adapters/ffmpeg/audioInfo';
+import { readFfmpegStreamSummary } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/nativeFfmpeg';
+import {
+  getChapters,
+  getOnlyRuntime,
+} from '@/api/v1/shared/infrastructure/adapters/ffmpeg/mediaInfo';
 import { messages } from '@/config/messages';
 import { extraTypes, videoExtensions } from '@/utils/constants';
 import { type ExtraFileName, parseExtraFileName } from './extraFileName';
+import { type LiveSource, matchLiveVersions } from './liveVersionMatch';
+import { pickExtraAlbum } from './extraAlbums';
 import { matchMusicVideos } from './musicVideoMatch';
 import logger from '@/utils/logger';
 import { buildLyricsFromLrc, buildLyricsFromTtml } from '@/utils/lyricsParser';
@@ -332,6 +345,79 @@ export async function findMusicExtras(collectionId: string) {
   return findExtrasInFolders([...new Set(collection.albums.flatMap(albumExtrasFolders))]);
 }
 
+/** The extra is in the extras folder of the album (next to it, with the rest of the artist's) */
+function isExtraOfAlbum(extra: { src: string }, album: { folder?: string }) {
+  const [folder] = albumExtrasFolders(album);
+  if (!folder) return false;
+  const relative = path.relative(folder, extra.src);
+  return !relative.startsWith('..') && !path.isAbsolute(relative);
+}
+
+/** The songs this extra is the video of (a video can be the one of several, rarely) */
+function songsOfExtra<T extends { id?: string; title: string }>(songs: T[], extra: FoundExtra) {
+  const ids = new Set(matchMusicVideos(songs, [extra]).map(({ songId }) => songId));
+  return songs.filter((song) => song.id && ids.has(song.id));
+}
+
+/**
+ * The extras of a collection, each music video with the album of the song it is the video of: the
+ * lists of the videos of a collection are split by album.
+ */
+export async function findMusicExtrasWithAlbums(collectionId: string) {
+  const [extras, collection] = await Promise.all([
+    findMusicExtras(collectionId),
+    useCases.getCollectionById().execute(collectionId),
+  ]);
+  const albums = (
+    await Promise.all(collection?.albums.map(({ id }) => useCases.getAlbumById().execute(id)) ?? [])
+  ).filter((album) => !!album);
+
+  return extras.map((extra) => {
+    const candidates = albums.filter(
+      (album) => isExtraOfAlbum(extra, album) && songsOfExtra(album.songs ?? [], extra).length > 0,
+    );
+    return { ...extra, ...pickExtraAlbum(candidates) };
+  });
+}
+
+/**
+ * The extras of a playlist, each music video with the album of the song it is the video of. A song
+ * that is only in a playlist folder has the album of the same song of the library, if there is one.
+ */
+export async function findPlayListExtrasWithAlbums(playlistId: string) {
+  const songs = (await getPlayListOrFail(playlistId)).songs ?? [];
+  const extras = await findPlayListExtras(playlistId);
+  const albumsById = new Map<string, ReturnType<typeof getAlbumOrNull>>();
+  const getAlbum = (albumId: string) => {
+    let album = albumsById.get(albumId);
+    if (!album) {
+      album = getAlbumOrNull(albumId);
+      albumsById.set(albumId, album);
+    }
+    return album;
+  };
+
+  return Promise.all(
+    extras.map(async (extra) => {
+      const albumIds = new Set<string>();
+      for (const song of songsOfExtra(songs, extra)) {
+        const sources = song.albumId
+          ? [{ albumId: song.albumId }]
+          : await libraryMatcher.findAlbumSongs(song);
+        for (const { albumId } of sources) albumIds.add(albumId);
+      }
+      const candidates = (await Promise.all([...albumIds].map(getAlbum))).filter(
+        (album) => !!album,
+      );
+      return { ...extra, ...pickExtraAlbum(candidates) };
+    }),
+  );
+}
+
+async function getAlbumOrNull(albumId: string) {
+  return useCases.getAlbumById().execute(albumId);
+}
+
 async function getAlbumOrFail(albumId: string) {
   const album = await useCases.getAlbumById().execute(albumId);
   if (!album) throw new NotFoundException(messages.errors.notFound.album);
@@ -406,6 +492,226 @@ export async function findPlayListMusicVideos(playlistId: string) {
   return [...own, ...fromAlbums.flat()];
 }
 
+/** Types of extra that are a performance of a song, or a whole concert */
+const LIVE_EXTRA_TYPES = ['live', 'concert'];
+
+interface VideoFacts {
+  chapters: { title: string; time: number }[];
+  /** Seconds */
+  duration: number;
+  hasDolbyAtmos: boolean;
+}
+
+async function readHasDolbyAtmos(src: string): Promise<boolean> {
+  try {
+    return summaryHasDolbyAtmos(await readFfmpegStreamSummary(src));
+  } catch (err) {
+    mediaDetailsLogger.warn({ err, src }, 'Failed to check Dolby Atmos of a live video');
+    return false;
+  }
+}
+
+/** Chapters and length of the videos already read: they only change when the file does */
+const videoFacts = new Map<string, Promise<VideoFacts>>();
+
+async function readVideoFacts(
+  src: string,
+  known?: { chapters?: { title: string; time: number }[]; runtime?: number },
+): Promise<VideoFacts> {
+  const stats = await fileSystemService.getFileStats(src);
+  const key = `${src}|${stats?.mtimeMs ?? ''}`;
+
+  let facts = videoFacts.get(key);
+  if (!facts) {
+    facts = (async () => {
+      const hasDolbyAtmos = await readHasDolbyAtmos(src);
+      const chapters = known?.chapters?.length ? known.chapters : await getChapters(src);
+      // The length only matters to end the last chapter
+      if (chapters.length === 0) return { chapters: [], duration: 0, hasDolbyAtmos };
+      const minutes = known?.runtime || (await getOnlyRuntime(src));
+      return { chapters, duration: minutes * 60, hasDolbyAtmos };
+    })();
+    videoFacts.set(key, facts);
+    facts.catch(() => videoFacts.delete(key));
+  }
+  return facts;
+}
+
+const extraToSource = async (extra: FoundExtra): Promise<LiveSource> => ({
+  src: extra.src,
+  title: extra.title,
+  extraType: extra.type,
+  extraSubtitle: extra.subtitle,
+  year: extra.year,
+  wholeFileMatches: true,
+  ...(await readVideoFacts(extra.src)),
+});
+
+/** Concerts and live videos among the extras, and the movies of the collection of the album */
+async function findLiveSources(album: {
+  folder?: string;
+  collectionId?: string | null;
+}): Promise<LiveSource[]> {
+  const extras = (await findExtrasInFolders(albumExtrasFolders(album))).filter((extra) =>
+    LIVE_EXTRA_TYPES.includes(extra.type),
+  );
+  const fromExtras = await Promise.all(extras.map(extraToSource));
+
+  const movies = album.collectionId
+    ? ((await useCases.getCollectionById().execute(album.collectionId))?.movies ?? [])
+    : [];
+  const fromMovies = (
+    await Promise.all(
+      movies.map(async (movie) => {
+        const videos = await videosRepo.findByMovieId(movie.id);
+        return Promise.all(
+          videos.map(
+            async (video): Promise<LiveSource> => ({
+              src: video.fileSrc,
+              videoId: video.id,
+              title: videos.length > 1 ? `${movie.name} - ${video.title}` : movie.name,
+              year: Number(movie.year) || undefined,
+              wholeFileMatches: false,
+              ...(await readVideoFacts(video.fileSrc, {
+                chapters: video.chapters,
+                runtime: video.runtime,
+              })),
+            }),
+          ),
+        );
+      }),
+    )
+  ).flat();
+
+  return [...fromExtras, ...fromMovies];
+}
+
+/** Songs checked against the title of their file */
+const checkedTitles = new Set<string>();
+
+/**
+ * The chapters of a concert name the songs as the world knows them, but the library may have
+ * replaced the title of a song by the international one: the title of its file is also a name.
+ * Songs from before that was saved are read once and saved.
+ */
+async function withOriginalTitles<
+  T extends { id?: string; title: string; originalTitle?: string | null; fileSrc: string },
+>(songs: T[]): Promise<T[]> {
+  return Promise.all(
+    songs.map(async (song) => {
+      if (!song.id || song.originalTitle || checkedTitles.has(song.id)) return song;
+      checkedTitles.add(song.id);
+
+      const tagTitle = (await getAudioInfo(song.fileSrc))?.title;
+      if (!tagTitle || tagTitle === song.title) return song;
+      await songsRepo.update(song.id, { originalTitle: tagTitle });
+      return { ...song, originalTitle: tagTitle };
+    }),
+  );
+}
+
+const round = (seconds: number) => Math.round(seconds * 1000) / 1000;
+
+function toLiveVersions(
+  matches: ReturnType<typeof matchLiveVersions>,
+  songIdOf: (songId: string) => string = (songId) => songId,
+): LiveVersion[] {
+  return matches
+    .map(({ songId, source, chapter }) => ({
+      songId: songIdOf(songId),
+      title: source.title,
+      subtitle: chapter?.title,
+      year: source.year,
+      src: source.src,
+      extraType: source.extraType,
+      extraSubtitle: source.extraSubtitle,
+      videoId: source.videoId,
+      hasDolbyAtmos: source.hasDolbyAtmos,
+      start: chapter && round(chapter.start),
+      end: chapter && round(chapter.end),
+    }))
+    .sort(
+      (a, b) =>
+        (b.year ?? 0) - (a.year ?? 0) ||
+        a.title.localeCompare(b.title) ||
+        (a.start ?? 0) - (b.start ?? 0),
+    );
+}
+
+/** The live performances of the songs of an album: its extras and the movies of its collection */
+export async function findAlbumLiveVersions(albumId: string): Promise<LiveVersion[]> {
+  const album = await getAlbumOrFail(albumId);
+  const sources = await findLiveSources(album);
+  if (sources.length === 0) return [];
+
+  const songs = album.songs ?? [];
+  const named = sources.some((source) => source.chapters.length > 0)
+    ? await withOriginalTitles(songs)
+    : songs;
+  return toLiveVersions(matchLiveVersions(named, sources));
+}
+
+/**
+ * The live performances of the songs of a playlist: from the extras of its folder, and the ones the
+ * song has through its album (as with the music videos)
+ */
+export async function findPlayListLiveVersions(playlistId: string): Promise<LiveVersion[]> {
+  const songs = (await getPlayListOrFail(playlistId)).songs ?? [];
+  const ownExtras = (await findPlayListExtras(playlistId)).filter((extra) =>
+    LIVE_EXTRA_TYPES.includes(extra.type),
+  );
+  const own = toLiveVersions(
+    matchLiveVersions(songs, await Promise.all(ownExtras.map(extraToSource))),
+  );
+
+  const byAlbum = new Map<string, Promise<LiveVersion[]>>();
+  const versionsOfAlbum = (albumId: string) => {
+    let versions = byAlbum.get(albumId);
+    if (!versions) {
+      versions = findAlbumLiveVersions(albumId).catch(() => []);
+      byAlbum.set(albumId, versions);
+    }
+    return versions;
+  };
+
+  const fromAlbums = await Promise.all(
+    songs.map(async (song) => {
+      if (!song.id) return [];
+      const sources = song.albumId
+        ? [{ songId: song.id, albumId: song.albumId }]
+        : await libraryMatcher.findAlbumSongs(song);
+      const found = await Promise.all(
+        sources.map(async (source) =>
+          (await versionsOfAlbum(source.albumId))
+            .filter(({ songId }) => songId === source.songId)
+            .map((version) => ({ ...version, songId: song.id as string })),
+        ),
+      );
+      return found.flat();
+    }),
+  );
+
+  const all = [...own, ...fromAlbums.flat()];
+  const seen = new Set<string>();
+  return all.filter((version) => {
+    const key = `${version.songId}|${version.src}|${version.start ?? ''}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** The videos that hold live performances, as the extras they play as */
+const liveFilesAsExtras = (versions: LiveVersion[], known: FoundExtra[]): FoundExtra[] => {
+  const files = new Map<string, FoundExtra>();
+  for (const { src, title, year } of versions) {
+    if (!files.has(src) && !known.some((extra) => extra.src === src)) {
+      files.set(src, { title, year, src, type: 'concert' });
+    }
+  }
+  return [...files.values()];
+};
+
 /** Every extra file that can be played as part of a collection, an album or a playlist */
 export async function findExtrasOf({
   collectionId,
@@ -414,14 +720,17 @@ export async function findExtrasOf({
 }: ExtrasOwner): Promise<FoundExtra[]> {
   if (collectionId) return findMusicExtras(collectionId);
   if (albumId) {
-    return findExtrasInFolders(albumExtrasFolders(await getAlbumOrFail(albumId)));
+    const extras = await findExtrasInFolders(albumExtrasFolders(await getAlbumOrFail(albumId)));
+    // The movies with live performances play as extras of the album
+    return [...extras, ...liveFilesAsExtras(await findAlbumLiveVersions(albumId), extras)];
   }
   if (playlistId) {
-    const [own, videos] = await Promise.all([
+    const [own, videos, live] = await Promise.all([
       findPlayListExtras(playlistId),
       findPlayListMusicVideos(playlistId),
+      findPlayListLiveVersions(playlistId),
     ]);
-    return [...own, ...videos];
+    return [...own, ...videos, ...liveFilesAsExtras(live, [...own, ...videos])];
   }
   return [];
 }

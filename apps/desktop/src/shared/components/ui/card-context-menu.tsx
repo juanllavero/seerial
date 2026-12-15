@@ -1,12 +1,21 @@
 import { FocusContext, setFocus, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import { useEffect } from 'react';
+import MenuRow, {
+  MENU_BACKDROP_CLASS,
+  MENU_LIST_CLASS,
+  MENU_PANEL_CLASS,
+  MenuHeader,
+} from '@/shared/components/menus/menu-row';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
 import { NavigationContainer } from '../navigation';
-import NavigationButton from '../navigation/navigation-button';
 
 export interface ContextMenuItem {
   label: string;
   action: () => void;
+  /** Second line, under the label */
+  detail?: string;
+  /** Content at the right of the row */
+  trailing?: React.ReactNode;
 }
 
 const MENU_FOCUS_KEY = 'CARD_CONTEXT_MENU';
@@ -17,9 +26,11 @@ interface CardContextMenuProps {
   onClose: () => void;
   /** Focus key to restore when the menu closes. */
   previousFocusKey?: string;
+  /** A wider menu, for long names */
+  wide?: boolean;
 }
 
-function CardContextMenu({ title, items, onClose, previousFocusKey }: CardContextMenuProps) {
+function CardContextMenu({ title, items, onClose, previousFocusKey, wide }: CardContextMenuProps) {
   const { ref, focusKey } = useFocusable({
     focusKey: MENU_FOCUS_KEY,
     trackChildren: true,
@@ -60,7 +71,7 @@ function CardContextMenu({ title, items, onClose, previousFocusKey }: CardContex
   return (
     // biome-ignore lint/a11y/useSemanticElements: fullscreen overlay cannot be a native button because it contains interactive descendants
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
+      className={`${MENU_BACKDROP_CLASS} z-50 flex items-center justify-center`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) {
           handleClose();
@@ -78,30 +89,31 @@ function CardContextMenu({ title, items, onClose, previousFocusKey }: CardContex
       <FocusContext.Provider value={focusKey}>
         <div
           ref={ref as React.Ref<HTMLDivElement>}
-          className="min-w-[38dvh] max-w-[50dvh] rounded-xl border border-white/20 bg-neutral-950 p-2 shadow-2xl"
+          className={`${MENU_PANEL_CLASS} max-h-[72dvh] ${wide ? 'w-[min(80dvh,90vw)]' : 'w-[min(46dvh,90vw)]'}`}
         >
-          {title && (
-            <div className="truncate border-b border-white/10 px-5 py-2 text-[2.4vh] font-medium text-white/50">
-              {title}
-            </div>
-          )}
+          {!!title && <MenuHeader title={title} />}
           <NavigationContainer
             focusBoundaryDirections={['up', 'down', 'left', 'right']}
             isFocusBoundary
-            className="flex max-h-[30dvh] flex-col gap-1 overflow-y-auto scroll-py-2 p-2"
+            className={MENU_LIST_CLASS}
           >
-            {items.map((item, index) => (
-              <NavigationButton
-                key={item.label}
-                text={item.label}
-                variant="ghost"
-                customKey={`${MENU_FOCUS_KEY}_ITEM_${index}`}
-                onClick={() => {
-                  item.action();
-                  handleClose();
-                }}
-              />
-            ))}
+            {items.map((item, index) => {
+              const select = () => {
+                item.action();
+                handleClose();
+              };
+
+              return (
+                <MenuRow
+                  key={`${item.label}_${index}`}
+                  focusKey={`${MENU_FOCUS_KEY}_ITEM_${index}`}
+                  label={item.label}
+                  detail={item.detail}
+                  trailing={item.trailing}
+                  onClick={select}
+                />
+              );
+            })}
           </NavigationContainer>
         </div>
       </FocusContext.Provider>

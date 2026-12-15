@@ -6,13 +6,14 @@ import { t } from 'i18next';
 import { Repeat, Repeat1, Shuffle } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { shallow } from 'zustand/shallow';
+import SongCard from '@/features/details/album/components/song-card';
+import { MENU_BACKDROP_CLASS, MENU_PANEL_CLASS } from '@/shared/components/menus/menu-row';
 import {
   NavigationButton,
   NavigationContainer,
   NavigationScrollView,
 } from '@/shared/components/navigation';
 import { Subtitle } from '@/shared/components/text';
-import SongCard from '@/features/details/album/components/song-card';
 import FlexBox from '@/shared/components/ui/flex-box';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
 
@@ -109,7 +110,7 @@ function QueueMenu({ isOpen, onClose }: QueueMenuProps) {
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: 0.18, ease: 'easeOut' }}
-        className="fixed inset-0 z-35 bg-black/45"
+        className={`${MENU_BACKDROP_CLASS} z-35`}
         onClick={() => onClose(false)}
       />
       <NavigationContainer
@@ -123,7 +124,7 @@ function QueueMenu({ isOpen, onClose }: QueueMenuProps) {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 16, scale: 0.98 }}
           transition={{ duration: 0.2, ease: 'easeOut' }}
-          className="overflow-hidden rounded-[2.2vh] border border-white/10 bg-black/50 backdrop-blur-md"
+          className={MENU_PANEL_CLASS}
         >
           <div className="flex items-center justify-between px-[2.4vh] pt-[2vh]">
             <Subtitle className="font-semibold">{t('upNext')}</Subtitle>

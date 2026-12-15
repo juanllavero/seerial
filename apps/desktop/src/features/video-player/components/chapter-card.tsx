@@ -1,5 +1,6 @@
 import { useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import type { Chapter } from '@seerial/domain';
+import { Romanized } from '@/shared/components/text';
 import CardOutline from '@/shared/components/ui/card-outline';
 import Image from '@/shared/components/ui/image';
 import { useSettingsStore } from '@/shared/stores';
@@ -47,7 +48,9 @@ function ChapterCard({ chapter, isActive, focusKey, onEnterPress, onFocus }: Cha
         <CardOutline focused={focused} />
       </div>
       <div className="flex scale-95 flex-col pt-1 overflow-hidden min-h-0">
-        <span className="truncate text-[1.5vh] leading-tight text-white">{chapter.title}</span>
+        <span className="truncate text-[1.5vh] leading-tight text-white">
+          <Romanized text={chapter.title} />
+        </span>
         <span
           className="truncate text-[1.25vh] leading-tight"
           style={{ color: 'var(--color-muted-foreground)' }}

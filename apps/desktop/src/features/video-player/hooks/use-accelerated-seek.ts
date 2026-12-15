@@ -143,7 +143,7 @@ export function useAcceleratedSeek({
       const current = holdRef.current;
       if (current?.direction === direction) return; // key repeat of the hold in progress
       if (current) void endHold();
-      // A repeat without a hold: the first press only revealed the controls, start scrubbing now
+      // A repeat without a hold (the key was already down when enabled) only scrubs, no jump
       startHold(direction, !event.repeat);
     };
 

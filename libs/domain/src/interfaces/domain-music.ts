@@ -202,6 +202,28 @@ export interface ExtrasOwner {
   playlistId?: string;
 }
 
+/** A live performance of a song: a whole video, or the chapter of a longer one (a concert) */
+export interface LiveVersion {
+  songId: string;
+  /** Of the video it is in: the extra or the movie */
+  title: string;
+  /** The chapter, when it is part of a longer video */
+  subtitle?: string;
+  year?: number;
+  src: string;
+  /** Type of the extra it comes from ("live", "concert"). Missing when it is from a movie */
+  extraType?: string;
+  /** Subtitle of the extra it comes from (second part of its file name) */
+  extraSubtitle?: string;
+  /** Id of the video, when it is a movie's: the audio and subtitles picked there are used */
+  videoId?: string;
+  /** The video has a Dolby Atmos audio track */
+  hasDolbyAtmos?: boolean;
+  /** Seconds. Without them it is the whole video */
+  start?: number;
+  end?: number;
+}
+
 /** The extra video that is the music video of a song */
 export interface MusicVideo {
   songId: string;

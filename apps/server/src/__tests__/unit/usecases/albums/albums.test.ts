@@ -26,6 +26,8 @@ function buildAlbumsRepo(overrides: Partial<AlbumsRepositoryPort> = {}): AlbumsR
     findByFolder: jest.fn(),
     findPendingMetadata: jest.fn(),
     addArtistToAlbum: jest.fn(),
+    removeArtistFromAlbum: jest.fn(),
+    findIdsByArtist: jest.fn(),
     ...overrides,
   };
 }

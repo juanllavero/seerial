@@ -10,6 +10,9 @@ document.documentElement.lang = language;
 i18n.use(initReactI18next).init({
   lng: language,
   fallbackLng: 'en',
+  // React already escapes what it renders, and nothing here is set as HTML: escaping again turns
+  // the apostrophe of a title into "&#39;"
+  interpolation: { escapeValue: false },
   resources: {
     en,
     'es-ES': es,

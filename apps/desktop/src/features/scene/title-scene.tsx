@@ -13,9 +13,8 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useParams } from 'react-router';
-import EpisodesList, {
-  MAX_SKELETON_COUNT,
-} from '@/features/details/series/components/episodes-list';
+import MovieVideosList from '@/features/details/movie/components/movie-videos-list';
+import EpisodesList from '@/features/details/series/components/episodes-list';
 import SeasonSelector from '@/features/details/series/components/season-selector';
 import DetailsWithRelatedContent from '@/features/details/shared/details-with-related-content';
 import { movieActions, seriesActions } from '@/features/downloads/actions';
@@ -29,6 +28,9 @@ import DetailsBackgroundPlayback from '@/shared/components/details/details-backg
 import DetailsInfo from '@/shared/components/details/details-info';
 import type { DetailsInfoProps } from '@/shared/components/details/details-info.types';
 import DetailsOptionsMenu from '@/shared/components/details/details-options-menu';
+import VideoRowSkeleton, {
+  MAX_SKELETON_COUNT,
+} from '@/shared/components/details/video-row-skeleton';
 import Loading from '@/shared/components/loading';
 import Page from '@/shared/components/page';
 import { Subtitle, Title } from '@/shared/components/text';
@@ -43,6 +45,7 @@ import {
 import { HOME_LOGO_HEIGHT, HOME_TRANSITION } from '@/shared/transitions/home-to-details';
 import { setInputLocked } from '@/shared/transitions/input-lock';
 import { SceneContext, type SceneMode } from '@/shared/transitions/scene-context';
+import { getVideoName } from '@/shared/utils/movie-videos';
 import { useHomeSelection } from './home-selection';
 import { useHomeModel } from './use-home-model';
 import { useMovieModel } from './use-movie-model';
@@ -306,6 +309,7 @@ interface SceneInfoProps {
   source: 'home' | 'details';
   transitioning: boolean;
   isSeries: boolean;
+  hasVideoList: boolean;
   titleId: string | undefined;
   /** What the info shows in the details, as the data of the title has it (empty until loaded). */
   titleInfo: DetailsInfoProps;
@@ -331,6 +335,7 @@ function SceneInfo({
   source,
   transitioning,
   isSeries,
+  hasVideoList,
   titleId,
   titleInfo,
   isProgressLoaded,
@@ -418,7 +423,7 @@ function SceneInfo({
             descriptionMaxWidth: mode === 'details' && !isSeries ? '70dvh' : undefined,
             hideButtons: source === 'home',
             // The buttons are the last thing in a movie; in a series the episodes are below them
-            opensRelatedOnDown: !isSeries,
+            opensRelatedOnDown: !isSeries && !hasVideoList,
             // With its bottom margin, as tall as the title and episode name of a series
             logoHeight: mode === 'home' ? HOME_LOGO_HEIGHT : undefined,
           }}
@@ -535,21 +540,28 @@ function TitleScene() {
     return () => window.cancelAnimationFrame(frame);
   }, [mode]);
 
+  // A movie made of several videos lists them, as a series does with its episodes
+  const videoCount = isSeries ? 0 : movie ? movieModel.videos.length : (held.numberOfItems ?? 0);
+  const hasVideoList = videoCount > 1;
+
   // The info rests above what is at the bottom of the scene: the list of the home, the episodes
-  // of a series or just the edge of the screen. It moves between them by its own bottom padding
+  // of a series (or videos of a movie) or just the edge of the screen. It moves between them by its own bottom padding
   const [listHeight, listRef] = useMeasuredHeight();
   const [episodesHeight, episodesRef] = useMeasuredHeight();
   const isEpisodesMounted = source === 'details' && isSeries && !seriesModel.isDescriptionExpanded;
+  const isVideoListMounted =
+    source === 'details' && hasVideoList && !movieModel.isDescriptionExpanded;
   const gapPx = useMemo(
     () => Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16,
     [],
   );
   let infoBottomPx = window.innerHeight * 0.04;
   if (mode === 'home') infoBottomPx = listHeight + gapPx;
-  else if (isSeries) infoBottomPx = episodesHeight + gapPx;
+  else if (isSeries || hasVideoList) infoBottomPx = episodesHeight + gapPx;
 
-  // Focus: the play button or the episode of the details, or the card the user opened
+  // Focus: the play button, the episode or the video of the details, or the card the user opened
   const selectedEpisodeId = selectedEpisode?.id;
+  const listedVideoId = hasVideoList ? movieModel.selectedVideo?.id : undefined;
   const { focusSelectedCard } = home;
   useEffect(() => {
     // Focus is set when input comes back, not when the movement ends: the user may already have moved
@@ -557,10 +569,10 @@ function TitleScene() {
     const frame = window.requestAnimationFrame(() => {
       if (mode === 'home') focusSelectedCard();
       else if (isSeries) setFocus(selectedEpisodeId ?? NavigationFocusKeys.details.playButton);
-      else setFocus(NavigationFocusKeys.details.playButton);
+      else setFocus(listedVideoId ?? NavigationFocusKeys.details.playButton);
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [mode, inputBlocked, isSeries, selectedEpisodeId, focusSelectedCard]);
+  }, [mode, inputBlocked, isSeries, selectedEpisodeId, listedVideoId, focusSelectedCard]);
 
   if (mode === 'home' && home.isLoading) {
     return <Loading />;
@@ -630,7 +642,9 @@ function TitleScene() {
           movie?.titleWithLogo && movieDetails?.logoSrc
             ? (movieDetails.title ?? movie.name)
             : undefined,
-          movie?.videos && movie.videos.length > 1 ? movieModel.selectedVideo?.title : undefined,
+          hasVideoList && movieModel.selectedVideo
+            ? getVideoName(movieModel.selectedVideo)
+            : undefined,
         ]
           .filter(Boolean)
           .join(' · ') || undefined,
@@ -647,6 +661,7 @@ function TitleScene() {
         { labelKey: 'createdBy', names: movie?.creator },
       ],
       infoItems: movieModel.infoItems,
+      onDescriptionExpandedChange: movieModel.setIsDescriptionExpanded,
       durationInfo: progress?.duration,
       timeWatchedInfo: progress?.timeWatched,
       audioInfo: movieModel.audioInfo,
@@ -712,6 +727,7 @@ function TitleScene() {
             source={source}
             transitioning={transitioning}
             isSeries={isSeries}
+            hasVideoList={hasVideoList}
             titleId={held.id}
             titleInfo={titleInfo}
             isProgressLoaded={isSeries ? !!selectedEpisode : !!movieModel.selectedVideo}
@@ -757,6 +773,28 @@ function TitleScene() {
               }}
               selectedSeasonId={selectedSeason?.id}
             />
+          </SceneLift>
+        )}
+
+        {isVideoListMounted && (
+          <SceneLift
+            shown={mode === 'details'}
+            instant={!transitioning && !isEnteringFromCard}
+            blockRef={episodesRef}
+          >
+            {movie ? (
+              <MovieVideosList
+                key={movie.id}
+                videos={movieModel.videos}
+                selectedVideoId={movieModel.selectedVideo?.id}
+                selectVideo={movieModel.selectVideo}
+                thumbnailFallbackSrc={movie.backgroundSrc}
+              />
+            ) : (
+              <VideoRowSkeleton count={videoCount} />
+            )}
+            {/* Where a series has its seasons, so both lists rest at the same height */}
+            <div className="h-[7dvh] w-full shrink-0" />
           </SceneLift>
         )}
 

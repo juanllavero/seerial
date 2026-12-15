@@ -6,6 +6,7 @@ import {
   type LibraryItem,
   type LibraryType,
   LibraryTypes,
+  splitLiveAlbums,
 } from '@seerial/domain';
 import { useIsAdmin } from '@seerial/hooks';
 import { useDataStore, useGradientStore } from '@seerial/stores';
@@ -33,7 +34,7 @@ import {
   useRiseBase,
 } from '@/shared/transitions/card-transition';
 
-type CollectionSectionKey = 'albums' | 'movies' | 'shows';
+type CollectionSectionKey = 'albums' | 'liveAlbums' | 'movies' | 'shows';
 
 interface CollectionSection {
   key: CollectionSectionKey;
@@ -59,14 +60,17 @@ function isSingleAlbum(album: LibraryItem): boolean {
 function splitCollectionAlbums(
   libraryType: LibraryType | undefined,
   content: CollectionContentData | undefined,
-): { singles: LibraryItem[]; normalAlbums: LibraryItem[] } {
-  if (libraryType !== LibraryTypes.MUSIC || !content?.albums) {
-    return { singles: [], normalAlbums: [] };
+): { singles: LibraryItem[]; normalAlbums: LibraryItem[]; liveAlbums: LibraryItem[] } {
+  const { albums, liveAlbums } = splitLiveAlbums(content?.albums ?? []);
+  // Only music libraries tell singles apart
+  if (libraryType !== LibraryTypes.MUSIC) {
+    return { singles: [], normalAlbums: albums, liveAlbums };
   }
 
   return {
-    singles: content.albums.filter((album) => isSingleAlbum(album)),
-    normalAlbums: content.albums.filter((album) => !isSingleAlbum(album)),
+    singles: albums.filter((album) => isSingleAlbum(album)),
+    normalAlbums: albums.filter((album) => !isSingleAlbum(album)),
+    liveAlbums,
   };
 }
 
@@ -95,8 +99,8 @@ function getCollectionYears(year: string | undefined): string | undefined {
 function buildSectionsByKey(
   t: (key: string) => string,
   collectionContent: CollectionContentData | undefined,
-  libraryType: LibraryType | undefined,
   normalAlbums: LibraryItem[],
+  liveAlbums: LibraryItem[],
 ): Record<CollectionSectionKey, CollectionSection> {
   return {
     shows: {
@@ -116,7 +120,14 @@ function buildSectionsByKey(
     albums: {
       key: 'albums',
       title: t('albums'),
-      items: libraryType === LibraryTypes.MUSIC ? normalAlbums : (collectionContent?.albums ?? []),
+      items: normalAlbums,
+      itemType: 'album',
+      aspectRatio: '1',
+    },
+    liveAlbums: {
+      key: 'liveAlbums',
+      title: t('liveAlbums'),
+      items: liveAlbums,
       itemType: 'album',
       aspectRatio: '1',
     },
@@ -172,11 +183,11 @@ function getOrderedSectionKeys(libraryType: LibraryType | undefined): Collection
     case 'Movies':
       return ['movies'];
     case 'Music':
-      return ['albums'];
+      return ['albums', 'liveAlbums'];
     case 'Shows':
       return ['shows'];
     default:
-      return ['shows', 'movies', 'albums'];
+      return ['shows', 'movies', 'albums', 'liveAlbums'];
   }
 }
 
@@ -356,14 +367,14 @@ function CollectionDetailsContent({
     [fetchedContent, orderOverride],
   );
 
-  const { singles, normalAlbums } = useMemo(
+  const { singles, normalAlbums, liveAlbums } = useMemo(
     () => splitCollectionAlbums(libraryType, collectionContent),
     [libraryType, collectionContent],
   );
 
   const sectionsByKey = useMemo(
-    () => buildSectionsByKey(t, collectionContent, libraryType, normalAlbums),
-    [t, collectionContent, libraryType, normalAlbums],
+    () => buildSectionsByKey(t, collectionContent, normalAlbums, liveAlbums),
+    [t, collectionContent, normalAlbums, liveAlbums],
   );
 
   const orderedSections = useMemo(
@@ -571,7 +582,8 @@ function CollectionDetailsContent({
 
       <NavigationScrollView
         direction="vertical"
-        className="w-full min-h-0 gap-6 px-[4dvw] pb-[5dvh] z-50"
+        // The top fades out, so the lists do not look cut by the title when they scroll under it
+        className="w-full min-h-0 gap-6 px-[4dvw] pb-[5dvh] pt-[4dvh] z-50 [mask-image:linear-gradient(to_bottom,transparent,black_4dvh)]"
         scrollMode="center"
         focusedElementId={lastFocusedElementId}
         isRestoringFocus={isScrollRestoring}

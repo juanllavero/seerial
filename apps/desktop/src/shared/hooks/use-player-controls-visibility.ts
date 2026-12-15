@@ -109,17 +109,15 @@ export function usePlayerControlsVisibility({
 
   const handleCompactKey = useCallback(
     (key: string) => {
-      if (PLAY_PAUSE_KEYS.has(key)) {
-        onTogglePlayPause?.();
-        return;
-      }
+      // The timeline's own shortcut handles it: toggling here too would undo it
+      if (PLAY_PAUSE_KEYS.has(key)) return;
       if (SEEK_KEYS.has(key)) {
         scheduleHide(COMPACT_CONTROLS_TIMEOUT_MS);
       } else {
         showFull();
       }
     },
-    [showFull, scheduleHide, onTogglePlayPause],
+    [showFull, scheduleHide],
   );
 
   const handleFullKey = useCallback(

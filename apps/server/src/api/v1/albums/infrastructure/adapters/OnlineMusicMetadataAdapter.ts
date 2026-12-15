@@ -3,8 +3,11 @@ import type {
   AlbumFacts,
   AlbumQuery,
   AlbumTexts,
+  InternationalNames,
+  InternationalNamesQuery,
   MusicMetadataPort,
 } from '../../application/ports/MusicMetadataPort';
+import { isOtherVersion } from '../../application/services/internationalNames';
 import {
   artistNames,
   compareReleases,
@@ -32,6 +35,19 @@ const MAX_RETRY_WAIT_MS = 15_000;
 const WIKIMEDIA_INTERVAL_MS = 300;
 /** Releases with the same title and artist whose date is asked for */
 const MAX_CANDIDATES = 4;
+/** Artists of the search that are compared with the songs of the library */
+const MAX_ARTIST_CANDIDATES = 3;
+/** Releases whose songs are compared with those of the library, for each search */
+const MAX_RELEASES_COMPARED = 60;
+/** Albums of an artist that are read at most, in pages of this size */
+const MAX_ARTIST_ALBUMS = 500;
+const ARTIST_ALBUMS_PAGE = 100;
+/** Seconds that the same song may last differently between releases */
+const DURATION_TOLERANCE = 4;
+/** Share of the songs of the library that must be found in a release to accept it */
+const MIN_MATCHED_SONGS = 0.6;
+/** Deezer allows 50 requests every 5 seconds */
+const DEEZER_INTERVAL_MS = 150;
 /** With more songs than these, a release is an album rather than a single */
 const SINGLE_MAX_TRACKS = 3;
 
@@ -48,6 +64,13 @@ interface DeezerAlbum extends DeezerSearchAlbum {
   genres?: { data?: { name: string }[] };
   artist?: { name: string; picture_xl?: string };
   error?: unknown;
+}
+
+interface DeezerTrack {
+  title: string;
+  duration: number;
+  track_position?: number;
+  disk_number?: number;
 }
 
 interface ArtistCredit {
@@ -115,10 +138,36 @@ const phrase = (value: string) => `"${value.replace(/["\\]/g, ' ')}"`;
 /** Pictures of artists without one come as the address of an empty hash */
 const artistPicture = (url: string | undefined) => (url && !url.includes('/artist//') ? url : '');
 
+/**
+ * The songs of the library found in a release, by disc, position and duration. Null when too few
+ * of them are there for it to be the same release.
+ */
+function matchTracks(
+  local: InternationalNamesQuery['tracks'],
+  remote: DeezerTrack[],
+): { id: string; title: string }[] | null {
+  const byPosition = new Map(
+    remote.map((track) => [`${track.disk_number || 1}-${track.track_position}`, track]),
+  );
+  const matched = local.flatMap((track) => {
+    const found = byPosition.get(`${track.discNumber || 1}-${track.trackNumber}`);
+    // An instrumental or a cover lasts the same as the song: its title tells them apart
+    const same =
+      found &&
+      Math.abs(found.duration - track.duration) <= DURATION_TOLERANCE &&
+      !isOtherVersion(track.title, found.title);
+    return same ? [{ id: track.id, title: found.title }] : [];
+  });
+  return matched.length >= Math.max(1, Math.ceil(local.length * MIN_MATCHED_SONGS))
+    ? matched
+    : null;
+}
+
 export class OnlineMusicMetadataAdapter implements MusicMetadataPort {
   private musicBrainzQueue: Promise<unknown> = Promise.resolve();
   private wikimediaQueue: Promise<unknown> = Promise.resolve();
   private audioDbQueue: Promise<unknown> = Promise.resolve();
+  private deezerQueue: Promise<unknown> = Promise.resolve();
   private readonly answers = new Map<string, Promise<unknown>>();
 
   async findAlbumFacts(query: AlbumQuery): Promise<AlbumFacts | null> {
@@ -198,6 +247,71 @@ export class OnlineMusicMetadataAdapter implements MusicMetadataPort {
     };
   }
 
+  async findInternationalNames(query: InternationalNamesQuery): Promise<InternationalNames | null> {
+    const localTracks = query.tracks.filter((track) => track.trackNumber > 0);
+    if (localTracks.length === 0) return null;
+
+    let compared = 0;
+    for (const localName of artistNames(query.artists)) {
+      const found = await this.once(`artist-search:${plain(localName)}`, () =>
+        this.deezerPaced<{ data?: { id: number; name: string }[] }>(
+          `/search/artist?q=${encodeURIComponent(localName)}&limit=${MAX_ARTIST_CANDIDATES}`,
+        ),
+      );
+
+      for (const artist of found.data ?? []) {
+        const albums = await this.once(`artist-albums:${artist.id}`, () =>
+          this.deezerArtistAlbums(artist.id),
+        );
+
+        // The ones of its year first: the library may hold another edition, so the rest follow
+        const all = albums;
+        const ofYear = (album: { release_date?: string }) =>
+          !!query.year && yearFromTagDate(album.release_date) === query.year;
+        const ordered = [...all.filter(ofYear), ...all.filter((album) => !ofYear(album))];
+
+        for (const album of ordered) {
+          if (compared++ >= MAX_RELEASES_COMPARED) break;
+          const tracks = await this.once(`album-tracks:${album.id}`, () =>
+            this.deezerPaced<{ data?: DeezerTrack[] }>(`/album/${album.id}/tracks?limit=200`),
+          );
+          const matched = matchTracks(localTracks, tracks.data ?? []);
+          if (matched) {
+            return {
+              albumTitle: album.title,
+              artist: { localName, name: artist.name },
+              tracks: matched,
+            };
+          }
+        }
+        if (compared >= MAX_RELEASES_COMPARED) return null;
+      }
+    }
+    return null;
+  }
+
+  /** All the albums of an artist (Deezer gives them in pages of up to 100) */
+  private async deezerArtistAlbums(
+    artistId: number,
+  ): Promise<{ id: number; title: string; release_date?: string }[]> {
+    const albums: { id: number; title: string; release_date?: string }[] = [];
+    for (let index = 0; index < MAX_ARTIST_ALBUMS; index += ARTIST_ALBUMS_PAGE) {
+      const page = await this.deezerPaced<{
+        data?: { id: number; title: string; release_date?: string }[];
+      }>(`/artist/${artistId}/albums?limit=${ARTIST_ALBUMS_PAGE}&index=${index}`);
+      albums.push(...(page.data ?? []));
+      if ((page.data?.length ?? 0) < ARTIST_ALBUMS_PAGE) break;
+    }
+    return albums;
+  }
+
+  /** Deezer calls that go one after another, so that a whole library does not exceed its quota */
+  private deezerPaced<T>(path: string): Promise<T> {
+    const request = this.deezerQueue.then(() => this.deezer<T>(path));
+    this.deezerQueue = request.catch(() => undefined).then(() => wait(DEEZER_INTERVAL_MS));
+    return request;
+  }
+
   /** The same question asked by the albums of an artist is answered once (a failure is not kept) */
   private once<T>(key: string, ask: () => Promise<T>): Promise<T> {
     let answer = this.answers.get(key) as Promise<T> | undefined;
@@ -221,7 +335,8 @@ export class OnlineMusicMetadataAdapter implements MusicMetadataPort {
   ): Promise<ReleaseGroup | undefined> {
     const yearMiss = (group: ReleaseGroup) =>
       query.year && yearFromTagDate(group['first-release-date']) !== query.year ? 2 : 0;
-    const miss = (group: ReleaseGroup) => yearMiss(group) + (group['primary-type'] === type ? 0 : 1);
+    const miss = (group: ReleaseGroup) =>
+      yearMiss(group) + (group['primary-type'] === type ? 0 : 1);
 
     const titles = [searchTitle(query.title), withoutEdition(searchTitle(query.title))];
     for (const title of [...new Set(titles)].filter(Boolean)) {
@@ -435,7 +550,9 @@ export class OnlineMusicMetadataAdapter implements MusicMetadataPort {
    * Wikidata item. Empty when there is no article.
    */
   private wikipediaIntro(entity: string, language: string): Promise<string> {
-    return this.once(`intro:${language}:${entity}`, () => this.fetchWikipediaIntro(entity, language));
+    return this.once(`intro:${language}:${entity}`, () =>
+      this.fetchWikipediaIntro(entity, language),
+    );
   }
 
   private async fetchWikipediaIntro(entity: string, language: string): Promise<string> {

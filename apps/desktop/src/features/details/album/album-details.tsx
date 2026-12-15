@@ -7,12 +7,6 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { shallow } from 'zustand/shallow';
 import { DetailsWithRelatedContent, useRelatedContent } from '@/features/details';
-import {
-  useCardEntering,
-  useCardLeaving,
-  useCoverHidden,
-  useRiseBase,
-} from '@/shared/transitions/card-transition';
 import { albumActions } from '@/features/downloads/actions';
 import { songKey } from '@/features/downloads/types';
 import AppAlertDialog from '@/shared/components/app-alert-dialog';
@@ -24,8 +18,15 @@ import Page from '@/shared/components/page';
 import CardContextMenu from '@/shared/components/ui/card-context-menu';
 import FlexBox from '@/shared/components/ui/flex-box';
 import Image from '@/shared/components/ui/image';
+import { useCoverRadius } from '@/shared/hooks/use-cover-radius';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
 import { useSettingsStore } from '@/shared/stores';
+import {
+  useCardEntering,
+  useCardLeaving,
+  useCoverHidden,
+  useRiseBase,
+} from '@/shared/transitions/card-transition';
 import DescriptionOverlay from './components/description-overlay';
 import SongsList, { getPlaybackQueue, useVideoReturnSongId } from './components/songs-list';
 
@@ -190,6 +191,8 @@ function AlbumDetailsContent({
   const { t } = useTranslation();
   const [isDescriptionOpen, setIsDescriptionOpen] = useState(false);
   const videoReturnSongId = useVideoReturnSongId();
+  // The corners of the cards, in the proportion of this much bigger cover
+  const coverRadius = useCoverRadius(cardRoundness, 60);
 
   /** Plays the album from its first song, or from a random one with the queue shuffled. */
   const playAlbum = (shuffle: boolean) => {
@@ -230,13 +233,18 @@ function AlbumDetailsContent({
           {/* The cover is always there; the animated artwork fades in over it once it can play */}
           <div
             data-shared-cover
-            className={`relative shrink-0 overflow-hidden ${cardRoundness}`}
+            className="relative shrink-0 overflow-hidden"
             // The poster of the card is on its way here (or has just left): it is the one drawn
-            style={{ width: '60vh', height: '60vh', opacity: isCoverHidden ? 0 : 1 }}
+            style={{
+              width: '60vh',
+              height: '60vh',
+              opacity: isCoverHidden ? 0 : 1,
+              borderRadius: coverRadius,
+            }}
           >
             <Image
               url={details?.coverSrc ?? album?.coverSrc ?? ''}
-              className={cardRoundness}
+              className="rounded-[inherit]"
               width="60vh"
               height="60vh"
             />
@@ -249,7 +257,7 @@ function AlbumDetailsContent({
                 muted
                 playsInline
                 onCanPlay={() => setIsVideoReady(true)}
-                className={`absolute inset-0 object-cover ${cardRoundness}`}
+                className="absolute inset-0 rounded-[inherit] object-cover"
                 // Inline: global.css forces `height: 100%` on every <video>
                 style={{
                   width: '100%',

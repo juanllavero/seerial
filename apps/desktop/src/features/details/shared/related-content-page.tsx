@@ -14,6 +14,7 @@ import {
   type LibraryType,
   LibraryTypes,
   type PlayList,
+  splitLiveAlbums,
 } from '@seerial/domain';
 import { useMusicStore } from '@seerial/stores';
 import type { TFunction } from 'i18next';
@@ -41,6 +42,12 @@ interface MusicExtra {
   year?: number;
   src: string;
   type: string;
+  /** Album of the song this video is the music video of, when it is one of the library. */
+  albumId?: string;
+  albumTitle?: string;
+  albumYear?: string;
+  /** The album is a single: its videos go with the ones that have no album. */
+  albumIsSingle?: boolean;
   thumbnailSrc?: string;
   thumbnailPending?: boolean;
 }
@@ -58,7 +65,7 @@ interface ExtraSection {
   items: { extra: MusicExtra; index: number; subtitle?: string }[];
 }
 
-type ContentSectionKey = 'movies' | 'shows' | 'albums';
+type ContentSectionKey = 'movies' | 'shows' | 'albums' | 'liveAlbums';
 
 interface ContentSection {
   key: ContentSectionKey;
@@ -79,6 +86,7 @@ function getSectionTitle(
       movies: t('movies'),
       shows: t('shows'),
       albums: t('albums'),
+      liveAlbums: t('liveAlbums'),
     };
     return titleMap[key];
   }
@@ -87,6 +95,7 @@ function getSectionTitle(
     movies: t('moreMoviesInCollection'),
     shows: t('moreShowsInCollection'),
     albums: t('moreAlbumsInCollection'),
+    liveAlbums: t('liveAlbums'),
   };
   return moreTitleMap[key];
 }
@@ -112,34 +121,72 @@ function getItemFocusKey(sectionKey: ContentSectionKey, itemId: string): string 
   return `related-${sectionKey}-${itemId}`;
 }
 
+/** The extras that are the video of a song: they are split by the album of the song. */
+const MUSIC_VIDEO_TYPES = ['video', 'lyrics'];
+
+/** Types that go first: they are the ones that would get lost behind the lists of an album each. */
+const FIRST_TYPES = ['live'];
+
 /** The lists of extras. Grouped by type, the title of the list already says what each video is. */
 function getExtraSections(extras: MusicExtra[], t: TFunction): ExtraSection[] {
   if (extras.length === 0) return [];
 
   const getTypeName = (type: string) => t(`extraType.${type}`, { defaultValue: type });
+  // Several types share a list: the type goes with the own subtitle of each video
+  const withType = (extra: MusicExtra) =>
+    [getTypeName(extra.type), extra.subtitle].filter(Boolean).join(' · ');
 
   if (extras.length <= MAX_EXTRAS_IN_ONE_LIST) {
-    const items = extras.map((extra, index) => ({
-      extra,
-      index,
-      // The only list says nothing about each video: the type goes with its own subtitle
-      subtitle: [getTypeName(extra.type), extra.subtitle].filter(Boolean).join(' · '),
-    }));
+    const items = extras.map((extra, index) => ({ extra, index, subtitle: withType(extra) }));
     return [{ key: 'extras', title: t('extras'), items }];
   }
 
   // In the order each type first appears, so the first extra stays the first card
-  const sections = new Map<string, ExtraSection>();
+  const byType = new Map<string, ExtraSection>();
+  const singles: ExtraSection = { key: 'extras-music-videos', title: t('musicVideos'), items: [] };
+  const byAlbum = new Map<string, ExtraSection & { year: number }>();
+
   extras.forEach((extra, index) => {
-    const section = sections.get(extra.type) ?? {
-      key: `extras-${extra.type}`,
-      title: getTypeName(extra.type),
+    if (!MUSIC_VIDEO_TYPES.includes(extra.type)) {
+      const section = byType.get(extra.type) ?? {
+        key: `extras-${extra.type}`,
+        title: getTypeName(extra.type),
+        items: [],
+      };
+      section.items.push({ extra, index, subtitle: extra.subtitle });
+      byType.set(extra.type, section);
+      return;
+    }
+
+    const item = { extra, index, subtitle: withType(extra) };
+    if (!extra.albumId || extra.albumIsSingle) {
+      singles.items.push(item);
+      return;
+    }
+    const section = byAlbum.get(extra.albumId) ?? {
+      key: `extras-album-${extra.albumId}`,
+      title: t('musicVideosOfAlbum', { album: extra.albumTitle }),
       items: [],
+      year: Number.parseInt(extra.albumYear ?? '', 10) || 0,
     };
-    section.items.push({ extra, index, subtitle: extra.subtitle });
-    sections.set(extra.type, section);
+    section.items.push(item);
+    byAlbum.set(extra.albumId, section);
   });
-  return [...sections.values()];
+
+  const typeSections = [...byType.entries()];
+  const rank = (type: string) => (FIRST_TYPES.includes(type) ? 0 : 1);
+  typeSections.sort(([a], [b]) => rank(a) - rank(b));
+
+  // The singles and the videos without album first, then the albums: the ones with more videos
+  // first, the newest first among those with as many
+  const albumSections = [...byAlbum.values()].sort(
+    (a, b) => b.items.length - a.items.length || b.year - a.year,
+  );
+  return [
+    ...typeSections.map(([, section]) => section),
+    ...(singles.items.length > 0 ? [singles] : []),
+    ...albumSections.map(({ year: _year, ...section }) => section),
+  ];
 }
 
 /** The element to restore when it still exists, else the first item. */
@@ -216,6 +263,8 @@ export function useRelatedContentData({
   const sections = useMemo<ContentSection[]>(() => {
     if (!collectionContent) return [];
 
+    const { albums, liveAlbums } = splitLiveAlbums(collectionContent.albums);
+
     const allSections: ContentSection[] = [
       {
         key: 'movies',
@@ -248,7 +297,15 @@ export function useRelatedContentData({
           currentItemType === 'album' || currentItemTypeFromLibrary === 'album',
           t,
         ),
-        items: collectionContent.albums,
+        items: albums,
+        itemType: 'album',
+        aspectRatio: '1',
+        libraryType: LibraryTypes.MUSIC,
+      },
+      {
+        key: 'liveAlbums',
+        title: t('liveAlbums'),
+        items: liveAlbums,
         itemType: 'album',
         aspectRatio: '1',
         libraryType: LibraryTypes.MUSIC,

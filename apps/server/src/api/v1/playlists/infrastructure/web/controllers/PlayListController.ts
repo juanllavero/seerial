@@ -1,7 +1,10 @@
-import type { MusicVideo, PlayBackInfo } from '@seerial/domain';
+import type { LiveVersion, MusicVideo, PlayBackInfo } from '@seerial/domain';
 import type { Request as ExpressRequest } from 'express';
 import type { MusicExtrasDTO } from '@/api/v1/collections/application/dtos/CollectionDTOs';
-import { findPlayListMusicVideos } from '@/api/v1/shared/infrastructure/services/MediaDetailsService';
+import {
+  findPlayListLiveVersions,
+  findPlayListMusicVideos,
+} from '@/api/v1/shared/infrastructure/services/MediaDetailsService';
 import {
   Body,
   Controller,
@@ -117,6 +120,20 @@ export class PlayListController extends Controller {
     await AccessControlService.assertAccess(AccessControlService.requireUser(req), 'playlist', id);
 
     return ApiResponse.success(await findPlayListMusicVideos(id), messages.success.fetch);
+  }
+
+  /**
+   * Live performances of the songs of the playlist
+   */
+  @Get('{id}/live-versions')
+  @Security('cookieAuth')
+  public async getLiveVersions(
+    @Path() id: string,
+    @Request() req: ExpressRequest,
+  ): Promise<ApiResponse<LiveVersion[]>> {
+    await AccessControlService.assertAccess(AccessControlService.requireUser(req), 'playlist', id);
+
+    return ApiResponse.success(await findPlayListLiveVersions(id), messages.success.fetch);
   }
 
   /**

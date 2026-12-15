@@ -1,11 +1,22 @@
-import { getSignedVideoStreamUrlPassthrough, useGetMusicExtraPlaybackInfo } from '@seerial/api';
+import {
+  getSignedVideoStreamUrlPassthrough,
+  useGetMusicExtraPlaybackInfo,
+  useGetVideo,
+} from '@seerial/api';
 import type { PlayBackInfo, Video } from '@seerial/domain';
 import { useServerStore } from '@seerial/stores';
-import { memo, useCallback, useEffect, useReducer, useRef } from 'react';
+import { memo, useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
+import { useLiveQueueStore } from '@/features/details/shared/live-queue.store';
+import { getExtraPlayerPath } from '@/features/details/shared/play-extra';
 import { VideoPlayer } from '@/features/video-player';
 import { useMpvPlayer } from '@/features/video-player/hooks/use-mpv-player';
 import { useTrackSelection } from '@/features/video-player/hooks/use-track-selection';
+import type { QueueEntry, VideoQueue } from '@/features/video-player/hooks/use-video-queue';
+import {
+  type PlaybackSegment,
+  setPlaybackSegment,
+} from '@/features/video-player/utils/playback-segment';
 import AppAlertDialog from '@/shared/components/app-alert-dialog';
 import {
   resetAppShellBackground,
@@ -73,7 +84,19 @@ function VideoPlayerFilePage() {
   const playlistId = searchParams.get('playlistId') ?? undefined;
   const title = searchParams.get('title') ?? filePath.split(/[\\/]/).pop() ?? '';
   const subtitle = searchParams.get('subtitle') ?? undefined;
+  // Set when the file is the video of a movie: its audio and subtitle choice is the one to play
+  const movieVideoId = searchParams.get('videoId') ?? undefined;
   const year = searchParams.get('year') ?? undefined;
+  // A chapter of a longer video (a concert): only that part plays, as if it were the whole video
+  const start = Number(searchParams.get('start'));
+  const end = Number(searchParams.get('end'));
+  const segment = useMemo<PlaybackSegment | null>(
+    () => (end > start ? { start, end } : null),
+    [start, end],
+  );
+  // The live versions of a song queued to go from one to another
+  const isLive = searchParams.get('live') === '1';
+  const liveQueue = useLiveQueueStore();
 
   const navigate = useNavigate();
   const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
@@ -86,10 +109,17 @@ function VideoPlayerFilePage() {
     filePath,
     { enabled: !!(collectionId || albumId || playlistId) && !!filePath && !!serverUrl },
   );
+  const { data: movieVideo, isError: movieVideoFailed } = useGetVideo<Video>(movieVideoId ?? '', {
+    enabled: !!movieVideoId && serverUrl !== '',
+  });
+  // The default tracks are decided once: the choice of the movie has to be known by then
+  const isMovieChoiceKnown = !movieVideoId || !!movieVideo || movieVideoFailed;
   const video = {
     ...buildMinimalVideo(filePath, title),
     audioTracks: playBackInfo?.mediaInfoData?.audioTracks,
     subtitleTracks: playBackInfo?.mediaInfoData?.subtitleTracks,
+    selectedAudioTrack: movieVideo?.selectedAudioTrack,
+    selectedSubtitleTrack: movieVideo?.selectedSubtitleTrack,
   };
 
   const [playerViewState, dispatchPlayerViewState] = useReducer(
@@ -110,11 +140,13 @@ function VideoPlayerFilePage() {
     videoLoaded,
     undefined,
     undefined,
-    playBackInfo,
+    isMovieChoiceKnown ? playBackInfo : undefined,
     { filePath, collectionId, albumId, playlistId },
   );
 
   const lastKnownPositionRef = useRef(0);
+  // Set once playback was handed over to another version: nothing may touch mpv any more
+  const leavingRef = useRef(false);
   const completedFirstLoadAttemptRef = useRef(false);
   const healthCheckInFlightRef = useRef(false);
   const playbackRecoveryInFlightRef = useRef(false);
@@ -176,8 +208,23 @@ function VideoPlayerFilePage() {
         }
       }
     },
-    [filePath, collectionId, albumId, playlistId, serverUrl, mpv.loadUrl, mpv.setPosition, mpv.waitForReady],
+    [
+      filePath,
+      collectionId,
+      albumId,
+      playlistId,
+      serverUrl,
+      mpv.loadUrl,
+      mpv.setPosition,
+      mpv.waitForReady,
+    ],
   );
+
+  // Before the load: mpv starts where the part does
+  useEffect(() => {
+    setPlaybackSegment(segment);
+    return () => setPlaybackSegment(null);
+  }, [segment]);
 
   useEffect(() => {
     void mpv.embedMpv();
@@ -260,6 +307,11 @@ function VideoPlayerFilePage() {
         lastKnownPositionRef.current = currentPosition;
       }
 
+      if (isLive && playbackStatus.eofReached && !leavingRef.current) {
+        finishedRef.current();
+        return;
+      }
+
       const buffering = playbackStatus.pausedForCache || playbackStatus.seeking;
       dispatchPlayerViewState({ isPlaybackBuffering: buffering });
     } catch (error) {
@@ -269,7 +321,7 @@ function VideoPlayerFilePage() {
     } finally {
       healthCheckInFlightRef.current = false;
     }
-  }, [attemptPlaybackRecovery, mpv.getPlaybackStatus]);
+  }, [attemptPlaybackRecovery, isLive, mpv.getPlaybackStatus]);
 
   useEffect(() => {
     if (!videoLoaded || isErrorDialogOpen) {
@@ -296,6 +348,81 @@ function VideoPlayerFilePage() {
     await mpv.embedMpv();
     await leavePlayer(() => navigate(-1));
   }, [navigate, mpv.embedMpv, mpv.stop]);
+
+  const queue = useMemo<VideoQueue | undefined>(() => {
+    if (!isLive || liveQueue.versions.length < 2) return undefined;
+    return {
+      kind: 'movie',
+      index: liveQueue.index,
+      entries: liveQueue.versions.map(
+        (version, position): QueueEntry => ({
+          video: buildMinimalVideo(version.src, version.title),
+          title: version.subtitle || version.title,
+          label: [version.subtitle ? version.title : '', version.year ?? '']
+            .filter(Boolean)
+            .join(' · '),
+          remember: () => liveQueue.goTo(position),
+        }),
+      ),
+    };
+  }, [isLive, liveQueue.versions, liveQueue.index, liveQueue.goTo]);
+
+  /** Plays another version exactly as if the player was left and opened again (see the video page) */
+  const playVersion = useCallback(
+    async (position: number) => {
+      const version = liveQueue.versions[position];
+      if (!version || leavingRef.current) return;
+      leavingRef.current = true;
+      dispatchPlayerViewState({
+        videoLoaded: false,
+        isPlayerLoading: true,
+        isPlaybackBuffering: false,
+      });
+      await mpv.stop();
+      await mpv.embedMpv();
+      liveQueue.goTo(position);
+      navigate(getExtraPlayerPath(version, liveQueue.owner, liveQueue.ownerTitle, { live: true }), {
+        replace: true,
+      });
+    },
+    [
+      liveQueue.versions,
+      liveQueue.owner,
+      liveQueue.ownerTitle,
+      liveQueue.goTo,
+      navigate,
+      mpv.stop,
+      mpv.embedMpv,
+    ],
+  );
+
+  const playNextVersion = useCallback(() => {
+    if (queue && queue.index < queue.entries.length - 1) void playVersion(queue.index + 1);
+  }, [queue, playVersion]);
+
+  const playPreviousVersion = useCallback(() => {
+    if (queue && queue.index > 0) void playVersion(queue.index - 1);
+  }, [queue, playVersion]);
+
+  const playQueueEntry = useCallback(
+    (entry: QueueEntry) => {
+      const position = queue?.entries.indexOf(entry) ?? -1;
+      if (position !== -1) void playVersion(position);
+    },
+    [queue, playVersion],
+  );
+
+  // The end of a version goes straight to the next one, and the last one closes the player
+  const finishedRef = useRef<() => void>(() => {});
+  finishedRef.current = () => {
+    if (!isLive || leavingRef.current) return;
+    if (queue && queue.index < queue.entries.length - 1) {
+      playNextVersion();
+      return;
+    }
+    leavingRef.current = true;
+    void handleGoBack();
+  };
 
   const handleRetry = useCallback(async () => {
     dispatchPlayerViewState({
@@ -375,10 +502,21 @@ function VideoPlayerFilePage() {
           fileInfo={{ subtitle, info: year }}
           trackSelection={trackSelection}
           onSeekCommitted={handleSeekCommitted}
+          queue={queue}
+          onPlayNext={queue ? playNextVersion : undefined}
+          onPlayPrevious={playPreviousVersion}
+          onPlayQueueEntry={playQueueEntry}
         />
       )}
     </>
   );
 }
 
-export default memo(VideoPlayerFilePage);
+/** Another file or part is another page: its player starts from scratch, as when opened from the app */
+function VideoPlayerFileRoute() {
+  const [searchParams] = useSearchParams();
+  const key = `${searchParams.get('path')}|${searchParams.get('start')}|${searchParams.get('end')}`;
+  return <VideoPlayerFilePage key={key} />;
+}
+
+export default memo(VideoPlayerFileRoute);

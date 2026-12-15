@@ -1,30 +1,37 @@
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
-import type { Episode, Video } from '@seerial/domain';
+import type { Video } from '@seerial/domain';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import ChapterList from '@/features/video-player/components/chapter-list';
 import Controls from '@/features/video-player/components/controls/controls';
 import VolumeIndicator from '@/features/video-player/components/controls/volume-slider';
-import NextEpisodeCard from '@/features/video-player/components/next-episode-card';
+import NextVideoCard from '@/features/video-player/components/next-video-card';
 import SkipSegmentButton from '@/features/video-player/components/skip-segment-button';
 import {
   useChapterThumbnails,
   usePlaybackPosition,
 } from '@/features/video-player/hooks/use-chapter-thumbnails';
 import { useMpvPlayer } from '@/features/video-player/hooks/use-mpv-player';
+import type { NextVideo } from '@/features/video-player/hooks/use-next-video';
 import { usePlaybackSegments } from '@/features/video-player/hooks/use-playback-segments';
 import { usePlayerSettings } from '@/features/video-player/hooks/use-player-settings';
 import type { TrackSelection } from '@/features/video-player/hooks/use-track-selection';
+import {
+  EMPTY_QUEUE,
+  type QueueEntry,
+  type VideoQueue,
+} from '@/features/video-player/hooks/use-video-queue';
 import { useVolumeIndicator } from '@/features/video-player/hooks/use-volume-indicator';
 import { normalizeChapters } from '@/features/video-player/utils/chapters';
 import Loading from '@/shared/components/loading';
 import { NavigationContainer } from '@/shared/components/navigation';
 import FlexBox from '@/shared/components/ui/flex-box';
-import { useIdleCursor } from '@/shared/hooks/use-idle-cursor';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
 import { usePlayerControlsVisibility } from '@/shared/hooks/use-player-controls-visibility';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
 import { useIsWarmingUp } from '@/shared/utils/playback-delay';
+
+const noop = () => {};
 
 interface VideoPlayerProps {
   video: Video;
@@ -32,8 +39,12 @@ interface VideoPlayerProps {
   fileInfo?: { subtitle?: string; info?: string };
   trackSelection: TrackSelection;
   onSeekCommitted?: (position: number) => void;
-  nextEpisode?: Episode | null;
+  nextVideo?: NextVideo | null;
   onPlayNext?: () => void;
+  /** Without it (a loose file) there is nothing to go to */
+  queue?: VideoQueue;
+  onPlayPrevious?: () => void;
+  onPlayQueueEntry?: (entry: QueueEntry) => void;
 }
 
 export default function VideoPlayer({
@@ -41,8 +52,11 @@ export default function VideoPlayer({
   fileInfo,
   trackSelection,
   onSeekCommitted,
-  nextEpisode,
+  nextVideo,
   onPlayNext,
+  queue = EMPTY_QUEUE,
+  onPlayPrevious = noop,
+  onPlayQueueEntry = noop,
 }: VideoPlayerProps) {
   const [isTimelineFocused, setIsTimelineFocused] = useState(false);
   const [tracksPanelOpen, setTracksPanelOpen] = useState(false);
@@ -81,10 +95,10 @@ export default function VideoPlayer({
     void mpv.play();
   }, [mpv.play]);
 
-  // Intro, recap and credits from TheIntroDB; without them, the next episode near the end
-  const segments = usePlaybackSegments(video.id, !!nextEpisode, onSeekCommitted);
+  // Intro, recap and credits from TheIntroDB; without them, what follows near the end
+  const segments = usePlaybackSegments(video.id, !!nextVideo, onSeekCommitted);
   const skipKind = tracksPanelOpen ? null : segments.skipKind;
-  const canPlayNext = !!nextEpisode && !!onPlayNext && segments.showNextEpisode && !tracksPanelOpen;
+  const canPlayNext = !!nextVideo && !!onPlayNext && segments.showNextEpisode && !tracksPanelOpen;
 
   // Only called while the controls are hidden, which is when the button or the card are on screen
   const handleHiddenConfirm = useCallback(() => {
@@ -105,10 +119,10 @@ export default function VideoPlayer({
     onHiddenConfirm: handleHiddenConfirm,
   });
 
+  const handlePlayNextFromControls = useCallback(() => onPlayNext?.(), [onPlayNext]);
+
   // Only over the bare video: the controls take the same space
   const showNextEpisode = canPlayNext && !isVisible;
-
-  useIdleCursor();
 
   // Set initial focus on the timeline when controls become fully visible
   const isFull = mode === 'full';
@@ -120,10 +134,10 @@ export default function VideoPlayer({
   }, [isFull, isCompact]);
 
   useEffect(() => {
-    if (!isVisible) {
+    if (!isFull) {
       setChaptersExpanded(false);
     }
-  }, [isVisible]);
+  }, [isFull]);
 
   const handleTimelineFocusChange = useCallback((focused: boolean) => {
     setIsTimelineFocused(focused);
@@ -141,7 +155,7 @@ export default function VideoPlayer({
     setChaptersExpanded(false);
   }, []);
 
-  const showChapters = chapters.length > 0 && isVisible;
+  const showChapters = chapters.length > 0 && isFull;
   const isWarmingUp = useIsWarmingUp();
 
   return (
@@ -154,13 +168,13 @@ export default function VideoPlayer({
       )}
       <VolumeIndicator volume={volume} visible={volumeVisible} />
       <SkipSegmentButton kind={skipKind} raised={isVisible} onSkip={segments.skip} />
-      {!!nextEpisode && !!onPlayNext && (
-        <NextEpisodeCard episode={nextEpisode} visible={showNextEpisode} onPlay={onPlayNext} />
+      {!!nextVideo && !!onPlayNext && (
+        <NextVideoCard next={nextVideo} visible={showNextEpisode} onPlay={onPlayNext} />
       )}
       <FlexBox
         className="absolute w-full h-full overflow-hidden"
         css={{
-          backgroundColor: isVisible ? 'rgba(0, 0, 0, 0.8)' : 'transparent',
+          backgroundColor: isFull ? 'rgba(0, 0, 0, 0.8)' : 'transparent',
           transition: 'background-color 0.3s ease',
         }}
         width={'100%'}
@@ -186,6 +200,10 @@ export default function VideoPlayer({
             fileInfo={fileInfo}
             trackSelection={trackSelection}
             controlsMode={mode}
+            queue={queue}
+            onPlayPrevious={onPlayPrevious}
+            onPlayNext={handlePlayNextFromControls}
+            onPlayQueueEntry={onPlayQueueEntry}
             onSeekCommitted={onSeekCommitted}
             onTimelineFocusChange={handleTimelineFocusChange}
             onTracksPanelChange={handleTracksPanelChange}
@@ -200,7 +218,6 @@ export default function VideoPlayer({
             style={{
               maxHeight: chaptersExpanded ? '32vh' : '4vh',
               background: 'rgba(0,0,0,0.95)',
-              pointerEvents: isVisible ? 'auto' : 'none',
             }}
           >
             <div className="pb-4">

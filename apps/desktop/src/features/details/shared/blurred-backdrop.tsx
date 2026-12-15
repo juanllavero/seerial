@@ -3,35 +3,62 @@ import { getImageSrc } from '@/shared/images/image-source';
 
 /** The blurred copy is this small: stretched to the screen it is already soft. */
 const CANVAS_WIDTH = 160;
-/** In pixels of the canvas: about twelve times more on a screen of 1920. */
-const BLUR_PX = 2;
-/** Without `filter` in the canvas (WebKit) the picture is blurred by going through this size. */
-const FALLBACK_WIDTH = 24;
+/**
+ * Radius, in pixels of the canvas, and passes of the blur: together, close to a gaussian one. Each
+ * pixel of the canvas is about twelve on a screen of 1920.
+ */
+const BLUR_RADIUS = 2;
+const BLUR_PASSES = 3;
+/** How far the edges of the buffers, where the blur fades out, reach inwards. */
+const PADDING = BLUR_RADIUS * BLUR_PASSES;
 
-function drawBlurred(canvas: HTMLCanvasElement, image: HTMLImageElement): void {
-  const context = canvas.getContext('2d');
+/** Draws `source` on `target` as the average of copies of it shifted along one axis. */
+function averageShifted(
+  source: HTMLCanvasElement,
+  target: HTMLCanvasElement,
+  stepX: number,
+  stepY: number,
+): void {
+  const context = target.getContext('2d');
   if (!context) return;
 
-  const { width, height } = canvas;
-  // Fitted as `object-fit: cover`, and past the edges: a blur fades out at them
-  const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
-  const drawnWidth = image.naturalWidth * scale + BLUR_PX * 4;
-  const drawnHeight = image.naturalHeight * scale + BLUR_PX * 4;
-  const x = (width - drawnWidth) / 2;
-  const y = (height - drawnHeight) / 2;
+  for (let copy = 0; copy <= BLUR_RADIUS * 2; copy++) {
+    // Running average: every copy drawn so far weighs the same
+    context.globalAlpha = 1 / (copy + 1);
+    const offset = copy - BLUR_RADIUS;
+    context.drawImage(source, offset * stepX, offset * stepY);
+  }
+}
 
-  if ('filter' in context) {
-    context.filter = `blur(${BLUR_PX}px)`;
-    context.drawImage(image, x, y, drawnWidth, drawnHeight);
-    return;
+/**
+ * The `filter` of the canvas is not there in WebKit (macOS), and shrinking the picture to blur it
+ * looks blocky, so the blur is made by drawing: the same in every engine, and it never reads the
+ * pixels, which a picture of another origin does not allow.
+ */
+function drawBlurred(canvas: HTMLCanvasElement, image: HTMLImageElement): void {
+  const createBuffer = () => {
+    const buffer = document.createElement('canvas');
+    buffer.width = canvas.width + PADDING * 2;
+    buffer.height = canvas.height + PADDING * 2;
+    return buffer;
+  };
+  const picture = createBuffer();
+  const horizontal = createBuffer();
+
+  // Fitted as `object-fit: cover`
+  const scale = Math.max(picture.width / image.naturalWidth, picture.height / image.naturalHeight);
+  const width = image.naturalWidth * scale;
+  const height = image.naturalHeight * scale;
+  picture
+    .getContext('2d')
+    ?.drawImage(image, (picture.width - width) / 2, (picture.height - height) / 2, width, height);
+
+  for (let pass = 0; pass < BLUR_PASSES; pass++) {
+    averageShifted(picture, horizontal, 1, 0);
+    averageShifted(horizontal, picture, 0, 1);
   }
 
-  const small = document.createElement('canvas');
-  small.width = FALLBACK_WIDTH;
-  small.height = Math.round((FALLBACK_WIDTH * height) / width);
-  small.getContext('2d')?.drawImage(image, 0, 0, small.width, small.height);
-  (context as CanvasRenderingContext2D).imageSmoothingQuality = 'high';
-  (context as CanvasRenderingContext2D).drawImage(small, 0, 0, width, height);
+  canvas.getContext('2d')?.drawImage(picture, -PADDING, -PADDING);
 }
 
 interface BlurredBackdropProps {

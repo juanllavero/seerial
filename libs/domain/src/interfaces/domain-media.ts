@@ -24,6 +24,8 @@ export interface Album {
   coverSrc: string;
   /** When its information was searched online: it is not searched again */
   metadataFetchedAt?: string | null;
+  /** When its names in Japanese, Korean or Chinese were looked up in latin letters (once) */
+  internationalNamesAt?: string | null;
 
   songs: Song[];
   albumArtists: AlbumArtist[];
@@ -250,6 +252,8 @@ export interface Song {
   /** Empty for songs that only belong to a folder-based playlist. */
   albumId?: string | null;
   title: string;
+  /** The title of the file, when the one shown was replaced by its international name */
+  originalTitle?: string | null;
   codec: string;
   /** True when the song is Dolby Atmos, either the original file or its `.atmos` companion file. */
   hasDolbyAtmos: boolean;

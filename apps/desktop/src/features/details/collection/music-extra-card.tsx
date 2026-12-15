@@ -1,5 +1,6 @@
 import { setFocus, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import { memo } from 'react';
+import { Romanized } from '@/shared/components/text';
 import CardOutline from '@/shared/components/ui/card-outline';
 import FlexBox from '@/shared/components/ui/flex-box';
 import { getImageSrc } from '@/shared/images/image-source';
@@ -62,7 +63,11 @@ function MusicExtraCardComponent({
           }`}
         >
           {thumbnail ? (
-            <img src={thumbnail} alt={title} className="h-full w-full rounded-[inherit] object-cover" />
+            <img
+              src={thumbnail}
+              alt={title}
+              className="h-full w-full rounded-[inherit] object-cover"
+            />
           ) : (
             <div className="h-full w-full bg-zinc-800" />
           )}
@@ -71,7 +76,9 @@ function MusicExtraCardComponent({
       </div>
 
       <div className="flex min-h-0 w-full scale-95 flex-col justify-center overflow-hidden pt-1">
-        <span className="truncate text-[1.5vh] leading-tight">{title}</span>
+        <span className="truncate text-[1.5vh] leading-tight">
+          <Romanized text={title} />
+        </span>
         {subtitle && (
           <span
             className="truncate text-[1.25vh] leading-tight"

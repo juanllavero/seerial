@@ -69,6 +69,14 @@ export class AlbumsRepositoryImpl extends BaseRepository implements AlbumsReposi
     return albums.map((album) => album.id);
   }
 
+  async findIdsByArtist(artistId: string): Promise<string[]> {
+    const links = await AlbumArtistModel.find({
+      select: { albumId: true },
+      where: { artistId: this.validateId(artistId, 'Artist ID') },
+    });
+    return links.map((link) => link.albumId);
+  }
+
   async addArtistToAlbum(
     artistId: string,
     albumId: string,

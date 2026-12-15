@@ -1,5 +1,6 @@
 import path from 'node:path';
 import type { AlbumsRepositoryPort } from '@/api/v1/albums/application/ports/AlbumsRepositoryPort';
+import type { LocalizeAlbumNamesUseCase } from '@/api/v1/albums/application/usecases/LocalizeAlbumNamesUseCase';
 import type { Album } from '@/api/v1/albums/domain/Album';
 import type { ArtistsRepositoryPort } from '@/api/v1/artists/application/ports/ArtistsRepositoryPort';
 import type { CollectionsRepositoryPort } from '@/api/v1/collections/application/ports/CollectionsRepositoryPort';
@@ -27,6 +28,8 @@ interface AlbumFolder {
 
 export class ScanMusicUseCase {
   private readonly writeQueue = new WriteQueue();
+  /** Albums seen by the scan, whose names may be in Japanese, Korean or Chinese */
+  private readonly scannedAlbumIds = new Set<string>();
   private readonly songFileSync: SongFileSyncService;
 
   constructor(
@@ -37,6 +40,7 @@ export class ScanMusicUseCase {
     private readonly artistsRepo: ArtistsRepositoryPort,
     private readonly collectionsRepo: CollectionsRepositoryPort,
     private readonly notificationService: NotificationServicePort,
+    private readonly localizeNames?: LocalizeAlbumNamesUseCase,
   ) {
     this.songFileSync = new SongFileSyncService(fileSystemService, songsRepo);
   }
@@ -60,6 +64,26 @@ export class ScanMusicUseCase {
     } else {
       await this.processAlbum(library, root, structure.albumFolders[0], null);
     }
+
+    // After answering: it asks catalogs on the internet, which takes a while
+    void this.localizeScannedAlbums(library.id);
+  }
+
+  /** Gives the albums with names in Asian scripts their international names (once per album) */
+  private async localizeScannedAlbums(libraryId: string): Promise<void> {
+    if (!this.localizeNames) return;
+
+    let changed = false;
+    for (const albumId of this.scannedAlbumIds) {
+      try {
+        changed = (await this.localizeNames.execute(albumId)) || changed;
+      } catch (error) {
+        // Asked again in the next scan
+        musicLogger.warn({ error, albumId }, 'Failed to look up the international names');
+      }
+    }
+    this.scannedAlbumIds.clear();
+    if (changed) this.notificationService.mutateLibrary(libraryId);
   }
 
   /**
@@ -230,6 +254,7 @@ export class ScanMusicUseCase {
       // Check if album for this folder was already scanned
       const existingAlbum = await this.albumsRepo.findByFolder(albumFolder.path);
       if (existingAlbum) {
+        this.scannedAlbumIds.add(existingAlbum.id);
         await syncContentImages('album', existingAlbum.id);
         musicLogger.debug({ path: albumFolder.path }, 'Album already scanned, syncing its songs');
         // Not when the user has moved it to another collection
@@ -255,6 +280,7 @@ export class ScanMusicUseCase {
         return;
       }
 
+      this.scannedAlbumIds.add(album.id);
       await this.addAlbumToCollection(collection, album.id);
 
       this.notificationService.mutateLibrary(library.id);
