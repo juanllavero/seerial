@@ -7,6 +7,7 @@ import type {
   InternationalNamesQuery,
   MusicMetadataPort,
 } from '../../application/ports/MusicMetadataPort';
+import { isOtherVersion } from '../../application/services/internationalNames';
 import {
   artistNames,
   compareReleases,
@@ -150,7 +151,11 @@ function matchTracks(
   );
   const matched = local.flatMap((track) => {
     const found = byPosition.get(`${track.discNumber || 1}-${track.trackNumber}`);
-    const same = found && Math.abs(found.duration - track.duration) <= DURATION_TOLERANCE;
+    // An instrumental or a cover lasts the same as the song: its title tells them apart
+    const same =
+      found &&
+      Math.abs(found.duration - track.duration) <= DURATION_TOLERANCE &&
+      !isOtherVersion(track.title, found.title);
     return same ? [{ id: track.id, title: found.title }] : [];
   });
   return matched.length >= Math.max(1, Math.ceil(local.length * MIN_MATCHED_SONGS))

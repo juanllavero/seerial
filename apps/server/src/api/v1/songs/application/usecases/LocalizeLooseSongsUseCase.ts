@@ -2,7 +2,8 @@ import type { MusicMetadataPort } from '@/api/v1/albums/application/ports/MusicM
 import {
   better,
   hasAsianScript,
-} from '@/api/v1/albums/application/usecases/LocalizeAlbumNamesUseCase';
+  isSuspectTitle,
+} from '@/api/v1/albums/application/services/internationalNames';
 import { getAudioInfo } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/audioInfo';
 import logger from '@/utils/logger';
 import { yearFromTagDate } from '@/utils/tagYear';
@@ -42,9 +43,19 @@ export class LocalizeLooseSongsUseCase {
     for (const id of songIds) {
       const song = await this.songsRepo.findById(id);
       const artists = song?.artists ?? [];
-      if (!song?.id || !(hasAsianScript(song.title) || artists.some(hasAsianScript))) continue;
+      // A title in latin letters naming a version may be a mistake of an earlier matching
+      const suspect = !!song && isSuspectTitle(song.title);
+      if (!song?.id || !(suspect || hasAsianScript(song.title) || artists.some(hasAsianScript))) {
+        continue;
+      }
 
       const info = await getAudioInfo(song.fileSrc);
+      if (suspect) {
+        // The title of the file proves it: it goes back to it to be matched again
+        if (!hasAsianScript(info?.title)) continue;
+        song.title = info?.title ?? song.title;
+        await this.songsRepo.update(song.id, { title: song.title });
+      }
       // Without the album, the position of a song says nothing about which release it is in
       if (!info?.album) continue;
 

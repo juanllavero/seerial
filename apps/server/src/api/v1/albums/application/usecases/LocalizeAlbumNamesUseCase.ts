@@ -5,21 +5,18 @@ import logger from '@/utils/logger';
 import type { AlbumsRepositoryPort } from '../ports/AlbumsRepositoryPort';
 import type { MusicMetadataPort } from '../ports/MusicMetadataPort';
 import { isSameArtist } from '../services/albumMatching';
+import {
+  better,
+  hasAsianScript,
+  isSuspectTitle,
+  originalAsianTitle,
+} from '../services/internationalNames';
+
+// Albums looked up with an older way of matching are looked up again
+const LOOKUP_VERSION = '2';
+const isLookedUp = (flag: string | null | undefined) => !!flag?.startsWith(`${LOOKUP_VERSION}:`);
 
 const localizeLogger = logger.child({ category: 'Music names' });
-
-/** Scripts whose texts are replaced by the international name of the catalogs */
-const ASIAN_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
-
-export const hasAsianScript = (text: string | null | undefined): boolean =>
-  !!text && ASIAN_SCRIPT.test(text);
-
-/** The catalog name has to be an improvement: different, and not in those scripts as well */
-export const better = (current: string, international: string) =>
-  hasAsianScript(current) &&
-  !!international &&
-  !hasAsianScript(international) &&
-  current !== international;
 
 /**
  * Gives the album, its songs and its artist the name that the catalogs use for the whole world
@@ -51,10 +48,11 @@ export class LocalizeAlbumNamesUseCase {
 
   private async localize(albumId: string): Promise<boolean> {
     const album = await this.albumsRepo.findById(albumId);
-    if (!album || album.internationalNamesAt) return false;
+    if (!album || isLookedUp(album.internationalNamesAt)) return false;
 
     const artists = album.albumArtists?.map((entry) => entry.artist.name) ?? [];
     const songs = album.songs ?? [];
+    await this.restoreMistakenTitles(songs);
     const needed =
       hasAsianScript(album.title) ||
       artists.some(hasAsianScript) ||
@@ -66,6 +64,7 @@ export class LocalizeAlbumNamesUseCase {
       year: album.year ?? '',
       tracks: songs.map((song) => ({
         id: song.id ?? '',
+        title: song.title,
         discNumber: song.discNumber,
         trackNumber: song.trackNumber,
         duration: song.duration,
@@ -78,7 +77,7 @@ export class LocalizeAlbumNamesUseCase {
       changed = Object.keys(albumChanges).length > 0;
       await this.albumsRepo.update(albumId, {
         ...albumChanges,
-        internationalNamesAt: new Date().toISOString(),
+        internationalNamesAt: `${LOOKUP_VERSION}:${new Date().toISOString()}`,
       });
 
       const renamedSongs = await this.renameSongs(album.songs ?? [], names.tracks);
@@ -96,6 +95,17 @@ export class LocalizeAlbumNamesUseCase {
     const updated = await this.albumsRepo.findById(albumId);
     if (updated) this.notifications.mutateAlbum(updated);
     return changed;
+  }
+
+  /** Songs named after another version of them go back to the title of their file, to be matched again */
+  private async restoreMistakenTitles(songs: { id?: string; title: string; fileSrc: string }[]) {
+    for (const song of songs) {
+      if (!song.id || !isSuspectTitle(song.title)) continue;
+      const original = await originalAsianTitle(song.fileSrc);
+      if (!original) continue;
+      await this.songsRepo.update(song.id, { title: original });
+      song.title = original;
+    }
   }
 
   private async renameSongs(

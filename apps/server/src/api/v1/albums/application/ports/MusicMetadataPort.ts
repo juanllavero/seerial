@@ -26,6 +26,7 @@ export interface AlbumTexts {
 /** A song of the library, with what tells it apart in a release */
 export interface LocalTrack {
   id: string;
+  title: string;
   discNumber: number;
   trackNumber: number;
   /** Seconds */

@@ -125,7 +125,7 @@ describe('LocalizeAlbumNamesUseCase', () => {
   });
 
   it('does nothing with an album already looked up', async () => {
-    const { useCase, provider } = setup(names, album({ internationalNamesAt: '2026-01-01' }));
+    const { useCase, provider } = setup(names, album({ internationalNamesAt: '2:2026-01-01' }));
 
     expect(await useCase.execute('album-1')).toBe(false);
     expect(provider.findInternationalNames).not.toHaveBeenCalled();

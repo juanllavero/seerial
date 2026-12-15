@@ -5,10 +5,10 @@ import { LocalizeLooseSongsUseCase } from '@/api/v1/songs/application/usecases/L
 jest.mock('@/api/v1/shared/infrastructure/adapters/ffmpeg/audioInfo', () => ({
   getAudioInfo: jest
     .fn()
-    .mockResolvedValue({ album: 'ブルーバード', artist: 'いきものがかり', date: '2008' }),
+    .mockResolvedValue({ title: 'ブルーバード', album: 'ブルーバード', artist: 'いきものがかり', date: '2008' }),
 }));
 
-const song = {
+let song = {
   id: 'song-1',
   title: 'ブルーバード',
   fileSrc: '/music/blue-bird.flac',
@@ -52,5 +52,24 @@ describe('LocalizeLooseSongsUseCase', () => {
 
     expect(await useCase.execute(['song-1'])).toBe(false);
     expect(songs.update).not.toHaveBeenCalled();
+  });
+
+  it('takes a title that names a version back to the one of its file, to match it again', async () => {
+    song = { ...song, title: 'Blue Bird (Instrumental)', artists: ['Ikimono-gakari'] };
+    const { useCase, songs, provider } = setup({
+      albumTitle: 'Blue Bird',
+      artist: { localName: 'Ikimono-gakari', name: 'Ikimono-gakari' },
+      tracks: [{ id: 'song-1', title: 'Blue Bird' }],
+    });
+
+    await useCase.execute(['song-1']);
+
+    expect(songs.update).toHaveBeenCalledWith('song-1', { title: 'ブルーバード' });
+    expect(provider.findInternationalNames).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tracks: [expect.objectContaining({ title: 'ブルーバード' })],
+      }),
+    );
+    expect(songs.update).toHaveBeenCalledWith('song-1', { title: 'Blue Bird' });
   });
 });
