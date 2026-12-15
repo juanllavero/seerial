@@ -16,6 +16,11 @@ import type { NextVideo } from '@/features/video-player/hooks/use-next-video';
 import { usePlaybackSegments } from '@/features/video-player/hooks/use-playback-segments';
 import { usePlayerSettings } from '@/features/video-player/hooks/use-player-settings';
 import type { TrackSelection } from '@/features/video-player/hooks/use-track-selection';
+import {
+  EMPTY_QUEUE,
+  type QueueEntry,
+  type VideoQueue,
+} from '@/features/video-player/hooks/use-video-queue';
 import { useVolumeIndicator } from '@/features/video-player/hooks/use-volume-indicator';
 import { normalizeChapters } from '@/features/video-player/utils/chapters';
 import Loading from '@/shared/components/loading';
@@ -27,6 +32,8 @@ import { usePlayerControlsVisibility } from '@/shared/hooks/use-player-controls-
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
 import { useIsWarmingUp } from '@/shared/utils/playback-delay';
 
+const noop = () => {};
+
 interface VideoPlayerProps {
   video: Video;
   /** What is known of a plain file, which the server has no playback info of. */
@@ -35,6 +42,10 @@ interface VideoPlayerProps {
   onSeekCommitted?: (position: number) => void;
   nextVideo?: NextVideo | null;
   onPlayNext?: () => void;
+  /** Without it (a loose file) there is nothing to go to */
+  queue?: VideoQueue;
+  onPlayPrevious?: () => void;
+  onPlayQueueEntry?: (entry: QueueEntry) => void;
 }
 
 export default function VideoPlayer({
@@ -44,6 +55,9 @@ export default function VideoPlayer({
   onSeekCommitted,
   nextVideo,
   onPlayNext,
+  queue = EMPTY_QUEUE,
+  onPlayPrevious = noop,
+  onPlayQueueEntry = noop,
 }: VideoPlayerProps) {
   const [isTimelineFocused, setIsTimelineFocused] = useState(false);
   const [tracksPanelOpen, setTracksPanelOpen] = useState(false);
@@ -105,6 +119,8 @@ export default function VideoPlayer({
     onResumeIfPaused: handleResumeIfPaused,
     onHiddenConfirm: handleHiddenConfirm,
   });
+
+  const handlePlayNextFromControls = useCallback(() => onPlayNext?.(), [onPlayNext]);
 
   // Only over the bare video: the controls take the same space
   const showNextEpisode = canPlayNext && !isVisible;
@@ -187,6 +203,10 @@ export default function VideoPlayer({
             fileInfo={fileInfo}
             trackSelection={trackSelection}
             controlsMode={mode}
+            queue={queue}
+            onPlayPrevious={onPlayPrevious}
+            onPlayNext={handlePlayNextFromControls}
+            onPlayQueueEntry={onPlayQueueEntry}
             onSeekCommitted={onSeekCommitted}
             onTimelineFocusChange={handleTimelineFocusChange}
             onTracksPanelChange={handleTracksPanelChange}

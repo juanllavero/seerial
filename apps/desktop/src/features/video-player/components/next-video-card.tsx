@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Romanized } from '@/shared/components/text';
 import Image from '@/shared/components/ui/image';
 import type { NextVideo } from '../hooks/use-next-video';
 
@@ -49,7 +50,7 @@ function NextVideoCard({ next, visible, fallbackImageSrc, onPlay }: NextVideoCar
           {t(next.headingKey)}
         </span>
         <span className="line-clamp-2 text-[1.9dvh] leading-snug font-bold text-white">
-          {next.title}
+          <Romanized text={next.title} />
         </span>
         <span className="text-[1.5dvh] font-medium text-white/70">{next.label}</span>
         <span className="text-[1.3dvh] text-white/45">{t('nextEpisodeHint')}</span>

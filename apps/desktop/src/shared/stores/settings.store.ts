@@ -28,6 +28,8 @@ export interface AppSettings {
   reduceAnimations: boolean;
   showEndTime: boolean;
   autoplayNext: boolean;
+  /** Titles in kanji, hiragana or katakana are shown in romaji */
+  romanizeJapanese: boolean;
   autoplayCountdown: number;
   /** Skip buttons for the intro, recap and credits, from TheIntroDB */
   skipSegments: boolean;
@@ -83,6 +85,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   reduceAnimations: false,
   showEndTime: true,
   autoplayNext: true,
+  romanizeJapanese: true,
   autoplayCountdown: 5,
   skipSegments: true,
   cardsPerRow: 8,

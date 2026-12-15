@@ -1,4 +1,5 @@
 import { type CSSProperties, memo, useLayoutEffect, useRef, useState } from 'react';
+import { useRomanized } from '@/shared/utils/romanize';
 
 /** Scroll speed, in px per second */
 const SPEED = 55;
@@ -16,7 +17,8 @@ interface Scroll {
  * the left and comes in again on the right), instead of being cut with "...".
  * Text is in divs: a global rule colours every span.
  */
-function MarqueeText({ text, className = '' }: { text: string; className?: string }) {
+function MarqueeText({ text: original, className = '' }: { text: string; className?: string }) {
+  const text = useRomanized(original);
   const containerRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
   const [scroll, setScroll] = useState<Scroll | null>(null);

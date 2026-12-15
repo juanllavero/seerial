@@ -10,8 +10,10 @@ import FlexBox from '@/shared/components/ui/flex-box';
 import { useMpvPlayer } from '../../hooks/use-mpv-player';
 import type { PlayerSettings } from '../../hooks/use-player-settings';
 import type { TrackSelection } from '../../hooks/use-track-selection';
+import type { QueueEntry, VideoQueue } from '../../hooks/use-video-queue';
 import Settings from '../settings';
 import VideoInfoComponent from '../video-info';
+import QueueControls from './queue-controls';
 import TimelineSlider from './timeline-slider';
 import TracksSelectors from './tracks-selectors';
 
@@ -29,6 +31,10 @@ interface ControlsProps {
   trackSelection: TrackSelection;
   runtime?: number;
   controlsMode: ControlsMode;
+  queue: VideoQueue;
+  onPlayPrevious: () => void;
+  onPlayNext: () => void;
+  onPlayQueueEntry: (entry: QueueEntry) => void;
   onSeekCommitted?: (position: number) => void;
   onTimelineFocusChange?: (focused: boolean) => void;
   onTracksPanelChange?: (open: boolean) => void;
@@ -42,6 +48,10 @@ function Controls({
   trackSelection,
   runtime,
   controlsMode,
+  queue,
+  onPlayPrevious,
+  onPlayNext,
+  onPlayQueueEntry,
   onSeekCommitted,
   onTimelineFocusChange,
   onTracksPanelChange,
@@ -60,16 +70,25 @@ function Controls({
   const [duration, setDuration] = useState(runtime ? runtime * 60 : 0);
   const [position, setPosition] = useState(0);
   const [isTimelineFocused, setIsTimelineFocused] = useState(false);
-  const openPanelsRef = useRef({ tracks: false, settings: false });
+  const openPanelsRef = useRef({ tracks: false, settings: false, queue: false });
 
   const notifyPanelChange = useCallback(() => {
-    const anyOpen = openPanelsRef.current.tracks || openPanelsRef.current.settings;
+    const { tracks, settings: settingsOpen, queue: queueOpen } = openPanelsRef.current;
+    const anyOpen = tracks || settingsOpen || queueOpen;
     onTracksPanelChange?.(anyOpen);
   }, [onTracksPanelChange]);
 
   const handleTracksPanelInternalChange = useCallback(
     (open: boolean) => {
       openPanelsRef.current.tracks = open;
+      notifyPanelChange();
+    },
+    [notifyPanelChange],
+  );
+
+  const handleQueuePanelChange = useCallback(
+    (open: boolean) => {
+      openPanelsRef.current.queue = open;
       notifyPanelChange();
     },
     [notifyPanelChange],
@@ -191,9 +210,18 @@ function Controls({
         />
       </FlexBox>
 
-      <FlexBox align="center" justify="end" height={'5dvh'} width={'100%'} gap={0.5}>
+      <FlexBox align="center" justify="space-between" height={'5dvh'} width={'100%'} gap={0.5}>
         {showFullControls && (
-          <>
+          <QueueControls
+            queue={queue}
+            onPlayPrevious={onPlayPrevious}
+            onPlayNext={onPlayNext}
+            onPlayEntry={onPlayQueueEntry}
+            onPanelChange={handleQueuePanelChange}
+          />
+        )}
+        {showFullControls && (
+          <FlexBox align="center" justify="end" gap={0.5} className="ml-auto">
             <TracksSelectors
               trackSelection={trackSelection}
               onPanelChange={handleTracksPanelInternalChange}
@@ -203,7 +231,7 @@ function Controls({
               settings={settings}
               updateSetting={updateSetting}
             />
-          </>
+          </FlexBox>
         )}
       </FlexBox>
     </FlexBox>

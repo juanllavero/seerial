@@ -1,13 +1,14 @@
 //#region IMPORTS
-import { EnrichAlbumUseCase } from '@/api/v1/albums/application/usecases/EnrichAlbumUseCase';
-import { OnlineMusicMetadataAdapter } from '@/api/v1/albums/infrastructure/adapters/OnlineMusicMetadataAdapter';
-import { setLocalImage } from '@/api/v1/shared/infrastructure/services/artwork/contentArtwork';
+
 import { AddArtistToAlbumUseCase } from '@/api/v1/albums/application/usecases/AddArtistToAlbumUseCase';
 import { CreateAlbumUseCase } from '@/api/v1/albums/application/usecases/CreateAlbumUseCase';
 import { DeleteAlbumUseCase } from '@/api/v1/albums/application/usecases/DeleteAlbumUseCase';
+import { EnrichAlbumUseCase } from '@/api/v1/albums/application/usecases/EnrichAlbumUseCase';
 import { FindAlbumByIdUseCase } from '@/api/v1/albums/application/usecases/FindAlbumByIdUseCase';
 import { FindAllAlbumsUseCase } from '@/api/v1/albums/application/usecases/FindAllAlbumsUseCase';
+import { LocalizeAlbumNamesUseCase } from '@/api/v1/albums/application/usecases/LocalizeAlbumNamesUseCase';
 import { UpdateAlbumUseCase } from '@/api/v1/albums/application/usecases/UpdateAlbumUseCase';
+import { OnlineMusicMetadataAdapter } from '@/api/v1/albums/infrastructure/adapters/OnlineMusicMetadataAdapter';
 import { AlbumsRepositoryImpl } from '@/api/v1/albums/infrastructure/persistence/repositories/AlbumsRepositoryImpl';
 import { AddArtistUseCase } from '@/api/v1/artists/application/usecases/AddArtistUseCase';
 import { DeleteArtistUseCase } from '@/api/v1/artists/application/usecases/DeleteArtistUseCase';
@@ -125,6 +126,7 @@ import { GetServerUseCase } from '@/api/v1/servers/application/usecases/GetServe
 import { UpdateServerUseCase } from '@/api/v1/servers/application/usecases/UpdateServerUseCase';
 import { ServersRepositoryImpl } from '@/api/v1/servers/infrastructure/persistence/repositories/ServersRepositoryImpl';
 import { ContentCleanupService } from '@/api/v1/shared/application/services/ContentCleanupService';
+import { setLocalImage } from '@/api/v1/shared/infrastructure/services/artwork/contentArtwork';
 import { CreateSongUseCase } from '@/api/v1/songs/application/usecases/CreateSongUseCase';
 import { DeleteSongUseCase } from '@/api/v1/songs/application/usecases/DeleteSongUseCase';
 import { FindSongByAnyFilePathUseCase } from '@/api/v1/songs/application/usecases/FindSongByAnyFilePathUseCase';
@@ -260,14 +262,25 @@ export const catalogStreamService = new CatalogStreamService(
 );
 
 // Use cases factories
+// One provider for all: its queues keep the requests to each service within its limits
+const musicMetadata = new OnlineMusicMetadataAdapter();
 // One instance: it remembers the albums being completed
 const enrichAlbum = new EnrichAlbumUseCase(
   albumsRepo,
   artistsRepo,
   librariesRepo,
-  new OnlineMusicMetadataAdapter(),
+  musicMetadata,
   notificationService,
   (albumId, url) => setLocalImage('album', albumId, 'coverSrc', url),
+);
+
+// One instance: it remembers the albums being looked up
+const localizeAlbumNames = new LocalizeAlbumNamesUseCase(
+  albumsRepo,
+  songsRepo,
+  artistsRepo,
+  musicMetadata,
+  notificationService,
 );
 
 export const useCases = {
@@ -419,6 +432,7 @@ export const useCases = {
       artistsRepo,
       collectionsRepo,
       notificationService,
+      localizeAlbumNames,
     ),
 
   // Music (mobile client)

@@ -7,12 +7,15 @@ export default function PlayerMenu({
   open,
   title,
   hint,
+  align = 'right',
   onClose,
   children,
 }: {
   open: boolean;
   title: string;
   hint?: string;
+  /** Side of the button the panel is attached to */
+  align?: 'left' | 'right';
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -31,7 +34,7 @@ export default function PlayerMenu({
             />
             <NavigationContainer
               isFocusBoundary
-              className="absolute right-0 bottom-full z-50 mb-[2dvh] w-[min(68dvh,90vw)]"
+              className={`absolute ${align === 'left' ? 'left-0' : 'right-0'} bottom-full z-50 mb-[2dvh] w-[min(68dvh,90vw)]`}
             >
               <m.div
                 initial={{ opacity: 0, y: 12, scale: 0.98 }}

@@ -3,11 +3,7 @@ import { memo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDownloadsStore } from '@/features/downloads/catalog';
 import langs from '@/shared/localization/langs';
-import {
-  type ScreensaverTimeout,
-  type ThemeMusicVolume,
-  useSettingsStore,
-} from '@/shared/stores';
+import { type ScreensaverTimeout, type ThemeMusicVolume, useSettingsStore } from '@/shared/stores';
 import SettingAction from '../controls/setting-action';
 import SettingCheckbox from '../controls/setting-checkbox';
 import SettingSelect from '../controls/setting-select';
@@ -116,6 +112,12 @@ function GeneralSettings() {
         label={t('autoplayNext')}
         checked={settings.autoplayNext}
         onChange={(v) => updateSetting('autoplayNext', v)}
+      />
+      <SettingCheckbox
+        focusKey="settings-general-romanizeJapanese"
+        label={t('romanizeJapanese')}
+        checked={settings.romanizeJapanese}
+        onChange={(v) => updateSetting('romanizeJapanese', v)}
       />
       <SettingSlider
         focusKey="settings-general-autoplayCountdown"

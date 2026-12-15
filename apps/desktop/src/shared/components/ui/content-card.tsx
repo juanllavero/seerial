@@ -6,6 +6,7 @@ import {
 import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react';
 import { memo, useCallback, useEffect, useRef } from 'react';
 import { shallow } from 'zustand/shallow';
+import { Romanized } from '@/shared/components/text';
 import MarqueeText from '@/shared/components/text/marquee-text';
 import { useSettingsStore } from '@/shared/stores';
 import CardOutline from './card-outline';
@@ -351,14 +352,16 @@ function ContentCard({
                 className="text-(--foreground) text-[1.5vh] leading-tight"
               />
             ) : (
-              <span className="truncate text-[1.5vh] leading-tight">{title}</span>
+              <span className="truncate text-[1.5vh] leading-tight">
+                <Romanized text={title} />
+              </span>
             ))}
           {subtitle && (
             <span
               className="truncate text-[1.25vh] leading-tight"
               style={{ color: 'var(--color-muted-foreground)' }}
             >
-              {subtitle}
+              <Romanized text={subtitle} />
             </span>
           )}
         </div>

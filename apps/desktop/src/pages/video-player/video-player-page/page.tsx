@@ -17,6 +17,7 @@ import {
   usePlaybackDelivery,
 } from '@/features/video-player/hooks/use-playback-delivery';
 import { useTrackSelection } from '@/features/video-player/hooks/use-track-selection';
+import { type QueueEntry, useVideoQueue } from '@/features/video-player/hooks/use-video-queue';
 import type { PlaybackProblem } from '@/features/video-player/utils/adaptive-playback';
 import { resolveResumePosition } from '@/features/video-player/utils/resume-position';
 import AppAlertDialog from '@/shared/components/app-alert-dialog';
@@ -679,7 +680,9 @@ function VideoPlayerPage() {
   } = useGetVideo<Video>(videoId ?? '', {
     enabled: !!videoId && (serverUrl !== '' || !!downloadedVideo(videoId)),
   });
-  const nextVideo = useNextVideo(video);
+  const queue = useVideoQueue(video);
+  const nextVideo = useNextVideo(queue);
+  const previousEntry = queue.index > 0 ? queue.entries[queue.index - 1] : undefined;
   // In a movie made of several videos, the player says which one this is, as with an episode
   const { videos: movieVideos } = useMovieVideos(video);
   const videoName = video && movieVideos.length > 1 ? getVideoName(video) : undefined;
@@ -696,6 +699,16 @@ function VideoPlayerPage() {
     nextVideo.remember();
     void openOtherVideoRef.current(nextVideo.video.id);
   }, [nextVideo]);
+
+  // Going back or choosing from the queue is not finishing the video: it is not marked as watched
+  const playQueueEntry = useCallback((entry: QueueEntry) => {
+    entry.remember();
+    void openOtherVideoRef.current(entry.video.id);
+  }, []);
+
+  const playPreviousVideo = useCallback(() => {
+    if (previousEntry) playQueueEntry(previousEntry);
+  }, [previousEntry, playQueueEntry]);
 
   const handlePlaybackFinished = useCallback(() => {
     // The last episode or video: nothing follows, so the player closes by itself
@@ -808,6 +821,9 @@ function VideoPlayerPage() {
           fileInfo={videoInfo}
           nextVideo={nextVideo}
           onPlayNext={playNextVideo}
+          queue={queue}
+          onPlayPrevious={playPreviousVideo}
+          onPlayQueueEntry={playQueueEntry}
         />
       )}
     </>

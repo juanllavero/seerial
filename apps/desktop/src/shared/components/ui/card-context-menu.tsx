@@ -1,5 +1,6 @@
 import { FocusContext, setFocus, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import { useEffect } from 'react';
+import { Romanized } from '@/shared/components/text';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
 import { NavigationContainer } from '../navigation';
 import NavigationButton from '../navigation/navigation-button';
@@ -82,7 +83,7 @@ function CardContextMenu({ title, items, onClose, previousFocusKey }: CardContex
         >
           {title && (
             <div className="truncate border-b border-white/10 px-5 py-2 text-[2.4vh] font-medium text-white/50">
-              {title}
+              <Romanized text={title} />
             </div>
           )}
           <NavigationContainer
