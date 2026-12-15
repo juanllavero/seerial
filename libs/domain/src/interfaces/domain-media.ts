@@ -252,6 +252,8 @@ export interface Song {
   /** Empty for songs that only belong to a folder-based playlist. */
   albumId?: string | null;
   title: string;
+  /** The title of the file, when the one shown was replaced by its international name */
+  originalTitle?: string | null;
   codec: string;
   /** True when the song is Dolby Atmos, either the original file or its `.atmos` companion file. */
   hasDolbyAtmos: boolean;

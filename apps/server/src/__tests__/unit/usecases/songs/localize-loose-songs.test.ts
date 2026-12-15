@@ -43,6 +43,7 @@ describe('LocalizeLooseSongsUseCase', () => {
     );
     expect(songs.update).toHaveBeenCalledWith('song-1', {
       title: 'Blue Bird',
+      originalTitle: 'ブルーバード',
       artists: ['Ikimono-gakari'],
     });
   });
@@ -70,6 +71,9 @@ describe('LocalizeLooseSongsUseCase', () => {
         tracks: [expect.objectContaining({ title: 'ブルーバード' })],
       }),
     );
-    expect(songs.update).toHaveBeenCalledWith('song-1', { title: 'Blue Bird' });
+    expect(songs.update).toHaveBeenCalledWith('song-1', {
+      title: 'Blue Bird',
+      originalTitle: 'ブルーバード',
+    });
   });
 });

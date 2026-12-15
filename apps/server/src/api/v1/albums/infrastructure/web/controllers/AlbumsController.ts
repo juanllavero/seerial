@@ -5,8 +5,11 @@ import { AccessControlService } from '@/api/v1/shared/infrastructure/services/Ac
 import { useCases } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { ApiResponse } from '@/api/v1/shared/infrastructure/web/http/APIResponse';
 import { messages } from '@/config/messages';
-import type { MusicVideo, PlayBackInfo, UpdateAlbumDTO } from '@seerial/domain';
-import { findAlbumMusicVideos } from '@/api/v1/shared/infrastructure/services/MediaDetailsService';
+import type { LiveVersion, MusicVideo, PlayBackInfo, UpdateAlbumDTO } from '@seerial/domain';
+import {
+  findAlbumLiveVersions,
+  findAlbumMusicVideos,
+} from '@/api/v1/shared/infrastructure/services/MediaDetailsService';
 import type { Album } from '../../../domain/Album';
 
 @Route('albums')
@@ -39,6 +42,20 @@ export class AlbumsController extends Controller {
     await AccessControlService.assertAccess(AccessControlService.requireUser(req), 'album', id);
 
     return ApiResponse.success(await findAlbumMusicVideos(id), messages.success.fetch);
+  }
+
+  /**
+   * Live performances of the songs of the album: extras and chapters of the movies of its collection
+   */
+  @Get('{id}/live-versions')
+  @Security('cookieAuth')
+  public async getLiveVersions(
+    @Path() id: string,
+    @Request() req: ExpressRequest,
+  ): Promise<ApiResponse<LiveVersion[]>> {
+    await AccessControlService.assertAccess(AccessControlService.requireUser(req), 'album', id);
+
+    return ApiResponse.success(await findAlbumLiveVersions(id), messages.success.fetch);
   }
 
   /**

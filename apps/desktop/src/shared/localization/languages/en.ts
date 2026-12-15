@@ -144,6 +144,7 @@ export const en = {
     nextEpisode: 'Next episode',
     nextEpisodeHint: 'Press Enter to play',
     nextVideo: 'Next video',
+    liveVersions: 'Live versions',
     previousVideo: 'Previous video',
     queue: 'Queue',
     skipIntro: 'Skip intro',

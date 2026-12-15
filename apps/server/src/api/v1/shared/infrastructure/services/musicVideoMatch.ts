@@ -23,7 +23,7 @@ export function normalizeTitle(title: string): string {
 }
 
 /** The title is inside the name, as whole words. */
-function containsTitle(name: string, title: string): boolean {
+export function containsTitle(name: string, title: string): boolean {
   return UNSPACED.test(title) ? name.includes(title) : ` ${name} `.includes(` ${title} `);
 }
 

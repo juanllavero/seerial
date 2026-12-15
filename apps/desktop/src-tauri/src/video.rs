@@ -610,9 +610,11 @@ pub fn load_url(
     gain_db: Option<f64>,
     audio_only: Option<bool>,
     decode: Option<bool>,
+    start: Option<f64>,
+    end: Option<f64>,
 ) -> Result<(), String> {
     let target = load_target(&url)?;
-    let options = gain_option(gain_db);
+    let options = format!("{}{}", gain_option(gain_db), segment_options(start, end));
 
     // With `decode`, nothing goes bit for bit to the receiver: it is background sound, and only
     // decoded sound can have the feedback sounds mixed in. Set on every load so it never leaks
@@ -636,6 +638,19 @@ pub fn load_url(
     #[cfg(target_os = "macos")]
     state.macos_watch();
     result
+}
+
+/// Plays only the part of the file between `start` and `end` (seconds of the file): a chapter.
+/// They go with the file, like the gain, so they never leak into the next one.
+fn segment_options(start: Option<f64>, end: Option<f64>) -> String {
+    let mut options = String::new();
+    if let Some(start) = start.filter(|start| *start > 0.0) {
+        options.push_str(&format!(",start={start}"));
+    }
+    if let Some(end) = end.filter(|end| *end > 0.0) {
+        options.push_str(&format!(",end={end}"));
+    }
+    options
 }
 
 /// A stream of the server, or a downloaded file (mpv splits its arguments by spaces: quoted)

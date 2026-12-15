@@ -92,7 +92,7 @@ export class LocalizeLooseSongsUseCase {
           : name,
       );
       const changes = {
-        ...(better(song.title, title) ? { title } : {}),
+        ...(better(song.title, title) ? { title, originalTitle: song.title } : {}),
         ...(artists.some((name, index) => name !== song.artists[index]) ? { artists } : {}),
       };
       if (Object.keys(changes).length === 0) continue;

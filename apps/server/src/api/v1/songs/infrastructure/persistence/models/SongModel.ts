@@ -26,6 +26,9 @@ export class SongModel extends BaseEntity {
   @Column({ type: 'varchar', nullable: false, default: '' })
   title!: string;
 
+  @Column({ type: 'varchar', nullable: true })
+  originalTitle?: string | null;
+
   @Column({ type: 'integer', nullable: false, default: 0 })
   duration!: number;
 

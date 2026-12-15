@@ -68,7 +68,10 @@ describe('LocalizeAlbumNamesUseCase', () => {
       'album-1',
       expect.objectContaining({ title: 'Hologram', internationalNamesAt: expect.any(String) }),
     );
-    expect(songs.update).toHaveBeenCalledWith('song-1', { title: 'Hologram' });
+    expect(songs.update).toHaveBeenCalledWith('song-1', {
+      title: 'Hologram',
+      originalTitle: 'ホログラム',
+    });
     expect(artists.update).toHaveBeenCalledWith('artist-1', { name: 'Hikaru Utada' });
     expect(songs.update).toHaveBeenCalledWith('song-1', { artists: ['Hikaru Utada', 'Someone'] });
   });

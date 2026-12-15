@@ -1,14 +1,14 @@
-import { API, apiClient, useGetMusicVideos } from '@seerial/api';
-import type { Album, MusicVideo, Song } from '@seerial/domain';
-import { useIsAdmin } from '@seerial/hooks';
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
+import { API, apiClient, useGetLiveVersions, useGetMusicVideos } from '@seerial/api';
+import type { Album, LiveVersion, MusicVideo, Song } from '@seerial/domain';
+import { useIsAdmin } from '@seerial/hooks';
 import { useMusicStore } from '@seerial/stores';
 import { useQueryClient } from '@tanstack/react-query';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useNavigationType } from 'react-router';
 import { shallow } from 'zustand/shallow';
-import { playExtra } from '@/features/details/shared/play-extra';
+import { playExtra, playLiveVersions } from '@/features/details/shared/play-extra';
 import { songActions } from '@/features/downloads/actions';
 import ListTitle from '@/shared/components/text/list-title';
 import CardContextMenu from '@/shared/components/ui/card-context-menu';
@@ -92,6 +92,31 @@ function SongsList({
     () => new Map(musicVideos?.map((video) => [video.songId, video])),
     [musicVideos],
   );
+
+  // Performances in concerts: extras, and chapters of the movies of the collection
+  const { data: liveVersions } = useGetLiveVersions<LiveVersion[]>(
+    keepOrder ? { playlistId: album.id } : { albumId: album.id },
+  );
+  const liveBySongId = useMemo(() => {
+    const bySong = new Map<string, LiveVersion[]>();
+    for (const version of liveVersions ?? []) {
+      bySong.set(version.songId, [...(bySong.get(version.songId) ?? []), version]);
+    }
+    return bySong;
+  }, [liveVersions]);
+  const [liveMenuSong, setLiveMenuSong] = useState<Song | null>(null);
+
+  const playLive = (songId: string, versions: LiveVersion[], index: number) => {
+    videoReturn.locationKey = locationKey;
+    videoReturn.songId = songId;
+    void playLiveVersions(
+      navigate,
+      versions,
+      index,
+      keepOrder ? { playlistId: album.id } : { albumId: album.id },
+      album.title,
+    );
+  };
 
   const playMusicVideo = (songId: string, video: MusicVideo) => {
     videoReturn.locationKey = locationKey;
@@ -214,6 +239,8 @@ function SongsList({
   }
 
   const menuVideo = menuSong?.id ? videoBySongId.get(menuSong.id) : undefined;
+  const menuLive = menuSong?.id ? liveBySongId.get(menuSong.id) : undefined;
+  const liveMenuVersions = liveMenuSong?.id ? (liveBySongId.get(liveMenuSong.id) ?? []) : [];
 
   return (
     <FlexBox direction="column" gap={1} width="100%" padding="0 4rem">
@@ -228,7 +255,9 @@ function SongsList({
                   song={song}
                   displayNumber={keepOrder ? index + 1 : undefined}
                   showCover={keepOrder}
-                  hasMusicVideo={!!song.id && videoBySongId.has(song.id)}
+                  hasMusicVideo={
+                    !!song.id && (videoBySongId.has(song.id) || liveBySongId.has(song.id))
+                  }
                   currentSongId={currentSong?.id}
                   focusedSongId={focusedSongId}
                   isPlaying={isPlaying}
@@ -268,7 +297,9 @@ function SongsList({
                     <SongCard
                       key={song.id ?? `${song.title}-${song.fileSrc}`}
                       song={song}
-                      hasMusicVideo={!!song.id && videoBySongId.has(song.id)}
+                      hasMusicVideo={
+                        !!song.id && (videoBySongId.has(song.id) || liveBySongId.has(song.id))
+                      }
                       currentSongId={currentSong?.id}
                       focusedSongId={focusedSongId}
                       isPlaying={isPlaying}
@@ -302,6 +333,9 @@ function SongsList({
                   },
                 ]
               : []),
+            ...(menuLive
+              ? [{ label: t('liveVersions'), action: () => setLiveMenuSong(menuSong) }]
+              : []),
             // `keepOrder`: the "album" is a playlist
             ...songActions(
               menuSong,
@@ -316,6 +350,23 @@ function SongsList({
                 ]
               : []),
           ]}
+        />
+      )}
+      {liveMenuSong && (
+        <CardContextMenu
+          title={liveMenuSong.title}
+          previousFocusKey={liveMenuSong.id}
+          onClose={() => setLiveMenuSong(null)}
+          items={liveMenuVersions.map((version, index) => ({
+            label: [
+              version.title,
+              version.subtitle ? `— ${version.subtitle}` : '',
+              version.year ? `(${version.year})` : '',
+            ]
+              .filter(Boolean)
+              .join(' '),
+            action: () => liveMenuSong.id && playLive(liveMenuSong.id, liveMenuVersions, index),
+          }))}
         />
       )}
     </FlexBox>

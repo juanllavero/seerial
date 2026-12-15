@@ -109,14 +109,17 @@ export class LocalizeAlbumNamesUseCase {
   }
 
   private async renameSongs(
-    songs: { id?: string; title: string }[],
+    songs: { id?: string; title: string; originalTitle?: string | null }[],
     tracks: { id: string; title: string }[],
   ): Promise<boolean> {
     let changed = false;
     for (const track of tracks) {
       const song = songs.find((entry) => entry.id === track.id);
       if (song?.id && better(song.title, track.title)) {
-        await this.songsRepo.update(song.id, { title: track.title });
+        await this.songsRepo.update(song.id, {
+          title: track.title,
+          originalTitle: song.originalTitle || song.title,
+        });
         changed = true;
       }
     }
