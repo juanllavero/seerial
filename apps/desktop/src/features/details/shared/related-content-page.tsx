@@ -177,8 +177,11 @@ function getExtraSections(extras: MusicExtra[], t: TFunction): ExtraSection[] {
   const rank = (type: string) => (FIRST_TYPES.includes(type) ? 0 : 1);
   typeSections.sort(([a], [b]) => rank(a) - rank(b));
 
-  // The singles and the videos without album first, then the albums, the newest first
-  const albumSections = [...byAlbum.values()].sort((a, b) => b.year - a.year);
+  // The singles and the videos without album first, then the albums: the ones with more videos
+  // first, the newest first among those with as many
+  const albumSections = [...byAlbum.values()].sort(
+    (a, b) => b.items.length - a.items.length || b.year - a.year,
+  );
   return [
     ...typeSections.map(([, section]) => section),
     ...(singles.items.length > 0 ? [singles] : []),
