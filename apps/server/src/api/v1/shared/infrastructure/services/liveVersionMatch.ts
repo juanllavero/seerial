@@ -5,6 +5,9 @@ export interface LiveSource {
   src: string;
   title: string;
   year?: number;
+  /** Type of the extra, when the video is one */
+  extraType?: string;
+  extraSubtitle?: string;
   hasDolbyAtmos?: boolean;
   /** Extras named after a song ("Song-live") are a performance of it as a whole */
   wholeFileMatches: boolean;

@@ -8,10 +8,10 @@ import NavigationButton from '../navigation/navigation-button';
 export interface ContextMenuItem {
   label: string;
   action: () => void;
-  /** Second line, under the label. With it (or `trailing`) the item is a two-line row. */
+  /** Second line, under the label */
   detail?: string;
   /** Content at the right of the row */
-  trailing?: React.ReactNode;
+  trailing?: React.ReactNode | ((focused: boolean) => React.ReactNode);
 }
 
 const MENU_FOCUS_KEY = 'CARD_CONTEXT_MENU';
@@ -24,40 +24,6 @@ interface CardContextMenuProps {
   previousFocusKey?: string;
   /** A wider menu, for long names */
   wide?: boolean;
-}
-
-interface DetailedItemProps {
-  item: ContextMenuItem;
-  focusKey: string;
-  onSelect: () => void;
-}
-
-function DetailedItem({ item, focusKey, onSelect }: DetailedItemProps) {
-  const { ref, focused } = useFocusable({ focusKey, onEnterPress: onSelect });
-
-  return (
-    <button
-      ref={ref as React.Ref<HTMLButtonElement>}
-      type="button"
-      data-focus-key={focusKey}
-      onClick={onSelect}
-      className={`flex w-full items-center justify-between gap-6 rounded-2xl px-6 py-3 text-left transition-colors ${
-        focused ? 'bg-white text-black' : 'bg-transparent text-white hover:bg-white/10'
-      }`}
-    >
-      <span className="flex min-w-0 flex-col gap-1">
-        <span className="truncate text-[2.2vh] font-medium">
-          <Romanized text={item.label} />
-        </span>
-        {item.detail && (
-          <span className={`truncate text-[1.8vh] ${focused ? 'text-black/60' : 'text-white/60'}`}>
-            <Romanized text={item.detail} />
-          </span>
-        )}
-      </span>
-      {item.trailing && <span className="flex shrink-0 items-center">{item.trailing}</span>}
-    </button>
-  );
 }
 
 function CardContextMenu({ title, items, onClose, previousFocusKey, wide }: CardContextMenuProps) {
@@ -138,17 +104,12 @@ function CardContextMenu({ title, items, onClose, previousFocusKey, wide }: Card
               };
               const itemKey = `${MENU_FOCUS_KEY}_ITEM_${index}`;
 
-              return item.detail || item.trailing ? (
-                <DetailedItem
-                  key={`${item.label}_${index}`}
-                  item={item}
-                  focusKey={itemKey}
-                  onSelect={select}
-                />
-              ) : (
+              return (
                 <NavigationButton
-                  key={item.label}
+                  key={`${item.label}_${index}`}
                   text={item.label}
+                  detail={item.detail}
+                  trailing={item.trailing}
                   variant="ghost"
                   customKey={itemKey}
                   onClick={select}

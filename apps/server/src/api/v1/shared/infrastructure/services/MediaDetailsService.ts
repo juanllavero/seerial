@@ -466,6 +466,8 @@ async function readVideoFacts(
 const extraToSource = async (extra: FoundExtra): Promise<LiveSource> => ({
   src: extra.src,
   title: extra.title,
+  extraType: extra.type,
+  extraSubtitle: extra.subtitle,
   year: extra.year,
   wholeFileMatches: true,
   ...(await readVideoFacts(extra.src)),
@@ -546,6 +548,8 @@ function toLiveVersions(
       subtitle: chapter?.title,
       year: source.year,
       src: source.src,
+      extraType: source.extraType,
+      extraSubtitle: source.extraSubtitle,
       hasDolbyAtmos: source.hasDolbyAtmos,
       start: chapter && round(chapter.start),
       end: chapter && round(chapter.end),

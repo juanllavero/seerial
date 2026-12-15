@@ -211,6 +211,10 @@ export interface LiveVersion {
   subtitle?: string;
   year?: number;
   src: string;
+  /** Type of the extra it comes from ("live", "concert"). Missing when it is from a movie */
+  extraType?: string;
+  /** Subtitle of the extra it comes from (second part of its file name) */
+  extraSubtitle?: string;
   /** The video has a Dolby Atmos audio track */
   hasDolbyAtmos?: boolean;
   /** Seconds. Without them it is the whole video */

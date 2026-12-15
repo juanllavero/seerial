@@ -361,10 +361,20 @@ function SongsList({
           wide
           items={liveMenuVersions.map((version, index) => ({
             label: version.subtitle ?? version.title,
-            detail: [version.subtitle ? version.title : '', version.year ? `(${version.year})` : '']
+            // Where it comes from: the type of the extra, or the movie
+            detail: (version.extraType
+              ? [
+                  t(`extraType.${version.extraType}`, { defaultValue: version.extraType }),
+                  version.extraSubtitle ?? (version.year ? `${version.year}` : ''),
+                ]
+              : [version.title, version.year ? `(${version.year})` : '']
+            )
               .filter(Boolean)
-              .join(' '),
-            trailing: version.hasDolbyAtmos ? <DolbyAtmosBadge height="2.4dvh" /> : undefined,
+              .join(' · '),
+            trailing: (focused: boolean) =>
+              version.hasDolbyAtmos ? (
+                <DolbyAtmosBadge height="1.4dvh" className={focused ? 'text-black' : 'text-white'} />
+              ) : null,
             action: () => liveMenuSong.id && playLive(liveMenuSong.id, liveMenuVersions, index),
           }))}
         />
