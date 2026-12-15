@@ -12,12 +12,12 @@ import { UpdateCollectionUseCase } from '@/api/v1/collections/application/usecas
 import type { Collection } from '@/api/v1/collections/domain/Collection';
 
 jest.mock('@/api/v1/shared/infrastructure/services/MediaDetailsService', () => ({
-  findMusicExtras: jest.fn(),
+  findMusicExtrasWithAlbums: jest.fn(),
 }));
 
 const mockFindMusicExtras = jest.requireMock(
   '@/api/v1/shared/infrastructure/services/MediaDetailsService',
-).findMusicExtras as jest.Mock;
+).findMusicExtrasWithAlbums as jest.Mock;
 
 function buildCollection(overrides: Partial<Collection> = {}): Collection {
   return {

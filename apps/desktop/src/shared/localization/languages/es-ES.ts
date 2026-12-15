@@ -404,6 +404,8 @@ export const es = {
     tracks: 'Pistas',
     singles: 'Sencillos',
     extras: 'Extras',
+    musicVideos: 'Vídeos musicales',
+    musicVideosOfAlbum: 'Vídeos musicales · {{album}}',
     extraType: {
       behindthescenes: 'Entre bastidores',
       concert: 'Concierto',

@@ -26,7 +26,6 @@ import { normalizeChapters } from '@/features/video-player/utils/chapters';
 import Loading from '@/shared/components/loading';
 import { NavigationContainer } from '@/shared/components/navigation';
 import FlexBox from '@/shared/components/ui/flex-box';
-import { useIdleCursor } from '@/shared/hooks/use-idle-cursor';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
 import { usePlayerControlsVisibility } from '@/shared/hooks/use-player-controls-visibility';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
@@ -124,8 +123,6 @@ export default function VideoPlayer({
 
   // Only over the bare video: the controls take the same space
   const showNextEpisode = canPlayNext && !isVisible;
-
-  useIdleCursor();
 
   // Set initial focus on the timeline when controls become fully visible
   const isFull = mode === 'full';

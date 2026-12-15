@@ -20,6 +20,7 @@ import { messages } from '@/config/messages';
 import { extraTypes, videoExtensions } from '@/utils/constants';
 import { type ExtraFileName, parseExtraFileName } from './extraFileName';
 import { type LiveSource, matchLiveVersions } from './liveVersionMatch';
+import { pickExtraAlbum } from './extraAlbums';
 import { matchMusicVideos } from './musicVideoMatch';
 import logger from '@/utils/logger';
 import { buildLyricsFromLrc, buildLyricsFromTtml } from '@/utils/lyricsParser';
@@ -342,6 +343,79 @@ export async function findMusicExtras(collectionId: string) {
   }
 
   return findExtrasInFolders([...new Set(collection.albums.flatMap(albumExtrasFolders))]);
+}
+
+/** The extra is in the extras folder of the album (next to it, with the rest of the artist's) */
+function isExtraOfAlbum(extra: { src: string }, album: { folder?: string }) {
+  const [folder] = albumExtrasFolders(album);
+  if (!folder) return false;
+  const relative = path.relative(folder, extra.src);
+  return !relative.startsWith('..') && !path.isAbsolute(relative);
+}
+
+/** The songs this extra is the video of (a video can be the one of several, rarely) */
+function songsOfExtra<T extends { id?: string; title: string }>(songs: T[], extra: FoundExtra) {
+  const ids = new Set(matchMusicVideos(songs, [extra]).map(({ songId }) => songId));
+  return songs.filter((song) => song.id && ids.has(song.id));
+}
+
+/**
+ * The extras of a collection, each music video with the album of the song it is the video of: the
+ * lists of the videos of a collection are split by album.
+ */
+export async function findMusicExtrasWithAlbums(collectionId: string) {
+  const [extras, collection] = await Promise.all([
+    findMusicExtras(collectionId),
+    useCases.getCollectionById().execute(collectionId),
+  ]);
+  const albums = (
+    await Promise.all(collection?.albums.map(({ id }) => useCases.getAlbumById().execute(id)) ?? [])
+  ).filter((album) => !!album);
+
+  return extras.map((extra) => {
+    const candidates = albums.filter(
+      (album) => isExtraOfAlbum(extra, album) && songsOfExtra(album.songs ?? [], extra).length > 0,
+    );
+    return { ...extra, ...pickExtraAlbum(candidates) };
+  });
+}
+
+/**
+ * The extras of a playlist, each music video with the album of the song it is the video of. A song
+ * that is only in a playlist folder has the album of the same song of the library, if there is one.
+ */
+export async function findPlayListExtrasWithAlbums(playlistId: string) {
+  const songs = (await getPlayListOrFail(playlistId)).songs ?? [];
+  const extras = await findPlayListExtras(playlistId);
+  const albumsById = new Map<string, ReturnType<typeof getAlbumOrNull>>();
+  const getAlbum = (albumId: string) => {
+    let album = albumsById.get(albumId);
+    if (!album) {
+      album = getAlbumOrNull(albumId);
+      albumsById.set(albumId, album);
+    }
+    return album;
+  };
+
+  return Promise.all(
+    extras.map(async (extra) => {
+      const albumIds = new Set<string>();
+      for (const song of songsOfExtra(songs, extra)) {
+        const sources = song.albumId
+          ? [{ albumId: song.albumId }]
+          : await libraryMatcher.findAlbumSongs(song);
+        for (const { albumId } of sources) albumIds.add(albumId);
+      }
+      const candidates = (await Promise.all([...albumIds].map(getAlbum))).filter(
+        (album) => !!album,
+      );
+      return { ...extra, ...pickExtraAlbum(candidates) };
+    }),
+  );
+}
+
+async function getAlbumOrNull(albumId: string) {
+  return useCases.getAlbumById().execute(albumId);
 }
 
 async function getAlbumOrFail(albumId: string) {

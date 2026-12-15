@@ -399,6 +399,8 @@ export const en = {
     tracks: 'Tracks',
     singles: 'Singles',
     extras: 'Extras',
+    musicVideos: 'Music videos',
+    musicVideosOfAlbum: 'Music videos · {{album}}',
     extraType: {
       behindthescenes: 'Behind the scenes',
       concert: 'Concert',

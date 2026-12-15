@@ -314,7 +314,7 @@ ul {
 	width: 0.7em;
 }
 
-/* Video player: the pointer goes away while the mouse is idle (see useIdleCursor) */
+/* The pointer goes away on key presses and while the mouse is idle (see useIdleCursor) */
 html.cursor-idle,
 html.cursor-idle * {
 	cursor: none !important;
