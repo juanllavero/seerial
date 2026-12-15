@@ -582,7 +582,8 @@ function CollectionDetailsContent({
 
       <NavigationScrollView
         direction="vertical"
-        className="w-full min-h-0 gap-6 px-[4dvw] pb-[5dvh] z-50"
+        // The top fades out, so the lists do not look cut by the title when they scroll under it
+        className="w-full min-h-0 gap-6 px-[4dvw] pb-[5dvh] pt-[4dvh] z-50 [mask-image:linear-gradient(to_bottom,transparent,black_4dvh)]"
         scrollMode="center"
         focusedElementId={lastFocusedElementId}
         isRestoringFocus={isScrollRestoring}

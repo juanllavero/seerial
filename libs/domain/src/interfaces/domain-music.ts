@@ -211,6 +211,8 @@ export interface LiveVersion {
   subtitle?: string;
   year?: number;
   src: string;
+  /** The video has a Dolby Atmos audio track */
+  hasDolbyAtmos?: boolean;
   /** Seconds. Without them it is the whole video */
   start?: number;
   end?: number;

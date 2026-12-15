@@ -7,7 +7,11 @@ import {
   useCases,
   videosRepo,
 } from '@/api/v1/shared/infrastructure/adapters/di/container';
-import { getAudioInfo } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/audioInfo';
+import {
+  getAudioInfo,
+  summaryHasDolbyAtmos,
+} from '@/api/v1/shared/infrastructure/adapters/ffmpeg/audioInfo';
+import { readFfmpegStreamSummary } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/nativeFfmpeg';
 import {
   getChapters,
   getOnlyRuntime,
@@ -421,6 +425,16 @@ interface VideoFacts {
   chapters: { title: string; time: number }[];
   /** Seconds */
   duration: number;
+  hasDolbyAtmos: boolean;
+}
+
+async function readHasDolbyAtmos(src: string): Promise<boolean> {
+  try {
+    return summaryHasDolbyAtmos(await readFfmpegStreamSummary(src));
+  } catch (err) {
+    mediaDetailsLogger.warn({ err, src }, 'Failed to check Dolby Atmos of a live video');
+    return false;
+  }
 }
 
 /** Chapters and length of the videos already read: they only change when the file does */
@@ -436,11 +450,12 @@ async function readVideoFacts(
   let facts = videoFacts.get(key);
   if (!facts) {
     facts = (async () => {
+      const hasDolbyAtmos = await readHasDolbyAtmos(src);
       const chapters = known?.chapters?.length ? known.chapters : await getChapters(src);
       // The length only matters to end the last chapter
-      if (chapters.length === 0) return { chapters: [], duration: 0 };
+      if (chapters.length === 0) return { chapters: [], duration: 0, hasDolbyAtmos };
       const minutes = known?.runtime || (await getOnlyRuntime(src));
-      return { chapters, duration: minutes * 60 };
+      return { chapters, duration: minutes * 60, hasDolbyAtmos };
     })();
     videoFacts.set(key, facts);
     facts.catch(() => videoFacts.delete(key));
@@ -531,6 +546,7 @@ function toLiveVersions(
       subtitle: chapter?.title,
       year: source.year,
       src: source.src,
+      hasDolbyAtmos: source.hasDolbyAtmos,
       start: chapter && round(chapter.start),
       end: chapter && round(chapter.end),
     }))

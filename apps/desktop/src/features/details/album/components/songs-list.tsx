@@ -8,6 +8,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useNavigationType } from 'react-router';
 import { shallow } from 'zustand/shallow';
+import DolbyAtmosBadge from '@/shared/components/ui/dolby-atmos-badge';
 import { playExtra, playLiveVersions } from '@/features/details/shared/play-extra';
 import { songActions } from '@/features/downloads/actions';
 import ListTitle from '@/shared/components/text/list-title';
@@ -357,14 +358,13 @@ function SongsList({
           title={liveMenuSong.title}
           previousFocusKey={liveMenuSong.id}
           onClose={() => setLiveMenuSong(null)}
+          wide
           items={liveMenuVersions.map((version, index) => ({
-            label: [
-              version.title,
-              version.subtitle ? `— ${version.subtitle}` : '',
-              version.year ? `(${version.year})` : '',
-            ]
+            label: version.subtitle ?? version.title,
+            detail: [version.subtitle ? version.title : '', version.year ? `(${version.year})` : '']
               .filter(Boolean)
               .join(' '),
+            trailing: version.hasDolbyAtmos ? <DolbyAtmosBadge height="2.4dvh" /> : undefined,
             action: () => liveMenuSong.id && playLive(liveMenuSong.id, liveMenuVersions, index),
           }))}
         />

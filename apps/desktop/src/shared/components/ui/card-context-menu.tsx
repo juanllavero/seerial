@@ -8,6 +8,10 @@ import NavigationButton from '../navigation/navigation-button';
 export interface ContextMenuItem {
   label: string;
   action: () => void;
+  /** Second line, under the label. With it (or `trailing`) the item is a two-line row. */
+  detail?: string;
+  /** Content at the right of the row */
+  trailing?: React.ReactNode;
 }
 
 const MENU_FOCUS_KEY = 'CARD_CONTEXT_MENU';
@@ -18,9 +22,45 @@ interface CardContextMenuProps {
   onClose: () => void;
   /** Focus key to restore when the menu closes. */
   previousFocusKey?: string;
+  /** A wider menu, for long names */
+  wide?: boolean;
 }
 
-function CardContextMenu({ title, items, onClose, previousFocusKey }: CardContextMenuProps) {
+interface DetailedItemProps {
+  item: ContextMenuItem;
+  focusKey: string;
+  onSelect: () => void;
+}
+
+function DetailedItem({ item, focusKey, onSelect }: DetailedItemProps) {
+  const { ref, focused } = useFocusable({ focusKey, onEnterPress: onSelect });
+
+  return (
+    <button
+      ref={ref as React.Ref<HTMLButtonElement>}
+      type="button"
+      data-focus-key={focusKey}
+      onClick={onSelect}
+      className={`flex w-full items-center justify-between gap-6 rounded-2xl px-6 py-3 text-left transition-colors ${
+        focused ? 'bg-white text-black' : 'bg-transparent text-white hover:bg-white/10'
+      }`}
+    >
+      <span className="flex min-w-0 flex-col gap-1">
+        <span className="truncate text-[2.2vh] font-medium">
+          <Romanized text={item.label} />
+        </span>
+        {item.detail && (
+          <span className={`truncate text-[1.8vh] ${focused ? 'text-black/60' : 'text-white/60'}`}>
+            <Romanized text={item.detail} />
+          </span>
+        )}
+      </span>
+      {item.trailing && <span className="flex shrink-0 items-center">{item.trailing}</span>}
+    </button>
+  );
+}
+
+function CardContextMenu({ title, items, onClose, previousFocusKey, wide }: CardContextMenuProps) {
   const { ref, focusKey } = useFocusable({
     focusKey: MENU_FOCUS_KEY,
     trackChildren: true,
@@ -79,7 +119,7 @@ function CardContextMenu({ title, items, onClose, previousFocusKey }: CardContex
       <FocusContext.Provider value={focusKey}>
         <div
           ref={ref as React.Ref<HTMLDivElement>}
-          className="min-w-[38dvh] max-w-[50dvh] rounded-xl border border-white/20 bg-neutral-950 p-2 shadow-2xl"
+          className={`${wide ? 'w-[90dvh] max-w-[90vw]' : 'min-w-[38dvh] max-w-[50dvh]'} rounded-xl border border-white/20 bg-neutral-950 p-2 shadow-2xl`}
         >
           {title && (
             <div className="truncate border-b border-white/10 px-5 py-2 text-[2.4vh] font-medium text-white/50">
@@ -89,20 +129,32 @@ function CardContextMenu({ title, items, onClose, previousFocusKey }: CardContex
           <NavigationContainer
             focusBoundaryDirections={['up', 'down', 'left', 'right']}
             isFocusBoundary
-            className="flex max-h-[30dvh] flex-col gap-1 overflow-y-auto scroll-py-2 p-2"
+            className="flex max-h-[45dvh] flex-col gap-1 overflow-y-auto scroll-py-2 p-2"
           >
-            {items.map((item, index) => (
-              <NavigationButton
-                key={item.label}
-                text={item.label}
-                variant="ghost"
-                customKey={`${MENU_FOCUS_KEY}_ITEM_${index}`}
-                onClick={() => {
-                  item.action();
-                  handleClose();
-                }}
-              />
-            ))}
+            {items.map((item, index) => {
+              const select = () => {
+                item.action();
+                handleClose();
+              };
+              const itemKey = `${MENU_FOCUS_KEY}_ITEM_${index}`;
+
+              return item.detail || item.trailing ? (
+                <DetailedItem
+                  key={`${item.label}_${index}`}
+                  item={item}
+                  focusKey={itemKey}
+                  onSelect={select}
+                />
+              ) : (
+                <NavigationButton
+                  key={item.label}
+                  text={item.label}
+                  variant="ghost"
+                  customKey={itemKey}
+                  onClick={select}
+                />
+              );
+            })}
           </NavigationContainer>
         </div>
       </FocusContext.Provider>

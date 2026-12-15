@@ -5,6 +5,7 @@ export interface LiveSource {
   src: string;
   title: string;
   year?: number;
+  hasDolbyAtmos?: boolean;
   /** Extras named after a song ("Song-live") are a performance of it as a whole */
   wholeFileMatches: boolean;
   chapters: { title: string; time: number }[];
