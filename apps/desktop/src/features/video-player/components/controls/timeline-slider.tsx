@@ -23,6 +23,8 @@ interface TimelineSliderProps {
   setDuration: (dur: number) => void;
   onSeekCommitted?: (position: number) => void;
   keyboardShortcutEnabled?: boolean;
+  /** Space and Enter toggle playback; follows `keyboardShortcutEnabled` when not given. */
+  toggleShortcutEnabled?: boolean;
   onFocusChange?: (focused: boolean) => void;
   togglePlayPause?: () => void;
   playbackControls?: {
@@ -39,6 +41,7 @@ function TimelineSlider({
   setDuration,
   onSeekCommitted,
   keyboardShortcutEnabled,
+  toggleShortcutEnabled,
   onFocusChange,
   togglePlayPause,
   playbackControls,
@@ -160,7 +163,7 @@ function TimelineSlider({
     [setPosition, setDuration],
   );
 
-  // Seek only when the timeline is focused: a tap jumps 10 s, holding scrubs faster and faster
+  // While enabled: a tap jumps 10 s, holding scrubs faster and faster
   const { isHolding } = useAcceleratedSeek({
     enabled: shortcutsEnabled,
     getPlaybackState,
@@ -174,7 +177,7 @@ function TimelineSlider({
 
   useKeyboardShortcut({
     key: [' ', 'Enter', 'Spacebar'],
-    enabled: shortcutsEnabled,
+    enabled: toggleShortcutEnabled ?? shortcutsEnabled,
     onKeyDown: useCallback(
       (e: KeyboardEvent) => {
         e.preventDefault();

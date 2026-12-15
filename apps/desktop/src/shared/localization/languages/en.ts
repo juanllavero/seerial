@@ -143,6 +143,7 @@ export const en = {
     upNext: 'Up next',
     nextEpisode: 'Next episode',
     nextEpisodeHint: 'Press Enter to play',
+    nextVideo: 'Next video',
     skipIntro: 'Skip intro',
     skipRecap: 'Skip recap',
     skipCredits: 'Skip credits',

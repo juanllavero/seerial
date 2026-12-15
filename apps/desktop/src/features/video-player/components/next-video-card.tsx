@@ -1,19 +1,18 @@
-import type { Episode } from '@seerial/domain';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import Image from '@/shared/components/ui/image';
+import type { NextVideo } from '../hooks/use-next-video';
 
-interface NextEpisodeCardProps {
-  episode: Episode;
+interface NextVideoCardProps {
+  next: NextVideo;
   visible: boolean;
   fallbackImageSrc?: string;
   onPlay: () => void;
 }
 
-/** Card in the top right corner that starts the next episode. */
-function NextEpisodeCard({ episode, visible, fallbackImageSrc, onPlay }: NextEpisodeCardProps) {
+/** Card in the top right corner that starts the next episode or video. */
+function NextVideoCard({ next, visible, fallbackImageSrc, onPlay }: NextVideoCardProps) {
   const { t } = useTranslation();
-  const label = `${t('seasonLetter')}${episode.seasonNumber}${t('episodeLetter')}${episode.episodeNumber}`;
 
   return (
     <button
@@ -30,9 +29,9 @@ function NextEpisodeCard({ episode, visible, fallbackImageSrc, onPlay }: NextEpi
     >
       <div className="relative aspect-video w-[18dvh] shrink-0 overflow-hidden rounded-lg bg-black/40">
         <Image
-          url={episode.video.imgSrc || fallbackImageSrc}
+          url={next.video.imgSrc || fallbackImageSrc}
           fallbackSrc="/img/Default_video_thumbnail.jpg"
-          alt={episode.name}
+          alt={next.title}
           aspectRatio="16/9"
           width="100%"
           height="100%"
@@ -47,16 +46,16 @@ function NextEpisodeCard({ episode, visible, fallbackImageSrc, onPlay }: NextEpi
       </div>
       <div className="flex min-w-0 flex-col gap-[0.4dvh]">
         <span className="text-[1.4dvh] font-semibold uppercase tracking-wide text-white/60">
-          {t('nextEpisode')}
+          {t(next.headingKey)}
         </span>
         <span className="line-clamp-2 text-[1.9dvh] leading-snug font-bold text-white">
-          {episode.name}
+          {next.title}
         </span>
-        <span className="text-[1.5dvh] font-medium text-white/70">{label}</span>
+        <span className="text-[1.5dvh] font-medium text-white/70">{next.label}</span>
         <span className="text-[1.3dvh] text-white/45">{t('nextEpisodeHint')}</span>
       </div>
     </button>
   );
 }
 
-export default memo(NextEpisodeCard);
+export default memo(NextVideoCard);

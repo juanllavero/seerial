@@ -139,29 +139,11 @@ function Controls({
     [onTimelineFocusChange],
   );
 
-  // The controls are only unmounted while hidden, so their position would be the one of the last
-  // time they were shown
-  const isHidden = controlsMode === 'hidden';
-  useEffect(() => {
-    if (!isHidden) return;
-    const sync = () => {
-      mpv
-        .getPosition()
-        .then(setPosition)
-        .catch(() => undefined);
-    };
-    sync();
-    const interval = window.setInterval(sync, 500);
-    return () => window.clearInterval(interval);
-  }, [isHidden, mpv.getPosition]);
-
   const endTime = useMemo(() => {
     const remainingSeconds = Math.max(duration - position, 0);
     const endsAt = new Date(Date.now() + remainingSeconds * 1000);
     return END_TIME_FORMATTER.format(endsAt);
   }, [duration, position]);
-
-  if (controlsMode === 'hidden') return null;
 
   const showFullControls = controlsMode === 'full';
 
@@ -177,7 +159,7 @@ function Controls({
         <FlexBox justify="space-between" gap={2} align="end" width={'100%'}>
           <VideoInfoComponent
             title={playBackInfo?.title ?? video.title ?? ''}
-            subtitle={playBackInfo?.subtitle ?? fileInfo?.subtitle ?? ''}
+            subtitle={playBackInfo?.subtitle || fileInfo?.subtitle || ''}
             info={playBackInfo?.info ?? fileInfo?.info ?? ''}
             duration={duration}
           />
@@ -194,7 +176,11 @@ function Controls({
           position={position}
           setPosition={setPosition}
           onSeekCommitted={onSeekCommitted}
-          keyboardShortcutEnabled={controlsMode === 'compact' || isTimelineFocused}
+          // Also while hidden, so the press that brings the controls up already seeks
+          keyboardShortcutEnabled={!showFullControls || isTimelineFocused}
+          toggleShortcutEnabled={
+            controlsMode === 'compact' || (showFullControls && isTimelineFocused)
+          }
           onFocusChange={handleTimelineFocusChange}
           togglePlayPause={handlePlayPause}
           playbackControls={{

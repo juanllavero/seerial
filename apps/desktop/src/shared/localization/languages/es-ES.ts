@@ -145,6 +145,7 @@ export const es = {
     upNext: 'A continuación',
     nextEpisode: 'Siguiente episodio',
     nextEpisodeHint: 'Pulsa Intro para reproducir',
+    nextVideo: 'Siguiente vídeo',
     skipIntro: 'Saltar intro',
     skipRecap: 'Saltar resumen',
     skipCredits: 'Saltar ending',

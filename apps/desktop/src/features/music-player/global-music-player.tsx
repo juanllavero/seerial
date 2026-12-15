@@ -1,4 +1,8 @@
-import { getCurrentFocusKey, setFocus } from '@noriginmedia/norigin-spatial-navigation';
+import {
+  doesFocusableExist,
+  getCurrentFocusKey,
+  setFocus,
+} from '@noriginmedia/norigin-spatial-navigation';
 import { useGetSongLyrics } from '@seerial/api';
 import type { LyricsLine } from '@seerial/domain';
 import { useMusicStore } from '@seerial/stores';
@@ -284,6 +288,10 @@ function GlobalMusicPlayer() {
   const [isClosing, setIsClosing] = useState(false);
   const phase = isClosing ? 'outro' : isIntroActive ? 'intro' : null;
   const previousFocusKeyRef = useRef<string | null>(null);
+  const openedSongIdRef = useRef<string | undefined>(undefined);
+  // Kept after stopping, which empties the store before the focus is given back
+  const lastSongIdRef = useRef(currentSongId);
+  if (currentSongId) lastSongIdRef.current = currentSongId;
   const [isQueueMenuOpen, setIsQueueMenuOpen] = useState(false);
   const { lyrics, isLyricsLoading, hasLyrics, shouldShowLyricsPanel, isLyricsButtonDisabled } =
     useSongLyricsPanel(currentSongId, isShown, isExpanded, showLyrics, setShowLyrics);
@@ -344,6 +352,7 @@ function GlobalMusicPlayer() {
   useEffect(() => {
     if (isShown && isExpanded) {
       previousFocusKeyRef.current = getCurrentFocusKey();
+      openedSongIdRef.current = lastSongIdRef.current;
       const focusTimer = window.setTimeout(() => setFocus(NavigationFocusKeys.player.timeline), 30);
       return () => {
         window.clearTimeout(focusTimer);
@@ -359,6 +368,16 @@ function GlobalMusicPlayer() {
     setIsQueueMenuOpen(false);
   }, [isExpanded, isShown]);
 
+  const restoreFocus = useCallback(() => {
+    const previousKey = previousFocusKeyRef.current;
+    const lastSongId = lastSongIdRef.current;
+    // Opened from a song of a list: back on the one playing now, not on the one it started with
+    const isFromSong = !!previousKey && previousKey === openedSongIdRef.current;
+    const songKey =
+      isFromSong && lastSongId && doesFocusableExist(lastSongId) ? lastSongId : undefined;
+    setFocus(songKey ?? previousKey ?? NavigationFocusKeys.topBar.settings);
+  }, []);
+
   // The player also closes by itself (the queue ran out), not only through back/stop: wherever it
   // closes, the focus goes back to where it was before opening it
   const wasOpenRef = useRef(false);
@@ -368,12 +387,9 @@ function GlobalMusicPlayer() {
     wasOpenRef.current = isOpen;
     if (!justClosed) return;
 
-    const keyToRestore = previousFocusKeyRef.current;
-    const focusTimer = window.setTimeout(() => {
-      setFocus(keyToRestore ?? NavigationFocusKeys.topBar.settings);
-    }, 280);
+    const focusTimer = window.setTimeout(restoreFocus, 280);
     return () => window.clearTimeout(focusTimer);
-  }, [isExpanded, isShown]);
+  }, [isExpanded, isShown, restoreFocus]);
 
   const handleStop = useCallback(() => {
     if (isClosing) return;
@@ -382,11 +398,7 @@ function GlobalMusicPlayer() {
       stopPlayback();
       setIsClosing(false);
 
-      const keyToRestore = previousFocusKeyRef.current;
-
-      window.setTimeout(() => {
-        setFocus(keyToRestore ?? NavigationFocusKeys.topBar.settings);
-      }, 280);
+      window.setTimeout(restoreFocus, 280);
     };
 
     if (shouldReduceMotion()) {
@@ -398,7 +410,7 @@ function GlobalMusicPlayer() {
     setIsClosing(true);
     void invoke('pause').catch(() => undefined);
     window.setTimeout(finish, MUSIC_OUTRO_MS);
-  }, [isClosing, stopPlayback]);
+  }, [isClosing, stopPlayback, restoreFocus]);
 
   if (!currentSong || !isShown) {
     return null;

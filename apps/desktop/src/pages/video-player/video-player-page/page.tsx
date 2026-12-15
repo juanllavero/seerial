@@ -5,13 +5,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { memo, useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router';
-import { useSeriesDetailsFocusStore } from '@/features/details/series/stores/series-details-focus.store';
 import { downloadedVideo, useDownloadsStore } from '@/features/downloads/catalog';
 import LocalScope from '@/features/downloads/components/local-scope';
 import { isLocalScreen } from '@/features/downloads/scope';
 import { VideoPlayer } from '@/features/video-player';
+import { useMovieVideos } from '@/features/video-player/hooks/use-movie-videos';
 import { useMpvPlayer } from '@/features/video-player/hooks/use-mpv-player';
-import { useNextEpisode } from '@/features/video-player/hooks/use-next-episode';
+import { useNextVideo } from '@/features/video-player/hooks/use-next-video';
 import {
   type PlaybackDelivery,
   usePlaybackDelivery,
@@ -28,8 +28,9 @@ import {
 import Loading from '@/shared/components/loading';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
 import { useLingering } from '@/shared/hooks/use-lingering';
-import { leavePlayer } from '@/shared/transitions/screen-cover';
 import { useSettingsStore } from '@/shared/stores/settings.store';
+import { leavePlayer } from '@/shared/transitions/screen-cover';
+import { getVideoName } from '@/shared/utils/movie-videos';
 import { playAfterDelay, preparePlaybackHold } from '@/shared/utils/playback-delay';
 import { isGenuineEnd } from '@/shared/utils/playback-end';
 import { useAppSettingsMpv } from '../../../features/video-player/hooks/use-app-settings-mpv';
@@ -678,32 +679,32 @@ function VideoPlayerPage() {
   } = useGetVideo<Video>(videoId ?? '', {
     enabled: !!videoId && (serverUrl !== '' || !!downloadedVideo(videoId)),
   });
-  const nextEpisode = useNextEpisode(video);
+  const nextVideo = useNextVideo(video);
+  // In a movie made of several videos, the player says which one this is, as with an episode
+  const { videos: movieVideos } = useMovieVideos(video);
+  const videoName = video && movieVideos.length > 1 ? getVideoName(video) : undefined;
+  const videoInfo = useMemo(() => (videoName ? { subtitle: videoName } : undefined), [videoName]);
   const autoplayNext = useSettingsStore((state) => state.settings.autoplayNext);
   const markCurrentAsWatchedRef = useRef<() => void>(() => {});
   const openOtherVideoRef = useRef<(videoId: string) => Promise<void>>(async () => {});
   const closePlayerRef = useRef<() => Promise<void>>(async () => {});
 
   // The player replaces itself: going back still leads to where playback was started from
-  const playNextEpisode = useCallback(() => {
-    if (!nextEpisode) return;
+  const playNextVideo = useCallback(() => {
+    if (!nextVideo) return;
     markCurrentAsWatchedRef.current();
-    useSeriesDetailsFocusStore.getState().setPlayedEpisode({
-      seriesId: nextEpisode.seriesId,
-      seasonId: nextEpisode.episode.seasonId,
-      episodeId: nextEpisode.episode.id,
-    });
-    void openOtherVideoRef.current(nextEpisode.episode.video.id);
-  }, [nextEpisode]);
+    nextVideo.remember();
+    void openOtherVideoRef.current(nextVideo.video.id);
+  }, [nextVideo]);
 
   const handlePlaybackFinished = useCallback(() => {
-    // The last episode or a movie: nothing follows, so the player closes by itself
-    if (!nextEpisode) {
+    // The last episode or video: nothing follows, so the player closes by itself
+    if (!nextVideo) {
       void closePlayerRef.current();
       return;
     }
-    if (autoplayNext) playNextEpisode();
-  }, [autoplayNext, nextEpisode, playNextEpisode]);
+    if (autoplayNext) playNextVideo();
+  }, [autoplayNext, nextVideo, playNextVideo]);
 
   const {
     isPageLoading,
@@ -804,8 +805,9 @@ function VideoPlayerPage() {
           video={video}
           trackSelection={trackSelection}
           onSeekCommitted={handleSeekCommitted}
-          nextEpisode={nextEpisode?.episode}
-          onPlayNext={playNextEpisode}
+          fileInfo={videoInfo}
+          nextVideo={nextVideo}
+          onPlayNext={playNextVideo}
         />
       )}
     </>

@@ -1,15 +1,14 @@
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
-import { DESKTOP_PADDING_LEFT, type Episode, type Season } from '@seerial/domain';
+import type { Episode, Season } from '@seerial/domain';
 import { t } from 'i18next';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRelatedContent } from '@/features/details';
 import VideoCard from '@/shared/components/details/video-card';
+import VideoRowSkeleton, {
+  MAX_SKELETON_COUNT,
+} from '@/shared/components/details/video-row-skeleton';
 import { NavigationScrollView } from '@/shared/components/navigation';
-import { Skeleton } from '@/shared/components/ui/skeleton';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
-import { useSettingsStore } from '@/shared/stores';
-
-export const MAX_SKELETON_COUNT = 10;
 
 interface EpisodesListProps {
   selectedSeason: Season | null;
@@ -38,9 +37,6 @@ function EpisodesList({
   const { navigateToRelated, hasRelatedContent } = useRelatedContent();
   const [isAnyEpisodeFocused, setIsAnyEpisodeFocused] = useState(false);
   const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const { cardRoundness } = useSettingsStore((state) => ({
-    cardRoundness: state.settings.cardRoundness,
-  }));
   const sortedEpisodes = useMemo(() => {
     if (!selectedSeason) {
       return [];
@@ -57,32 +53,8 @@ function EpisodesList({
     setFocus(selectedEpisode.id);
   }, [selectedEpisode?.id, isRestoringFocus]);
 
-  const clampedSkeletonCount = Math.min(skeletonCount, MAX_SKELETON_COUNT);
-
   if (isLoading) {
-    return (
-      <div
-        className="appear-delayed flex gap-5 pt-5 z-10 w-full overflow-hidden"
-        style={{ paddingLeft: DESKTOP_PADDING_LEFT }}
-      >
-        {Array.from({ length: clampedSkeletonCount }, (_, i) => `skeleton-${i}`).map((key) => (
-          <div
-            key={key}
-            className={`shrink-0 p-0
-              ${cardRoundness} scale-95 transition-all duration-350`}
-            style={{
-              height: '22vh',
-            }}
-          >
-            <Skeleton
-              key={key}
-              className={`shrink-0 ${cardRoundness} h-full w-full`}
-              style={{ aspectRatio: '16/9' }}
-            />
-          </div>
-        ))}
-      </div>
-    );
+    return <VideoRowSkeleton count={skeletonCount} />;
   }
 
   return (
