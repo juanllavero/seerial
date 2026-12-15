@@ -206,6 +206,14 @@ function TopBar() {
     [pathname, showLibraries],
   );
 
+  // Same as above, from the submenu of libraries: its buttons unmount on leaving, so the focus
+  // would be lost instead of reaching the cards
+  const handleSubmenuLeaveDown = useCallback(() => {
+    if (pathname !== '/home') return true;
+    setFocus(useHomeSelection.getState().element?.id ?? 'home');
+    return false;
+  }, [pathname]);
+
   const handleContainerBlur = useCallback(() => {
     isInsideTopBarRef.current = false;
   }, []);
@@ -376,6 +384,7 @@ function TopBar() {
           show={showLibraries}
           hide={hideLibraries}
           hideWithoutFocusRestore={hideLibrariesWithoutFocusRestore}
+          onLeaveDown={handleSubmenuLeaveDown}
         />
       </NavigationContainer>
     </LazyMotion>
