@@ -393,6 +393,9 @@ function LibraryContent({
             title={item.title}
             subtitle={getCardSubtitle(item, libraryType, t)}
             {...(showWatchIndicator ? getCardWatchIndicator(item) : {})}
+            audioQuality={
+              item.type === 'album' || item.type === 'collection' ? item.audioQuality : undefined
+            }
             hasDolbyAtmos={
               (item.type === 'album' || item.type === 'collection') && !!item.hasDolbyAtmos
             }

@@ -34,6 +34,7 @@ export interface AudioInfo {
     codec: string;
     duration: number;
     hasDolbyAtmos: boolean;
+    audioQuality: import('./domain-music').AudioQuality;
 }
 
 export interface MediaInfo {

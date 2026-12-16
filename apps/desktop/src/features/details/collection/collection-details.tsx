@@ -622,6 +622,7 @@ function CollectionDetailsContent({
                     title={item.title}
                     subtitle={item.years}
                     hasDolbyAtmos={section.itemType === 'album' && !!item.hasDolbyAtmos}
+                    audioQuality={section.itemType === 'album' ? item.audioQuality : undefined}
                     imgSrc={
                       item.images && item.images.length === 1
                         ? item.images[0]

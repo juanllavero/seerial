@@ -257,6 +257,8 @@ export interface Song {
   codec: string;
   /** True when the song is Dolby Atmos, either the original file or its `.atmos` companion file. */
   hasDolbyAtmos: boolean;
+  /** Quality of the original file. Null until the file is analyzed. */
+  audioQuality?: import('./domain-music').AudioQuality | null;
   trackNumber: number;
   discNumber: number;
   artists: string[];

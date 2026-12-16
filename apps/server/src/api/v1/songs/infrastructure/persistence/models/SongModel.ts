@@ -1,3 +1,4 @@
+import type { AudioQuality } from '@seerial/domain';
 import {
   BaseEntity,
   BeforeInsert,
@@ -49,6 +50,10 @@ export class SongModel extends BaseEntity {
 
   @Column({ type: 'boolean', nullable: true })
   hasDolbyAtmos!: boolean;
+
+  // Quality of the original file. Null for songs scanned before it was stored
+  @Column({ type: 'varchar', nullable: true })
+  audioQuality!: AudioQuality | null;
 
   // Picture embedded in the file, only for songs without album ('' when it has none)
   @Column({ type: 'varchar', nullable: true })

@@ -5,7 +5,7 @@ import { AnimatedSoundBars } from '@/features/music-player';
 import { NavigationButton } from '@/shared/components/navigation';
 import { Tertiary } from '@/shared/components/text';
 import MarqueeText from '@/shared/components/text/marquee-text';
-import DolbyAtmosBadge from '@/shared/components/ui/dolby-atmos-badge';
+import AudioFormatBadge from '@/shared/components/ui/audio-format-badge';
 import FlexBox from '@/shared/components/ui/flex-box';
 import Image from '@/shared/components/ui/image';
 
@@ -136,7 +136,11 @@ function SongCard({
             className="shrink-0"
             style={{ position: 'relative', top: '0.3dvh' }}
           >
-            {!!song.hasDolbyAtmos && <DolbyAtmosBadge height="1.2dvh" />}
+            <AudioFormatBadge
+              hasDolbyAtmos={song.hasDolbyAtmos}
+              audioQuality={song.audioQuality}
+              height="1.2dvh"
+            />
           </FlexBox>
           {hasMusicVideo && <Tv size="1.8dvh" className="shrink-0 opacity-70" />}
         </FlexBox>

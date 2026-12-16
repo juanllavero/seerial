@@ -195,6 +195,19 @@ export function isLosslessCodec(codec: string | null | undefined): boolean {
   return LOSSLESS_CODECS.has(normalized) || normalized.startsWith('pcm_');
 }
 
+/** `hi-res` is lossless audio above 48 kHz; `lossless`, lossless up to it (CD quality, 24/48). */
+export type AudioQuality = 'lossy' | 'lossless' | 'hi-res';
+
+export function getAudioQuality(
+  codec: string | null | undefined,
+  sampleRate: number,
+): AudioQuality {
+  // DSD has no PCM equivalent sample rate to compare: it is always high resolution
+  if (codec?.toLowerCase().startsWith('dsd_')) return 'hi-res';
+  if (!isLosslessCodec(codec)) return 'lossy';
+  return sampleRate > 48_000 ? 'hi-res' : 'lossless';
+}
+
 /** What some extra videos belong to: one of the three is given */
 export interface ExtrasOwner {
   collectionId?: string;
