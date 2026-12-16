@@ -5,7 +5,7 @@ import { getAudioInfo } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/aud
 import { measureIntegratedLoudness } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/loudness';
 import logger from '@/utils/logger';
 import { getSongVariant } from '@/utils/songVariants';
-import { yearFromTagDate } from '@/utils/tagYear';
+import { isMatroskaAudio, yearFromTagDate } from '@/utils/tagYear';
 import type { Song } from '../../domain/Song';
 import { type ReadVolumeNormalization, readVolumeNormalization } from './volumeNormalization';
 import type { SongsRepositoryPort } from '../ports/SongsRepositoryPort';
@@ -168,7 +168,8 @@ export class SongFileSyncService {
     const originalChanged = fileChanged || !wasAnalyzed;
     // Songs scanned before the year was stored: read once those without album, whose year is
     // shown from the file (the songs of an album show the album's)
-    const yearMissing = (song.year ?? null) === null && !song.albumId;
+    const yearMissing =
+      ((song.year ?? null) === null && !song.albumId) || (!song.year && isMatroskaAudio(musicFile));
 
     // Songs scanned before their quality was stored are read once
     const qualityMissing = !song.audioQuality;
@@ -184,7 +185,7 @@ export class SongFileSyncService {
           patch.duration = info.duration * 60;
         }
         const year = yearFromTagDate(info.date);
-        if (year !== song.year) patch.year = year;
+        if (year !== (song.year ?? null)) patch.year = year;
       }
     }
 

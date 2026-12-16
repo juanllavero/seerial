@@ -15,7 +15,7 @@ import { WriteQueue } from '@/api/v1/shared/infrastructure/services/WriteQueue';
 import type { SongsRepositoryPort } from '@/api/v1/songs/application/ports/SongsRepositoryPort';
 import logger from '@/utils/logger';
 import { isSongVariantFile } from '@/utils/songVariants';
-import { yearFromTagDate } from '@/utils/tagYear';
+import { isMatroskaAudio, yearFromTagDate } from '@/utils/tagYear';
 import { getFileName } from '@/utils/utils';
 import { type SongCompanions, SongFileSyncService } from '../services/SongFileSyncService';
 
@@ -256,6 +256,7 @@ export class ScanMusicUseCase {
       if (existingAlbum) {
         this.scannedAlbumIds.add(existingAlbum.id);
         await syncContentImages('album', existingAlbum.id);
+        await this.fillMissingYear(existingAlbum, albumFolder);
         musicLogger.debug({ path: albumFolder.path }, 'Album already scanned, syncing its songs');
         // Not when the user has moved it to another collection
         const current = (existingAlbum as Album & { collectionId?: string | null }).collectionId;
@@ -290,6 +291,15 @@ export class ScanMusicUseCase {
         await this.processSong(library, musicFile, album, companions.get(musicFile));
       }
     });
+  }
+
+  /** Albums created when the date tag of their files was not read. A year already set stays */
+  private async fillMissingYear(album: Album, albumFolder: AlbumFolder): Promise<void> {
+    const sampleFile = albumFolder.musicFiles[0];
+    if (album.year || !album.id || !sampleFile || !isMatroskaAudio(sampleFile)) return;
+
+    const year = yearFromTagDate((await getAudioInfo(sampleFile))?.date);
+    if (year) await this.albumsRepo.update(album.id, { year });
   }
 
   private async getSampleMetadata(

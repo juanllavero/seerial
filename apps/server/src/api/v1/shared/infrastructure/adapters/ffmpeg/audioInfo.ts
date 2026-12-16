@@ -46,7 +46,9 @@ export async function getAudioInfo(audioPath: string): Promise<AudioInfo | undef
     const duration = format.duration ? format.duration / 60 : 0;
     const artist = tags.album_artist || tags.artist || tags.ARTIST || '';
     const album = tags.album || tags.ALBUM || '';
-    const date = tags.date || tags.DATE || tags.TYER || '';
+    // WebM and MKA are Matroska, which has its own names for the date
+    const date =
+      tags.date || tags.DATE || tags.TYER || tags.DATE_RELEASED || tags.DATE_RECORDED || '';
     const genres =
       tags.genre?.split(',').map((g: string) => g.trim()) ??
       tags.GENRE?.split(',').map((g: string) => g.trim()) ??

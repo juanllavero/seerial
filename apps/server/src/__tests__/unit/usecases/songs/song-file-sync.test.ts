@@ -424,6 +424,29 @@ describe('SongFileSyncService', () => {
       expect(songsRepo.update).toHaveBeenCalledWith('song-1', { year: '1948' });
     });
 
+    it.each(['webm', 'mka'])('reads the missing year of %s songs of an album', async (ext) => {
+      const file = path.join(folder, `song.${ext}`);
+      const { service, songsRepo } = build({ [file]: audio({ date: '2026' }) });
+      songsRepo.findByPath.mockResolvedValue(
+        storedSong({ fileSrc: file, year: '', albumId: 'album-1' }),
+      );
+
+      await service.sync(file, undefined, buildNew);
+
+      expect(songsRepo.update).toHaveBeenCalledWith('song-1', { year: '2026' });
+    });
+
+    it('does not read again a webm song that already has a year', async () => {
+      const file = path.join(folder, 'song.webm');
+      const { service, songsRepo, readAudioInfo } = build({});
+      songsRepo.findByPath.mockResolvedValue(storedSong({ fileSrc: file, year: '2020' }));
+
+      await service.sync(file, undefined, buildNew);
+
+      expect(readAudioInfo).not.toHaveBeenCalled();
+      expect(songsRepo.update).not.toHaveBeenCalled();
+    });
+
     it('does not read the files of album songs only for their year', async () => {
       const { service, songsRepo, readAudioInfo } = build({});
       songsRepo.findByPath.mockResolvedValue(storedSong({ year: null, albumId: 'album-1' }));
