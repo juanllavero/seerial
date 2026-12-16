@@ -2,6 +2,7 @@ import { getAuthToken } from '@seerial/api';
 import { useServerStore } from '@seerial/stores';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { getCatalog } from '@/features/downloads/catalog';
+import { getImageRevision } from './image-revision';
 
 /**
  * Valid TMDB CDN image size tokens.
@@ -84,7 +85,7 @@ export function getImageSrc(
   if (!serverUrl) return undefined;
 
   const width = transparent || tmdbSize === 'original' ? '' : `&width=${tmdbSize.slice(1)}`;
-  return `${convertFileSrc('local', 'seerial-img')}?s=${encodeURIComponent(serverUrl)}&path=${encodeURIComponent(url)}${width}`;
+  return `${convertFileSrc('local', 'seerial-img')}?s=${encodeURIComponent(serverUrl)}&path=${encodeURIComponent(url)}${width}&v=${getImageRevision()}`;
 }
 
 /** Backgrounds cover the whole screen: anything above 1280px needs the original. */

@@ -81,10 +81,14 @@ function DetailsBackgroundAudioPlayer({
 
     try {
       await enqueueMpvCommand(async () => {
-        try {
-          originalVolumeRef.current = await invoke<number>('get_volume');
-        } catch {
-          originalVolumeRef.current = 100;
+        // Only when nothing of ours is playing: otherwise the volume read is already the lowered one
+        // of the theme, and "restoring" it on leaving left the next video quiet
+        if (!hasActivePlaybackRef.current) {
+          try {
+            originalVolumeRef.current = await invoke<number>('get_volume');
+          } catch {
+            originalVolumeRef.current = 100;
+          }
         }
 
         const signedUrl =

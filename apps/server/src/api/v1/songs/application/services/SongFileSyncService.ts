@@ -144,6 +144,7 @@ export class SongFileSyncService {
       ...buildNewSong(info),
       fileSrc: musicFile,
       year: yearFromTagDate(info.date),
+      audioQuality: info.audioQuality,
       hasDolbyAtmos: info.hasDolbyAtmos || !!atmosFileSrc,
       atmosFileSrc,
       atmosMatchGainDb: atmosFileSrc ? await this.computeMatchGain(musicFile, atmosFileSrc) : null,
@@ -169,11 +170,15 @@ export class SongFileSyncService {
     // shown from the file (the songs of an album show the album's)
     const yearMissing = (song.year ?? null) === null && !song.albumId;
 
-    if (fileChanged || !wasAnalyzed || yearMissing) {
+    // Songs scanned before their quality was stored are read once
+    const qualityMissing = !song.audioQuality;
+
+    if (fileChanged || !wasAnalyzed || yearMissing || qualityMissing) {
       const info = await this.readAudioInfo(musicFile);
 
       if (info) {
         originalIsAtmos = info.hasDolbyAtmos;
+        if (info.audioQuality !== song.audioQuality) patch.audioQuality = info.audioQuality;
         if (info.codec !== song.codec) patch.codec = info.codec;
         if (info.duration && info.duration * 60 !== song.duration) {
           patch.duration = info.duration * 60;

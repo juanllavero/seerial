@@ -30,6 +30,8 @@ export interface LibraryItem {
     remainingItems: number;
     /** Albums and music collections: at least one song (or album) is Dolby Atmos. */
     hasDolbyAtmos?: boolean;
+    /** Albums and music collections: quality of their best song. */
+    audioQuality?: import('./domain-music').AudioQuality;
     analyzingFiles: boolean;
     type: ItemType;
     details: DetailsData | null;

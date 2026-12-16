@@ -62,6 +62,7 @@ describe('getAudioInfo', () => {
       composers: ['Composer A', 'Composer B'],
       artists: ['Artist A', 'Artist B'],
       hasDolbyAtmos: false,
+      audioQuality: 'lossless',
     });
   });
 
@@ -86,7 +87,26 @@ describe('getAudioInfo', () => {
       composers: [],
       artists: [],
       hasDolbyAtmos: false,
+      audioQuality: 'lossy',
     });
+  });
+
+  it.each([
+    ['alac', '96000', 'hi-res'],
+    ['flac', '88200', 'hi-res'],
+    ['flac', '48000', 'lossless'],
+    ['alac', '44100', 'lossless'],
+    ['pcm_s24le', '192000', 'hi-res'],
+    ['dsd_lsbf', '352800', 'hi-res'],
+    ['aac', '96000', 'lossy'],
+    ['mp3', '44100', 'lossy'],
+  ])('rates %s at %s Hz as %s', async (codecName, sampleRate, quality) => {
+    mockExecuteFfprobe.mockResolvedValue({
+      format: {},
+      streams: [{ codec_type: 'audio', codec_name: codecName, sample_rate: sampleRate }],
+    });
+
+    await expect(getAudioInfo('C:/music/song')).resolves.toMatchObject({ audioQuality: quality });
   });
 
   it('returns undefined when ffprobe throws', async () => {

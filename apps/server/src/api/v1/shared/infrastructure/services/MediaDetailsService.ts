@@ -20,6 +20,7 @@ import { messages } from '@/config/messages';
 import { extraTypes, videoExtensions } from '@/utils/constants';
 import { type ExtraFileName, parseExtraFileName } from './extraFileName';
 import { type LiveSource, matchLiveVersions } from './liveVersionMatch';
+import { applyLiveVersionOrders } from './liveVersionOrder';
 import { pickExtraAlbum } from './extraAlbums';
 import { matchMusicVideos } from './musicVideoMatch';
 import logger from '@/utils/logger';
@@ -638,6 +639,12 @@ function toLiveVersions(
     );
 }
 
+async function inSavedOrder(versions: LiveVersion[]): Promise<LiveVersion[]> {
+  if (versions.length === 0) return versions;
+  const songIds = [...new Set(versions.map((version) => version.songId))];
+  return applyLiveVersionOrders(versions, await songsRepo.findLiveVersionOrders(songIds));
+}
+
 /** The live performances of the songs of an album: its extras and the movies of its collection */
 export async function findAlbumLiveVersions(albumId: string): Promise<LiveVersion[]> {
   const album = await getAlbumOrFail(albumId);
@@ -648,7 +655,7 @@ export async function findAlbumLiveVersions(albumId: string): Promise<LiveVersio
   const named = sources.some((source) => source.chapters.length > 0)
     ? await withOriginalTitles(songs)
     : songs;
-  return toLiveVersions(matchLiveVersions(named, sources));
+  return inSavedOrder(toLiveVersions(matchLiveVersions(named, sources)));
 }
 
 /**
@@ -693,12 +700,14 @@ export async function findPlayListLiveVersions(playlistId: string): Promise<Live
 
   const all = [...own, ...fromAlbums.flat()];
   const seen = new Set<string>();
-  return all.filter((version) => {
-    const key = `${version.songId}|${version.src}|${version.start ?? ''}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  return inSavedOrder(
+    all.filter((version) => {
+      const key = `${version.songId}|${version.src}|${version.start ?? ''}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }),
+  );
 }
 
 /** The videos that hold live performances, as the extras they play as */

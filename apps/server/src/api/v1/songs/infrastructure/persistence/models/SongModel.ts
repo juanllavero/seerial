@@ -1,3 +1,4 @@
+import type { AudioQuality } from '@seerial/domain';
 import {
   BaseEntity,
   BeforeInsert,
@@ -29,6 +30,11 @@ export class SongModel extends BaseEntity {
   @Column({ type: 'varchar', nullable: true })
   originalTitle?: string | null;
 
+  // Order an admin gave to the live versions of the song (see `liveVersionOrder.ts`). Only read
+  // when those are listed
+  @Column({ type: 'simple-json', nullable: true, select: false })
+  liveVersionOrder?: string[] | null;
+
   @Column({ type: 'integer', nullable: false, default: 0 })
   duration!: number;
 
@@ -44,6 +50,10 @@ export class SongModel extends BaseEntity {
 
   @Column({ type: 'boolean', nullable: true })
   hasDolbyAtmos!: boolean;
+
+  // Quality of the original file. Null for songs scanned before it was stored
+  @Column({ type: 'varchar', nullable: true })
+  audioQuality!: AudioQuality | null;
 
   // Picture embedded in the file, only for songs without album ('' when it has none)
   @Column({ type: 'varchar', nullable: true })

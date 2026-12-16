@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { isImageLoaded, markImageLoaded } from '@/shared/images/image-preload';
+import { useImagesRevision } from '@/shared/images/image-revision';
 import { getImageSrc, type TmdbImageSize } from '@/shared/images/image-source';
 import { Skeleton } from './skeleton';
 
@@ -44,6 +45,7 @@ const Image: React.FC<ImageProps> = ({
   className = '',
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  useImagesRevision();
   const requestedSrc = url ? getImageSrc(url, { tmdbSize, transparent }) : (src ?? fallbackSrc);
   const [failedSources, setFailedSources] = useState<string[]>([]);
   const [loadedSrc, setLoadedSrc] = useState<string>();

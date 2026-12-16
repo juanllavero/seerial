@@ -3,4 +3,4 @@ export { default as useDataStore } from './data.store';
 export { useGradientStore } from './gradient-background.store';
 export { default as useMusicStore } from './music.store';
 export type { NextSong } from './music.store';
-export { useWebSocketStore } from './web-socket.store';
+export { setWebSocketUrlResolver, useWebSocketStore } from './web-socket.store';

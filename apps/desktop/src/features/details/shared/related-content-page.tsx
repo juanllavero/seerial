@@ -474,6 +474,7 @@ function RelatedContentPage({
                   title={item.title}
                   subtitle={item.years}
                   hasDolbyAtmos={section.itemType === 'album' && !!item.hasDolbyAtmos}
+                  audioQuality={section.itemType === 'album' ? item.audioQuality : undefined}
                   imgSrc={item.coverSrc ?? ''}
                   width="25vh"
                   aspectRatio={section.aspectRatio}

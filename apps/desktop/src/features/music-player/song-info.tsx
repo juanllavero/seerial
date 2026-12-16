@@ -2,7 +2,7 @@ import { useMusicStore } from '@seerial/stores';
 import { memo, useMemo } from 'react';
 import { shallow } from 'zustand/shallow';
 import MarqueeText from '@/shared/components/text/marquee-text';
-import DolbyAtmosBadge from '@/shared/components/ui/dolby-atmos-badge';
+import AudioFormatBadge from '@/shared/components/ui/audio-format-badge';
 import FlexBox from '@/shared/components/ui/flex-box';
 import AnimatedSoundBars from './animated-sound-bars';
 
@@ -18,9 +18,10 @@ function getArtistsText(artists?: string[]): string {
 }
 
 const SongInfo = () => {
-  const { currentSong, isPlaying, album } = useMusicStore(
+  const { currentSong, isPlaying, album, isAtmosEnabled } = useMusicStore(
     (state) => ({
       currentSong: state.currentSong,
+      isAtmosEnabled: state.isAtmosEnabled,
       isPlaying: state.isPlaying,
       album: state.album,
     }),
@@ -63,9 +64,13 @@ const SongInfo = () => {
       >
         <MarqueeText text={subtitle} />
       </div>
-      {!!currentSong.hasDolbyAtmos && (
-        <DolbyAtmosBadge className="mt-[1dvh] text-white/90 drop-shadow-lg" height="1.8dvh" />
-      )}
+      {/* What is playing: a song with an Atmos version plays its original while Atmos is off */}
+      <AudioFormatBadge
+        hasDolbyAtmos={currentSong.hasDolbyAtmos && (!currentSong.atmosFileSrc || isAtmosEnabled)}
+        audioQuality={currentSong.audioQuality}
+        className="mt-[1dvh] text-white/90 drop-shadow-lg"
+        height="1.8dvh"
+      />
     </FlexBox>
   );
 };

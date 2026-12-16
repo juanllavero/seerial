@@ -28,6 +28,7 @@ function audio(overrides: Partial<AudioInfo> = {}): AudioInfo {
     codec: 'flac',
     duration: 2,
     hasDolbyAtmos: false,
+    audioQuality: 'lossless',
     date: '1999-05-01',
     ...overrides,
   } as AudioInfo;
@@ -38,6 +39,7 @@ function storedSong(overrides: Partial<Song> = {}): Song {
     id: 'song-1',
     fileSrc: original,
     codec: 'flac',
+    audioQuality: 'lossless',
     duration: 120,
     hasDolbyAtmos: false,
     atmosFileSrc: null,

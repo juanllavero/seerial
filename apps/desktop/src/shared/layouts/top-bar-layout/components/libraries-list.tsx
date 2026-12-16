@@ -14,9 +14,17 @@ interface LibrariesListProps {
   show: boolean;
   hide: () => void;
   hideWithoutFocusRestore: () => void;
+  /** Going down out of the list. Returns false when it already moved the focus by hand. */
+  onLeaveDown?: () => boolean;
 }
 
-function LibrariesList({ items, show, hide, hideWithoutFocusRestore }: LibrariesListProps) {
+function LibrariesList({
+  items,
+  show,
+  hide,
+  hideWithoutFocusRestore,
+  onLeaveDown,
+}: LibrariesListProps) {
   const navigate = useNavigate();
 
   return (
@@ -43,6 +51,7 @@ function LibrariesList({ items, show, hide, hideWithoutFocusRestore }: Libraries
 
                     if (direction === 'down') {
                       hideWithoutFocusRestore();
+                      return onLeaveDown?.() ?? true;
                     }
 
                     return true;

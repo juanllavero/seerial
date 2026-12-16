@@ -3,6 +3,7 @@ import { memo } from 'react';
 import { Romanized } from '@/shared/components/text';
 import CardOutline from '@/shared/components/ui/card-outline';
 import FlexBox from '@/shared/components/ui/flex-box';
+import { useImagesRevision } from '@/shared/images/image-revision';
 import { getImageSrc } from '@/shared/images/image-source';
 import { useSettingsStore } from '@/shared/stores';
 import { MusicExtraCardFocusProvider, useMusicExtraCardFocus } from './music-extra-card-context';
@@ -41,6 +42,7 @@ function MusicExtraCardComponent({
   const { setFocusedKey } = useMusicExtraCardFocus();
   const cardRoundness = useSettingsStore((state) => state.settings.cardRoundness);
 
+  useImagesRevision();
   const thumbnail = getImageSrc(thumbnailSrc, { tmdbSize: 'w500' });
 
   return (

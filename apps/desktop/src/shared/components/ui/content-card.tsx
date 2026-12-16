@@ -3,14 +3,15 @@ import {
   setFocus,
   useFocusable,
 } from '@noriginmedia/norigin-spatial-navigation';
+import type { AudioQuality } from '@seerial/domain';
 import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react';
 import { memo, useCallback, useEffect, useRef } from 'react';
 import { shallow } from 'zustand/shallow';
 import { Romanized } from '@/shared/components/text';
 import MarqueeText from '@/shared/components/text/marquee-text';
 import { useSettingsStore } from '@/shared/stores';
+import AudioFormatBadge from './audio-format-badge';
 import CardOutline from './card-outline';
-import DolbyAtmosBadge from './dolby-atmos-badge';
 import FlexBox from './flex-box';
 import Image from './image';
 import { useBadgedImageClass, useCardBadgeClass } from './use-card-badge-class';
@@ -73,6 +74,8 @@ interface CardProps {
   showRemainingItems?: boolean;
   /** Shows the Dolby Atmos logo in the bottom left corner. */
   hasDolbyAtmos?: boolean;
+  /** Shows the Lossless or Hi-Res Lossless logo in the same corner, when there is no Atmos one. */
+  audioQuality?: AudioQuality | null;
   /** When provided, holding Enter triggers this callback instead of immediate action on press. */
   onLongPress?: () => void;
   /** Activates reorder mode visual treatment (scale + colored border + chevrons). */
@@ -106,6 +109,7 @@ function ContentCard({
   watched = false,
   showRemainingItems = true,
   hasDolbyAtmos = false,
+  audioQuality,
   onLongPress,
   isReordering = false,
   reorderingArrows,
@@ -171,8 +175,10 @@ function ContentCard({
     'bottom-[calc(0.4dvh+2px)] left-[calc(0.4dvh+2px)]',
   );
 
+  const hasAudioBadge = hasDolbyAtmos || audioQuality === 'lossless' || audioQuality === 'hi-res';
+
   const imageClass = useBadgedImageClass(
-    watched || (showRemainingItems && !!remainingItems && remainingItems > 0) || hasDolbyAtmos,
+    watched || (showRemainingItems && !!remainingItems && remainingItems > 0) || hasAudioBadge,
   );
 
   useEffect(() => {
@@ -297,11 +303,16 @@ function ContentCard({
             <div className={`${CARD_BADGE_CLASS} ${badgeClass}`}>{remainingItems}</div>
           )}
 
-          {hasDolbyAtmos && (
+          {hasAudioBadge && (
             <div
-              className={`flex items-center justify-center bg-black/60 px-[0.6dvh] py-[0.4dvh] text-white ${atmosBadgeClass}`}
+              className={`flex items-center justify-center text-white ${hasDolbyAtmos ? 'bg-black/60 px-[0.6dvh] py-[0.4dvh]' : ''} ${atmosBadgeClass}`}
             >
-              <DolbyAtmosBadge height="1.6dvh" />
+              <AudioFormatBadge
+                hasDolbyAtmos={hasDolbyAtmos}
+                audioQuality={audioQuality}
+                height={hasDolbyAtmos ? '1.6dvh' : '1.4dvh'}
+                onImage
+              />
             </div>
           )}
 
@@ -387,6 +398,7 @@ export default memo(
     prev.remainingItems === next.remainingItems &&
     prev.showRemainingItems === next.showRemainingItems &&
     prev.hasDolbyAtmos === next.hasDolbyAtmos &&
+    prev.audioQuality === next.audioQuality &&
     prev.noInfo === next.noInfo &&
     prev.defaultImageSrc === next.defaultImageSrc &&
     !prev.onLongPress === !next.onLongPress &&

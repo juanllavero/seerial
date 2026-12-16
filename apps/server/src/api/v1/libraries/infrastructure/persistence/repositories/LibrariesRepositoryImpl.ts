@@ -405,6 +405,8 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
     // One grouped query for the whole library, only needed by music collections
     const atmosCollectionIds =
       type === LibraryTypes.MUSIC ? await this.loadAtmosCollectionIds(libraryId) : new Set<string>();
+    const collectionQualities =
+      type === LibraryTypes.MUSIC ? await this.loadAudioQualities(libraryId) : new Map();
 
     const items: Array<LibraryItem | null> = await Promise.all(
       collections.map(async (collection) => {
@@ -481,6 +483,7 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
             watched: collectionWatched,
             remainingItems: 0,
             hasDolbyAtmos: atmosCollectionIds.has(collection.id),
+            audioQuality: collectionQualities.get(collection.id),
             analyzingFiles: false,
             type: 'collection' as const,
             collectionId: collection.id,
@@ -987,6 +990,33 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
     return Math.max(runtimeStats.totalEpisodes - runtimeStats.watchedEpisodes, 0);
   }
 
+  /** Quality of the best song of each album, or of each collection of a library */
+  private async loadAudioQualities(
+    libraryId?: string,
+  ): Promise<Map<string, 'lossless' | 'hi-res'>> {
+    const query = SongModel.createQueryBuilder('song');
+    if (libraryId) {
+      query
+        .innerJoin('song.album', 'album')
+        .select('album.collectionId', 'id')
+        .where('album.libraryId = :libraryId', { libraryId })
+        .andWhere('album.collectionId IS NOT NULL')
+        .groupBy('album.collectionId');
+    } else {
+      query
+        .select('song.albumId', 'id')
+        .where('song.albumId IS NOT NULL')
+        .groupBy('song.albumId');
+    }
+
+    const rows = await query
+      .addSelect("MAX(CASE WHEN song.audioQuality = 'hi-res' THEN 1 ELSE 0 END)", 'hiRes')
+      .andWhere("song.audioQuality IN ('lossless', 'hi-res')")
+      .getRawMany<{ id: string; hiRes: number | string }>();
+
+    return new Map(rows.map((row) => [row.id, Number(row.hiRes) === 1 ? 'hi-res' : 'lossless']));
+  }
+
   /** Ids of the albums with at least one Dolby Atmos song */
   private async loadAtmosAlbumIds(): Promise<Set<string>> {
     const rows = await SongModel.createQueryBuilder('song')
@@ -1025,6 +1055,7 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
     );
 
     const atmosAlbumIds = await this.loadAtmosAlbumIds();
+    const albumQualities = await this.loadAudioQualities();
 
     const items = await Promise.all(
       filteredAlbums.map(async (album) => {
@@ -1045,6 +1076,7 @@ export class LibrariesRepositoryImpl extends BaseRepository implements Libraries
           watched: false,
           remainingItems: 0,
           hasDolbyAtmos: atmosAlbumIds.has(album.id),
+          audioQuality: albumQualities.get(album.id),
           analyzingFiles: false,
           type: 'album' as const,
           collectionId: album.collectionId ?? undefined,

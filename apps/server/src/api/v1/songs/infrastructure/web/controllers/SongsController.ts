@@ -26,16 +26,22 @@ import {
   moviesRepo,
   seasonsRepo,
   seriesRepo,
+  songsRepo,
   useCases,
 } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { AccessControlService } from '@/api/v1/shared/infrastructure/services/AccessControlService';
 import { findThemeMedia } from '@/api/v1/shared/infrastructure/services/artwork/themeMedia';
+import { mergeLiveVersionOrder } from '@/api/v1/shared/infrastructure/services/liveVersionOrder';
 import { findLyricsForSong } from '@/api/v1/shared/infrastructure/services/MediaDetailsService';
 import { NotFoundException } from '@/api/v1/shared/infrastructure/web/exceptions/HTTPExceptions';
 import { ApiResponse } from '@/api/v1/shared/infrastructure/web/http/APIResponse';
 import { messages } from '@/config/messages';
 import { verifyAudioStreamToken } from '@/middleware/audio.middleware';
-import type { SongUrlDTO, UpdateSongDTO } from '../../../application/dtos/SongDTOs';
+import type {
+  ReorderLiveVersionsDTO,
+  SongUrlDTO,
+  UpdateSongDTO,
+} from '../../../application/dtos/SongDTOs';
 import type { Song } from '../../../domain/Song';
 
 type AuthenticatedRequest = ExpressRequest & { user?: { id?: string } };
@@ -157,6 +163,20 @@ export class SongsController extends Controller {
   public async update(@Path() id: string, @Body() body: UpdateSongDTO): Promise<ApiResponse<Song>> {
     const result = await useCases.updateSong().execute(id, body);
     return ApiResponse.success(result, messages.success.update);
+  }
+
+  /**
+   * Set the order in which the live versions of a song are listed
+   */
+  @Patch('{id}/live-versions/order')
+  @Security('adminAuth')
+  public async reorderLiveVersions(
+    @Path() id: string,
+    @Body() body: ReorderLiveVersionsDTO,
+  ): Promise<ApiResponse<null>> {
+    const saved = (await songsRepo.findLiveVersionOrders([id])).get(id) ?? [];
+    await songsRepo.setLiveVersionOrder(id, mergeLiveVersionOrder(body.versions, saved));
+    return ApiResponse.success(null, messages.success.update);
   }
 
   /**

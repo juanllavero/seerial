@@ -7,6 +7,7 @@ import path from 'node:path';
 import { appReadyMessage, showAppName, showMessage } from '@seerial/cli';
 import compression from 'compression';
 import cookieParser from 'cookie-parser';
+import { createContentUpdatesMiddleware } from '@/middleware/content-updates.middleware';
 import cors from 'cors';
 import { config } from 'dotenv';
 import { app } from 'electron';
@@ -313,6 +314,7 @@ if (hasSingleInstanceLock) {
     // Register generated tsoa routes
     appServer.use(tokenRefreshMiddleware);
     appServer.use(watchListPrivacyMiddleware);
+    appServer.use(createContentUpdatesMiddleware(notificationService));
     appServer.use(createUpdatesRouter(appUpdaterService));
     RegisterRoutes(appServer);
 

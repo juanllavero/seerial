@@ -19,6 +19,7 @@ import CardContextMenu from '@/shared/components/ui/card-context-menu';
 import FlexBox from '@/shared/components/ui/flex-box';
 import Image from '@/shared/components/ui/image';
 import { useCoverRadius } from '@/shared/hooks/use-cover-radius';
+import { getScrollDestination, scrollSmoothlyTo } from '@/shared/utils/scroll-follower';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
 import { useSettingsStore } from '@/shared/stores';
 import {
@@ -129,6 +130,18 @@ interface AlbumDetailsContentProps {
 
 const MORE_OPTIONS_KEY = 'album-more-options';
 
+/**
+ * Going up from the songs to the buttons: the list follows the focused song, so it can stop short
+ * of the top and leave the header cut. Called when a button is focused; does nothing at the top.
+ */
+function scrollDetailsToTop(buttonKey: string) {
+  const container = document
+    .querySelector(`[data-focus-key="${buttonKey}"]`)
+    ?.closest<HTMLElement>('.overflow-y-auto');
+  if (!container || getScrollDestination(container, 'scrollTop') <= 0) return;
+  scrollSmoothlyTo(container, 'scrollTop', 0);
+}
+
 interface AlbumMoreOptionsProps {
   album: Album;
   isPlaylist: boolean;
@@ -147,6 +160,7 @@ function AlbumMoreOptions({ album, isPlaylist, onDown }: AlbumMoreOptionsProps) 
         text={t('moreButton')}
         icon={<Ellipsis size={'3dvh'} />}
         onClick={() => setOpen(true)}
+        onFocus={() => scrollDetailsToTop(MORE_OPTIONS_KEY)}
         onArrowPress={(direction) => {
           if (direction === 'down' && onDown) {
             onDown();
@@ -306,6 +320,7 @@ function AlbumDetailsContent({
               text={t('playButton')}
               icon={<PlayIcon fill="currentColor" size={'3dvh'} />}
               onClick={() => playAlbum(false)}
+              onFocus={() => scrollDetailsToTop(NavigationFocusKeys.details.playButton)}
               hideText
               animateText
             />
@@ -314,6 +329,7 @@ function AlbumDetailsContent({
               text={t('shuffle')}
               icon={<Shuffle size={'3dvh'} />}
               onClick={() => playAlbum(true)}
+              onFocus={() => scrollDetailsToTop(NavigationFocusKeys.details.markWatchedButton)}
               hideText
               animateText
             />

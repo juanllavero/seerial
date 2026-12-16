@@ -12,6 +12,7 @@ import { GlobalMusicPlayer } from '@/features/music-player';
 import { UpdatePrompt } from '@/features/updater';
 import { useFeedbackSounds } from '@/shared/hooks/use-feedback-sounds';
 import { useIdleCursor } from '@/shared/hooks/use-idle-cursor';
+import { useRealtimeUpdates } from '@/shared/hooks/use-realtime-updates';
 import CardTransitionLayer from '@/shared/transitions/card-transition-layer';
 import { ScreenCoverLayer } from '@/shared/transitions/screen-cover';
 import { useSettingsStore } from '@/shared/stores';
@@ -49,6 +50,7 @@ rememberCurrentAccount();
 function App() {
   useFeedbackSounds();
   useIdleCursor();
+  useRealtimeUpdates();
 
   // Check the persisted server at startup; if it is unreachable, Root sends us back to the login
   useEffect(() => {

@@ -1,4 +1,4 @@
-import type { AudioInfo } from '@seerial/domain';
+import { type AudioInfo, getAudioQuality } from '@seerial/domain';
 import logger from '@/utils/logger';
 import { executeFfprobe, readFfmpegStreamSummary } from './nativeFfmpeg';
 
@@ -34,16 +34,14 @@ export async function getAudioInfo(audioPath: string): Promise<AudioInfo | undef
   try {
     const data = (await executeFfprobe(audioPath)) as {
       format: { duration?: number; tags?: Record<string, string> };
-      streams: Array<{ codec_type?: string; codec_name?: string }>;
+      streams: Array<{ codec_type?: string; codec_name?: string; sample_rate?: string | number }>;
     };
     const format = data.format;
     const tags = format.tags || {};
-    const streams = data.streams as Array<{
-      codec_type?: string;
-      codec_name?: string;
-    }>;
+    const audioStream = data.streams.find((s) => s.codec_type === 'audio');
 
-    const codec = streams.find((s) => s.codec_type === 'audio')?.codec_name || 'unknown';
+    const codec = audioStream?.codec_name || 'unknown';
+    const audioQuality = getAudioQuality(codec, Number(audioStream?.sample_rate) || 0);
     const hasDolbyAtmos = ATMOS_CAPABLE_CODECS.includes(codec) && (await checkForAtmos(audioPath));
     const duration = format.duration ? format.duration / 60 : 0;
     const artist = tags.album_artist || tags.artist || tags.ARTIST || '';
@@ -78,6 +76,7 @@ export async function getAudioInfo(audioPath: string): Promise<AudioInfo | undef
       composers,
       artists,
       hasDolbyAtmos,
+      audioQuality,
     };
   } catch (err) {
     logger.error({ err, message: 'Failed to get media info' });

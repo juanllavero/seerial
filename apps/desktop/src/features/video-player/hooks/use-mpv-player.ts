@@ -32,8 +32,11 @@ export interface MpvPlaybackStatus {
 export function useMpvPlayer() {
   const embedMpv = useCallback(() => invoke('embed_mpv').catch(console.error), []);
 
-  const loadUrl = useCallback((url: string) => {
+  const loadUrl = useCallback(async (url: string) => {
     const segment = getPlaybackSegment();
+    // The volume belongs to the mpv session, not to the file: the theme music of the details lowers
+    // it, and a video must not inherit that
+    await invoke('set_volume', { volume: 100 }).catch(console.error);
     return invoke('load_url', { url, start: segment?.start, end: segment?.end });
   }, []);
 

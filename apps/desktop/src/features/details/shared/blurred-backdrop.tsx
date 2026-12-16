@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef } from 'react';
+import { useImagesRevision } from '@/shared/images/image-revision';
 import { getImageSrc } from '@/shared/images/image-source';
 
 /** The blurred copy is this small: stretched to the screen it is already soft. */
@@ -75,6 +76,7 @@ interface BlurredBackdropProps {
  */
 function BlurredBackdrop({ imageSrc, visible, transition }: BlurredBackdropProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  useImagesRevision();
   const source = getImageSrc(imageSrc || undefined, { tmdbSize: 'w300' });
 
   // Ready before it is asked for
