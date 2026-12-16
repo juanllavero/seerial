@@ -305,12 +305,13 @@ function ContentCard({
 
           {hasAudioBadge && (
             <div
-              className={`flex items-center justify-center bg-black/60 px-[0.6dvh] py-[0.4dvh] text-white ${atmosBadgeClass}`}
+              className={`flex items-center justify-center text-white ${hasDolbyAtmos ? 'bg-black/60 px-[0.6dvh] py-[0.4dvh]' : ''} ${atmosBadgeClass}`}
             >
               <AudioFormatBadge
                 hasDolbyAtmos={hasDolbyAtmos}
                 audioQuality={audioQuality}
-                height="1.6dvh"
+                height={hasDolbyAtmos ? '1.6dvh' : '1.4dvh'}
+                onImage
               />
             </div>
           )}

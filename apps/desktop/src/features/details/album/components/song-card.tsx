@@ -134,7 +134,7 @@ function SongCard({
           <FlexBox
             align="center"
             className="shrink-0"
-            style={{ position: 'relative', top: '0.3dvh' }}
+            style={song.hasDolbyAtmos ? { position: 'relative', top: '0.3dvh' } : undefined}
           >
             <AudioFormatBadge
               hasDolbyAtmos={song.hasDolbyAtmos}
