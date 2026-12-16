@@ -1,9 +1,9 @@
 import { getCurrentFocusKey, setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { API, apiClient, unwrapApiPayload, useGetLibraries } from '@seerial/api';
 import { type Library, type LibraryItem, LibraryTypes } from '@seerial/domain';
-import { useServerStore, useWebSocketStore } from '@seerial/stores';
+import { useServerStore } from '@seerial/stores';
 import { useQueries } from '@tanstack/react-query';
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { LibraryContent } from '@/features/library-content';
@@ -16,12 +16,7 @@ function AlbumsPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
-  const connectWS = useWebSocketStore((state) => state.connectWS);
   const [selectedElement, setSelectedElement] = useState<LibraryItem | null>(null);
-
-  useEffect(() => {
-    if (serverUrl) connectWS();
-  }, [serverUrl, connectWS]);
 
   const { data: libraries, isLoading: isLoadingLibraries } = useGetLibraries<Library[]>({
     enabled: serverUrl !== '',
@@ -82,6 +77,8 @@ function AlbumsPage() {
   return (
     <LibraryContent
       content={albums}
+      // The order belongs to a library: it can only be changed when the grid is a single one
+      libraryId={musicLibraries.length === 1 ? musicLibraries[0].id : undefined}
       libraryType={LibraryTypes.MUSIC}
       selectedElement={selectedElement}
       setSelectedElement={setSelectedElement}

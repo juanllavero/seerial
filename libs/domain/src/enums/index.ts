@@ -53,6 +53,8 @@ export enum MessageType {
   MUTATE_MOVIE = "MUTATE_MOVIE",
   MUTATE_ALBUM = "MUTATE_ALBUM",
     CONTENT_REPLACED = "CONTENT_REPLACED",
+  /** Somebody edited content from a client. Carries no data: each client asks for its own again. */
+  CONTENT_UPDATED = "CONTENT_UPDATED",
   SCAN_STARTED = "SCAN_STARTED",
   SCAN_COMPLETE = "SCAN_COMPLETE",
   SCAN_ACTIVITY = "SCAN_ACTIVITY",

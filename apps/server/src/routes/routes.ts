@@ -8,9 +8,9 @@ import { WatchListController } from './../api/v1/watch-lists/infrastructure/web/
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { ContinueWatchingController } from './../api/v1/watch-lists/infrastructure/web/controllers/ContinueWatchingController';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-import { VideosController } from './../api/v1/videos/infrastructure/web/controllers/VideosController';
-// WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { VideoStreamingController } from './../api/v1/videos/infrastructure/web/controllers/VideoStreamingController';
+// WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+import { VideosController } from './../api/v1/videos/infrastructure/web/controllers/VideosController';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { OfflineController } from './../api/v1/videos/infrastructure/web/controllers/OfflineController';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
@@ -148,6 +148,136 @@ const models: TsoaRoute.Models = {
             "message": {"dataType":"string","required":true},
             "data": {"dataType":"union","subSchemas":[{"dataType":"array","array":{"dataType":"refObject","ref":"ContinueWatchingVideoDTO"}},{"dataType":"enum","enums":[null]}],"required":true},
             "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "PlaybackSessionResponseDTO": {
+        "dataType": "refObject",
+        "properties": {
+            "mode": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["direct"]},{"dataType":"enum","enums":["remux"]},{"dataType":"enum","enums":["transcode"]}],"required":true},
+            "url": {"dataType":"string","required":true},
+            "sessionId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "bitrate": {"dataType":"double","required":true},
+            "sourceBitrate": {"dataType":"double","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_PlaybackSessionResponseDTO_": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"ref":"PlaybackSessionResponseDTO"},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "PlaybackSessionDTO": {
+        "dataType": "refObject",
+        "properties": {
+            "videoId": {"dataType":"string","required":true},
+            "audioTrack": {"dataType":"double"},
+            "videoCodecs": {"dataType":"array","array":{"dataType":"string"}},
+            "audioCodecs": {"dataType":"array","array":{"dataType":"string"}},
+            "excludedAudioCodecs": {"dataType":"array","array":{"dataType":"string"}},
+            "hdr": {"dataType":"boolean"},
+            "maxHeight": {"dataType":"double"},
+            "maxBitrate": {"dataType":"double"},
+            "minimumMode": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["direct"]},{"dataType":"enum","enums":["remux"]},{"dataType":"enum","enums":["transcode"]}]},
+            "replaces": {"dataType":"string"},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_number_": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "SessionQualityDTO": {
+        "dataType": "refObject",
+        "properties": {
+            "maxBitrate": {"dataType":"double","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_boolean_": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"dataType":"boolean"},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "SessionSubtitleResponseDTO": {
+        "dataType": "refObject",
+        "properties": {
+            "ready": {"dataType":"boolean","required":true},
+            "url": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_SessionSubtitleResponseDTO_": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"ref":"SessionSubtitleResponseDTO"},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ApiResponse_string-or-null_": {
+        "dataType": "refObject",
+        "properties": {
+            "success": {"dataType":"boolean","required":true},
+            "message": {"dataType":"string","required":true},
+            "data": {"dataType":"union","subSchemas":[{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},{"dataType":"enum","enums":[null]}],"required":true},
+            "timestamp": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "VideoUrlDTO": {
+        "dataType": "refObject",
+        "properties": {
+            "filePath": {"dataType":"string","required":true},
+            "localId": {"dataType":"string"},
+            "collectionId": {"dataType":"string"},
+            "albumId": {"dataType":"string"},
+            "playlistId": {"dataType":"string"},
+            "start": {"dataType":"double"},
+            "audio": {"dataType":"double"},
+            "expiresIn": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"string"}]},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "SubtitleUrlDTO": {
+        "dataType": "refObject",
+        "properties": {
+            "videoId": {"dataType":"string"},
+            "filePath": {"dataType":"string"},
+            "collectionId": {"dataType":"string"},
+            "albumId": {"dataType":"string"},
+            "playlistId": {"dataType":"string"},
+            "file": {"dataType":"string","required":true},
+            "expiresIn": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"string"}]},
         },
         "additionalProperties": false,
     },
@@ -590,136 +720,6 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "PlaybackSessionResponseDTO": {
-        "dataType": "refObject",
-        "properties": {
-            "mode": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["direct"]},{"dataType":"enum","enums":["remux"]},{"dataType":"enum","enums":["transcode"]}],"required":true},
-            "url": {"dataType":"string","required":true},
-            "sessionId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
-            "bitrate": {"dataType":"double","required":true},
-            "sourceBitrate": {"dataType":"double","required":true},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "ApiResponse_PlaybackSessionResponseDTO_": {
-        "dataType": "refObject",
-        "properties": {
-            "success": {"dataType":"boolean","required":true},
-            "message": {"dataType":"string","required":true},
-            "data": {"dataType":"union","subSchemas":[{"ref":"PlaybackSessionResponseDTO"},{"dataType":"enum","enums":[null]}],"required":true},
-            "timestamp": {"dataType":"string","required":true},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "PlaybackSessionDTO": {
-        "dataType": "refObject",
-        "properties": {
-            "videoId": {"dataType":"string","required":true},
-            "audioTrack": {"dataType":"double"},
-            "videoCodecs": {"dataType":"array","array":{"dataType":"string"}},
-            "audioCodecs": {"dataType":"array","array":{"dataType":"string"}},
-            "excludedAudioCodecs": {"dataType":"array","array":{"dataType":"string"}},
-            "hdr": {"dataType":"boolean"},
-            "maxHeight": {"dataType":"double"},
-            "maxBitrate": {"dataType":"double"},
-            "minimumMode": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["direct"]},{"dataType":"enum","enums":["remux"]},{"dataType":"enum","enums":["transcode"]}]},
-            "replaces": {"dataType":"string"},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "ApiResponse_number_": {
-        "dataType": "refObject",
-        "properties": {
-            "success": {"dataType":"boolean","required":true},
-            "message": {"dataType":"string","required":true},
-            "data": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"enum","enums":[null]}],"required":true},
-            "timestamp": {"dataType":"string","required":true},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "SessionQualityDTO": {
-        "dataType": "refObject",
-        "properties": {
-            "maxBitrate": {"dataType":"double","required":true},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "ApiResponse_boolean_": {
-        "dataType": "refObject",
-        "properties": {
-            "success": {"dataType":"boolean","required":true},
-            "message": {"dataType":"string","required":true},
-            "data": {"dataType":"union","subSchemas":[{"dataType":"boolean"},{"dataType":"enum","enums":[null]}],"required":true},
-            "timestamp": {"dataType":"string","required":true},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "SessionSubtitleResponseDTO": {
-        "dataType": "refObject",
-        "properties": {
-            "ready": {"dataType":"boolean","required":true},
-            "url": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "ApiResponse_SessionSubtitleResponseDTO_": {
-        "dataType": "refObject",
-        "properties": {
-            "success": {"dataType":"boolean","required":true},
-            "message": {"dataType":"string","required":true},
-            "data": {"dataType":"union","subSchemas":[{"ref":"SessionSubtitleResponseDTO"},{"dataType":"enum","enums":[null]}],"required":true},
-            "timestamp": {"dataType":"string","required":true},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "ApiResponse_string-or-null_": {
-        "dataType": "refObject",
-        "properties": {
-            "success": {"dataType":"boolean","required":true},
-            "message": {"dataType":"string","required":true},
-            "data": {"dataType":"union","subSchemas":[{"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},{"dataType":"enum","enums":[null]}],"required":true},
-            "timestamp": {"dataType":"string","required":true},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "VideoUrlDTO": {
-        "dataType": "refObject",
-        "properties": {
-            "filePath": {"dataType":"string","required":true},
-            "localId": {"dataType":"string"},
-            "collectionId": {"dataType":"string"},
-            "albumId": {"dataType":"string"},
-            "playlistId": {"dataType":"string"},
-            "start": {"dataType":"double"},
-            "audio": {"dataType":"double"},
-            "expiresIn": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"string"}]},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "SubtitleUrlDTO": {
-        "dataType": "refObject",
-        "properties": {
-            "videoId": {"dataType":"string"},
-            "filePath": {"dataType":"string"},
-            "collectionId": {"dataType":"string"},
-            "albumId": {"dataType":"string"},
-            "playlistId": {"dataType":"string"},
-            "file": {"dataType":"string","required":true},
-            "expiresIn": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"string"}]},
-        },
-        "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "OfflineOptionDTO": {
         "dataType": "refObject",
         "properties": {
@@ -951,6 +951,14 @@ const models: TsoaRoute.Models = {
             "composers": {"dataType":"array","array":{"dataType":"string"}},
             "duration": {"dataType":"double"},
             "fileSrc": {"dataType":"string"},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ReorderLiveVersionsDTO": {
+        "dataType": "refObject",
+        "properties": {
+            "versions": {"dataType":"array","array":{"dataType":"nestedObjectLiteral","nestedProperties":{"start":{"dataType":"double"},"src":{"dataType":"string","required":true}}},"required":true},
         },
         "additionalProperties": false,
     },
@@ -1334,6 +1342,10 @@ const models: TsoaRoute.Models = {
             "subtitle": {"dataType":"string"},
             "year": {"dataType":"double"},
             "src": {"dataType":"string","required":true},
+            "extraType": {"dataType":"string"},
+            "extraSubtitle": {"dataType":"string"},
+            "videoId": {"dataType":"string"},
+            "hasDolbyAtmos": {"dataType":"boolean"},
             "start": {"dataType":"double"},
             "end": {"dataType":"double"},
         },
@@ -3034,6 +3046,324 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
             }
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsVideoStreamingController_createPlaybackSession: Record<string, TsoaRoute.ParameterSchema> = {
+                body: {"in":"body","name":"body","required":true,"ref":"PlaybackSessionDTO"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.post('/api/video-streaming/sessions',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController)),
+            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController.prototype.createPlaybackSession)),
+
+            async function VideoStreamingController_createPlaybackSession(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsVideoStreamingController_createPlaybackSession, request, response });
+
+                const controller = new VideoStreamingController();
+
+              await templateService.apiHandler({
+                methodName: 'createPlaybackSession',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsVideoStreamingController_speedTest: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.get('/api/video-streaming/speed-test',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController)),
+            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController.prototype.speedTest)),
+
+            async function VideoStreamingController_speedTest(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsVideoStreamingController_speedTest, request, response });
+
+                const controller = new VideoStreamingController();
+
+              await templateService.apiHandler({
+                methodName: 'speedTest',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsVideoStreamingController_changeSessionQuality: Record<string, TsoaRoute.ParameterSchema> = {
+                sessionId: {"in":"path","name":"sessionId","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"ref":"SessionQualityDTO"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.post('/api/video-streaming/sessions/:sessionId/quality',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController)),
+            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController.prototype.changeSessionQuality)),
+
+            async function VideoStreamingController_changeSessionQuality(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsVideoStreamingController_changeSessionQuality, request, response });
+
+                const controller = new VideoStreamingController();
+
+              await templateService.apiHandler({
+                methodName: 'changeSessionQuality',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsVideoStreamingController_closePlaybackSession: Record<string, TsoaRoute.ParameterSchema> = {
+                sessionId: {"in":"path","name":"sessionId","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.delete('/api/video-streaming/sessions/:sessionId',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController)),
+            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController.prototype.closePlaybackSession)),
+
+            async function VideoStreamingController_closePlaybackSession(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsVideoStreamingController_closePlaybackSession, request, response });
+
+                const controller = new VideoStreamingController();
+
+              await templateService.apiHandler({
+                methodName: 'closePlaybackSession',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsVideoStreamingController_prepareSessionSubtitle: Record<string, TsoaRoute.ParameterSchema> = {
+                sessionId: {"in":"path","name":"sessionId","required":true,"dataType":"string"},
+                streamIndex: {"in":"path","name":"streamIndex","required":true,"dataType":"double"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.post('/api/video-streaming/sessions/:sessionId/subtitles/:streamIndex',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController)),
+            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController.prototype.prepareSessionSubtitle)),
+
+            async function VideoStreamingController_prepareSessionSubtitle(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsVideoStreamingController_prepareSessionSubtitle, request, response });
+
+                const controller = new VideoStreamingController();
+
+              await templateService.apiHandler({
+                methodName: 'prepareSessionSubtitle',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsVideoStreamingController_streamSessionFile: Record<string, TsoaRoute.ParameterSchema> = {
+                sessionId: {"in":"path","name":"sessionId","required":true,"dataType":"string"},
+                file: {"in":"path","name":"file","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.get('/api/video-streaming/hls/:sessionId/:file',
+            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController)),
+            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController.prototype.streamSessionFile)),
+
+            async function VideoStreamingController_streamSessionFile(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsVideoStreamingController_streamSessionFile, request, response });
+
+                const controller = new VideoStreamingController();
+
+              await templateService.apiHandler({
+                methodName: 'streamSessionFile',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsVideoStreamingController_getVideoUrl: Record<string, TsoaRoute.ParameterSchema> = {
+                body: {"in":"body","name":"body","required":true,"ref":"VideoUrlDTO"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.post('/api/video-streaming/passthrough-url',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController)),
+            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController.prototype.getVideoUrl)),
+
+            async function VideoStreamingController_getVideoUrl(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsVideoStreamingController_getVideoUrl, request, response });
+
+                const controller = new VideoStreamingController();
+
+              await templateService.apiHandler({
+                methodName: 'getVideoUrl',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsVideoStreamingController_getSubtitleUrl: Record<string, TsoaRoute.ParameterSchema> = {
+                body: {"in":"body","name":"body","required":true,"ref":"SubtitleUrlDTO"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.post('/api/video-streaming/subtitle-url',
+            authenticateMiddleware([{"cookieAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController)),
+            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController.prototype.getSubtitleUrl)),
+
+            async function VideoStreamingController_getSubtitleUrl(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsVideoStreamingController_getSubtitleUrl, request, response });
+
+                const controller = new VideoStreamingController();
+
+              await templateService.apiHandler({
+                methodName: 'getSubtitleUrl',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsVideoStreamingController_streamSubtitleFile: Record<string, TsoaRoute.ParameterSchema> = {
+                _name: {"in":"path","name":"_name","required":true,"dataType":"string"},
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.get('/api/video-streaming/subtitle/:_name',
+            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController)),
+            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController.prototype.streamSubtitleFile)),
+
+            async function VideoStreamingController_streamSubtitleFile(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsVideoStreamingController_streamSubtitleFile, request, response });
+
+                const controller = new VideoStreamingController();
+
+              await templateService.apiHandler({
+                methodName: 'streamSubtitleFile',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsVideoStreamingController_streamVideoFile: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.get('/api/video-streaming/passthrough',
+            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController)),
+            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController.prototype.streamVideoFile)),
+
+            async function VideoStreamingController_streamVideoFile(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsVideoStreamingController_streamVideoFile, request, response });
+
+                const controller = new VideoStreamingController();
+
+              await templateService.apiHandler({
+                methodName: 'streamVideoFile',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsVideosController_getVideoThumbnail: Record<string, TsoaRoute.ParameterSchema> = {
                 url: {"in":"query","name":"url","required":true,"dataType":"string"},
                 time: {"in":"query","name":"time","dataType":"string"},
@@ -3409,324 +3739,6 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
 
               await templateService.apiHandler({
                 methodName: 'getChapterThumbnails',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: undefined,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsVideoStreamingController_createPlaybackSession: Record<string, TsoaRoute.ParameterSchema> = {
-                body: {"in":"body","name":"body","required":true,"ref":"PlaybackSessionDTO"},
-                req: {"in":"request","name":"req","required":true,"dataType":"object"},
-        };
-        app.post('/api/video-streaming/sessions',
-            authenticateMiddleware([{"cookieAuth":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController)),
-            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController.prototype.createPlaybackSession)),
-
-            async function VideoStreamingController_createPlaybackSession(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsVideoStreamingController_createPlaybackSession, request, response });
-
-                const controller = new VideoStreamingController();
-
-              await templateService.apiHandler({
-                methodName: 'createPlaybackSession',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: undefined,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsVideoStreamingController_speedTest: Record<string, TsoaRoute.ParameterSchema> = {
-                req: {"in":"request","name":"req","required":true,"dataType":"object"},
-        };
-        app.get('/api/video-streaming/speed-test',
-            authenticateMiddleware([{"cookieAuth":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController)),
-            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController.prototype.speedTest)),
-
-            async function VideoStreamingController_speedTest(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsVideoStreamingController_speedTest, request, response });
-
-                const controller = new VideoStreamingController();
-
-              await templateService.apiHandler({
-                methodName: 'speedTest',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: undefined,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsVideoStreamingController_changeSessionQuality: Record<string, TsoaRoute.ParameterSchema> = {
-                sessionId: {"in":"path","name":"sessionId","required":true,"dataType":"string"},
-                body: {"in":"body","name":"body","required":true,"ref":"SessionQualityDTO"},
-                req: {"in":"request","name":"req","required":true,"dataType":"object"},
-        };
-        app.post('/api/video-streaming/sessions/:sessionId/quality',
-            authenticateMiddleware([{"cookieAuth":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController)),
-            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController.prototype.changeSessionQuality)),
-
-            async function VideoStreamingController_changeSessionQuality(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsVideoStreamingController_changeSessionQuality, request, response });
-
-                const controller = new VideoStreamingController();
-
-              await templateService.apiHandler({
-                methodName: 'changeSessionQuality',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: undefined,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsVideoStreamingController_closePlaybackSession: Record<string, TsoaRoute.ParameterSchema> = {
-                sessionId: {"in":"path","name":"sessionId","required":true,"dataType":"string"},
-                req: {"in":"request","name":"req","required":true,"dataType":"object"},
-        };
-        app.delete('/api/video-streaming/sessions/:sessionId',
-            authenticateMiddleware([{"cookieAuth":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController)),
-            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController.prototype.closePlaybackSession)),
-
-            async function VideoStreamingController_closePlaybackSession(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsVideoStreamingController_closePlaybackSession, request, response });
-
-                const controller = new VideoStreamingController();
-
-              await templateService.apiHandler({
-                methodName: 'closePlaybackSession',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: undefined,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsVideoStreamingController_prepareSessionSubtitle: Record<string, TsoaRoute.ParameterSchema> = {
-                sessionId: {"in":"path","name":"sessionId","required":true,"dataType":"string"},
-                streamIndex: {"in":"path","name":"streamIndex","required":true,"dataType":"double"},
-                req: {"in":"request","name":"req","required":true,"dataType":"object"},
-        };
-        app.post('/api/video-streaming/sessions/:sessionId/subtitles/:streamIndex',
-            authenticateMiddleware([{"cookieAuth":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController)),
-            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController.prototype.prepareSessionSubtitle)),
-
-            async function VideoStreamingController_prepareSessionSubtitle(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsVideoStreamingController_prepareSessionSubtitle, request, response });
-
-                const controller = new VideoStreamingController();
-
-              await templateService.apiHandler({
-                methodName: 'prepareSessionSubtitle',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: undefined,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsVideoStreamingController_streamSessionFile: Record<string, TsoaRoute.ParameterSchema> = {
-                sessionId: {"in":"path","name":"sessionId","required":true,"dataType":"string"},
-                file: {"in":"path","name":"file","required":true,"dataType":"string"},
-                req: {"in":"request","name":"req","required":true,"dataType":"object"},
-        };
-        app.get('/api/video-streaming/hls/:sessionId/:file',
-            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController)),
-            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController.prototype.streamSessionFile)),
-
-            async function VideoStreamingController_streamSessionFile(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsVideoStreamingController_streamSessionFile, request, response });
-
-                const controller = new VideoStreamingController();
-
-              await templateService.apiHandler({
-                methodName: 'streamSessionFile',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: undefined,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsVideoStreamingController_getVideoUrl: Record<string, TsoaRoute.ParameterSchema> = {
-                body: {"in":"body","name":"body","required":true,"ref":"VideoUrlDTO"},
-                req: {"in":"request","name":"req","required":true,"dataType":"object"},
-        };
-        app.post('/api/video-streaming/passthrough-url',
-            authenticateMiddleware([{"cookieAuth":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController)),
-            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController.prototype.getVideoUrl)),
-
-            async function VideoStreamingController_getVideoUrl(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsVideoStreamingController_getVideoUrl, request, response });
-
-                const controller = new VideoStreamingController();
-
-              await templateService.apiHandler({
-                methodName: 'getVideoUrl',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: undefined,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsVideoStreamingController_getSubtitleUrl: Record<string, TsoaRoute.ParameterSchema> = {
-                body: {"in":"body","name":"body","required":true,"ref":"SubtitleUrlDTO"},
-                req: {"in":"request","name":"req","required":true,"dataType":"object"},
-        };
-        app.post('/api/video-streaming/subtitle-url',
-            authenticateMiddleware([{"cookieAuth":[]}]),
-            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController)),
-            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController.prototype.getSubtitleUrl)),
-
-            async function VideoStreamingController_getSubtitleUrl(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsVideoStreamingController_getSubtitleUrl, request, response });
-
-                const controller = new VideoStreamingController();
-
-              await templateService.apiHandler({
-                methodName: 'getSubtitleUrl',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: undefined,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsVideoStreamingController_streamSubtitleFile: Record<string, TsoaRoute.ParameterSchema> = {
-                _name: {"in":"path","name":"_name","required":true,"dataType":"string"},
-                req: {"in":"request","name":"req","required":true,"dataType":"object"},
-        };
-        app.get('/api/video-streaming/subtitle/:_name',
-            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController)),
-            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController.prototype.streamSubtitleFile)),
-
-            async function VideoStreamingController_streamSubtitleFile(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsVideoStreamingController_streamSubtitleFile, request, response });
-
-                const controller = new VideoStreamingController();
-
-              await templateService.apiHandler({
-                methodName: 'streamSubtitleFile',
-                controller,
-                response,
-                next,
-                validatedArgs,
-                successStatus: undefined,
-              });
-            } catch (err) {
-                return next(err);
-            }
-        });
-        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsVideoStreamingController_streamVideoFile: Record<string, TsoaRoute.ParameterSchema> = {
-                req: {"in":"request","name":"req","required":true,"dataType":"object"},
-        };
-        app.get('/api/video-streaming/passthrough',
-            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController)),
-            ...(fetchMiddlewares<RequestHandler>(VideoStreamingController.prototype.streamVideoFile)),
-
-            async function VideoStreamingController_streamVideoFile(request: ExRequest, response: ExResponse, next: any) {
-
-            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-
-            let validatedArgs: any[] = [];
-            try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsVideoStreamingController_streamVideoFile, request, response });
-
-                const controller = new VideoStreamingController();
-
-              await templateService.apiHandler({
-                methodName: 'streamVideoFile',
                 controller,
                 response,
                 next,
@@ -4196,6 +4208,38 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
 
               await templateService.apiHandler({
                 methodName: 'update',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsSongsController_reorderLiveVersions: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"ref":"ReorderLiveVersionsDTO"},
+        };
+        app.patch('/api/songs/:id/live-versions/order',
+            authenticateMiddleware([{"adminAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(SongsController)),
+            ...(fetchMiddlewares<RequestHandler>(SongsController.prototype.reorderLiveVersions)),
+
+            async function SongsController_reorderLiveVersions(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsSongsController_reorderLiveVersions, request, response });
+
+                const controller = new SongsController();
+
+              await templateService.apiHandler({
+                methodName: 'reorderLiveVersions',
                 controller,
                 response,
                 next,

@@ -15,6 +15,7 @@ import CardContextMenu from '@/shared/components/ui/card-context-menu';
 import DolbyAtmosBadge from '@/shared/components/ui/dolby-atmos-badge';
 import FlexBox from '@/shared/components/ui/flex-box';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
+import { getLiveVersionId, useLiveVersionsReorder } from '../use-live-versions-reorder';
 import SongCard from './song-card';
 
 interface SongsListProps {
@@ -106,6 +107,7 @@ function SongsList({
     return bySong;
   }, [liveVersions]);
   const [liveMenuSong, setLiveMenuSong] = useState<Song | null>(null);
+  const liveReorder = useLiveVersionsReorder();
 
   const playLive = (songId: string, versions: LiveVersion[], index: number) => {
     videoReturn.locationKey = locationKey;
@@ -241,7 +243,11 @@ function SongsList({
 
   const menuVideo = menuSong?.id ? videoBySongId.get(menuSong.id) : undefined;
   const menuLive = menuSong?.id ? liveBySongId.get(menuSong.id) : undefined;
-  const liveMenuVersions = liveMenuSong?.id ? (liveBySongId.get(liveMenuSong.id) ?? []) : [];
+  const liveMenuVersions =
+    liveReorder.movingVersions ??
+    (liveMenuSong?.id ? (liveBySongId.get(liveMenuSong.id) ?? []) : []);
+  // The order is for everybody: only administrators can change it
+  const canReorderLive = isAdmin && !!liveMenuSong?.id && liveMenuVersions.length > 1;
 
   return (
     <FlexBox direction="column" gap={1} width="100%" padding="0 4rem">
@@ -359,7 +365,24 @@ function SongsList({
           previousFocusKey={liveMenuSong.id}
           onClose={() => setLiveMenuSong(null)}
           wide
+          hint={
+            canReorderLive
+              ? t(liveReorder.movingId ? 'liveReorderMovingHint' : 'liveReorderHint')
+              : undefined
+          }
+          reorder={
+            canReorderLive
+              ? {
+                  movingId: liveReorder.movingId,
+                  onStart: (id) =>
+                    liveMenuSong.id && liveReorder.start(liveMenuSong.id, liveMenuVersions, id),
+                  onMove: liveReorder.moveBy,
+                  onEnd: liveReorder.end,
+                }
+              : undefined
+          }
           items={liveMenuVersions.map((version, index) => ({
+            id: getLiveVersionId(version),
             label: version.subtitle ?? version.title,
             // Where it comes from: the type of the extra, or the movie
             detail: (version.extraType

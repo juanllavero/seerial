@@ -2,6 +2,25 @@ import { API, api, getAuthToken, seerialQueryClient } from '@seerial/api';
 import { MessageType, type ScanActivity, type ServerUpdateStatus } from '@seerial/domain';
 import { createWithEqualityFn } from 'zustand/traditional';
 
+let webSocketUrlResolver: (() => string | null) | null = null;
+
+/**
+ * For the clients that are not served by the server (desktop): where its WebSocket is. Without a
+ * resolver it is the host of the page.
+ */
+export function setWebSocketUrlResolver(resolver: (() => string | null) | null): void {
+  webSocketUrlResolver = resolver;
+}
+
+function getWebSocketUrl(): string | null {
+  if (webSocketUrlResolver) return webSocketUrlResolver();
+  const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
+  return `${protocol}://${window.location.host}/api`;
+}
+
+/** The connection being opened: whoever asks for one meanwhile waits for it. */
+let connecting: { socket: WebSocket; promise: Promise<void> } | null = null;
+
 function getBodyString(body: unknown, key: string): string | null {
   if (!body || typeof body !== 'object') {
     return null;
@@ -258,6 +277,13 @@ function handleWebSocketMessage(
     case MessageType.CONTENT_REPLACED:
       // Data and images of a content changed, some in files with the same name: load all again
       void seerialQueryClient.invalidateQueries();
+      set({ imagesChangedAt: Date.now() });
+      break;
+    case MessageType.CONTENT_UPDATED:
+      void seerialQueryClient.invalidateQueries();
+      if ((message.body as { images?: unknown } | null)?.images === true) {
+        set({ imagesChangedAt: Date.now() });
+      }
       break;
     case MessageType.MUTATE_ALBUM:
       handleMutateAlbum(message.body);
@@ -293,12 +319,15 @@ interface WebSocketState {
   /** Server self-update (admins): a new version downloaded and ready to install, etc. */
   serverUpdate: ServerUpdateStatus | null;
   wsConnected: boolean;
+  /** When the server last said that image files may have been replaced. 0: never. */
+  imagesChangedAt: number;
   messageQueue: WebSocketMessage[];
   setDownloading: (value: boolean) => void;
   setDownloaded: (value: boolean) => void;
   setDownloadPercentage: (value: number) => void;
   setAnalyzing: (value: boolean, libraryId: string) => void;
   connectWS: () => Promise<void>;
+  disconnectWS: () => void;
   loadScanActivity: () => Promise<void>;
   loadServerUpdate: () => Promise<void>;
   /** Downloads the theme song of a content. `downloaded` turns true when it is saved */
@@ -340,6 +369,7 @@ export const useWebSocketStore = createWithEqualityFn<WebSocketState>((set, get)
   ws: null,
   wsMessage: null,
   wsConnected: false,
+  imagesChangedAt: 0,
   messageQueue: [],
   analyzing: false,
   downloaded: false,
@@ -379,16 +409,22 @@ export const useWebSocketStore = createWithEqualityFn<WebSocketState>((set, get)
     }
   },
 
+  disconnectWS: () => {
+    connecting?.socket.close();
+    connecting = null;
+    get().ws?.close();
+    set({ ws: null, wsConnected: false });
+  },
+
   connectWS: async () => {
     if (!get().wsConnected) {
-      return new Promise<void>((resolve, reject) => {
-        // Determine the protocol (http or https) based on the current location
-        const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
-        // Get the hostname
-        const host = window.location.host;
-        // Reconstruct the WebSocket URL
-        const wsUrl = `${protocol}://${host}/api`;
+      if (connecting) return connecting.promise;
 
+      const wsUrl = getWebSocketUrl();
+      if (!wsUrl) throw new Error('No server to connect to');
+
+      let opening: WebSocket | null = null;
+      const promise = new Promise<void>((resolve, reject) => {
         // The server only accepts clients with a session. The browser sends the session cookie;
         // a client that keeps the token in its storage passes it as a subprotocol, since a
         // WebSocket cannot carry an Authorization header
@@ -396,8 +432,13 @@ export const useWebSocketStore = createWithEqualityFn<WebSocketState>((set, get)
         const websocket = token
           ? new WebSocket(wsUrl, ['seerial', `bearer.${token}`])
           : new WebSocket(wsUrl);
+        opening = websocket;
+        const settle = () => {
+          if (connecting?.socket === websocket) connecting = null;
+        };
 
         websocket.onopen = () => {
+          settle();
           set({
             wsConnected: true,
             ws: websocket,
@@ -406,10 +447,15 @@ export const useWebSocketStore = createWithEqualityFn<WebSocketState>((set, get)
         };
 
         websocket.onerror = (err) => {
+          settle();
           reject(err);
         };
 
         websocket.onclose = () => {
+          settle();
+          reject(new Error('WebSocket closed'));
+          // A socket that was replaced by another one says nothing about the current one
+          if (get().ws !== websocket) return;
           // A download in progress can no longer be followed: shown as failed (it may still end
           // on the server, and its file then shows up in the content)
           const lostDownload = get().downloading;
@@ -435,6 +481,8 @@ export const useWebSocketStore = createWithEqualityFn<WebSocketState>((set, get)
           handleWebSocketMessage(wsMessage, set, get);
         };
       });
+      if (opening) connecting = { socket: opening, promise };
+      return promise;
     }
   },
 

@@ -74,7 +74,9 @@ export default function MenuRow({
   badges = [],
   trailing,
   isSelected = false,
+  isMoving = false,
   onClick,
+  onLongPress,
   onArrowPress,
 }: {
   focusKey: string;
@@ -85,7 +87,10 @@ export default function MenuRow({
   trailing?: React.ReactNode;
   /** Marks the current choice with a check */
   isSelected?: boolean;
+  /** The row is being moved to another place of the list */
+  isMoving?: boolean;
   onClick: () => void;
+  onLongPress?: () => void;
   onArrowPress?: (direction: string) => boolean | undefined;
 }) {
   return (
@@ -93,8 +98,9 @@ export default function MenuRow({
       menu
       selected={isSelected}
       customKey={focusKey}
-      className={MENU_ROW_CLASS}
+      className={`${MENU_ROW_CLASS} ${isMoving ? '-outline-offset-2 outline-2 outline-(--app-color)' : ''}`}
       onClick={onClick}
+      onLongPress={onLongPress}
       onArrowPress={onArrowPress}
       onFocus={() => scrollFocusedRowIntoView(focusKey)}
     >

@@ -1,7 +1,9 @@
 import { rm } from 'node:fs/promises';
-import { IsNull } from 'typeorm';
+import { In, IsNull } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 import { BaseRepository } from '@/api/v1/base-repository/BaseRepository';
+import { NotFoundException } from '@/api/v1/shared/infrastructure/web/exceptions/HTTPExceptions';
+import { messages } from '@/config/messages';
 import { GenericRepositoryHelper } from '@/helpers/GenericRepositoryHelper';
 import logger from '@/utils/logger';
 import type { SongsRepositoryPort } from '../../../application/ports/SongsRepositoryPort';
@@ -77,6 +79,29 @@ export class SongsRepositoryImpl extends BaseRepository implements SongsReposito
     const validatedId = this.validateId(id, 'Song ID');
     this.validateData(data, 'Update data');
     return this.helper.update(validatedId, data);
+  }
+
+  async findLiveVersionOrders(ids: string[]): Promise<Map<string, string[]>> {
+    if (ids.length === 0) return new Map();
+
+    const songs = await SongModel.find({
+      where: { id: In(ids) },
+      select: { id: true, liveVersionOrder: true },
+    });
+    return new Map(
+      songs.flatMap((song) =>
+        song.liveVersionOrder?.length ? [[song.id, song.liveVersionOrder] as const] : [],
+      ),
+    );
+  }
+
+  async setLiveVersionOrder(id: string, keys: string[]): Promise<void> {
+    const validatedId = this.validateId(id, 'Song ID');
+    const { affected } = await SongModel.update(
+      { id: validatedId },
+      { liveVersionOrder: keys },
+    );
+    if (affected === 0) throw new NotFoundException(messages.errors.notFound.song);
   }
 
   async delete(id: string): Promise<void> {

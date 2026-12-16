@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
+import { useImagesRevision } from '@/shared/images/image-revision';
 import { getImageSrc } from '@/shared/images/image-source';
 
 interface CollageImageProps {
@@ -56,6 +57,7 @@ const COLLAGE_SLOTS = [
 function CollageImage({ images, defaultSrc, className = '' }: CollageImageProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const isInView = useInView(containerRef);
+  useImagesRevision();
 
   return (
     <div

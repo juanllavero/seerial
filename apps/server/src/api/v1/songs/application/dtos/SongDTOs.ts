@@ -24,3 +24,8 @@ export interface SongUrlDTO {
   localId?: string;
   expiresIn?: number | string;
 }
+
+export interface ReorderLiveVersionsDTO {
+  /** The live versions of the song, in their new order */
+  versions: { src: string; start?: number }[];
+}

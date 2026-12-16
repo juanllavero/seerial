@@ -10,4 +10,7 @@ export interface SongsRepositoryPort {
   create(album: Partial<Song>): Promise<Song | null>;
   update(id: string, album: Partial<Song>): Promise<Song>;
   delete(id: string): Promise<void>;
+  /** Saved order of the live versions, of the songs that have one. */
+  findLiveVersionOrders(ids: string[]): Promise<Map<string, string[]>>;
+  setLiveVersionOrder(id: string, keys: string[]): Promise<void>;
 }

@@ -54,6 +54,7 @@ export const API = {
         update: (id: string) => `/songs/${id}`,
         delete: (id: string) => `/songs/${id}`,
         lyrics: (id: string) => `/songs/${id}/lyrics`,
+        reorderLiveVersions: (id: string) => `/songs/${id}/live-versions/order`,
         streamUrl: '/songs/stream-url',
         stream: '/songs/stream',
     },

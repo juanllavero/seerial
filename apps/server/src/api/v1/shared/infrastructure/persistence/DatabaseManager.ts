@@ -325,7 +325,7 @@ export class DatabaseManager {
 
     const added = {
       Album: { metadata_fetched_at: 'varchar', international_names_at: 'varchar' },
-      Song: { original_title: 'varchar' },
+      Song: { original_title: 'varchar', live_version_order: 'text' },
       Artist: { description: 'text', image_src: 'text', metadata_fetched_at: 'varchar' },
     };
 

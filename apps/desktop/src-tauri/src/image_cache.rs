@@ -23,6 +23,9 @@ pub const SCHEME: &str = "seerial-img";
 
 const REVALIDATE_AFTER: Duration = Duration::from_secs(5 * 60);
 const SESSION_WAIT: Duration = Duration::from_secs(5);
+/// How long a kept image waits for the server to say whether it was replaced, before it is shown
+/// as it is.
+const CHECK_TIMEOUT: Duration = Duration::from_secs(3);
 const MAX_CACHE_BYTES: u64 = 750 * 1024 * 1024;
 
 #[derive(Clone)]
@@ -98,12 +101,21 @@ impl Entry {
         Some((body, content_type, etag))
     }
 
+    /// When the image was downloaded or the server last confirmed it.
+    fn checked_at(&self) -> Option<SystemTime> {
+        fs::metadata(&self.meta).and_then(|m| m.modified()).ok()
+    }
+
     fn is_stale(&self) -> bool {
-        fs::metadata(&self.meta)
-            .and_then(|m| m.modified())
-            .ok()
+        self.checked_at()
             .and_then(|date| SystemTime::now().duration_since(date).ok())
             .map_or(true, |age| age > REVALIDATE_AFTER)
+    }
+
+    fn mark_checked(&self) {
+        if let Ok(meta) = fs::File::options().write(true).open(&self.meta) {
+            let _ = meta.set_modified(SystemTime::now());
+        }
     }
 
     fn write(&self, body: &[u8], content_type: &str, etag: &str) {
@@ -131,11 +143,20 @@ enum Download {
     Failed(u16),
 }
 
-fn download(session: &Session, query: &str, entry: &Entry, etag: &str) -> Download {
+fn download(
+    session: &Session,
+    query: &str,
+    entry: &Entry,
+    etag: &str,
+    timeout: Option<Duration>,
+) -> Download {
     let Some(client) = client() else {
         return Download::Failed(500);
     };
     let mut request = client.get(format!("{}/api/images/local?{query}", session.server_url));
+    if let Some(timeout) = timeout {
+        request = request.timeout(timeout);
+    }
     if let Some(token) = &session.token {
         request = request.bearer_auth(token);
     }
@@ -183,12 +204,8 @@ fn revalidate(app: AppHandle, key: String, query: String, entry: Entry, etag: St
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<ImageCacheState>();
         if let Some(session) = wait_for_session(&state, &key) {
-            match download(&session, &query, &entry, &etag) {
-                Download::NotModified => {
-                    if let Ok(meta) = fs::File::options().write(true).open(&entry.meta) {
-                        let _ = meta.set_modified(SystemTime::now());
-                    }
-                }
+            match download(&session, &query, &entry, &etag, None) {
+                Download::NotModified => entry.mark_checked(),
                 Download::Failed(404) => entry.remove(),
                 Download::Image(..) | Download::Failed(_) => {}
             }
@@ -218,14 +235,23 @@ fn image_response(status: u16, content_type: &str, body: Vec<u8>) -> Response<Ve
         .unwrap_or_default()
 }
 
-/// Answers `seerial-img://…?s=<server key>&path=<file>[&width=<px>]`. Blocking.
+/// Answers `seerial-img://…?s=<server key>&path=<file>[&width=<px>][&v=<ms>]`. `v` is the moment
+/// since which the file may have been replaced: a copy not checked since then is checked before it
+/// is returned. Blocking.
 pub fn handle(app: &AppHandle, query: &str) -> Response<Vec<u8>> {
     let mut server_key = "";
+    let mut check_since = None;
     let mut forwarded = Vec::new();
     for parameter in query.split('&') {
-        match parameter.strip_prefix("s=") {
-            Some(value) => server_key = value,
-            None => forwarded.push(parameter),
+        if let Some(value) = parameter.strip_prefix("s=") {
+            server_key = value;
+        } else if let Some(value) = parameter.strip_prefix("v=") {
+            check_since = value
+                .parse()
+                .ok()
+                .and_then(|ms| SystemTime::UNIX_EPOCH.checked_add(Duration::from_millis(ms)));
+        } else {
+            forwarded.push(parameter);
         }
     }
     let forwarded = forwarded.join("&");
@@ -236,7 +262,23 @@ pub fn handle(app: &AppHandle, query: &str) -> Response<Vec<u8>> {
     let entry = Entry::new(&folder, server_key, &forwarded);
 
     if let Some((body, content_type, etag)) = entry.read() {
-        if entry.is_stale() {
+        let checked_at = entry.checked_at();
+        if check_since.is_some_and(|since| checked_at.map_or(true, |date| date < since)) {
+            let state = app.state::<ImageCacheState>();
+            if let Some(session) = wait_for_session(&state, server_key) {
+                match download(&session, &forwarded, &entry, &etag, Some(CHECK_TIMEOUT)) {
+                    Download::Image(new_body, new_type) => {
+                        return image_response(200, &new_type, new_body);
+                    }
+                    Download::NotModified => entry.mark_checked(),
+                    Download::Failed(404) => {
+                        entry.remove();
+                        return image_response(404, "text/plain", Vec::new());
+                    }
+                    Download::Failed(_) => {}
+                }
+            }
+        } else if entry.is_stale() {
             revalidate(app.clone(), server_key.to_string(), forwarded, entry, etag);
         }
         return image_response(200, &content_type, body);
@@ -246,7 +288,7 @@ pub fn handle(app: &AppHandle, query: &str) -> Response<Vec<u8>> {
     let Some(session) = wait_for_session(&state, server_key) else {
         return image_response(503, "text/plain", Vec::new());
     };
-    match download(&session, &forwarded, &entry, "") {
+    match download(&session, &forwarded, &entry, "", None) {
         Download::Image(body, content_type) => image_response(200, &content_type, body),
         Download::NotModified => image_response(502, "text/plain", Vec::new()),
         Download::Failed(status) => image_response(status, "text/plain", Vec::new()),

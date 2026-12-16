@@ -147,6 +147,8 @@ export const es = {
     nextEpisodeHint: 'Pulsa Intro para reproducir',
     nextVideo: 'Siguiente vídeo',
     liveVersions: 'Versiones en directo',
+    liveReorderHint: 'Mantén pulsado un vídeo para reordenar',
+    liveReorderMovingHint: '↑ ↓ para mover · Enter para soltar',
     previousVideo: 'Vídeo anterior',
     queue: 'Cola',
     skipIntro: 'Saltar intro',

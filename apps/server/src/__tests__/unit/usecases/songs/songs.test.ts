@@ -27,6 +27,8 @@ function buildSongsRepo(overrides: Partial<SongsRepositoryPort> = {}): SongsRepo
     create: jest.fn(),
     update: jest.fn(),
     delete: jest.fn(),
+    findLiveVersionOrders: jest.fn(),
+    setLiveVersionOrder: jest.fn(),
     ...overrides,
   };
 }

@@ -180,8 +180,11 @@ function LibraryContent({
   const itemsPerRow = useSettingsStore((s) => s.settings.cardsPerRow);
   const showWatchIndicator = useSettingsStore((s) => s.settings.watchedIndicator);
   const isMusicLibrary = libraryType === LibraryTypes.MUSIC;
-  // In music the menu only has the reorder mode, which is for administrators
-  const canOpenMenu = isAdmin || !isMusicLibrary;
+  // Without a library or a handler to persist it (the albums of several libraries together) a new
+  // order would only be shown until the next load
+  const canReorder = isAdmin && (!!libraryId || !!onReorder);
+  // In music the menu only has the reorder mode
+  const canOpenMenu = canReorder || !isMusicLibrary;
   const finalItemsPerRow = isMusicLibrary ? itemsPerRow - 1 : itemsPerRow; // Music libraries have smaller cards, so we can fit more in the same space.
   const cardWidth = `calc((100% - ${finalItemsPerRow - 1} * var(--card-gap)) / ${finalItemsPerRow})`;
   const defaultImageSrc = isMusicLibrary ? '/img/songDefault.png' : '/img/fileNotFound.jpg';
@@ -455,7 +458,7 @@ function LibraryContent({
           previousFocusKey={previousFocusKey}
           onClose={() => dispatch({ type: 'close-context-menu' })}
           items={[
-            ...(isAdmin
+            ...(canReorder
               ? [
                   {
                     label: t('reorderMode'),

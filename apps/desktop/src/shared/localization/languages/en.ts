@@ -145,6 +145,8 @@ export const en = {
     nextEpisodeHint: 'Press Enter to play',
     nextVideo: 'Next video',
     liveVersions: 'Live versions',
+    liveReorderHint: 'Hold a video to reorder',
+    liveReorderMovingHint: '↑ ↓ to move · Enter to drop',
     previousVideo: 'Previous video',
     queue: 'Queue',
     skipIntro: 'Skip intro',

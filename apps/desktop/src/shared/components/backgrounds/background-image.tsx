@@ -1,5 +1,6 @@
 import { memo, useEffect, useReducer } from 'react';
 import { isImageLoaded, markImageLoaded } from '@/shared/images/image-preload';
+import { useImagesRevision } from '@/shared/images/image-revision';
 import { getBackdropSize, getImageSrc } from '@/shared/images/image-source';
 import './background-image.css';
 
@@ -71,6 +72,7 @@ function backgroundImageReducer(
 }
 
 function BackgroundImage({ imageSrc, index = 1 }: BackgroundImageProps) {
+  useImagesRevision();
   const resolvedSrc = getImageSrc(imageSrc, { tmdbSize: getBackdropSize() });
 
   // A preloaded background is there from the first frame, with no fade of its own
