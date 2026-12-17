@@ -24,6 +24,10 @@ export function useHomeModel(active: boolean) {
   const selectedServer = useServerStore((state) => state.selectedServer);
   const serverUrl = selectedServer?.url ?? '';
   const [isExitDialogOpen, setIsExitDialogOpen] = useState(false);
+  // Read by the effects that move the focus: the list is refreshed when coming back from the
+  // player, and that must not take the focus from the dialog if it is already open
+  const isExitDialogOpenRef = useRef(false);
+  isExitDialogOpenRef.current = isExitDialogOpen;
 
   useKeyboardBack({
     enabled: active,
@@ -74,7 +78,9 @@ export function useHomeModel(active: boolean) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: the list is refreshed: focus again
   useEffect(() => {
     if (!active) return;
-    const frameId = window.requestAnimationFrame(focusSelectedCard);
+    const frameId = window.requestAnimationFrame(() => {
+      if (!isExitDialogOpenRef.current) focusSelectedCard();
+    });
     return () => window.cancelAnimationFrame(frameId);
     // The list changing (it was refreshed) moves the focus as it always did
   }, [active, continueWatching, focusSelectedCard]);
