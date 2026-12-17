@@ -1,4 +1,4 @@
-import type { AudioQuality } from '@seerial/domain';
+import type { AudioQuality, SongFileTags } from '@seerial/domain';
 import {
   BaseEntity,
   BeforeInsert,
@@ -79,6 +79,16 @@ export class SongModel extends BaseEntity {
   // Null for songs scanned before it was tracked, which forces a re-analysis.
   @Column({ type: 'integer', nullable: true })
   fileModifiedAt!: number | null;
+
+  // Size (bytes) of the original file the last time it was analyzed: with the time above, it
+  // recognizes the file when it is renamed
+  @Column({ type: 'integer', nullable: true })
+  fileSize!: number | null;
+
+  // The tags of the file the last time they were read, to tell a change of the file apart from
+  // an edit of the user
+  @Column({ type: 'simple-json', nullable: true })
+  fileTags!: SongFileTags | null;
 
   // Year from the file's date tag: '' when it has none, null when it was never read
   @Column({ type: 'varchar', nullable: true })

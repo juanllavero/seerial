@@ -1,3 +1,4 @@
+import type { AlbumFileTags } from '@seerial/domain';
 import {
   BaseEntity,
   BeforeInsert,
@@ -48,6 +49,15 @@ export class AlbumModel extends BaseEntity {
 
   @Column({ type: 'varchar', nullable: true })
   internationalNamesAt?: string | null;
+
+  // The tags of its files the last time they were read, to tell a change of the files apart from
+  // an edit of the user
+  @Column({ type: 'simple-json', nullable: true })
+  fileTags?: AlbumFileTags | null;
+
+  // Hash of the cover file written from the picture embedded in the songs
+  @Column({ type: 'varchar', nullable: true })
+  embeddedCoverHash?: string | null;
 
   @Column({ type: 'varchar', nullable: true, default: null, name: 'collection_id' })
   collectionId!: string | null;

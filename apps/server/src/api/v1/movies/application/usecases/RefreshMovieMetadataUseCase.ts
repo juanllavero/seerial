@@ -1,3 +1,5 @@
+import { TrackSelectionService } from '@/api/v1/shared/infrastructure/services/TrackSelectionService';
+import { videoFileSyncService } from '@/api/v1/videos/application/services/VideoFileSyncService';
 import {
   metadataProvider,
   notificationService,
@@ -60,8 +62,22 @@ export class RefreshMovieMetadataUseCase {
       // Update UI
       const updateMovie = useCases.updateMovie();
       await updateMovie.execute(movie.id, movie);
+      // After the videos were saved above, and also when TMDB fails: the files don't need it
+      await this.refreshFiles(movie.id, library.id);
       notificationService.mutateMovie(movie);
       notificationService.mutateLibrary(library.id);
+    }
+  }
+
+  private async refreshFiles(movieId: string, libraryId: string): Promise<void> {
+    try {
+      const videos = (await useCases.getVideoByMovieId().execute(movieId)) ?? [];
+      const files = videos.map((video) => video.fileSrc);
+      if ((await videoFileSyncService.syncFiles(files, { force: true })) > 0) {
+        await TrackSelectionService.applyToLibrary(libraryId);
+      }
+    } catch (error) {
+      refreshMovieMetadataLogger.error(error, `Error reading the files of movie ${movieId}`);
     }
   }
 }

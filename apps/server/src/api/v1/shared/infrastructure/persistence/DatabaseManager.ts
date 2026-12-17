@@ -324,8 +324,20 @@ export class DatabaseManager {
     }
 
     const added = {
-      Album: { metadata_fetched_at: 'varchar', international_names_at: 'varchar' },
-      Song: { original_title: 'varchar', live_version_order: 'text', audio_quality: 'varchar' },
+      Album: {
+        metadata_fetched_at: 'varchar',
+        international_names_at: 'varchar',
+        file_tags: 'text',
+        embedded_cover_hash: 'varchar',
+      },
+      Song: {
+        original_title: 'varchar',
+        live_version_order: 'text',
+        audio_quality: 'varchar',
+        file_size: 'integer',
+        file_tags: 'text',
+      },
+      Video: { file_size: 'integer', file_modified_at: 'integer' },
       Artist: { description: 'text', image_src: 'text', metadata_fetched_at: 'varchar' },
     };
 

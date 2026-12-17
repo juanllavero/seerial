@@ -45,6 +45,7 @@ function storedSong(overrides: Partial<Song> = {}): Song {
     atmosFileSrc: null,
     fileModifiedAt: 1000,
     year: '1999',
+    fileTags: { title: 'Song', artists: [], composers: [], trackNumber: 0, discNumber: 1 },
     ...overrides,
   } as Song;
 }
@@ -80,6 +81,75 @@ function build(
 }
 
 const buildNew = () => ({ title: 'Song' });
+
+describe('tags of a song', () => {
+  const tags = { title: 'Song', artists: ['Old'], composers: [], trackNumber: 3, discNumber: 1 };
+  const remastered = audio({ title: 'Song (Remaster)', artists: ['New'], trackNumber: 3 });
+
+  async function sync(song: Partial<Song>, modifiedAt = 2000, info = remastered, force = false) {
+    const { service, songsRepo } = build({ [original]: info }, modifiedAt);
+    songsRepo.findByPath.mockResolvedValue(storedSong({ ...tags, fileTags: tags, ...song }));
+    await service.sync(original, undefined, buildNew, { force });
+    return songsRepo.update.mock.calls[0]?.[1] as Partial<Song> | undefined;
+  }
+
+  it('follow the file when it is replaced', async () => {
+    await expect(sync({})).resolves.toMatchObject({
+      title: 'Song (Remaster)',
+      artists: ['New'],
+      fileModifiedAt: 2000,
+    });
+  });
+
+  it('keep a title edited by the user', async () => {
+    const patch = await sync({ title: 'My title' });
+    expect(patch).toMatchObject({ artists: ['New'] });
+    expect(patch).not.toHaveProperty('title');
+  });
+
+  it('keep an international title while the file has the same original one', async () => {
+    const patch = await sync(
+      { title: 'Romanized', originalTitle: 'Song' },
+      2000,
+      audio({ title: 'Song', artists: ['New'], trackNumber: 3 }),
+    );
+    expect(patch).not.toHaveProperty('title');
+    expect(patch).not.toHaveProperty('originalTitle');
+  });
+
+  it('drop an international title when the file has another one', async () => {
+    await expect(sync({ title: 'Romanized', originalTitle: 'Song' })).resolves.toMatchObject({
+      title: 'Song (Remaster)',
+      originalTitle: null,
+    });
+  });
+
+  it('are read again on request, when the file was replaced before they were remembered', async () => {
+    const fileTags = {
+      title: 'Song (Remaster)',
+      artists: ['New'],
+      composers: [],
+      trackNumber: 3,
+      discNumber: 1,
+      baseline: true,
+    };
+    await expect(sync({ fileTags }, 1000, remastered, true)).resolves.toMatchObject({
+      title: 'Song (Remaster)',
+      artists: ['New'],
+    });
+  });
+
+  it('are left for the next scan when the file cannot be read yet', async () => {
+    const { service, songsRepo } = build({}, 2000);
+    songsRepo.findByPath.mockResolvedValue(storedSong());
+
+    await service.sync(original, undefined, buildNew);
+
+    for (const [, patch] of songsRepo.update.mock.calls) {
+      expect(patch).not.toHaveProperty('fileModifiedAt');
+    }
+  });
+});
 
 describe('getSongVariant', () => {
   it('detects vocals, inst and atmos files with any extension, case-insensitively', () => {
@@ -422,6 +492,29 @@ describe('SongFileSyncService', () => {
 
       expect(readAudioInfo).toHaveBeenCalledWith(original);
       expect(songsRepo.update).toHaveBeenCalledWith('song-1', { year: '1948' });
+    });
+
+    it.each(['webm', 'mka'])('reads the missing year of %s songs of an album', async (ext) => {
+      const file = path.join(folder, `song.${ext}`);
+      const { service, songsRepo } = build({ [file]: audio({ date: '2026' }) });
+      songsRepo.findByPath.mockResolvedValue(
+        storedSong({ fileSrc: file, year: '', albumId: 'album-1' }),
+      );
+
+      await service.sync(file, undefined, buildNew);
+
+      expect(songsRepo.update).toHaveBeenCalledWith('song-1', { year: '2026' });
+    });
+
+    it('does not read again a webm song that already has a year', async () => {
+      const file = path.join(folder, 'song.webm');
+      const { service, songsRepo, readAudioInfo } = build({});
+      songsRepo.findByPath.mockResolvedValue(storedSong({ fileSrc: file, year: '2020' }));
+
+      await service.sync(file, undefined, buildNew);
+
+      expect(readAudioInfo).not.toHaveBeenCalled();
+      expect(songsRepo.update).not.toHaveBeenCalled();
     });
 
     it('does not read the files of album songs only for their year', async () => {

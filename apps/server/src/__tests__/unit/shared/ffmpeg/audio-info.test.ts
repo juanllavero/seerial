@@ -109,6 +109,17 @@ describe('getAudioInfo', () => {
     await expect(getAudioInfo('C:/music/song')).resolves.toMatchObject({ audioQuality: quality });
   });
 
+  it.each([
+    [{ DATE_RECORDED: '2026' }, '2026'],
+    [{ DATE_RELEASED: '2025-03-01' }, '2025-03-01'],
+    [{ DATE_RECORDED: '2026', DATE_RELEASED: '2025' }, '2025'],
+    [{ DATE_RECORDED: '2026', date: '2024' }, '2024'],
+  ])('reads the date of Matroska files (%p)', async (tags, date) => {
+    mockExecuteFfprobe.mockResolvedValue({ format: { tags }, streams: [] });
+
+    await expect(getAudioInfo('C:/music/song.webm')).resolves.toMatchObject({ date });
+  });
+
   it('returns undefined when ffprobe throws', async () => {
     const error = new Error('ffprobe failed');
     mockExecuteFfprobe.mockRejectedValue(error);

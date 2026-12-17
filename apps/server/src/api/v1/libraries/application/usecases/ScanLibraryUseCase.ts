@@ -1,3 +1,5 @@
+import { ReplacementReconciler } from '@/api/v1/libraries/application/services/ReplacementReconciler';
+import { videoFileSyncService } from '@/api/v1/videos/application/services/VideoFileSyncService';
 import { realpath } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -140,6 +142,12 @@ export class ScanLibraryUseCase {
     // Wait for all tasks to complete
     await Promise.all(tasks);
 
+    // The content that the cleanup left without files for the scan to fill, and is still empty
+    if (!addNewLibrary && foldersToScan.length > 0) {
+      await this.cleanupEmptyContent(library, foldersToScan, false);
+      await this.cleanupEmptyCollections(library.id);
+    }
+
     if (library.type === 'Shows') {
       await this.cleanupNamelessSeries(library.id);
     }
@@ -196,10 +204,27 @@ export class ScanLibraryUseCase {
     }
 
     if (!addNewLibrary && accessibleFolders.length > 0) {
+      // Before the cleanup, which deletes what is stored for a file that is no longer there
+      await this.updateReplacedFiles(library, accessibleFolders);
       await this.cleanupMissingContent(library, accessibleFolders);
     }
 
     return accessibleFolders;
+  }
+
+  private async updateReplacedFiles(library: Library, accessibleRoots: string[]): Promise<void> {
+    try {
+      await new ReplacementReconciler(this.filesManager, this.librariesRepo).execute(
+        library,
+        accessibleRoots,
+      );
+      // The songs are checked by their own scan
+      if (library.type !== 'Music') {
+        await videoFileSyncService.syncFiles(Object.keys(library.analyzedFiles ?? {}));
+      }
+    } catch (error) {
+      logger.error({ libraryId: library.id, error }, 'Failed to update the replaced files');
+    }
   }
 
   private async cleanupMissingContent(
@@ -223,18 +248,29 @@ export class ScanLibraryUseCase {
       await this.cleanupMissingPlaylistFolders(library, accessibleRoots);
     }
 
-    // Cleanup empty albums/series/movies/collections after removing missing content, to avoid leaving orphaned entries in the DB
-    if (library.type === 'Music') {
-      await this.cleanupEmptyAlbums(library, accessibleRoots);
-    } else if (library.type === 'Shows') {
-      await this.cleanupEmptySeries(library, accessibleRoots);
-    } else if (library.type === 'Movies') {
-      await this.cleanupEmptyMovies(library, accessibleRoots);
-    }
-    // Last: the cleanups above can leave a collection without content
-    await this.cleanupEmptyCollections(library.id);
+    // Empty collections are removed after the scan, which can still fill them
+    await this.cleanupEmptyContent(library, accessibleRoots, true);
 
     logger.info({ libraryId: library.id }, 'Cleanup scan for missing content completed');
+  }
+
+  /**
+   * Removes the albums, series or movies without files on disk. Before the scan
+   * (`keepExistingFolders`) the ones whose folder is still there stay: their files may have been
+   * renamed or replaced, and deleting them would create them again without what the user edited.
+   */
+  private async cleanupEmptyContent(
+    library: Library,
+    accessibleRoots: string[],
+    keepExistingFolders: boolean,
+  ): Promise<void> {
+    if (library.type === 'Music') {
+      await this.cleanupEmptyAlbums(library, accessibleRoots, keepExistingFolders);
+    } else if (library.type === 'Shows') {
+      await this.cleanupEmptySeries(library, accessibleRoots, keepExistingFolders);
+    } else if (library.type === 'Movies') {
+      await this.cleanupEmptyMovies(library, accessibleRoots, keepExistingFolders);
+    }
   }
 
   private async cleanupMissingFolders(
@@ -400,11 +436,16 @@ export class ScanLibraryUseCase {
     }
   }
 
-  private async cleanupEmptySeries(library: Library, accessibleRoots: string[]): Promise<void> {
+  private async cleanupEmptySeries(
+    library: Library,
+    accessibleRoots: string[],
+    keepExistingFolders: boolean,
+  ): Promise<void> {
     const seriesList = await useCases.getSeries().execute(library.id, 'all');
 
     for (const series of seriesList) {
       if (!series.id) continue;
+      if (keepExistingFolders && (await this.hasExistingFolder(series.folder))) continue;
 
       const episodes = series.seasons.flatMap(season => season.episodes);
 
@@ -443,11 +484,16 @@ export class ScanLibraryUseCase {
     }
   }
 
-  private async cleanupEmptyMovies(library: Library, accessibleRoots: string[]): Promise<void> {
+  private async cleanupEmptyMovies(
+    library: Library,
+    accessibleRoots: string[],
+    keepExistingFolders: boolean,
+  ): Promise<void> {
     const movies = await useCases.getMovies().execute(library.id);
 
     for (const movie of movies) {
       if (!movie.id) continue;
+      if (keepExistingFolders && (await this.hasExistingFolder(movie.folder))) continue;
 
       const videos = await useCases.getVideoByMovieId().execute(movie.id);
 
@@ -484,10 +530,15 @@ export class ScanLibraryUseCase {
     }
   }
 
-  private async cleanupEmptyAlbums(library: Library, accessibleRoots: string[]): Promise<void> {
+  private async cleanupEmptyAlbums(
+    library: Library,
+    accessibleRoots: string[],
+    keepExistingFolders: boolean,
+  ): Promise<void> {
     const albums = await useCases.getAlbums().execute(library.id);
     for (const album of albums) {
       if (!album.id) continue;
+      if (keepExistingFolders && (await this.hasExistingFolder(album.folder))) continue;
       const songs = await useCases.getSongsByAlbum().execute(album.id);
 
       const hasNoLiveSongs = await this.hasNoLiveFiles(songs, accessibleRoots);
@@ -513,6 +564,11 @@ export class ScanLibraryUseCase {
         );
       }
     }
+  }
+
+  /** False for loose movies, whose "folder" is their file, and for case-renamed folders */
+  private async hasExistingFolder(folder: string | null | undefined): Promise<boolean> {
+    return !!folder && !(await this.isFolderMissing(folder));
   }
 
   private async hasNoLiveFiles(

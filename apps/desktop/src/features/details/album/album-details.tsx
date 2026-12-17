@@ -1,6 +1,8 @@
 import { useGetAnimatedArtwork } from '@seerial/api';
 import { type Album, type DetailsData, formatDate, type LibraryType } from '@seerial/domain';
+import { useIsAdmin } from '@seerial/hooks';
 import { useGradientStore, useMusicStore, useServerStore } from '@seerial/stores';
+import { useQueryClient } from '@tanstack/react-query';
 import { Ellipsis, PlayIcon, Shuffle } from 'lucide-react';
 import { memo, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -19,7 +21,6 @@ import CardContextMenu from '@/shared/components/ui/card-context-menu';
 import FlexBox from '@/shared/components/ui/flex-box';
 import Image from '@/shared/components/ui/image';
 import { useCoverRadius } from '@/shared/hooks/use-cover-radius';
-import { getScrollDestination, scrollSmoothlyTo } from '@/shared/utils/scroll-follower';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
 import { useSettingsStore } from '@/shared/stores';
 import {
@@ -28,8 +29,10 @@ import {
   useCoverHidden,
   useRiseBase,
 } from '@/shared/transitions/card-transition';
+import { getScrollDestination, scrollSmoothlyTo } from '@/shared/utils/scroll-follower';
 import DescriptionOverlay from './components/description-overlay';
 import SongsList, { getPlaybackQueue, useVideoReturnSongId } from './components/songs-list';
+import { refreshMetadataItems } from './refresh-metadata-action';
 
 interface AlbumDetailsProps {
   album: Album | undefined;
@@ -152,6 +155,8 @@ interface AlbumMoreOptionsProps {
 function AlbumMoreOptions({ album, isPlaylist, onDown }: AlbumMoreOptionsProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const isAdmin = useIsAdmin();
+  const queryClient = useQueryClient();
 
   return (
     <>
@@ -176,7 +181,14 @@ function AlbumMoreOptions({ album, isPlaylist, onDown }: AlbumMoreOptionsProps) 
           title={album.title}
           previousFocusKey={MORE_OPTIONS_KEY}
           onClose={() => setOpen(false)}
-          items={albumActions(album, isPlaylist).map(({ label, run }) => ({ label, action: run }))}
+          items={[
+            ...albumActions(album, isPlaylist).map(({ label, run }) => ({ label, action: run })),
+            ...refreshMetadataItems(
+              isPlaylist ? { playlistId: album.id } : { albumId: album.id },
+              isAdmin,
+              queryClient,
+            ),
+          ]}
         />
       )}
     </>

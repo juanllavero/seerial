@@ -167,6 +167,16 @@ export class PlayListController extends Controller {
   }
 
   /**
+   * Read the tags and the embedded pictures of the files of the playlist again
+   */
+  @Post('{id}/metadata/refresh')
+  @Security('adminAuth')
+  public async refreshMetadata(@Path() id: string): Promise<ApiResponse<null>> {
+    await useCases.refreshMusicMetadata().playlist(id);
+    return ApiResponse.success(null, messages.success.update);
+  }
+
+  /**
    * Update playlist
    */
   @Patch('{id}')

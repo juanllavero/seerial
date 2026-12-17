@@ -1,12 +1,13 @@
 import path from 'node:path';
-import type { AudioInfo } from '@seerial/domain';
+import type { AudioInfo, SongFileTags } from '@seerial/domain';
 import type { FileSystemServicePort } from '@/api/v1/shared/application/ports/FileSystemServicePort';
 import { getAudioInfo } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/audioInfo';
 import { measureIntegratedLoudness } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/loudness';
 import logger from '@/utils/logger';
 import { getSongVariant } from '@/utils/songVariants';
-import { yearFromTagDate } from '@/utils/tagYear';
+import { isMatroskaAudio, yearFromTagDate } from '@/utils/tagYear';
 import type { Song } from '../../domain/Song';
+import { mergeFileTags } from './fileTags';
 import { type ReadVolumeNormalization, readVolumeNormalization } from './volumeNormalization';
 import type { SongsRepositoryPort } from '../ports/SongsRepositoryPort';
 
@@ -16,6 +17,17 @@ const syncLogger = logger.child({ category: 'Song File Sync' });
 export interface SongCompanions {
   /** All `name.atmos.ext` candidates, as they still have to be verified to be Dolby Atmos. */
   atmos: string[];
+}
+
+/** The fields of a song that come from the tags of its file */
+export function songFileTags(info: AudioInfo, musicFile: string): SongFileTags {
+  return {
+    title: info.title || path.parse(musicFile).name,
+    artists: info.artists || [],
+    composers: info.composers || [],
+    trackNumber: info.trackNumber || 0,
+    discNumber: info.discNumber || 1,
+  };
 }
 
 type ReadAudioInfo = (filePath: string) => Promise<AudioInfo | undefined>;
@@ -105,18 +117,28 @@ export class SongFileSyncService {
     musicFile: string,
     companions: SongCompanions | undefined,
     buildNewSong: (info: AudioInfo) => Partial<Song>,
+    /** `force` reads the tags again even if the file looks the same */
+    { force = false }: { force?: boolean } = {},
   ): Promise<Song | null> {
     const existing = await this.songsRepo.findByPath(musicFile);
     const stats = await this.fileSystemService.getFileStats(musicFile);
     const modifiedAt = stats ? Math.floor(stats.mtimeMs) : null;
+    const size = stats?.size ?? null;
 
     if (!existing) {
-      return this.createSong(musicFile, companions, modifiedAt, buildNewSong);
+      return this.createSong(musicFile, companions, modifiedAt, size, buildNewSong);
     }
 
     if (!existing.id) return existing;
 
-    const patch = await this.buildRefreshPatch(existing, musicFile, companions, modifiedAt);
+    const patch = await this.buildRefreshPatch(
+      existing,
+      musicFile,
+      companions,
+      modifiedAt,
+      size,
+      force,
+    );
     if (Object.keys(patch).length === 0) return existing;
 
     syncLogger.debug({ musicFile, patch }, 'Refreshing song file data');
@@ -127,6 +149,7 @@ export class SongFileSyncService {
     musicFile: string,
     companions: SongCompanions | undefined,
     modifiedAt: number | null,
+    size: number | null,
     buildNewSong: (info: AudioInfo) => Partial<Song>,
   ): Promise<Song | null> {
     const info = await this.readAudioInfo(musicFile);
@@ -150,6 +173,8 @@ export class SongFileSyncService {
       atmosMatchGainDb: atmosFileSrc ? await this.computeMatchGain(musicFile, atmosFileSrc) : null,
       ...normalization,
       fileModifiedAt: modifiedAt,
+      fileSize: size,
+      fileTags: songFileTags(info, musicFile),
     });
   }
 
@@ -158,8 +183,11 @@ export class SongFileSyncService {
     musicFile: string,
     companions: SongCompanions | undefined,
     modifiedAt: number | null,
+    size: number | null,
+    force: boolean,
   ): Promise<Partial<Song>> {
     const patch: Partial<Song> = {};
+    let unreadable = false;
 
     // Songs analyzed before the file time was tracked are always re-analyzed once
     const wasAnalyzed = song.fileModifiedAt !== null && song.fileModifiedAt !== undefined;
@@ -168,15 +196,22 @@ export class SongFileSyncService {
     const originalChanged = fileChanged || !wasAnalyzed;
     // Songs scanned before the year was stored: read once those without album, whose year is
     // shown from the file (the songs of an album show the album's)
-    const yearMissing = (song.year ?? null) === null && !song.albumId;
+    const yearMissing =
+      ((song.year ?? null) === null && !song.albumId) || (!song.year && isMatroskaAudio(musicFile));
 
     // Songs scanned before their quality was stored are read once
     const qualityMissing = !song.audioQuality;
 
-    if (fileChanged || !wasAnalyzed || yearMissing || qualityMissing) {
+    // Songs scanned before their tags were remembered are read once
+    if (fileChanged || !wasAnalyzed || yearMissing || qualityMissing || !song.fileTags || force) {
       const info = await this.readAudioInfo(musicFile);
+      unreadable = !info;
 
       if (info) {
+        this.addTagChanges(patch, song, songFileTags(info, musicFile), {
+          fileChanged: fileChanged && wasAnalyzed,
+          force,
+        });
         originalIsAtmos = info.hasDolbyAtmos;
         if (info.audioQuality !== song.audioQuality) patch.audioQuality = info.audioQuality;
         if (info.codec !== song.codec) patch.codec = info.codec;
@@ -184,15 +219,18 @@ export class SongFileSyncService {
           patch.duration = info.duration * 60;
         }
         const year = yearFromTagDate(info.date);
-        if (year !== song.year) patch.year = year;
+        if (year !== (song.year ?? null)) patch.year = year;
       }
     }
 
-    if (fileChanged || !wasAnalyzed) {
+    // A file that can't be read (still being copied) is analyzed again in the next scan
+    if ((fileChanged || !wasAnalyzed) && !unreadable) {
       if (modifiedAt !== null) patch.fileModifiedAt = modifiedAt;
       // A changed file may have a picture now: look for it again
       if (fileChanged && song.coverSrc === '') patch.coverSrc = null;
     }
+
+    if (size !== null && !unreadable && size !== (song.fileSize ?? null)) patch.fileSize = size;
 
     const atmosFileSrc = originalIsAtmos
       ? null
@@ -228,6 +266,21 @@ export class SongFileSyncService {
     }
 
     return patch;
+  }
+
+  private addTagChanges(
+    patch: Partial<Song>,
+    song: Song,
+    tags: SongFileTags,
+    options: { fileChanged: boolean; force: boolean },
+  ): void {
+    // A title replaced by its international name is compared by the one of the file
+    const current = { ...song, title: song.originalTitle || song.title };
+    const merge = mergeFileTags<SongFileTags>(current, song.fileTags, tags, options);
+
+    Object.assign(patch, merge.patch);
+    if (merge.patch.title !== undefined && song.originalTitle) patch.originalTitle = null;
+    if (merge.remember) patch.fileTags = merge.remember;
   }
 
   /**

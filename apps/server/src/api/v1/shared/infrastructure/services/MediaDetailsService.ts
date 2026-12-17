@@ -22,6 +22,7 @@ import { type ExtraFileName, parseExtraFileName } from './extraFileName';
 import { type LiveSource, matchLiveVersions } from './liveVersionMatch';
 import { applyLiveVersionOrders } from './liveVersionOrder';
 import { pickExtraAlbum } from './extraAlbums';
+import { musicVideoGainDb } from './musicVideoGain';
 import { matchMusicVideos } from './musicVideoMatch';
 import logger from '@/utils/logger';
 import { buildLyricsFromLrc, buildLyricsFromTtml } from '@/utils/lyricsParser';
@@ -429,6 +430,22 @@ async function getPlayListOrFail(playlistId: string) {
   const playList = await useCases.getPlayListById().execute(playlistId);
   if (!playList) throw new NotFoundException(messages.errors.notFound.playlist);
   return playList;
+}
+
+async function findSongsOf({ collectionId, albumId, playlistId }: ExtrasOwner) {
+  if (albumId) return (await getAlbumOrFail(albumId)).songs ?? [];
+  if (playlistId) return (await getPlayListOrFail(playlistId)).songs ?? [];
+  if (!collectionId) return [];
+
+  const collection = await useCases.getCollectionById().execute(collectionId);
+  const albums = await Promise.all(collection?.albums.map(({ id }) => getAlbumOrNull(id)) ?? []);
+  return albums.flatMap((album) => album?.songs ?? []);
+}
+
+/** Gain (dB) an extra plays with: a music or lyrics video takes the one of its song */
+export async function findMusicVideoGainDb(owner: ExtrasOwner, filePath: string) {
+  const extra = (await findExtrasOf(owner)).find(({ src }) => src === filePath);
+  return extra ? musicVideoGainDb(extra, await findSongsOf(owner)) : null;
 }
 
 /** The extras of a playlist: the ones of its own folder, if it comes from one */
