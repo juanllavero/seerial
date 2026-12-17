@@ -32,7 +32,10 @@ import {
 } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/externalSubtitles';
 import { AccessControlService } from '@/api/v1/shared/infrastructure/services/AccessControlService';
 import { findThemeMedia } from '@/api/v1/shared/infrastructure/services/artwork/themeMedia';
-import { findExtrasOf } from '@/api/v1/shared/infrastructure/services/MediaDetailsService';
+import {
+  findExtrasOf,
+  findMusicVideoGainDb,
+} from '@/api/v1/shared/infrastructure/services/MediaDetailsService';
 import {
   getSystemAllowedPaths,
   sanitizeFilePathWithExtension,
@@ -51,6 +54,7 @@ import type {
   SessionSubtitleResponseDTO,
   SubtitleUrlDTO,
   VideoUrlDTO,
+  VideoVolumeGainDTO,
 } from '../../../application/dtos/VideoStreamingDTOs';
 import { prepareBackgroundVideo } from '../../services/backgroundVideo';
 
@@ -414,6 +418,26 @@ export class VideoStreamingController extends Controller {
     const url = `/video-streaming/passthrough?${params.toString()}`;
 
     return ApiResponse.success(url, messages.success.fetch);
+  }
+
+  /**
+   * Gain (dB, never positive) a music or lyrics video plays with: the one of its song. null when
+   * it has no song, and plays as it is.
+   */
+  @Post('volume-gain')
+  @Security('cookieAuth')
+  public async getVolumeGain(
+    @Body() body: VideoVolumeGainDTO,
+    @Request() req: ExpressRequest,
+  ): Promise<ApiResponse<number | null>> {
+    const { filePath, collectionId, albumId, playlistId } = body;
+    const owner = { collectionId, albumId, playlistId };
+
+    const extraPath = hasOwner(owner) ? await this.findExtraPath(filePath, owner, req) : null;
+    if (!extraPath) throw new NotFoundException(messages.errors.notFound.file);
+
+    const gainDb = await findMusicVideoGainDb(owner, extraPath);
+    return ApiResponse.success(gainDb, messages.success.fetch);
   }
 
   /**

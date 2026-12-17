@@ -52,6 +52,14 @@ export interface SubtitleUrlDTO {
   expiresIn?: number | string;
 }
 
+export interface VideoVolumeGainDTO {
+  filePath: string;
+  /** What the file is an extra of: one of the three */
+  collectionId?: string;
+  albumId?: string;
+  playlistId?: string;
+}
+
 export interface VideoUrlDTO {
   filePath: string;
   localId?: string;

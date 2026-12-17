@@ -555,6 +555,55 @@
 				"type": "object",
 				"additionalProperties": false
 			},
+			"ApiResponse_number-or-null_": {
+				"description": "Standard API Response structure.\r\nThis class creates a consistent envelope for all API responses.",
+				"properties": {
+					"success": {
+						"type": "boolean"
+					},
+					"message": {
+						"type": "string"
+					},
+					"data": {
+						"type": "number",
+						"format": "double",
+						"nullable": true
+					},
+					"timestamp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"success",
+					"message",
+					"data",
+					"timestamp"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"VideoVolumeGainDTO": {
+				"properties": {
+					"filePath": {
+						"type": "string"
+					},
+					"collectionId": {
+						"type": "string",
+						"description": "What the file is an extra of: one of the three"
+					},
+					"albumId": {
+						"type": "string"
+					},
+					"playlistId": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"filePath"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
 			"SubtitleUrlDTO": {
 				"properties": {
 					"videoId": {
@@ -8645,6 +8694,43 @@
 						"application/json": {
 							"schema": {
 								"$ref": "#/components/schemas/VideoUrlDTO"
+							}
+						}
+					}
+				}
+			}
+		},
+		"/video-streaming/volume-gain": {
+			"post": {
+				"operationId": "GetVolumeGain",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiResponse_number-or-null_"
+								}
+							}
+						}
+					}
+				},
+				"description": "Gain (dB, never positive) a music or lyrics video plays with: the one of its song. null when\r\nit has no song, and plays as it is.",
+				"tags": [
+					"Video Streaming"
+				],
+				"security": [
+					{
+						"cookieAuth": []
+					}
+				],
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/VideoVolumeGainDTO"
 							}
 						}
 					}

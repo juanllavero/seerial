@@ -1,4 +1,5 @@
 import {
+  getMusicVideoVolumeGain,
   getSignedVideoStreamUrlPassthrough,
   useGetMusicExtraPlaybackInfo,
   useGetVideo,
@@ -73,6 +74,17 @@ function buildMinimalVideo(filePath: string, title: string): Video {
     continueWatching: [],
     watchLists: [],
   };
+}
+
+async function getVolumeGain(file: {
+  filePath: string;
+  collectionId?: string;
+  albumId?: string;
+  playlistId?: string;
+}): Promise<number | null> {
+  if (!file.collectionId && !file.albumId && !file.playlistId) return null;
+  // Without it the video still plays, only at its own volume
+  return getMusicVideoVolumeGain(file).catch(() => null);
 }
 
 function VideoPlayerFilePage() {
@@ -164,18 +176,16 @@ function VideoPlayerFilePage() {
       dispatchPlayerViewState({ isPlayerLoading: true, isPlaybackBuffering: false });
 
       try {
-        const url = await getSignedVideoStreamUrlPassthrough({
-          filePath,
-          collectionId,
-          albumId,
-          playlistId,
-          expiresIn: '2m',
-        });
+        const file = { filePath, collectionId, albumId, playlistId };
+        const [url, gainDb] = await Promise.all([
+          getSignedVideoStreamUrlPassthrough({ ...file, expiresIn: '2m' }),
+          getVolumeGain(file),
+        ]);
         // The server answers with an empty URL when the file is unknown or not accessible
         if (!url) throw new Error('The server did not provide a stream URL for this file');
         await preparePlaybackHold();
         const [_, ready] = await Promise.all([
-          mpv.loadUrl(`${serverUrl}${url}`),
+          mpv.loadUrl(`${serverUrl}${url}`, gainDb),
           mpv.waitForReady(LOAD_TIMEOUT_MS),
         ]);
         if (!ready) {

@@ -402,6 +402,19 @@ export async function getSignedVideoStreamUrlPassthrough(
 }
 
 /**
+ * Gain (dB, never positive) a music or lyrics video plays with: the one of its song. null when it
+ * has no song, and plays as it is.
+ */
+export async function getMusicVideoVolumeGain(request: {
+    filePath: string
+    collectionId?: string
+    albumId?: string
+    playlistId?: string
+}): Promise<number | null> {
+    return authenticatedFetch<number | null>(API.videoStreaming.volumeGain, 'POST', request)
+}
+
+/**
  * Signed URL of a subtitle file next to a video (the `externalFile` of one of its subtitle
  * tracks), for players that load it on their own. Empty when the file is no longer there.
  */
