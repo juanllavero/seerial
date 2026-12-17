@@ -15,6 +15,7 @@ import CardContextMenu from '@/shared/components/ui/card-context-menu';
 import DolbyAtmosBadge from '@/shared/components/ui/dolby-atmos-badge';
 import FlexBox from '@/shared/components/ui/flex-box';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
+import { refreshMetadataItems } from '../refresh-metadata-action';
 import { getLiveVersionId, useLiveVersionsReorder } from '../use-live-versions-reorder';
 import SongCard from './song-card';
 
@@ -348,6 +349,9 @@ function SongsList({
               menuSong,
               keepOrder ? { playlistId: album.id } : { albumId: album.id },
             ).map(({ label, run }) => ({ label, action: run })),
+            ...(menuSong.id
+              ? refreshMetadataItems({ songId: menuSong.id }, isAdmin, queryClient)
+              : []),
             ...(canReorder
               ? [
                   {

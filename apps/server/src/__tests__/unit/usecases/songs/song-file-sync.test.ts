@@ -45,6 +45,7 @@ function storedSong(overrides: Partial<Song> = {}): Song {
     atmosFileSrc: null,
     fileModifiedAt: 1000,
     year: '1999',
+    fileTags: { title: 'Song', artists: [], composers: [], trackNumber: 0, discNumber: 1 },
     ...overrides,
   } as Song;
 }
@@ -80,6 +81,75 @@ function build(
 }
 
 const buildNew = () => ({ title: 'Song' });
+
+describe('tags of a song', () => {
+  const tags = { title: 'Song', artists: ['Old'], composers: [], trackNumber: 3, discNumber: 1 };
+  const remastered = audio({ title: 'Song (Remaster)', artists: ['New'], trackNumber: 3 });
+
+  async function sync(song: Partial<Song>, modifiedAt = 2000, info = remastered, force = false) {
+    const { service, songsRepo } = build({ [original]: info }, modifiedAt);
+    songsRepo.findByPath.mockResolvedValue(storedSong({ ...tags, fileTags: tags, ...song }));
+    await service.sync(original, undefined, buildNew, { force });
+    return songsRepo.update.mock.calls[0]?.[1] as Partial<Song> | undefined;
+  }
+
+  it('follow the file when it is replaced', async () => {
+    await expect(sync({})).resolves.toMatchObject({
+      title: 'Song (Remaster)',
+      artists: ['New'],
+      fileModifiedAt: 2000,
+    });
+  });
+
+  it('keep a title edited by the user', async () => {
+    const patch = await sync({ title: 'My title' });
+    expect(patch).toMatchObject({ artists: ['New'] });
+    expect(patch).not.toHaveProperty('title');
+  });
+
+  it('keep an international title while the file has the same original one', async () => {
+    const patch = await sync(
+      { title: 'Romanized', originalTitle: 'Song' },
+      2000,
+      audio({ title: 'Song', artists: ['New'], trackNumber: 3 }),
+    );
+    expect(patch).not.toHaveProperty('title');
+    expect(patch).not.toHaveProperty('originalTitle');
+  });
+
+  it('drop an international title when the file has another one', async () => {
+    await expect(sync({ title: 'Romanized', originalTitle: 'Song' })).resolves.toMatchObject({
+      title: 'Song (Remaster)',
+      originalTitle: null,
+    });
+  });
+
+  it('are read again on request, when the file was replaced before they were remembered', async () => {
+    const fileTags = {
+      title: 'Song (Remaster)',
+      artists: ['New'],
+      composers: [],
+      trackNumber: 3,
+      discNumber: 1,
+      baseline: true,
+    };
+    await expect(sync({ fileTags }, 1000, remastered, true)).resolves.toMatchObject({
+      title: 'Song (Remaster)',
+      artists: ['New'],
+    });
+  });
+
+  it('are left for the next scan when the file cannot be read yet', async () => {
+    const { service, songsRepo } = build({}, 2000);
+    songsRepo.findByPath.mockResolvedValue(storedSong());
+
+    await service.sync(original, undefined, buildNew);
+
+    for (const [, patch] of songsRepo.update.mock.calls) {
+      expect(patch).not.toHaveProperty('fileModifiedAt');
+    }
+  });
+});
 
 describe('getSongVariant', () => {
   it('detects vocals, inst and atmos files with any extension, case-insensitively', () => {

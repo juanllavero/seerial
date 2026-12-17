@@ -1,3 +1,4 @@
+import type { AudioQuality } from './domain-music';
 import type { CastData, LibraryType } from './media-core';
 import type { AudioTrack, Chapter, MediaInfo, SubtitleTrack, VideoTrack } from './media-info';
 
@@ -9,6 +10,25 @@ export interface Artist {
   imageSrc?: string;
   /** When its information was searched online: it is not searched again */
   metadataFetchedAt?: string | null;
+}
+
+/** Tags of the files of a song or an album, as they were last read */
+export interface SongFileTags {
+  title: string;
+  artists: string[];
+  composers: string[];
+  trackNumber: number;
+  discNumber: number;
+  /** Taken from a file that had not changed: what is stored may not come from these tags */
+  baseline?: boolean;
+}
+
+export interface AlbumFileTags {
+  title: string;
+  year: string;
+  genres: string[];
+  artists: string[];
+  baseline?: boolean;
 }
 
 export interface Album {
@@ -26,6 +46,8 @@ export interface Album {
   metadataFetchedAt?: string | null;
   /** When its names in Japanese, Korean or Chinese were looked up in latin letters (once) */
   internationalNamesAt?: string | null;
+  fileTags?: AlbumFileTags | null;
+  embeddedCoverHash?: string | null;
 
   songs: Song[];
   albumArtists: AlbumArtist[];
@@ -254,11 +276,13 @@ export interface Song {
   title: string;
   /** The title of the file, when the one shown was replaced by its international name */
   originalTitle?: string | null;
+  fileSize?: number | null;
+  fileTags?: SongFileTags | null;
   codec: string;
   /** True when the song is Dolby Atmos, either the original file or its `.atmos` companion file. */
   hasDolbyAtmos: boolean;
   /** Quality of the original file. Null until the file is analyzed. */
-  audioQuality?: import('./domain-music').AudioQuality | null;
+  audioQuality?: AudioQuality | null;
   trackNumber: number;
   discNumber: number;
   artists: string[];
@@ -339,6 +363,8 @@ export interface Video {
   fileSrc: string;
   hash: string;
   runtime: number;
+  fileSize?: number | null;
+  fileModifiedAt?: number | null;
   imgSrc: string;
   imgUrls: string[];
   continueWatching: ContinueWatching[];

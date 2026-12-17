@@ -9,6 +9,13 @@ jest.mock('@/api/v1/shared/infrastructure/adapters/di/container', () => ({
 jest.mock('@/api/v1/shared/infrastructure/services/TrackSelectionService', () => ({
   TrackSelectionService: { applyToLibrary: jest.fn() },
 }));
+// What happens to replaced files has its own tests
+jest.mock('@/api/v1/libraries/application/services/ReplacementReconciler', () => ({
+  ReplacementReconciler: jest.fn(() => ({ execute: jest.fn() })),
+}));
+jest.mock('@/api/v1/videos/application/services/VideoFileSyncService', () => ({
+  videoFileSyncService: { syncFiles: jest.fn() },
+}));
 jest.mock('node:fs/promises', () => ({
   ...jest.requireActual('node:fs/promises'),
   realpath: async (value: string) => value,

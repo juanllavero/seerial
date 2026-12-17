@@ -166,6 +166,16 @@ export class SongsController extends Controller {
   }
 
   /**
+   * Read the tags and the embedded picture of the file of the song again
+   */
+  @Post('{id}/metadata/refresh')
+  @Security('adminAuth')
+  public async refreshMetadata(@Path() id: string): Promise<ApiResponse<null>> {
+    await useCases.refreshMusicMetadata().song(id);
+    return ApiResponse.success(null, messages.success.update);
+  }
+
+  /**
    * Set the order in which the live versions of a song are listed
    */
   @Patch('{id}/live-versions/order')

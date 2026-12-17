@@ -1,3 +1,4 @@
+import type { AudioQuality } from './domain-music';
 export interface PlayBackInfo {
     title: string;
     subtitle?: string;
@@ -34,7 +35,7 @@ export interface AudioInfo {
     codec: string;
     duration: number;
     hasDolbyAtmos: boolean;
-    audioQuality: import('./domain-music').AudioQuality;
+    audioQuality: AudioQuality;
 }
 
 export interface MediaInfo {

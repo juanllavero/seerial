@@ -31,6 +31,14 @@ export class VideoModel extends BaseEntity {
   @Column({ type: 'integer', nullable: false, default: 0 })
   runtime!: number;
 
+  // Size (bytes) and modification time (ms) of the file the last time it was analyzed, to know
+  // when it has been replaced. Null for videos scanned before they were tracked
+  @Column({ type: 'integer', nullable: true })
+  fileSize?: number | null;
+
+  @Column({ type: 'integer', nullable: true })
+  fileModifiedAt?: number | null;
+
   @Column({ type: 'varchar', nullable: false, default: '' })
   imgSrc!: string;
 

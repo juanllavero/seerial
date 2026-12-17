@@ -1,3 +1,5 @@
+import { ReplacementReconciler } from '@/api/v1/libraries/application/services/ReplacementReconciler';
+import { videoFileSyncService } from '@/api/v1/videos/application/services/VideoFileSyncService';
 import { realpath } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -202,10 +204,27 @@ export class ScanLibraryUseCase {
     }
 
     if (!addNewLibrary && accessibleFolders.length > 0) {
+      // Before the cleanup, which deletes what is stored for a file that is no longer there
+      await this.updateReplacedFiles(library, accessibleFolders);
       await this.cleanupMissingContent(library, accessibleFolders);
     }
 
     return accessibleFolders;
+  }
+
+  private async updateReplacedFiles(library: Library, accessibleRoots: string[]): Promise<void> {
+    try {
+      await new ReplacementReconciler(this.filesManager, this.librariesRepo).execute(
+        library,
+        accessibleRoots,
+      );
+      // The songs are checked by their own scan
+      if (library.type !== 'Music') {
+        await videoFileSyncService.syncFiles(Object.keys(library.analyzedFiles ?? {}));
+      }
+    } catch (error) {
+      logger.error({ libraryId: library.id, error }, 'Failed to update the replaced files');
+    }
   }
 
   private async cleanupMissingContent(

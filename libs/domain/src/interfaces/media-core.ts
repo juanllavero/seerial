@@ -1,3 +1,4 @@
+import type { AudioQuality } from './domain-music';
 export interface CastData {
     name: string;
     character: string;
@@ -31,7 +32,7 @@ export interface LibraryItem {
     /** Albums and music collections: at least one song (or album) is Dolby Atmos. */
     hasDolbyAtmos?: boolean;
     /** Albums and music collections: quality of their best song. */
-    audioQuality?: import('./domain-music').AudioQuality;
+    audioQuality?: AudioQuality;
     analyzingFiles: boolean;
     type: ItemType;
     details: DetailsData | null;

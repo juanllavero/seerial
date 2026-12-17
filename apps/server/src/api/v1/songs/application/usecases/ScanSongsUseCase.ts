@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { AlbumFileSyncService } from '@/api/v1/albums/application/services/AlbumFileSyncService';
 import type { AlbumsRepositoryPort } from '@/api/v1/albums/application/ports/AlbumsRepositoryPort';
 import type { LocalizeAlbumNamesUseCase } from '@/api/v1/albums/application/usecases/LocalizeAlbumNamesUseCase';
 import type { Album } from '@/api/v1/albums/domain/Album';
@@ -31,6 +32,7 @@ export class ScanMusicUseCase {
   /** Albums seen by the scan, whose names may be in Japanese, Korean or Chinese */
   private readonly scannedAlbumIds = new Set<string>();
   private readonly songFileSync: SongFileSyncService;
+  private readonly albumFileSync: AlbumFileSyncService;
 
   constructor(
     private readonly fileSystemService: FileSystemServicePort,
@@ -43,6 +45,7 @@ export class ScanMusicUseCase {
     private readonly localizeNames?: LocalizeAlbumNamesUseCase,
   ) {
     this.songFileSync = new SongFileSyncService(fileSystemService, songsRepo);
+    this.albumFileSync = new AlbumFileSyncService(albumsRepo, artistsRepo);
   }
 
   /**
@@ -264,10 +267,14 @@ export class ScanMusicUseCase {
           await this.addAlbumToCollection(collection, existingAlbum.id);
         }
 
-        // Adds new songs and refreshes Atmos/stem files of the existing ones
+        // Asked before the songs are synced, which saves the new time of their files
+        const fileChanged = await this.hasChangedFiles(albumFolder.musicFiles);
+
+        // Adds new songs and refreshes the data of the ones whose file changed
         for (const musicFile of albumFolder.musicFiles) {
           await this.processSong(library, musicFile, existingAlbum, companions.get(musicFile));
         }
+        await this.syncAlbumFiles(existingAlbum.id, albumFolder, fileChanged);
         return;
       }
 
@@ -290,7 +297,32 @@ export class ScanMusicUseCase {
       for (const musicFile of albumFolder.musicFiles) {
         await this.processSong(library, musicFile, album, companions.get(musicFile));
       }
+      // A new album without any image takes the one of its songs
+      await this.syncAlbumFiles(album.id, albumFolder, !album.coverSrc);
     });
+  }
+
+  private async hasChangedFiles(musicFiles: string[]): Promise<boolean> {
+    for (const musicFile of musicFiles) {
+      const song = await this.songsRepo.findByPath(musicFile);
+      if (!song?.fileModifiedAt) continue;
+
+      const stats = await this.fileSystemService.getFileStats(musicFile);
+      if (stats && Math.floor(stats.mtimeMs) !== song.fileModifiedAt) return true;
+    }
+    return false;
+  }
+
+  private async syncAlbumFiles(
+    albumId: string,
+    albumFolder: AlbumFolder,
+    fileChanged: boolean,
+  ): Promise<void> {
+    try {
+      await this.albumFileSync.sync(albumId, albumFolder.musicFiles, { fileChanged });
+    } catch (error) {
+      musicLogger.warn({ error, albumId }, 'Failed to update the album from its files');
+    }
   }
 
   /** Albums created when the date tag of their files was not read. A year already set stays */

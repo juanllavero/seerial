@@ -134,6 +134,7 @@ import { FindSongByAnyFilePathUseCase } from '@/api/v1/songs/application/usecase
 import { FindSongByIdUseCase } from '@/api/v1/songs/application/usecases/FindSongByIdUseCase';
 import { FindSongByPathUseCase } from '@/api/v1/songs/application/usecases/FindSongByPathUseCase';
 import { FindSongsByAlbumIdUseCase } from '@/api/v1/songs/application/usecases/FindSongsByAlbumIdUseCase';
+import { RefreshMusicMetadataUseCase } from '@/api/v1/songs/application/usecases/RefreshMusicMetadataUseCase';
 import { ScanMusicUseCase } from '@/api/v1/songs/application/usecases/ScanSongsUseCase';
 import { UpdateSongUseCase } from '@/api/v1/songs/application/usecases/UpdateSongUseCase';
 import { SongsRepositoryImpl } from '@/api/v1/songs/infrastructure/persistence/repositories/SongsRepositoryImpl';
@@ -426,6 +427,15 @@ export const useCases = {
   createSong: () => new CreateSongUseCase(songsRepo),
   deleteSong: () => new DeleteSongUseCase(songsRepo),
   updateSong: () => new UpdateSongUseCase(songsRepo),
+  refreshMusicMetadata: () =>
+    new RefreshMusicMetadataUseCase(
+      fileSystemService,
+      songsRepo,
+      albumsRepo,
+      artistsRepo,
+      playlistRepo,
+      notificationService,
+    ),
   scanMusic: () =>
     new ScanMusicUseCase(
       fileSystemService,

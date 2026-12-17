@@ -1,4 +1,6 @@
 import type { MetadataProviderPort } from '@/api/v1/shared/application/ports/MetadataProviderPort';
+import { TrackSelectionService } from '@/api/v1/shared/infrastructure/services/TrackSelectionService';
+import { videoFileSyncService } from '@/api/v1/videos/application/services/VideoFileSyncService';
 import {
   notificationService,
   useCases,
@@ -40,10 +42,29 @@ export class RefreshMetadataUseCase {
     } catch (error) {
       refreshMetadataLogger.error(error, `Error refreshing show "${series.name}"`);
     } finally {
+      // After the videos were saved above, and also when TMDB fails: the files don't need it
+      await this.refreshFiles(series.id);
       await this.setSeriesAnalyzing(series, false);
       notificationService.mutateSeries(series);
       notificationService.mutateSeason();
       notificationService.mutateLibrary(library.id);
+    }
+  }
+
+  private async refreshFiles(seriesId: string): Promise<void> {
+    try {
+      const files: string[] = [];
+      for (const season of (await useCases.getSeasons().execute(seriesId)) ?? []) {
+        for (const episode of (await useCases.getEpisodesBySeasonId().execute(season.id)) ?? []) {
+          const video = await useCases.getVideoByEpisodeId().execute(episode.id);
+          if (video) files.push(video.fileSrc);
+        }
+      }
+      if ((await videoFileSyncService.syncFiles(files, { force: true })) > 0) {
+        await TrackSelectionService.applyToSeries(seriesId);
+      }
+    } catch (error) {
+      refreshMetadataLogger.error(error, `Error reading the files of series ${seriesId}`);
     }
   }
 

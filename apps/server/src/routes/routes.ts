@@ -300,6 +300,8 @@ const models: TsoaRoute.Models = {
             "fileSrc": {"dataType":"string","required":true},
             "hash": {"dataType":"string","required":true},
             "runtime": {"dataType":"double","required":true},
+            "fileSize": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"enum","enums":[null]}]},
+            "fileModifiedAt": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"enum","enums":[null]}]},
             "imgSrc": {"dataType":"string","required":true},
             "imgUrls": {"dataType":"array","array":{"dataType":"string"},"required":true},
             "continueWatching": {"dataType":"array","array":{"dataType":"refObject","ref":"ContinueWatching"},"required":true},
@@ -898,6 +900,24 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "SongFileTags": {
+        "dataType": "refObject",
+        "properties": {
+            "title": {"dataType":"string","required":true},
+            "artists": {"dataType":"array","array":{"dataType":"string"},"required":true},
+            "composers": {"dataType":"array","array":{"dataType":"string"},"required":true},
+            "trackNumber": {"dataType":"double","required":true},
+            "discNumber": {"dataType":"double","required":true},
+            "baseline": {"dataType":"boolean"},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "AudioQuality": {
+        "dataType": "refAlias",
+        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["lossy"]},{"dataType":"enum","enums":["lossless"]},{"dataType":"enum","enums":["hi-res"]}],"validators":{}},
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "Song": {
         "dataType": "refObject",
         "properties": {
@@ -905,8 +925,11 @@ const models: TsoaRoute.Models = {
             "albumId": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "title": {"dataType":"string","required":true},
             "originalTitle": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "fileSize": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"enum","enums":[null]}]},
+            "fileTags": {"dataType":"union","subSchemas":[{"ref":"SongFileTags"},{"dataType":"enum","enums":[null]}]},
             "codec": {"dataType":"string","required":true},
             "hasDolbyAtmos": {"dataType":"boolean","required":true},
+            "audioQuality": {"dataType":"union","subSchemas":[{"ref":"AudioQuality"},{"dataType":"enum","enums":[null]}]},
             "trackNumber": {"dataType":"double","required":true},
             "discNumber": {"dataType":"double","required":true},
             "artists": {"dataType":"array","array":{"dataType":"string"},"required":true},
@@ -1257,6 +1280,18 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "AlbumFileTags": {
+        "dataType": "refObject",
+        "properties": {
+            "title": {"dataType":"string","required":true},
+            "year": {"dataType":"string","required":true},
+            "genres": {"dataType":"array","array":{"dataType":"string"},"required":true},
+            "artists": {"dataType":"array","array":{"dataType":"string"},"required":true},
+            "baseline": {"dataType":"boolean"},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "Album": {
         "dataType": "refObject",
         "properties": {
@@ -1271,6 +1306,8 @@ const models: TsoaRoute.Models = {
             "coverSrc": {"dataType":"string","required":true},
             "metadataFetchedAt": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "internationalNamesAt": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "fileTags": {"dataType":"union","subSchemas":[{"ref":"AlbumFileTags"},{"dataType":"enum","enums":[null]}]},
+            "embeddedCoverHash": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "songs": {"dataType":"array","array":{"dataType":"refObject","ref":"Song"},"required":true},
             "albumArtists": {"dataType":"array","array":{"dataType":"refObject","ref":"AlbumArtist"},"required":true},
         },
@@ -1519,6 +1556,7 @@ const models: TsoaRoute.Models = {
             "watched": {"dataType":"boolean","required":true},
             "remainingItems": {"dataType":"double","required":true},
             "hasDolbyAtmos": {"dataType":"boolean"},
+            "audioQuality": {"ref":"AudioQuality"},
             "analyzingFiles": {"dataType":"boolean","required":true},
             "type": {"ref":"ItemType","required":true},
             "details": {"dataType":"union","subSchemas":[{"ref":"DetailsData"},{"dataType":"enum","enums":[null]}],"required":true},
@@ -4219,6 +4257,37 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
             }
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsSongsController_refreshMetadata: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+        };
+        app.post('/api/songs/:id/metadata/refresh',
+            authenticateMiddleware([{"adminAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(SongsController)),
+            ...(fetchMiddlewares<RequestHandler>(SongsController.prototype.refreshMetadata)),
+
+            async function SongsController_refreshMetadata(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsSongsController_refreshMetadata, request, response });
+
+                const controller = new SongsController();
+
+              await templateService.apiHandler({
+                methodName: 'refreshMetadata',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
         const argsSongsController_reorderLiveVersions: Record<string, TsoaRoute.ParameterSchema> = {
                 id: {"in":"path","name":"id","required":true,"dataType":"string"},
                 body: {"in":"body","name":"body","required":true,"ref":"ReorderLiveVersionsDTO"},
@@ -4984,6 +5053,37 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
 
               await templateService.apiHandler({
                 methodName: 'enrich',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsAlbumsController_refreshMetadata: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+        };
+        app.post('/api/albums/:id/metadata/refresh',
+            authenticateMiddleware([{"adminAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(AlbumsController)),
+            ...(fetchMiddlewares<RequestHandler>(AlbumsController.prototype.refreshMetadata)),
+
+            async function AlbumsController_refreshMetadata(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsAlbumsController_refreshMetadata, request, response });
+
+                const controller = new AlbumsController();
+
+              await templateService.apiHandler({
+                methodName: 'refreshMetadata',
                 controller,
                 response,
                 next,
@@ -6844,6 +6944,37 @@ export function RegisterRoutes(app: Router,opts?:{multer?:ReturnType<typeof mult
 
               await templateService.apiHandler({
                 methodName: 'create',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsPlayListController_refreshMetadata: Record<string, TsoaRoute.ParameterSchema> = {
+                id: {"in":"path","name":"id","required":true,"dataType":"string"},
+        };
+        app.post('/api/playlists/:id/metadata/refresh',
+            authenticateMiddleware([{"adminAuth":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(PlayListController)),
+            ...(fetchMiddlewares<RequestHandler>(PlayListController.prototype.refreshMetadata)),
+
+            async function PlayListController_refreshMetadata(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsPlayListController_refreshMetadata, request, response });
+
+                const controller = new PlayListController();
+
+              await templateService.apiHandler({
+                methodName: 'refreshMetadata',
                 controller,
                 response,
                 next,
