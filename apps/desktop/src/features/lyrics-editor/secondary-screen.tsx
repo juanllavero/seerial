@@ -165,12 +165,12 @@ export default function SecondaryScreen({
           <div
             ref={index === 0 ? selectedRef : undefined}
             className={`mb-[1.2dvh] rounded-[1.2dvh] px-[2dvh] py-[1.4dvh] text-[2.2dvh] font-medium ${
-              index === 0 ? 'bg-white text-black' : 'bg-white/5'
+              index === 0 ? 'bg-white/16 text-white ring-1 ring-white/30 ring-inset' : 'bg-white/5'
             }`}
           >
             {busy ? t('leRomanizing') : t('leAutoRomaji')}
             <div
-              className={`text-[1.6dvh] font-normal ${index === 0 ? 'text-black/60' : 'text-white/50'}`}
+              className={`text-[1.6dvh] font-normal ${index === 0 ? 'text-white/70' : 'text-white/50'}`}
             >
               {t('leAutoRomajiDetail')}
             </div>
@@ -184,16 +184,16 @@ export default function SecondaryScreen({
               key={line.id}
               ref={selected ? selectedRef : undefined}
               className={`mb-[0.5dvh] rounded-[1.2dvh] px-[2dvh] py-[1.1dvh] ${
-                selected ? 'bg-white text-black' : 'bg-white/5'
+                selected ? 'bg-white/16 text-white ring-1 ring-white/30 ring-inset' : 'bg-white/5'
               }`}
             >
               <div className="flex items-baseline gap-[2dvh]">
-                <span className="w-[7dvh] shrink-0 text-[1.6dvh] tabular-nums opacity-50">
+                <div className="w-[7dvh] shrink-0 text-[1.6dvh] tabular-nums opacity-50">
                   {line.start === null ? '–' : formatClock(line.start)}
-                </span>
-                <span className="min-w-0 flex-1 truncate text-[2.1dvh] opacity-80">
+                </div>
+                <div className="min-w-0 flex-1 truncate text-[2.1dvh] opacity-80">
                   {lineText(line)}
-                </span>
+                </div>
               </div>
               <div className="pl-[9dvh]">
                 {selected && editing ? (
@@ -215,17 +215,17 @@ export default function SecondaryScreen({
                         }
                       }
                     }}
-                    className="mt-[0.4dvh] w-full rounded-[0.8dvh] bg-black/10 px-[1dvh] py-[0.4dvh] text-[2.3dvh] outline-2 outline-(--app-color)"
+                    className="mt-[0.4dvh] w-full rounded-[0.8dvh] bg-black/40 px-[1dvh] py-[0.4dvh] text-[2.3dvh] outline-2 outline-(--app-color)"
                   />
                 ) : (
                   <div
                     className={`min-h-[3dvh] truncate text-[2.3dvh] ${
                       text
                         ? selected
-                          ? 'text-black'
+                          ? 'text-white'
                           : 'text-white'
                         : selected
-                          ? 'text-black/35'
+                          ? 'text-white/40'
                           : 'text-white/25'
                     }`}
                   >

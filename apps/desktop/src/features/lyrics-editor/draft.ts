@@ -37,6 +37,8 @@ export interface Draft {
   removed: LyricFileRef[];
   /** The original (and its pronunciation) changed */
   originalDirty: boolean;
+  /** How far the whole lyrics have been moved in this session, in seconds */
+  shift: number;
 }
 
 export function emptyDraft(): Draft {
@@ -49,6 +51,7 @@ export function emptyDraft(): Draft {
     files: [],
     removed: [],
     originalDirty: false,
+    shift: 0,
   };
 }
 

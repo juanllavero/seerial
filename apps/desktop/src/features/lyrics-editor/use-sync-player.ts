@@ -6,11 +6,14 @@ export const SPEEDS = [0.5, 0.6, 0.7, 0.8, 0.9, 1] as const;
 const LATENCY_KEY = 'lyrics-editor-latency-ms';
 const SPEED_KEY = 'lyrics-editor-speed';
 const POLL_MS = 60;
+/** What a tap is late by: the time to react, plus what the sound takes to come out */
+export const DEFAULT_LATENCY_MS = 250;
+export const MAX_LATENCY_MS = 1000;
 
 export function loadLatencyMs(): number {
   const raw = window.localStorage.getItem(LATENCY_KEY);
   const stored = raw === null ? Number.NaN : Number(raw);
-  return Number.isFinite(stored) && stored >= 0 && stored <= 600 ? stored : 120;
+  return Number.isFinite(stored) && stored >= 0 && stored <= 1000 ? stored : DEFAULT_LATENCY_MS;
 }
 
 export function saveLatencyMs(value: number): void {

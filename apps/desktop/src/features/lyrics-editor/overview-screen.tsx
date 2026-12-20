@@ -1,4 +1,4 @@
-import { translatableLines } from '@seerial/domain';
+import { round3, shiftDoc, translatableLines } from '@seerial/domain';
 import { type ReactNode, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -13,7 +13,7 @@ import { languageName } from './language-names';
 import type { ScreenProps } from './types';
 import { Chip, EditorShell, useScrollSelected } from './ui';
 import { clampIndex, useEditorKeys } from './use-editor-keys';
-import { loadLatencyMs, saveLatencyMs } from './use-sync-player';
+import { loadLatencyMs, MAX_LATENCY_MS, saveLatencyMs } from './use-sync-player';
 
 type Row =
   | { kind: 'header'; id: string; label: string; chips?: ReactNode; note?: string }
@@ -24,6 +24,8 @@ type Row =
       detail?: string;
       onEnter: () => void;
       onPlusMinus?: (direction: 1 | -1) => void;
+      /** Left and right: the same adjustment in bigger steps */
+      onSide?: (direction: 1 | -1) => void;
       onDelete?: () => void;
       deleteHint?: string;
     };
@@ -136,17 +138,47 @@ export default function OverviewScreen({
           },
         });
       }
+      if (level !== 'none') {
+        const shiftBy = (seconds: number) => {
+          update(
+            (d) => {
+              const moved = shiftDoc(d.doc, seconds);
+              if (moved.applied === 0) return d;
+              return {
+                ...d,
+                doc: moved.doc,
+                shift: round3(d.shift + moved.applied),
+                // Their times come from the lines of the original
+                translations: d.translations.map((x) => ({ ...x, dirty: true })),
+              };
+            },
+            { original: true },
+          );
+        };
+        const shown = `${draft.shift > 0 ? '+' : ''}${draft.shift.toFixed(1)}`;
+        out.push({
+          kind: 'action',
+          id: 'shift',
+          label: t('leShift', { value: shown }),
+          detail: t('leShiftDetail'),
+          onEnter: () => undefined,
+          onPlusMinus: (direction) => shiftBy(direction * 0.1),
+          onSide: (direction) => shiftBy(direction),
+        });
+      }
+      const changeLatency = (ms: number) => {
+        const next = Math.max(0, Math.min(MAX_LATENCY_MS, latency + ms));
+        setLatency(next);
+        saveLatencyMs(next);
+      };
       out.push({
         kind: 'action',
         id: 'latency',
         label: t('leLatency', { ms: latency }),
         detail: t('leLatencyDetail'),
         onEnter: () => undefined,
-        onPlusMinus: (direction) => {
-          const next = Math.max(0, Math.min(600, latency + direction * 10));
-          setLatency(next);
-          saveLatencyMs(next);
-        },
+        onPlusMinus: (direction) => changeLatency(direction * 10),
+        onSide: (direction) => changeLatency(direction * 50),
       });
 
       // ── Pronunciation
@@ -275,6 +307,10 @@ export default function OverviewScreen({
       current?.onPlusMinus?.(key === 'plus' ? 1 : -1);
       return true;
     }
+    if (key === 'left' || key === 'right') {
+      current?.onSide?.(key === 'right' ? 1 : -1);
+      return true;
+    }
     if (key === 'delete') {
       current?.onDelete?.();
       return true;
@@ -295,6 +331,7 @@ export default function OverviewScreen({
         { keys: '↑ ↓', label: t('leKeyMove') },
         { keys: 'Enter', label: t('leKeySelect') },
         ...(current?.onPlusMinus ? [{ keys: '+ −', label: t('leKeyAdjust') }] : []),
+        ...(current?.onSide ? [{ keys: '← →', label: t('leKeyAdjustBig') }] : []),
         ...(current?.onDelete ? [{ keys: 'Del', label: t('leKeyDelete') }] : []),
         { keys: 'Esc', label: t('leKeyExit') },
       ]}
@@ -315,13 +352,15 @@ export default function OverviewScreen({
               key={row.id}
               ref={row.id === current?.id ? selectedRef : undefined}
               className={`mb-[0.6dvh] rounded-[1.4dvh] px-[2.4dvh] py-[1.5dvh] transition-colors ${
-                row.id === current?.id ? 'bg-white text-black' : 'bg-white/5 text-white'
+                row.id === current?.id
+                  ? 'bg-white/16 text-white ring-1 ring-white/30 ring-inset'
+                  : 'bg-white/5 text-white'
               }`}
             >
               <div className="text-[2.3dvh] font-medium">{row.label}</div>
               {row.detail && (
                 <div
-                  className={`text-[1.7dvh] ${row.id === current?.id ? 'text-black/65' : 'text-white/50'}`}
+                  className={`text-[1.7dvh] ${row.id === current?.id ? 'text-white/70' : 'text-white/50'}`}
                 >
                   {row.detail}
                 </div>

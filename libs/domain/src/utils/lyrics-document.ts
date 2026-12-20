@@ -682,3 +682,55 @@ export function countSynced(doc: LyricsDoc): { total: number; synced: number; sy
       .length,
   };
 }
+
+// ─── Moving everything ──────────────────────────────────────────────────────────────────────────
+
+/** The earliest time of the lyrics, or null when nothing is timed */
+export function firstTime(doc: LyricsDoc): number | null {
+  const times = doc.lines.flatMap((l) => [
+    l.start,
+    ...l.syllables.map((s) => s.start),
+    ...l.background.map((s) => s.start),
+    ...(l.pronunciation?.syllables ?? []).map((s) => s.start),
+  ]);
+  const valid = times.filter((v): v is number => v !== null);
+  return valid.length ? Math.min(...valid) : null;
+}
+
+/**
+ * Moves every time of the lyrics (lines, syllables, voices in the background, timed pronunciation)
+ * by `delta` seconds, forward or back. It never goes before 0: a shift that would is shortened.
+ * Returns the doc and the shift that was really applied.
+ */
+export function shiftDoc(doc: LyricsDoc, delta: number): { doc: LyricsDoc; applied: number } {
+  const first = firstTime(doc);
+  if (first === null) return { doc, applied: 0 };
+  const applied = round3(Math.max(delta, -first));
+  if (applied === 0) return { doc, applied: 0 };
+
+  const move = (value: number | null) => (value === null ? null : round3(value + applied));
+  const moveAll = (list: DocSyllable[]) =>
+    list.map((s) => ({ ...s, start: move(s.start), end: move(s.end) }));
+
+  return {
+    applied,
+    doc: {
+      ...doc,
+      lines: doc.lines.map((line) => ({
+        ...line,
+        start: move(line.start),
+        end: move(line.end),
+        syllables: moveAll(line.syllables),
+        background: moveAll(line.background),
+        pronunciation: line.pronunciation
+          ? {
+              ...line.pronunciation,
+              ...(line.pronunciation.syllables
+                ? { syllables: moveAll(line.pronunciation.syllables) }
+                : {}),
+            }
+          : undefined,
+      })),
+    },
+  };
+}

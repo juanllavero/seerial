@@ -176,12 +176,12 @@ export default function TextScreen({
               key={l.id + i}
               ref={selected ? selectedRef : undefined}
               className={`mb-[0.5dvh] flex items-center gap-[2dvh] rounded-[1.2dvh] px-[2dvh] py-[1.2dvh] ${
-                selected ? 'bg-white text-black' : 'bg-white/5'
+                selected ? 'bg-white/16 text-white ring-1 ring-white/30 ring-inset' : 'bg-white/5'
               }`}
             >
-              <span className="w-[7dvh] shrink-0 text-[1.7dvh] tabular-nums opacity-55">
+              <div className="w-[7dvh] shrink-0 text-[1.7dvh] tabular-nums opacity-55">
                 {timeLabel(l)}
-              </span>
+              </div>
               {selected && editing ? (
                 <input
                   ref={inputRef}
@@ -196,12 +196,12 @@ export default function TextScreen({
                       if (!lineText(l).trim()) commit('');
                     }
                   }}
-                  className="min-w-0 flex-1 rounded-[0.8dvh] bg-black/10 px-[1dvh] py-[0.4dvh] text-[2.4dvh] outline-2 outline-(--app-color)"
+                  className="min-w-0 flex-1 rounded-[0.8dvh] bg-black/40 px-[1dvh] py-[0.4dvh] text-[2.4dvh] outline-2 outline-(--app-color)"
                 />
               ) : (
-                <span className="min-w-0 flex-1 truncate text-[2.4dvh]">
+                <div className="min-w-0 flex-1 truncate text-[2.4dvh]">
                   {split ? syllablesToEditable(l) : lineText(l)}
-                </span>
+                </div>
               )}
               {isSyllableLine(l) && !split && <Chip tone="good">{t('leSyllablesChip')}</Chip>}
               {l.agent === 'v2' && <Chip>2</Chip>}

@@ -1,3 +1,4 @@
+import { doesFocusableExist, setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { useDeleteLyricFile, useSaveLyricFile } from '@seerial/api';
 import type { Album, Song } from '@seerial/domain';
 import { useIsAdmin } from '@seerial/hooks';
@@ -107,8 +108,14 @@ export default function LyricsEditorPage() {
 
   const leave = useCallback(() => {
     void player.pause();
+    // Back on the page it came from, not in the player that opening the song brought up
+    useMusicStore.getState().setIsExpanded(false);
+    useMusicStore.getState().setShowLyrics(false);
     navigate(-1);
-  }, [navigate, player]);
+    window.setTimeout(() => {
+      if (songId && doesFocusableExist(songId)) setFocus(songId);
+    }, 250);
+  }, [navigate, player, songId]);
 
   const requestExit = useCallback(() => {
     if (isDirty(draft) && !exitArmed) {
@@ -147,7 +154,7 @@ export default function LyricsEditorPage() {
 
   // While loading, Esc leaves
   useEditorKeys((key) => {
-    if (key === 'back') navigate(-1);
+    if (key === 'back') leave();
     return true;
   }, !loaded);
 

@@ -14,7 +14,7 @@ export function KeyHints({ hints }: { hints: KeyHint[] }) {
           <kbd className="rounded-[0.8dvh] border border-white/20 bg-white/10 px-[1dvh] py-[0.3dvh] text-[1.5dvh] font-semibold">
             {hint.keys}
           </kbd>
-          <span className="text-[1.6dvh] text-white/65">{hint.label}</span>
+          <div className="text-[1.6dvh] text-white/65">{hint.label}</div>
         </div>
       ))}
     </div>
@@ -68,11 +68,11 @@ export function Chip({
     good: 'bg-emerald-400/20 text-emerald-200',
   };
   return (
-    <span
+    <div
       className={`rounded-full px-[1.2dvh] py-[0.3dvh] text-[1.5dvh] font-medium ${tones[tone]}`}
     >
       {children}
-    </span>
+    </div>
   );
 }
 

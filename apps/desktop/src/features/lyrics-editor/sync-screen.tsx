@@ -4,7 +4,6 @@ import {
   isSyllableLine,
   type LyricsDoc,
   lineText,
-  MAX_LINE_DURATION_S,
   round3,
   toSyllableLine,
 } from '@seerial/domain';
@@ -60,6 +59,7 @@ function applyMark(
   slot: Slot,
   time: number,
   level: 'line' | 'syllable',
+  keepPreviousEnd = false,
 ): LyricsDoc {
   const lines = doc.lines.slice();
   const old = lines[slot.line];
@@ -91,7 +91,8 @@ function applyMark(
     const syllables = old.syllables.map((s) => ({ ...s }));
     syllables[slot.syllable].start = round3(time);
     syllables[slot.syllable].end = round3(time + PROVISIONAL_END_S);
-    if (slot.syllable > 0) syllables[slot.syllable - 1].end = round3(time);
+    // A silence marked after the word before keeps the end it was given
+    if (slot.syllable > 0 && !keepPreviousEnd) syllables[slot.syllable - 1].end = round3(time);
     line = {
       ...line,
       syllables,
@@ -101,6 +102,24 @@ function applyMark(
   }
 
   lines[slot.line] = line;
+  return { ...doc, lines };
+}
+
+/** Ends the syllable before the one waiting for its tap: there is a silence after that word. */
+function applyGap(doc: LyricsDoc, slot: Slot, time: number | null): LyricsDoc {
+  const lines = doc.lines.slice();
+  const old = lines[slot.line];
+  if (!old || slot.syllable < 1) return doc;
+  const syllables = old.syllables.map((s) => ({ ...s }));
+  const previous = syllables[slot.syllable - 1];
+  if (previous.start === null) return doc;
+  // `null` takes the gap away: the word goes on until the next one starts
+  previous.end = round3(
+    time === null
+      ? previous.start + PROVISIONAL_END_S
+      : Math.max(time, previous.start + MIN_STEP_S),
+  );
+  lines[slot.line] = { ...old, syllables };
   return { ...doc, lines };
 }
 
@@ -160,6 +179,8 @@ export default function SyncScreen({
   const [startIndex, setStartIndex] = useState(0);
   const docRef = useRef(doc);
   docRef.current = doc;
+  // The slot whose previous word ended before it started (a silence was marked)
+  const gapAtRef = useRef<number | null>(null);
 
   // Syllable sync needs every line cut into pieces
   const prepared = useMemo(
@@ -208,7 +229,11 @@ export default function SyncScreen({
     const before = cursor > 0 ? slotTime(docRef.current, slots[cursor - 1]) : null;
     const raw = player.now() - (latencyRef.current / 1000) * player.speed;
     const time = Math.max(0, before === null ? raw : Math.max(raw, before + MIN_STEP_S));
-    update((d) => ({ ...d, doc: applyMark(d.doc, slot, time, level) }), { original: true });
+    const keepPreviousEnd = gapAtRef.current === cursor;
+    gapAtRef.current = null;
+    update((d) => ({ ...d, doc: applyMark(d.doc, slot, time, level, keepPreviousEnd) }), {
+      original: true,
+    });
     if (cursor + 1 >= slots.length) {
       setCursor(slots.length);
       setPhase('done');
@@ -220,6 +245,14 @@ export default function SyncScreen({
   }, [cursor, level, notify, player, slots, t, update]);
 
   const undo = useCallback(() => {
+    // A silence that was just marked goes first
+    if (gapAtRef.current === cursor && slots[cursor]) {
+      const slot = slots[cursor];
+      gapAtRef.current = null;
+      update((d) => ({ ...d, doc: applyGap(d.doc, slot, null) }), { original: true });
+      return;
+    }
+    gapAtRef.current = null;
     if (cursor === 0) return;
     const slot = slots[cursor - 1];
     const time = slotTime(docRef.current, slot);
@@ -231,6 +264,7 @@ export default function SyncScreen({
   }, [cursor, phase, player, slots, update]);
 
   const restartLine = useCallback(() => {
+    gapAtRef.current = null;
     const slot = slots[cursor] ?? slots.at(-1);
     if (!slot) return;
     const firstOfLine = slots.findIndex((s) => s.line === slot.line);
@@ -245,36 +279,26 @@ export default function SyncScreen({
     void player.play(Math.max(0, (reference ?? player.now() - LEAD_IN_S) - 1));
   }, [cursor, player, slots, update]);
 
-  const skip = useCallback(() => {
+  /** The word that was just sung ended here, and the next one has not started: a silence. */
+  const markGap = useCallback(() => {
     const slot = slots[cursor];
-    if (!slot) return;
-    const line = docRef.current.lines[slot.line];
-    if (level === 'syllable' && isSyllableLine(line)) {
-      if (!slot.end) {
-        notify(t('leSkipOnlyAtEnd'));
-        return;
-      }
-      const last = line.syllables.at(-1);
-      const start = last?.start ?? player.now();
-      const average =
-        line.syllables.filter((s) => s.start !== null).length > 1
-          ? (start - (line.syllables[0].start ?? start)) / (line.syllables.length - 1)
-          : 0.5;
-      const end = Math.min(
-        start + Math.max(0.3, Math.min(average, MAX_LINE_DURATION_S)),
-        player.now(),
-      );
-      update((d) => ({ ...d, doc: applyMark(d.doc, slot, Math.max(end, start + 0.1), level) }), {
-        original: true,
-      });
+    const line = slot ? docRef.current.lines[slot.line] : undefined;
+    const previous = line?.syllables[slot ? slot.syllable - 1 : -1];
+    if (
+      level !== 'syllable' ||
+      !slot ||
+      slot.end ||
+      !previous ||
+      previous.start === null ||
+      !/\s$/.test(previous.text)
+    ) {
+      notify(t('leNoGapHere'));
+      return;
     }
-    if (cursor + 1 >= slots.length) {
-      setCursor(slots.length);
-      setPhase('done');
-      void player.pause();
-    } else {
-      setCursor(cursor + 1);
-    }
+    const time = Math.max(0, player.now() - (latencyRef.current / 1000) * player.speed);
+    update((d) => ({ ...d, doc: applyGap(d.doc, slot, time) }), { original: true });
+    gapAtRef.current = cursor;
+    notify(t('leGapMarked'));
   }, [cursor, level, notify, player, slots, t, update]);
 
   const begin = useCallback(() => {
@@ -319,8 +343,7 @@ export default function SyncScreen({
         else void player.play();
         return true;
       case 'right':
-        if (player.isPlaying) void player.pause();
-        else void player.play();
+        markGap();
         return true;
       case 'left':
       case 'delete':
@@ -330,7 +353,8 @@ export default function SyncScreen({
         restartLine();
         return true;
       case 'down':
-        skip();
+        if (player.isPlaying) void player.pause();
+        else void player.play();
         return true;
       case 'back':
         void player.pause();
@@ -377,9 +401,9 @@ export default function SyncScreen({
                 !current.end &&
                 i === current.syllable;
               return (
-                <span
+                <div
                   key={`${i}-${s.text}`}
-                  className={`transition-colors ${
+                  className={`inline transition-colors ${
                     done
                       ? 'text-(--app-color)'
                       : waiting
@@ -391,13 +415,15 @@ export default function SyncScreen({
                   {/\s$/.test(s.text) ? (
                     ' '
                   ) : (
-                    <span className="opacity-30">{isCurrent ? '·' : ''}</span>
+                    <div className="inline opacity-30">{isCurrent ? '·' : ''}</div>
                   )}
-                </span>
+                </div>
               );
             })}
             {isCurrent && phase === 'running' && current?.end && current.line === lineIdx && (
-              <span className="ml-[1dvh] rounded-[0.6dvh] bg-white px-[1dvh] text-black">▮</span>
+              <div className="ml-[1dvh] inline rounded-[0.6dvh] bg-white px-[1dvh] text-black">
+                ▮
+              </div>
             )}
           </div>
         </div>
@@ -409,15 +435,15 @@ export default function SyncScreen({
         key={line.id}
         className={`text-center ${isCurrent ? 'text-[5.4dvh] font-semibold' : 'text-[3.2dvh] opacity-45'} ${isPast ? 'opacity-30' : ''}`}
       >
-        <span
+        <div
           className={
             isCurrent && phase === 'running'
-              ? 'rounded-[0.8dvh] bg-white px-[1.4dvh] text-black'
+              ? 'inline-block rounded-[0.8dvh] bg-white px-[1.4dvh] text-black'
               : ''
           }
         >
           {lineText(line)}
-        </span>
+        </div>
       </div>
     );
   };
@@ -456,8 +482,8 @@ export default function SyncScreen({
                 },
                 { keys: '← / Del', label: t('leKeyUndo') },
                 { keys: '↑', label: t('leKeyRestartLine') },
-                { keys: '↓', label: t('leKeySkip') },
-                { keys: '→', label: t('leKeyPause') },
+                ...(level === 'syllable' ? [{ keys: '→', label: t('leKeyGap') }] : []),
+                { keys: '↓', label: t('leKeyPause') },
                 { keys: '+ −', label: t('leKeySpeed') },
                 { keys: 'Esc', label: t('leKeyStop') },
               ]
@@ -465,18 +491,18 @@ export default function SyncScreen({
     >
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex shrink-0 items-center justify-center gap-[2dvh] text-[1.8dvh] text-white/60">
-          <span>{t('leSpeed', { speed: speedLabel })}</span>
-          <span>·</span>
-          <span>
+          <div>{t('leSpeed', { speed: speedLabel })}</div>
+          <div>·</div>
+          <div>
             {t('leLineOf', {
               current: Math.max(1, (phase === 'ready' ? startIndex : position) + 1),
               total,
             })}
-          </span>
-          <span>·</span>
-          <span>{formatClock(player.now())}</span>
+          </div>
+          <div>·</div>
+          <div>{formatClock(player.now())}</div>
           {phase === 'running' && !player.isPlaying && (
-            <span className="text-amber-300">{t('lePaused')}</span>
+            <div className="text-amber-300">{t('lePaused')}</div>
           )}
         </div>
         <div className="flex min-h-0 flex-1 flex-col justify-center gap-[2.6dvh] px-[6dvh]">

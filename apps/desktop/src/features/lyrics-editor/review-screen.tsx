@@ -192,7 +192,7 @@ export default function ReviewScreen({ draft, update, back, player }: ScreenProp
                   const cursorHere = selected && !previewing && i === piece;
                   return (
                     <div key={`${i}-${s.text}`} className="flex flex-col items-center">
-                      <span
+                      <div
                         className={`rounded-[0.6dvh] px-[0.4dvh] ${selected ? 'text-[4.6dvh] font-semibold' : ''} ${
                           cursorHere
                             ? 'bg-white text-black'
@@ -204,27 +204,27 @@ export default function ReviewScreen({ draft, update, back, player }: ScreenProp
                         } ${s.start === null ? 'opacity-40' : ''}`}
                       >
                         {s.text.trimEnd() || '·'}
-                      </span>
+                      </div>
                       {selected && (
-                        <span
+                        <div
                           className={`text-[1.3dvh] tabular-nums ${cursorHere ? 'text-white' : 'text-white/45'}`}
                         >
                           {fmt(s.start)}
-                        </span>
+                        </div>
                       )}
                     </div>
                   );
                 })}
                 {selected && (
                   <div className="flex flex-col items-center">
-                    <span
+                    <div
                       className={`rounded-[0.6dvh] px-[0.8dvh] text-[4.6dvh] ${!previewing && piece === l.syllables.length ? 'bg-white text-black' : 'text-white/40'}`}
                     >
                       ▮
-                    </span>
-                    <span className="text-[1.3dvh] tabular-nums text-white/45">
+                    </div>
+                    <div className="text-[1.3dvh] tabular-nums text-white/45">
                       {fmt(l.syllables.at(-1)?.end ?? null)}
-                    </span>
+                    </div>
                   </div>
                 )}
               </div>

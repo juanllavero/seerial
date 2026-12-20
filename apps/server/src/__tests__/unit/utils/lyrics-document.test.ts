@@ -10,6 +10,7 @@ import {
   serializeLrc,
   serializeTranslation,
   serializeTtml,
+  shiftDoc,
   splitTextIntoSyllables,
   syllablesToEditable,
   toSyllableLine,
@@ -94,5 +95,21 @@ describe('half-synced lyrics', () => {
 
     const lrc = buildLyricsFromLrc(serializeLrc(doc)).filter((l) => !l.isBlank);
     expect(lrc).toHaveLength(3);
+  });
+});
+
+describe('shifting lyrics', () => {
+  it('moves lines, syllables and pronunciation together, and never before 0', () => {
+    const doc = parseTtmlDoc(WORD_TTML);
+    const { doc: later, applied } = shiftDoc(doc, 2.5);
+    expect(applied).toBe(2.5);
+    expect(later.lines[0].start).toBe(3.5);
+    expect(later.lines[0].syllables[0].start).toBe(3.5);
+    expect(later.lines[0].pronunciation?.syllables?.[0].start).toBe(3.5);
+    expect(buildLyricsFromTtml(serializeTtml(later))[0].startTime).toBe(3.5);
+
+    const { doc: earlier, applied: back } = shiftDoc(doc, -10);
+    expect(back).toBe(-1);
+    expect(earlier.lines[0].start).toBe(0);
   });
 });
