@@ -1,4 +1,5 @@
 import type { Song } from '@seerial/domain';
+import { useIsAdmin } from '@seerial/hooks';
 import { useMusicStore } from '@seerial/stores';
 import { AnimatePresence, domAnimation, LazyMotion, m } from 'framer-motion';
 import { Languages, List, MicVocal, SkipBack, SkipForward } from 'lucide-react';
@@ -12,6 +13,8 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { lyricsEditorPath } from '@/features/lyrics-editor';
 import LyricsOptionsMenu from '@/features/music-player/lyrics-options-menu';
 import TimelineSlider from '@/features/video-player/components/controls/timeline-slider';
 import Loading from '@/shared/components/loading';
@@ -145,12 +148,20 @@ function MusicPlayerControlsContent({
     showLyrics,
     isLyricsOptionsOpen,
     isLyricsOptionsButtonDisabled,
-    hasLyrics,
     hasPronunciation,
     showPronunciation,
     hasTranslation,
     showTranslation,
   } = lyricsUi;
+
+  const navigate = useNavigate();
+  const isAdmin = useIsAdmin();
+  const openLyricsEditor = useCallback(() => {
+    const { currentSong: song, album } = useMusicStore.getState();
+    if (!song?.id) return;
+    setIsLyricsOptionsOpen(false);
+    navigate(lyricsEditorPath(song.id), { state: { song, album } });
+  }, [navigate, setIsLyricsOptionsOpen]);
 
   // The options menu is centred on its button, moved left when it would not fit on screen
   const [lyricsMenuShift, setLyricsMenuShift] = useState(0);
@@ -178,7 +189,6 @@ function MusicPlayerControlsContent({
               <Loading />
             </div>
           )}
-
         </div>
 
         <FlexBox direction="column" gap={2} align="center" width="100%">
@@ -255,7 +265,7 @@ function MusicPlayerControlsContent({
                   />
                 </NavigationButton>
               )}
-              {!isLyricsOptionsButtonDisabled && !!hasLyrics && (
+              {!isLyricsOptionsButtonDisabled && (
                 <div className="relative">
                   <NavigationButton
                     customKey={NavigationFocusKeys.player.lyricsOptionsButton}
@@ -300,6 +310,11 @@ function MusicPlayerControlsContent({
                           onToggleTranslation={() => {
                             setShowTranslation(!showTranslation);
                           }}
+                          editOption={
+                            isAdmin
+                              ? { label: t('leEditLyrics'), onSelect: openLyricsEditor }
+                              : undefined
+                          }
                           onClose={() => closeLyricsOptions()}
                         />
                       </m.div>

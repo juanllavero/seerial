@@ -11,6 +11,8 @@
 
 The desktop client is a **data visualization and media playback** application. It does not manage the content — that is done through the web client. The UI is designed for a 10-foot viewing experience and is inspired in TV apps. Navigation is handled by keyboard and gamepad via **Norigin Spatial Navigation**.
 
+**One exception: the lyrics editor.** Administrators can edit the lyric files of a song (`features/lyrics-editor`, route `/lyrics-editor/:songId`, opened from the song menu and from the lyrics options of the player). It reads and writes `.ttml`/`.lrc` files through `GET/PUT/DELETE /songs/{id}/lyrics/files` (the server keeps the previous file as `.bak`), and the parsing/writing of the files lives in `@seerial/domain` (`utils/lyrics-document.ts`). It is driven only by arrows, Enter, Esc/Del and +/-; the song plays in MPV at reduced speed (`set_speed`) while syncing.
+
 The video player is **MPV**, embedded in the Tauri window via a native plugin. The React webview only renders the UI shell; it does not render the video itself.
 
 ---

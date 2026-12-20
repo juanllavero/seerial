@@ -347,6 +347,27 @@ export interface LyricWord {
   endTime: number;
 }
 
+export type LyricFileFormat = 'ttml' | 'lrc';
+export type LyricFileRole = 'original' | 'translation' | 'pronunciation';
+
+/** Which lyric file of a song: the server derives the file name from it. */
+export interface LyricFileRef {
+  format: LyricFileFormat;
+  role: LyricFileRole;
+  /** Only for translations */
+  language?: string;
+}
+
+export interface LyricFile extends LyricFileRef {
+  fileName: string;
+  size: number;
+  modifiedAt: number;
+}
+
+export interface SaveLyricFileDTO extends LyricFileRef {
+  content: string;
+}
+
 export interface LRCFile {
   language: string;
   content: string;

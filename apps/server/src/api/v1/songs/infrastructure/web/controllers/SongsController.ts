@@ -1,4 +1,4 @@
-import type { LyricsLine } from '@seerial/domain';
+import type { LyricFile, LyricFileFormat, LyricFileRole, LyricsLine } from '@seerial/domain';
 import {
   Body,
   Controller,
@@ -7,6 +7,7 @@ import {
   Patch,
   Path,
   Post,
+  Put,
   Query,
   Request,
   Route,
@@ -32,6 +33,12 @@ import {
 import { AccessControlService } from '@/api/v1/shared/infrastructure/services/AccessControlService';
 import { findThemeMedia } from '@/api/v1/shared/infrastructure/services/artwork/themeMedia';
 import { mergeLiveVersionOrder } from '@/api/v1/shared/infrastructure/services/liveVersionOrder';
+import {
+  deleteLyricFile,
+  listLyricFiles,
+  readLyricFile,
+  writeLyricFile,
+} from '@/api/v1/shared/infrastructure/services/lyricsFiles';
 import { findLyricsForSong } from '@/api/v1/shared/infrastructure/services/MediaDetailsService';
 import { NotFoundException } from '@/api/v1/shared/infrastructure/web/exceptions/HTTPExceptions';
 import { ApiResponse } from '@/api/v1/shared/infrastructure/web/http/APIResponse';
@@ -39,6 +46,7 @@ import { messages } from '@/config/messages';
 import { verifyAudioStreamToken } from '@/middleware/audio.middleware';
 import type {
   ReorderLiveVersionsDTO,
+  SaveLyricFileBodyDTO,
   SongUrlDTO,
   UpdateSongDTO,
 } from '../../../application/dtos/SongDTOs';
@@ -211,6 +219,58 @@ export class SongsController extends Controller {
     await AccessControlService.assertAccess(AccessControlService.requireUser(req), 'song', id);
     const result = await findLyricsForSong(id);
     return ApiResponse.success(result, messages.success.fetch);
+  }
+
+  /**
+   * List the lyric files of a song (original, pronunciation and translations)
+   */
+  @Get('{id}/lyrics/files')
+  @Security('adminAuth')
+  public async getLyricFiles(@Path() id: string): Promise<ApiResponse<LyricFile[]>> {
+    return ApiResponse.success(await listLyricFiles(id), messages.success.fetch);
+  }
+
+  /**
+   * Read the text of a lyric file of a song
+   */
+  @Get('{id}/lyrics/files/content')
+  @Security('adminAuth')
+  public async getLyricFileContent(
+    @Path() id: string,
+    @Query() format: LyricFileFormat,
+    @Query() role: LyricFileRole,
+    @Query() language?: string,
+  ): Promise<ApiResponse<string>> {
+    const content = await readLyricFile(id, { format, role, language });
+    return ApiResponse.success(content, messages.success.fetch);
+  }
+
+  /**
+   * Create or replace a lyric file of a song (the previous one is kept as `.bak`)
+   */
+  @Put('{id}/lyrics/files')
+  @Security('adminAuth')
+  public async saveLyricFile(
+    @Path() id: string,
+    @Body() body: SaveLyricFileBodyDTO,
+  ): Promise<ApiResponse<LyricFile>> {
+    const { content, ...ref } = body;
+    return ApiResponse.success(await writeLyricFile(id, ref, content), messages.success.update);
+  }
+
+  /**
+   * Delete a lyric file of a song (a copy is kept as `.bak`)
+   */
+  @Delete('{id}/lyrics/files')
+  @Security('adminAuth')
+  public async deleteLyricFileOfSong(
+    @Path() id: string,
+    @Query() format: LyricFileFormat,
+    @Query() role: LyricFileRole,
+    @Query() language?: string,
+  ): Promise<ApiResponse<null>> {
+    await deleteLyricFile(id, { format, role, language });
+    return ApiResponse.success(null, messages.success.delete);
   }
 
   /**

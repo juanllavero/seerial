@@ -46,7 +46,7 @@ function stripTrackPrefix(value: string) {
   return value.replace(/^\d+[\s._-]+/, '').trim();
 }
 
-function buildLyricLookupCandidates(songBaseName: string, songTitle: string, trackNumber: number) {
+export function buildLyricLookupCandidates(songBaseName: string, songTitle: string, trackNumber: number) {
   const candidates = new Set<string>();
 
   const addCandidate = (value: string) => {
@@ -76,7 +76,7 @@ function buildLyricLookupCandidates(songBaseName: string, songTitle: string, tra
   return Array.from(candidates);
 }
 
-function resolveLyricCandidateMatch(fileName: string, lyricCandidates: string[]) {
+export function resolveLyricCandidateMatch(fileName: string, lyricCandidates: string[]) {
   const lyricBaseName = normalizeForComparison(path.basename(fileName, path.extname(fileName)));
   const lowerLyricBaseName = lyricBaseName.toLowerCase();
 

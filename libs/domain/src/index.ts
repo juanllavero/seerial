@@ -17,6 +17,7 @@ export * from "./utils/utils";
 export * from "./utils/media-badges";
 export * from "./utils/lyrics";
 export * from "./utils/lyrics-motion";
+export * from "./utils/lyrics-document";
 export * from "./utils/media-segments";
 export * from "./utils/track-selection";
 export * from "./utils/season-names";

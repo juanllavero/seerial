@@ -29,3 +29,11 @@ export interface ReorderLiveVersionsDTO {
   /** The live versions of the song, in their new order */
   versions: { src: string; start?: number }[];
 }
+
+export interface SaveLyricFileBodyDTO {
+  format: 'ttml' | 'lrc';
+  role: 'original' | 'translation' | 'pronunciation';
+  /** Only for translations (`es`, `en`, `pt-BR`...) */
+  language?: string;
+  content: string;
+}

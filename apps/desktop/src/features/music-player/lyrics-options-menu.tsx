@@ -14,6 +14,8 @@ interface LyricsOptionsMenuProps {
   triggerFocusKey: string;
   pronunciationOption: LyricsOption;
   translationOption: LyricsOption;
+  /** Opens the editor of the lyrics (administrators) */
+  editOption?: { label: string; onSelect: () => void };
   onTogglePronunciation: () => void;
   onToggleTranslation: () => void;
   onClose: () => void;
@@ -24,13 +26,16 @@ function LyricsOptionsMenu({
   triggerFocusKey,
   pronunciationOption,
   translationOption,
+  editOption,
   onTogglePronunciation,
   onToggleTranslation,
   onClose,
 }: LyricsOptionsMenuProps) {
   const pronunciationFocusKey = `${triggerFocusKey}-pronunciation`;
   const translationFocusKey = `${triggerFocusKey}-translation`;
+  const editFocusKey = `${triggerFocusKey}-edit`;
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the edit row is always there for administrators
   useEffect(() => {
     if (!open) {
       return;
@@ -56,6 +61,8 @@ function LyricsOptionsMenu({
   }, [
     pronunciationOption.available,
     translationOption.available,
+    editOption,
+    editFocusKey,
     open,
     pronunciationFocusKey,
     translationFocusKey,
@@ -98,6 +105,16 @@ function LyricsOptionsMenu({
           onClick={() => {
             onToggleTranslation();
           }}
+          onArrowPress={handleArrowPress}
+        />
+      )}
+
+      {!!editOption && (
+        <MenuRow
+          focusKey={editFocusKey}
+          label={editOption.label}
+          isSelected={false}
+          onClick={editOption.onSelect}
           onArrowPress={handleArrowPress}
         />
       )}
