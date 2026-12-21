@@ -45,7 +45,24 @@ export function isTypingTarget(target: EventTarget | null): boolean {
 export function useEditorKeyboardOwner(): void {
   useEffect(() => {
     pause();
-    return () => resume();
+
+    // Whatever the screen of the editor did not use must not reach the rest of the app: a "back"
+    // that nobody here handles would close the player under the editor. (The screens handle the
+    // keys earlier, in the capture phase; this only sees the leftovers.)
+    const swallow = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (isTypingTarget(event.target)) return;
+      if (toEditorKey(event)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    document.addEventListener('keydown', swallow);
+
+    return () => {
+      document.removeEventListener('keydown', swallow);
+      resume();
+    };
   }, []);
 }
 

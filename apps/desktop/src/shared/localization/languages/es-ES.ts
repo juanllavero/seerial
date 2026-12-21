@@ -318,6 +318,9 @@ export const es = {
     leKeyTapSyllable: 'Marcar la sílaba',
     leKeyRestartLine: 'Repetir línea',
     leKeyPause: 'Pausa',
+    leChorus: 'Coro',
+    leChorusTip:
+      "Para añadir un coro o voz de fondo, escribe su texto entre paréntesis al final de la línea. Ejemplo: Like pockets jinglin' (Midlife crisis)",
     leKeySaveListen: 'Guardar y escuchar el resultado',
     leKeyVoice: 'Voz 1 / Voz 2',
     leVoice2: 'Voz 2',
@@ -358,7 +361,8 @@ export const es = {
     leCreateHelp: 'Pega o escribe la letra. Cada renglón será una línea. Pulsa Esc cuando termines',
     leCreatePlaceholder: 'Primera línea\nSegunda línea\n…',
     lePronunciationTitle: 'Pronunciación',
-    lePronunciationHelp: 'Escribe cómo se lee cada línea. Con Enter pasas a la siguiente',
+    lePronunciationHelp:
+      'Enter abre la línea seleccionada; al aceptar pasas a la siguiente. Esc o Supr salen de la pantalla',
     leTranslationTitle: 'Traducción: {{language}}',
     leTranslationHelp: 'Escribe la traducción de cada línea. Las líneas vacías se guardan como ♪',
     leEmptyLine: '(vacío)',

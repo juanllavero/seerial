@@ -316,6 +316,9 @@ export const en = {
     leKeyTapSyllable: 'Mark the syllable',
     leKeyRestartLine: 'Repeat line',
     leKeyPause: 'Pause',
+    leChorus: 'Backing',
+    leChorusTip:
+      "To add a chorus or background voice, type its text in parentheses at the end of the line. Example: Like pockets jinglin' (Midlife crisis)",
     leKeySaveListen: 'Save and listen to the result',
     leKeyVoice: 'Voice 1 / Voice 2',
     leVoice2: 'Voice 2',
@@ -356,7 +359,8 @@ export const en = {
     leCreateHelp: 'Paste or type the lyrics. Each row is a line. Press Esc when you are done',
     leCreatePlaceholder: 'First line\nSecond line\n…',
     lePronunciationTitle: 'Pronunciation',
-    lePronunciationHelp: 'Type how each line is read. Enter moves on to the next one',
+    lePronunciationHelp:
+      'Enter opens the selected line; accepting moves to the next one. Esc or Del leave the screen',
     leTranslationTitle: 'Translation: {{language}}',
     leTranslationHelp: 'Type the translation of each line. Empty lines are saved as ♪',
     leEmptyLine: '(empty)',

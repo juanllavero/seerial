@@ -77,9 +77,11 @@ export default function SecondaryScreen({
 
   const rowIndex = index - offset;
 
+  // The input of the next line is a new one: it has to take the focus again
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the line being edited changes
   useEffect(() => {
     if (editing) inputRef.current?.focus();
-  }, [editing]);
+  }, [editing, index]);
 
   const startEditing = (i: number) => {
     setValue(textOf(i));
@@ -126,15 +128,11 @@ export default function SecondaryScreen({
     return false;
   }, !editing && !busy);
 
-  const finishEdit = (moveNext: boolean) => {
+  /** Accepts the text. The selection moves to the next line, but it is not opened: Enter again. */
+  const finishEdit = () => {
     setText(rowIndex, value);
-    if (moveNext && rowIndex < lines.length - 1) {
-      setIndex(index + 1);
-      setValue(textOf(rowIndex + 1));
-      // The next line opens by itself, so a whole song can be typed without leaving the keyboard
-      return;
-    }
     setEditing(false);
+    if (rowIndex < lines.length - 1) setIndex(index + 1);
   };
 
   const title =
@@ -149,7 +147,7 @@ export default function SecondaryScreen({
       hints={
         editing
           ? [
-              { keys: 'Enter', label: t('leKeyAcceptNext') },
+              { keys: 'Enter', label: t('leKeyAccept') },
               { keys: 'Esc', label: t('leKeyCancel') },
             ]
           : [
@@ -203,17 +201,8 @@ export default function SecondaryScreen({
                     onChange={(event) => setValue(event.target.value)}
                     onKeyDown={(event) => {
                       event.stopPropagation();
-                      if (event.key === 'Enter') finishEdit(true);
+                      if (event.key === 'Enter') finishEdit();
                       else if (event.key === 'Escape') setEditing(false);
-                      else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-                        event.preventDefault();
-                        const next = rowIndex + (event.key === 'ArrowDown' ? 1 : -1);
-                        if (next >= 0 && next < lines.length) {
-                          setText(rowIndex, value);
-                          setIndex(next + offset);
-                          setValue(textOf(next));
-                        }
-                      }
                     }}
                     className="mt-[0.4dvh] w-full rounded-[0.8dvh] bg-black/40 px-[1dvh] py-[0.4dvh] text-[2.3dvh] outline-2 outline-(--app-color)"
                   />

@@ -1,6 +1,7 @@
 import {
   applyLineEdit,
   applyPronPiecesEditable,
+  backgroundText,
   countPronPieces,
   type DocLine,
   formatClock,
@@ -187,6 +188,9 @@ export default function TextScreen({
       }
     >
       <div className="min-h-0 flex-1 overflow-y-auto px-[6dvh] pb-[2dvh]">
+        <div className="mb-[1.4dvh] rounded-[1.2dvh] bg-(--app-color)/15 px-[2dvh] py-[1dvh] text-[1.7dvh] text-white/80">
+          {t('leChorusTip')}
+        </div>
         {lines.map((l, i) => {
           const selected = i === index;
           const showPieces = split && !!l.pronunciation?.text;
@@ -216,7 +220,7 @@ export default function TextScreen({
                   />
                 ) : (
                   <div className="min-w-0 flex-1 truncate text-[2.4dvh]">
-                    {lineEditText(l, split)}
+                    {lineEditText({ ...l, background: [] }, split)}
                   </div>
                 )}
                 {isSyllableLine(l) && !split && <Chip tone="good">{t('leSyllablesChip')}</Chip>}
@@ -245,6 +249,15 @@ export default function TextScreen({
                       {split && hasPieces(l) ? pronPiecesToEditable(l) : l.pronunciation?.text}
                     </div>
                   )}
+                </div>
+              )}
+              {l.background.length > 0 && (
+                <div className="flex items-center gap-[2dvh] pt-[0.4dvh]">
+                  <div className="w-[7dvh] shrink-0" />
+                  <Chip tone="accent">{t('leChorus')}</Chip>
+                  <div className="min-w-0 flex-1 truncate text-[1.9dvh] text-white/70">
+                    ({backgroundText(l)})
+                  </div>
                 </div>
               )}
             </div>
