@@ -23,6 +23,8 @@ export const API = {
             `/video-streaming/sessions/${id}/subtitles/${streamIndex}`,
         passthroughUrl: '/video-streaming/passthrough-url',
         subtitleUrl: '/video-streaming/subtitle-url',
+        subtitleFiles: '/video-streaming/subtitle-files',
+        subtitleFileContent: '/video-streaming/subtitle-files/content',
         volumeGain: '/video-streaming/volume-gain',
         passthrough: '/video-streaming/passthrough',
     },

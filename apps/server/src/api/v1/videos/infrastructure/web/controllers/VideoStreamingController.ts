@@ -1,4 +1,4 @@
-import type { ExtrasOwner } from '@seerial/domain';
+import type { ExtrasOwner, SubtitleFile } from '@seerial/domain';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { pipeline, Readable } from 'node:stream';
@@ -9,6 +9,8 @@ import {
   Get,
   Path,
   Post,
+  Put,
+  Query,
   Request,
   Route,
   Security,
@@ -40,6 +42,12 @@ import {
   getSystemAllowedPaths,
   sanitizeFilePathWithExtension,
 } from '@/api/v1/shared/infrastructure/services/SanitizationService';
+import {
+  deleteSrtFile,
+  listSrtFiles,
+  readSrtFile,
+  writeSrtFile,
+} from '@/api/v1/shared/infrastructure/services/subtitleFiles';
 import { NotFoundException } from '@/api/v1/shared/infrastructure/web/exceptions/HTTPExceptions';
 import { ApiResponse } from '@/api/v1/shared/infrastructure/web/http/APIResponse';
 import { serveFileWithRanges } from '@/api/v1/shared/infrastructure/web/http/RangeFileResponder';
@@ -50,6 +58,7 @@ import { isLocalNetworkAddress } from '@/utils/remoteAccess';
 import type {
   PlaybackSessionDTO,
   PlaybackSessionResponseDTO,
+  SaveSubtitleFileDTO,
   SessionQualityDTO,
   SessionSubtitleResponseDTO,
   SubtitleUrlDTO,
@@ -127,6 +136,26 @@ export class VideoStreamingController extends Controller {
     const wanted = normalize(filePath);
     const extras = await findExtrasOf(owner);
     return extras.find((extra) => normalize(extra.src) === wanted)?.src ?? null;
+  }
+
+  /** The video of an extra or of the library whose subtitle files are being edited. */
+  private async resolveSubtitleVideo(
+    target: ExtrasOwner & { videoId?: string; filePath?: string },
+    req: ExpressRequest,
+  ): Promise<string> {
+    let videoSrc: string | null | undefined;
+    if (hasOwner(target) && target.filePath) {
+      videoSrc = await this.findExtraPath(target.filePath, target, req);
+    } else if (target.videoId) {
+      await AccessControlService.assertAccess(
+        AccessControlService.requireUser(req),
+        'video',
+        target.videoId,
+      );
+      videoSrc = (await useCases.getVideoById().execute(target.videoId))?.fileSrc;
+    }
+    if (!videoSrc) throw new NotFoundException(messages.errors.notFound.file);
+    return videoSrc;
   }
 
   private async resolveVideoPath(
@@ -418,6 +447,85 @@ export class VideoStreamingController extends Controller {
     const url = `/video-streaming/passthrough?${params.toString()}`;
 
     return ApiResponse.success(url, messages.success.fetch);
+  }
+
+  /**
+   * List the SRT files next to a video (`<video>.srt`, `<video>.es.srt`...)
+   */
+  @Get('subtitle-files')
+  @Security('adminAuth')
+  public async getSubtitleFiles(
+    @Request() req: ExpressRequest,
+    @Query() videoId?: string,
+    @Query() filePath?: string,
+    @Query() collectionId?: string,
+    @Query() albumId?: string,
+    @Query() playlistId?: string,
+  ): Promise<ApiResponse<SubtitleFile[]>> {
+    const video = await this.resolveSubtitleVideo(
+      { videoId, filePath, collectionId, albumId, playlistId },
+      req,
+    );
+    return ApiResponse.success(await listSrtFiles(video), messages.success.fetch);
+  }
+
+  /**
+   * Read the text of an SRT next to a video
+   */
+  @Get('subtitle-files/content')
+  @Security('adminAuth')
+  public async getSubtitleFileContent(
+    @Request() req: ExpressRequest,
+    @Query() suffix: string,
+    @Query() videoId?: string,
+    @Query() filePath?: string,
+    @Query() collectionId?: string,
+    @Query() albumId?: string,
+    @Query() playlistId?: string,
+  ): Promise<ApiResponse<string>> {
+    const video = await this.resolveSubtitleVideo(
+      { videoId, filePath, collectionId, albumId, playlistId },
+      req,
+    );
+    return ApiResponse.success(await readSrtFile(video, suffix), messages.success.fetch);
+  }
+
+  /**
+   * Create or replace an SRT next to a video (the previous one is kept as `.bak`)
+   */
+  @Put('subtitle-files')
+  @Security('adminAuth')
+  public async saveSubtitleFile(
+    @Body() body: SaveSubtitleFileDTO,
+    @Request() req: ExpressRequest,
+  ): Promise<ApiResponse<SubtitleFile>> {
+    const video = await this.resolveSubtitleVideo(body, req);
+    return ApiResponse.success(
+      await writeSrtFile(video, body.suffix, body.content),
+      messages.success.update,
+    );
+  }
+
+  /**
+   * Delete an SRT next to a video (a copy is kept as `.bak`)
+   */
+  @Delete('subtitle-files')
+  @Security('adminAuth')
+  public async deleteSubtitleFile(
+    @Request() req: ExpressRequest,
+    @Query() suffix: string,
+    @Query() videoId?: string,
+    @Query() filePath?: string,
+    @Query() collectionId?: string,
+    @Query() albumId?: string,
+    @Query() playlistId?: string,
+  ): Promise<ApiResponse<null>> {
+    const video = await this.resolveSubtitleVideo(
+      { videoId, filePath, collectionId, albumId, playlistId },
+      req,
+    );
+    await deleteSrtFile(video, suffix);
+    return ApiResponse.success(null, messages.success.delete);
   }
 
   /**

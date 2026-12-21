@@ -13,6 +13,8 @@ The desktop client is a **data visualization and media playback** application. I
 
 **One exception: the lyrics editor.** Administrators can edit the lyric files of a song (`features/lyrics-editor`, route `/lyrics-editor/:songId`, opened from the song menu and from the lyrics options of the player). It reads and writes `.ttml`/`.lrc` files through `GET/PUT/DELETE /songs/{id}/lyrics/files` (the server keeps the previous file as `.bak`), and the parsing/writing of the files lives in `@seerial/domain` (`utils/lyrics-document.ts`). It is driven only by arrows, Enter, Esc/Del and +/-; the song plays in MPV at reduced speed (`set_speed`) while syncing.
 
+**The subtitle editor** (`features/subtitle-editor`, route `/subtitle-editor`) edits the `.srt` files next to a video (`<video>.<language>.srt`): created from pasted text, synced line by line over the video (mpv under the transparent interface, at reduced speed) and edited while syncing. It is opened with a long press on an extra video of a collection, album or playlist (administrators). The server side is `GET/PUT/DELETE /video-streaming/subtitle-files` (path validated like the stream URLs, previous file kept as `.bak`), and the SRT parsing lives in `@seerial/domain` (`utils/srt-document.ts`).
+
 The video player is **MPV**, embedded in the Tauri window via a native plugin. The React webview only renders the UI shell; it does not render the video itself.
 
 ---
