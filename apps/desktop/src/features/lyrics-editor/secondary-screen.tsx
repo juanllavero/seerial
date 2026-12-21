@@ -1,8 +1,8 @@
 import {
-  type DocPronunciation,
   EMPTY_TRANSLATION_PLACEHOLDER,
   formatClock,
   lineText,
+  setLinePronunciation,
   translatableLines,
 } from '@seerial/domain';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -56,9 +56,9 @@ export default function SecondaryScreen({
         (d) => {
           const target = translatableLines(d.doc)[i];
           if (!target) return d;
-          const pronunciation: DocPronunciation | undefined = clean ? { text: clean } : undefined;
-          target.pronunciation = pronunciation;
-          return { ...d, doc: { ...d.doc, lines: d.doc.lines.slice() } };
+          // The text is cut among the syllables of the line, if it has them
+          const lines = d.doc.lines.map((l) => (l === target ? setLinePronunciation(l, clean) : l));
+          return { ...d, doc: { ...d.doc, lines } };
         },
         { original: true },
       );
@@ -115,7 +115,7 @@ export default function SecondaryScreen({
       else startEditing(rowIndex);
       return true;
     }
-    if (key === 'delete' && rowIndex >= 0) {
+    if (key === 'minus' && rowIndex >= 0) {
       setText(rowIndex, '');
       return true;
     }
@@ -155,7 +155,7 @@ export default function SecondaryScreen({
           : [
               { keys: '↑ ↓', label: t('leKeyMove') },
               { keys: 'Enter', label: t('leKeyWrite') },
-              { keys: 'Del', label: t('leKeyClear') },
+              { keys: '−', label: t('leKeyClear') },
               { keys: 'Esc', label: t('leKeyBack') },
             ]
       }

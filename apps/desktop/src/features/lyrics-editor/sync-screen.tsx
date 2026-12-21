@@ -1,5 +1,6 @@
 import {
   type DocLine,
+  type DocSyllable,
   formatClock,
   isSyllableLine,
   type LyricsDoc,
@@ -9,7 +10,7 @@ import {
 } from '@seerial/domain';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ScreenProps } from './types';
+import type { ScreenProps, SyncLevel } from './types';
 import { EditorShell } from './ui';
 import { clampIndex, useEditorKeys } from './use-editor-keys';
 import { loadLatencyMs } from './use-sync-player';
@@ -17,8 +18,9 @@ import { loadLatencyMs } from './use-sync-player';
 interface Slot {
   /** Index in `doc.lines` */
   line: number;
-  /** Syllable index; `end` marks where the line stops */
+  /** Syllable index; with `end` it is the one past the last */
   syllable: number;
+  /** The moment the line (or its background voices) stops */
   end: boolean;
 }
 
@@ -29,28 +31,49 @@ const PROVISIONAL_END_S = 0.3;
 const LEAD_IN_S = 3;
 const REWIND_S = 1.2;
 
-function buildSlots(doc: LyricsDoc, level: 'line' | 'syllable'): Slot[] {
+// ─── Slots: what each tap marks ─────────────────────────────────────────────────────────────────
+
+/** The pieces a level times: the syllables of the line, or its background voices */
+function listOf(line: DocLine, level: SyncLevel): DocSyllable[] {
+  return level === 'background' ? line.background : line.syllables;
+}
+
+function buildSlots(doc: LyricsDoc, level: SyncLevel): Slot[] {
   const slots: Slot[] = [];
   doc.lines.forEach((line, index) => {
-    if (!lineText(line).trim()) return;
-    if (level === 'line' || !isSyllableLine(line)) {
-      slots.push({ line: index, syllable: 0, end: false });
+    if (level === 'line') {
+      if (lineText(line).trim()) slots.push({ line: index, syllable: 0, end: false });
       return;
     }
-    line.syllables.forEach((_, s) => {
+    const list = listOf(line, level);
+    if (list.length === 0) return;
+    list.forEach((_, s) => {
       slots.push({ line: index, syllable: s, end: false });
     });
-    slots.push({ line: index, syllable: line.syllables.length, end: true });
+    slots.push({ line: index, syllable: list.length, end: true });
   });
   return slots;
 }
 
-function slotTime(doc: LyricsDoc, slot: Slot): number | null {
+function slotTime(doc: LyricsDoc, slot: Slot, level: SyncLevel): number | null {
   const line = doc.lines[slot.line];
   if (!line) return null;
-  if (!isSyllableLine(line)) return line.start;
-  if (slot.end) return line.syllables.at(-1)?.end ?? null;
-  return line.syllables[slot.syllable]?.start ?? null;
+  if (level === 'line') return line.start;
+  const list = listOf(line, level);
+  return slot.end ? (list.at(-1)?.end ?? null) : (list[slot.syllable]?.start ?? null);
+}
+
+/** The line with the pieces of the level replaced, and its own start and end kept in step */
+function withList(line: DocLine, level: SyncLevel, list: DocSyllable[]): DocLine {
+  if (level === 'background') return { ...line, background: list };
+  const starts = list.map((s) => s.start).filter((v): v is number => v !== null);
+  const ends = list.map((s) => s.end).filter((v): v is number => v !== null);
+  return {
+    ...line,
+    syllables: list,
+    start: starts.length ? Math.min(...starts) : null,
+    end: ends.length ? Math.max(...ends) : null,
+  };
 }
 
 /** Puts a time on a slot and keeps the rest of the line consistent. */
@@ -58,125 +81,180 @@ function applyMark(
   doc: LyricsDoc,
   slot: Slot,
   time: number,
-  level: 'line' | 'syllable',
+  level: SyncLevel,
   keepPreviousEnd = false,
 ): LyricsDoc {
   const lines = doc.lines.slice();
   const old = lines[slot.line];
   if (!old) return doc;
-  let line: DocLine = { ...old };
 
-  if (level === 'line' || !isSyllableLine(old)) {
+  if (level === 'line') {
     const delta = old.start === null ? 0 : time - old.start;
+    let line: DocLine = { ...old, start: round3(time), end: null };
     if (isSyllableLine(old) && old.start !== null) {
       // The line moves as a whole: its syllables keep their place inside it
-      const shift = (s: DocLine['syllables'][number]) => ({
+      const shift = (s: DocSyllable) => ({
         ...s,
         start: s.start === null ? null : round3(s.start + delta),
         end: s.end === null ? null : round3(s.end + delta),
       });
-      line.syllables = old.syllables.map(shift);
-      line.background = old.background.map(shift);
-      line.end = old.end === null ? null : round3(old.end + delta);
-    } else {
-      line.end = null;
+      line = {
+        ...line,
+        syllables: old.syllables.map(shift),
+        background: old.background.map(shift),
+        end: old.end === null ? null : round3(old.end + delta),
+      };
     }
-    line.start = round3(time);
-  } else if (slot.end) {
-    const syllables = old.syllables.map((s) => ({ ...s }));
-    const last = syllables.at(-1);
-    if (last) last.end = round3(time);
-    line = { ...line, syllables, start: syllables[0]?.start ?? line.start, end: round3(time) };
-  } else {
-    const syllables = old.syllables.map((s) => ({ ...s }));
-    syllables[slot.syllable].start = round3(time);
-    syllables[slot.syllable].end = round3(time + PROVISIONAL_END_S);
-    // A silence marked after the word before keeps the end it was given
-    if (slot.syllable > 0 && !keepPreviousEnd) syllables[slot.syllable - 1].end = round3(time);
-    line = {
-      ...line,
-      syllables,
-      start: syllables[0].start,
-      end: round3(time + PROVISIONAL_END_S),
-    };
+    lines[slot.line] = line;
+    return { ...doc, lines };
   }
 
-  lines[slot.line] = line;
+  const list = listOf(old, level).map((s) => ({ ...s }));
+  if (slot.end) {
+    const last = list.at(-1);
+    if (last) last.end = round3(time);
+  } else {
+    list[slot.syllable].start = round3(time);
+    list[slot.syllable].end = round3(time + PROVISIONAL_END_S);
+    // A silence marked after the word before keeps the end it was given
+    if (slot.syllable > 0 && !keepPreviousEnd) list[slot.syllable - 1].end = round3(time);
+  }
+  lines[slot.line] = withList(old, level, list);
   return { ...doc, lines };
 }
 
-/** Ends the syllable before the one waiting for its tap: there is a silence after that word. */
-function applyGap(doc: LyricsDoc, slot: Slot, time: number | null): LyricsDoc {
+/** Ends the piece before the one waiting for its tap: there is a silence after that word. */
+function applyGap(doc: LyricsDoc, slot: Slot, time: number | null, level: SyncLevel): LyricsDoc {
   const lines = doc.lines.slice();
   const old = lines[slot.line];
-  if (!old || slot.syllable < 1) return doc;
-  const syllables = old.syllables.map((s) => ({ ...s }));
-  const previous = syllables[slot.syllable - 1];
+  if (!old || slot.syllable < 1 || level === 'line') return doc;
+  const list = listOf(old, level).map((s) => ({ ...s }));
+  const previous = list[slot.syllable - 1];
   if (previous.start === null) return doc;
-  // `null` takes the gap away: the word goes on until the next one starts
+  // `null` takes the silence away: the word goes on until the next one starts
   previous.end = round3(
     time === null
       ? previous.start + PROVISIONAL_END_S
       : Math.max(time, previous.start + MIN_STEP_S),
   );
-  lines[slot.line] = { ...old, syllables };
+  lines[slot.line] = withList(old, level, list);
   return { ...doc, lines };
 }
 
-function clearMark(doc: LyricsDoc, slot: Slot): LyricsDoc {
+function clearMark(doc: LyricsDoc, slot: Slot, level: SyncLevel): LyricsDoc {
   const lines = doc.lines.slice();
   const old = lines[slot.line];
   if (!old) return doc;
-  if (!isSyllableLine(old)) {
+
+  if (level === 'line') {
     lines[slot.line] = { ...old, start: null, end: null };
-  } else if (slot.end) {
-    const last = old.syllables.at(-1);
-    lines[slot.line] = {
-      ...old,
-      end: last?.start == null ? null : round3(last.start + PROVISIONAL_END_S),
-      syllables: old.syllables.map((s, i) =>
-        i === old.syllables.length - 1 && s.start !== null
-          ? { ...s, end: round3(s.start + PROVISIONAL_END_S) }
-          : s,
-      ),
-    };
+    return { ...doc, lines };
+  }
+
+  const list = listOf(old, level).map((s) => ({ ...s }));
+  if (slot.end) {
+    const last = list.at(-1);
+    if (last?.start != null) last.end = round3(last.start + PROVISIONAL_END_S);
   } else {
-    const syllables = old.syllables.map((s, i) =>
-      i === slot.syllable ? { ...s, start: null, end: null } : s,
+    list[slot.syllable].start = null;
+    list[slot.syllable].end = null;
+  }
+  lines[slot.line] = withList(old, level, list);
+  return { ...doc, lines };
+}
+
+function clearLine(doc: LyricsDoc, lineIndex: number, level: SyncLevel): LyricsDoc {
+  const lines = doc.lines.slice();
+  const old = lines[lineIndex];
+  if (!old) return doc;
+  if (level === 'line') {
+    lines[lineIndex] = { ...old, start: null, end: null };
+  } else {
+    lines[lineIndex] = withList(
+      old,
+      level,
+      listOf(old, level).map((s) => ({ ...s, start: null, end: null })),
     );
-    const first = syllables[0]?.start ?? null;
-    lines[slot.line] = { ...old, syllables, start: first, end: first === null ? null : old.end };
   }
   return { ...doc, lines };
 }
 
-function clearLine(doc: LyricsDoc, lineIndex: number): LyricsDoc {
-  const lines = doc.lines.slice();
-  const old = lines[lineIndex];
-  if (!old) return doc;
-  lines[lineIndex] = {
-    ...old,
-    start: null,
-    end: null,
-    syllables: old.syllables.map((s) => ({ ...s, start: null, end: null })),
-  };
-  return { ...doc, lines };
+// ─── Drawing a line ─────────────────────────────────────────────────────────────────────────────
+
+/** The syllables of a line, with the transliteration over each symbol when there is one */
+function SyllablesView({
+  list,
+  big,
+  doneUntil,
+  waiting,
+  showEnd,
+}: {
+  list: DocSyllable[];
+  big: boolean;
+  /** Pieces before this one are already marked */
+  doneUntil: number;
+  waiting: number;
+  showEnd: boolean;
+}) {
+  const withPron = list.some((s) => s.pron?.trim());
+  return (
+    <div className="flex flex-wrap items-end justify-center gap-y-[1.2dvh]">
+      {list.map((s, i) => {
+        const done = i < doneUntil;
+        const isWaiting = i === waiting;
+        const tone = done
+          ? 'text-(--app-color)'
+          : isWaiting
+            ? 'rounded-[0.8dvh] bg-white text-black'
+            : '';
+        const endsWord = /\s$/.test(s.text);
+        const symbol = s.text.trim() || '·';
+        return (
+          <div
+            key={`${i}-${s.text}`}
+            className={`flex flex-col items-center px-[0.3dvh] transition-colors ${tone} ${endsWord ? 'mr-[2.2dvh]' : ''}`}
+          >
+            {withPron ? (
+              <>
+                <div className={big ? 'text-[5dvh] font-semibold' : 'text-[2.8dvh]'}>
+                  {s.pron?.trim() || '\u00a0'}
+                </div>
+                <div className={big ? 'text-[2.6dvh] opacity-70' : 'text-[1.6dvh] opacity-60'}>
+                  {symbol}
+                </div>
+              </>
+            ) : (
+              <div className={big ? 'text-[5.4dvh] font-semibold' : 'text-[3dvh]'}>{symbol}</div>
+            )}
+          </div>
+        );
+      })}
+      {showEnd && (
+        <div className="mx-[0.6dvh] rounded-[0.8dvh] bg-white px-[1.2dvh] text-[5dvh] text-black">
+          ▮
+        </div>
+      )}
+    </div>
+  );
 }
 
 export default function SyncScreen({
   draft,
   update,
   back,
+  go,
   player,
   notify,
+  save,
   level,
-}: ScreenProps & { level: 'line' | 'syllable' }) {
+}: ScreenProps & { level: SyncLevel }) {
   const { t } = useTranslation();
   const doc = draft.doc;
   const latencyRef = useRef(loadLatencyMs());
   const [phase, setPhase] = useState<Phase>('ready');
   const [cursor, setCursor] = useState(0);
   const [startIndex, setStartIndex] = useState(0);
+  const [saving, setSaving] = useState(false);
   const docRef = useRef(doc);
   docRef.current = doc;
   // The slot whose previous word ended before it started (a silence was marked)
@@ -184,7 +262,7 @@ export default function SyncScreen({
 
   // Syllable sync needs every line cut into pieces
   const prepared = useMemo(
-    () => level === 'line' || doc.lines.every((l) => !lineText(l).trim() || isSyllableLine(l)),
+    () => level !== 'syllable' || doc.lines.every((l) => !lineText(l).trim() || isSyllableLine(l)),
     [doc.lines, level],
   );
   useEffect(() => {
@@ -209,9 +287,13 @@ export default function SyncScreen({
   useEffect(() => {
     if (!prepared || initialStart.current || lineOrder.length === 0) return;
     initialStart.current = true;
-    const first = lineOrder.findIndex((i) => docRef.current.lines[i].start === null);
+    const waiting = (l: DocLine) =>
+      level === 'line'
+        ? l.start === null
+        : listOf(l, level).some((s) => s.start === null || s.end === null);
+    const first = lineOrder.findIndex((i) => waiting(docRef.current.lines[i]));
     setStartIndex(first === -1 ? 0 : first);
-  }, [prepared, lineOrder]);
+  }, [prepared, lineOrder, level]);
 
   // The clock on screen
   const [, setTick] = useState(0);
@@ -223,10 +305,17 @@ export default function SyncScreen({
   // Playback stops with the screen
   useEffect(() => () => void player.pause(), [player.pause]);
 
+  const finish = useCallback(() => {
+    setCursor(slots.length);
+    setPhase('done');
+    void player.pause();
+    notify(t('leSyncDone'));
+  }, [notify, player, slots.length, t]);
+
   const mark = useCallback(() => {
     const slot = slots[cursor];
     if (!slot) return;
-    const before = cursor > 0 ? slotTime(docRef.current, slots[cursor - 1]) : null;
+    const before = cursor > 0 ? slotTime(docRef.current, slots[cursor - 1], level) : null;
     const raw = player.now() - (latencyRef.current / 1000) * player.speed;
     const time = Math.max(0, before === null ? raw : Math.max(raw, before + MIN_STEP_S));
     const keepPreviousEnd = gapAtRef.current === cursor;
@@ -234,34 +323,28 @@ export default function SyncScreen({
     update((d) => ({ ...d, doc: applyMark(d.doc, slot, time, level, keepPreviousEnd) }), {
       original: true,
     });
-    if (cursor + 1 >= slots.length) {
-      setCursor(slots.length);
-      setPhase('done');
-      void player.pause();
-      notify(t('leSyncDone'));
-    } else {
-      setCursor(cursor + 1);
-    }
-  }, [cursor, level, notify, player, slots, t, update]);
+    if (cursor + 1 >= slots.length) finish();
+    else setCursor(cursor + 1);
+  }, [cursor, finish, level, player, slots, update]);
 
   const undo = useCallback(() => {
     // A silence that was just marked goes first
     if (gapAtRef.current === cursor && slots[cursor]) {
       const slot = slots[cursor];
       gapAtRef.current = null;
-      update((d) => ({ ...d, doc: applyGap(d.doc, slot, null) }), { original: true });
+      update((d) => ({ ...d, doc: applyGap(d.doc, slot, null, level) }), { original: true });
       return;
     }
     gapAtRef.current = null;
     if (cursor === 0) return;
     const slot = slots[cursor - 1];
-    const time = slotTime(docRef.current, slot);
-    update((d) => ({ ...d, doc: clearMark(d.doc, slot) }), { original: true });
+    const time = slotTime(docRef.current, slot, level);
+    update((d) => ({ ...d, doc: clearMark(d.doc, slot, level) }), { original: true });
     setCursor(cursor - 1);
     if (phase === 'done') setPhase('running');
     if (time !== null) void player.seek(time - REWIND_S);
     if (!player.isPlaying) void player.play();
-  }, [cursor, phase, player, slots, update]);
+  }, [cursor, level, phase, player, slots, update]);
 
   const restartLine = useCallback(() => {
     gapAtRef.current = null;
@@ -272,20 +355,21 @@ export default function SyncScreen({
       cursor === firstOfLine && firstOfLine > 0 ? slots[firstOfLine - 1].line : slot.line;
     const targetFirst = slots.findIndex((s) => s.line === target);
     const lines = docRef.current.lines;
-    const reference = lines[target].start ?? lines[target - 1]?.start ?? null;
-    update((d) => ({ ...d, doc: clearLine(d.doc, target) }), { original: true });
+    const reference =
+      slotTime(docRef.current, slots[targetFirst], level) ?? lines[target - 1]?.start ?? null;
+    update((d) => ({ ...d, doc: clearLine(d.doc, target, level) }), { original: true });
     setCursor(targetFirst);
     setPhase('running');
     void player.play(Math.max(0, (reference ?? player.now() - LEAD_IN_S) - 1));
-  }, [cursor, player, slots, update]);
+  }, [cursor, level, player, slots, update]);
 
   /** The word that was just sung ended here, and the next one has not started: a silence. */
   const markGap = useCallback(() => {
     const slot = slots[cursor];
     const line = slot ? docRef.current.lines[slot.line] : undefined;
-    const previous = line?.syllables[slot ? slot.syllable - 1 : -1];
+    const previous = line ? listOf(line, level)[slot.syllable - 1] : undefined;
     if (
-      level !== 'syllable' ||
+      level === 'line' ||
       !slot ||
       slot.end ||
       !previous ||
@@ -296,23 +380,35 @@ export default function SyncScreen({
       return;
     }
     const time = Math.max(0, player.now() - (latencyRef.current / 1000) * player.speed);
-    update((d) => ({ ...d, doc: applyGap(d.doc, slot, time) }), { original: true });
+    update((d) => ({ ...d, doc: applyGap(d.doc, slot, time, level) }), { original: true });
     gapAtRef.current = cursor;
     notify(t('leGapMarked'));
   }, [cursor, level, notify, player, slots, t, update]);
 
   const begin = useCallback(() => {
+    if (!player.isReady) {
+      notify(t('leSongLoading'));
+      return;
+    }
     const lineIndex = lineOrder[startIndex];
     const slotIndex = slots.findIndex((s) => s.line === lineIndex);
     if (slotIndex < 0) return;
     const lines = docRef.current.lines;
-    const ownStart = lines[lineIndex].start;
+    const ownStart = slotTime(docRef.current, slots[slotIndex], level);
     const previousStart = startIndex > 0 ? lines[lineOrder[startIndex - 1]].start : null;
     const from = ownStart === null ? (previousStart ?? 0) : ownStart - LEAD_IN_S;
     setCursor(slotIndex);
     setPhase('running');
     void player.play(Math.max(0, from));
-  }, [lineOrder, player, slots, startIndex]);
+  }, [level, lineOrder, notify, player, slots, startIndex, t]);
+
+  const saveAndReview = useCallback(async () => {
+    if (saving) return;
+    setSaving(true);
+    const saved = await save();
+    setSaving(false);
+    if (saved) go({ name: 'review' });
+  }, [go, save, saving]);
 
   useEditorKeys((key, event) => {
     if (!prepared) return false;
@@ -331,8 +427,9 @@ export default function SyncScreen({
     }
 
     if (phase === 'done') {
-      if (key === 'enter' || key === 'back') back();
-      else if (key === 'left' || key === 'delete') undo();
+      if (key === 'enter') void saveAndReview();
+      else if (key === 'back') back();
+      else if (key === 'left') undo();
       return true;
     }
 
@@ -346,7 +443,6 @@ export default function SyncScreen({
         markGap();
         return true;
       case 'left':
-      case 'delete':
         undo();
         return true;
       case 'up':
@@ -368,99 +464,98 @@ export default function SyncScreen({
   const current = slots[cursor];
   const currentLine = current?.line ?? -1;
   const position = lineOrder.indexOf(currentLine);
-  const visible = (
-    phase === 'ready'
-      ? [startIndex - 1, startIndex, startIndex + 1, startIndex + 2]
-      : [position - 1, position, position + 1, position + 2]
-  ).filter((i) => i >= 0 && i < lineOrder.length);
+  const focusIndex = phase === 'ready' ? startIndex : position;
+  const visible = [focusIndex - 1, focusIndex, focusIndex + 1, focusIndex + 2].filter(
+    (i) => i >= 0 && i < lineOrder.length,
+  );
 
   const speedLabel = `${player.speed.toLocaleString(undefined, { maximumFractionDigits: 2 })}×`;
+  const progress = phase === 'done' ? 1 : slots.length ? cursor / slots.length : 0;
 
   const renderLine = (orderIndex: number) => {
     const lineIdx = lineOrder[orderIndex];
     const line = doc.lines[lineIdx];
-    const isCurrent = phase === 'ready' ? orderIndex === startIndex : lineIdx === currentLine;
+    const isCurrent = orderIndex === focusIndex;
     const isPast = phase !== 'ready' && orderIndex < position;
+    const running = phase === 'running';
+    const onThisLine = current?.line === lineIdx;
+    const dim = isCurrent ? '' : isPast ? 'opacity-30' : 'opacity-45';
 
-    if (level === 'syllable' && isSyllableLine(line)) {
+    if (level === 'line') {
       return (
         <div
           key={line.id}
-          className={`text-center ${isCurrent ? '' : 'opacity-45'} ${isPast ? 'opacity-30' : ''}`}
+          className={`text-center ${isCurrent ? 'text-[5.4dvh] font-semibold' : 'text-[3.2dvh]'} ${dim}`}
         >
-          <div className={isCurrent ? 'text-[5.4dvh] font-semibold' : 'text-[3.2dvh]'}>
-            {line.syllables.map((s, i) => {
-              const done =
-                isCurrent &&
-                phase !== 'ready' &&
-                (current?.line !== lineIdx || i < current.syllable);
-              const waiting =
-                isCurrent &&
-                phase === 'running' &&
-                current?.line === lineIdx &&
-                !current.end &&
-                i === current.syllable;
-              return (
-                <div
-                  key={`${i}-${s.text}`}
-                  className={`inline transition-colors ${
-                    done
-                      ? 'text-(--app-color)'
-                      : waiting
-                        ? 'rounded-[0.6dvh] bg-white text-black'
-                        : ''
-                  }`}
-                >
-                  {s.text.trimEnd()}
-                  {/\s$/.test(s.text) ? (
-                    ' '
-                  ) : (
-                    <div className="inline opacity-30">{isCurrent ? '·' : ''}</div>
-                  )}
-                </div>
-              );
-            })}
-            {isCurrent && phase === 'running' && current?.end && current.line === lineIdx && (
-              <div className="ml-[1dvh] inline rounded-[0.6dvh] bg-white px-[1dvh] text-black">
-                ▮
-              </div>
-            )}
+          <div
+            className={
+              isCurrent && running
+                ? 'inline-block rounded-[0.8dvh] bg-white px-[1.4dvh] text-black'
+                : ''
+            }
+          >
+            {lineText(line)}
           </div>
+          {line.pronunciation?.text && (
+            <div className="mt-[0.6dvh] text-[0.5em] font-normal opacity-70">
+              {line.pronunciation.text}
+            </div>
+          )}
         </div>
       );
     }
 
+    const list = listOf(line, level);
+    const doneUntil =
+      isCurrent && phase !== 'ready' ? (onThisLine ? current.syllable : list.length) : 0;
+    const waiting = isCurrent && running && onThisLine && !current.end ? current.syllable : -1;
+    const showEnd = isCurrent && running && onThisLine && current.end;
+
     return (
-      <div
-        key={line.id}
-        className={`text-center ${isCurrent ? 'text-[5.4dvh] font-semibold' : 'text-[3.2dvh] opacity-45'} ${isPast ? 'opacity-30' : ''}`}
-      >
-        <div
-          className={
-            isCurrent && phase === 'running'
-              ? 'inline-block rounded-[0.8dvh] bg-white px-[1.4dvh] text-black'
-              : ''
-          }
-        >
-          {lineText(line)}
-        </div>
+      <div key={line.id} className={`text-center ${dim}`}>
+        {level === 'background' && (
+          <div className="mb-[0.8dvh] text-[2.4dvh] opacity-60">{lineText(line)}</div>
+        )}
+        <SyllablesView
+          list={list}
+          big={isCurrent}
+          doneUntil={doneUntil}
+          waiting={waiting}
+          showEnd={!!showEnd}
+        />
+        {level === 'syllable' && !list.some((s) => s.pron) && line.pronunciation?.text && (
+          <div className="mt-[0.6dvh] text-[2dvh] opacity-70">{line.pronunciation.text}</div>
+        )}
+        {level === 'syllable' && line.background.length > 0 && isCurrent && (
+          <div className="mt-[0.6dvh] text-[2dvh] opacity-50">
+            {line.background.map((s) => s.text).join('')}
+          </div>
+        )}
       </div>
     );
   };
 
   const total = lineOrder.length;
+  const titleKey = {
+    line: 'leSyncLinesTitle',
+    syllable: 'leSyncSyllablesTitle',
+    background: 'leSyncBackgroundTitle',
+  }[level];
+  const runningHelp = {
+    line: 'leSyncRunningLineHelp',
+    syllable: 'leSyncRunningSyllableHelp',
+    background: 'leSyncRunningBackgroundHelp',
+  }[level];
 
   return (
     <EditorShell
-      title={level === 'syllable' ? t('leSyncSyllablesTitle') : t('leSyncLinesTitle')}
+      title={t(titleKey)}
       subtitle={
         phase === 'ready'
           ? t('leSyncReadyHelp')
           : phase === 'done'
             ? t('leSyncDoneHelp')
-            : level === 'syllable'
-              ? t('leSyncRunningSyllableHelp')
-              : t('leSyncRunningLineHelp')
+            : t(runningHelp)
       }
       hints={
         phase === 'ready'
@@ -472,17 +567,18 @@ export default function SyncScreen({
             ]
           : phase === 'done'
             ? [
-                { keys: 'Enter', label: t('leKeyFinish') },
-                { keys: '← / Del', label: t('leKeyUndo') },
+                { keys: 'Enter', label: t('leKeySaveListen') },
+                { keys: '←', label: t('leKeyUndo') },
+                { keys: 'Esc', label: t('leKeyBack') },
               ]
             : [
                 {
                   keys: 'Enter',
-                  label: level === 'syllable' ? t('leKeyTapSyllable') : t('leKeyTapLine'),
+                  label: level === 'line' ? t('leKeyTapLine') : t('leKeyTapSyllable'),
                 },
-                { keys: '← / Del', label: t('leKeyUndo') },
+                { keys: '←', label: t('leKeyUndo') },
                 { keys: '↑', label: t('leKeyRestartLine') },
-                ...(level === 'syllable' ? [{ keys: '→', label: t('leKeyGap') }] : []),
+                ...(level === 'line' ? [] : [{ keys: '→', label: t('leKeyGap') }]),
                 { keys: '↓', label: t('leKeyPause') },
                 { keys: '+ −', label: t('leKeySpeed') },
                 { keys: 'Esc', label: t('leKeyStop') },
@@ -490,24 +586,35 @@ export default function SyncScreen({
       }
     >
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="flex shrink-0 items-center justify-center gap-[2dvh] text-[1.8dvh] text-white/60">
+        <div className="mx-[6dvh] h-[0.5dvh] shrink-0 overflow-hidden rounded-full bg-white/10">
+          <div
+            className="h-full rounded-full bg-(--app-color) transition-[width] duration-200"
+            style={{ width: `${Math.round(progress * 100)}%` }}
+          />
+        </div>
+        <div className="mt-[1.4dvh] flex shrink-0 items-center justify-center gap-[2dvh] text-[1.8dvh] text-white/60">
           <div>{t('leSpeed', { speed: speedLabel })}</div>
           <div>·</div>
           <div>
-            {t('leLineOf', {
-              current: Math.max(1, (phase === 'ready' ? startIndex : position) + 1),
-              total,
-            })}
+            {t('leLineOf', { current: Math.max(1, Math.min(total, focusIndex + 1)), total })}
           </div>
           <div>·</div>
           <div>{formatClock(player.now())}</div>
           {phase === 'running' && !player.isPlaying && (
             <div className="text-amber-300">{t('lePaused')}</div>
           )}
+          {phase === 'ready' && !player.isReady && (
+            <div className="text-amber-300">{t('leSongLoading')}</div>
+          )}
+          {saving && <div className="text-amber-300">{t('leSaving')}</div>}
         </div>
-        <div className="flex min-h-0 flex-1 flex-col justify-center gap-[2.6dvh] px-[6dvh]">
+        <div className="flex min-h-0 flex-1 flex-col justify-center gap-[3dvh] px-[6dvh]">
           {prepared ? (
-            visible.map(renderLine)
+            total === 0 ? (
+              <div className="text-center text-[2.4dvh] text-white/60">{t('leNothingToSync')}</div>
+            ) : (
+              visible.map(renderLine)
+            )
           ) : (
             <div className="text-center text-[2.4dvh] text-white/60">…</div>
           )}

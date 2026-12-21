@@ -7,6 +7,8 @@
  * the server keeps the previous version as `.bak`.
  */
 
+import { alignTransliterationTexts } from './transliteration-alignment';
+
 export type LyricsTiming = 'None' | 'Line' | 'Word';
 
 /** A piece of text with its own timing: a syllable, or a word. A trailing space ends a word. */
@@ -14,6 +16,8 @@ export interface DocSyllable {
   text: string;
   start: number | null;
   end: number | null;
+  /** What this syllable reads like in the transliteration (without its trailing space) */
+  pron?: string;
 }
 
 export interface DocPronunciation {
@@ -58,6 +62,17 @@ export function lineText(line: DocLine): string {
         .join('')
         .trim()
     : line.text;
+}
+
+/** The line as plain text: what is sung, and its background voices in parentheses */
+export function plainLineText(line: DocLine): string {
+  const main = lineText(line);
+  if (line.background.length === 0) return main;
+  const bg = line.background
+    .map((s) => s.text)
+    .join('')
+    .trim();
+  return `${main} ${bg.startsWith('(') ? bg : `(${bg})`}`.trim();
 }
 
 export function isSyllableLine(line: DocLine): boolean {
@@ -305,6 +320,7 @@ export function parseTtmlDoc(source: string): LyricsDoc {
       line.pronunciation = pron;
     }
   });
+  doc.lines = doc.lines.map(attachPronunciation);
 
   doc.timing =
     timing === 'Word' || timing === 'Line' || timing === 'None'
@@ -379,7 +395,7 @@ export function serializeTtml(doc: LyricsDoc): string {
     ? `<transliterations><transliteration xml:lang="${escapeAttr(doc.pronunciationLanguage || `${doc.language.split('-')[0] || 'und'}-Latn`)}">${pronLines
         .map(({ l }) => {
           const pron = l.pronunciation as DocPronunciation;
-          const spans = pron.syllables?.length ? spansXml(pron.syllables) : '';
+          const spans = isFullySynced(l) && hasPieces(l) ? pieceSpansXml(l) : '';
           return `<text for="${escapeAttr(l.id)}">${spans || escapeXml(pron.text.trim())}</text>`;
         })
         .join('')}</transliteration></transliterations>`
@@ -405,10 +421,10 @@ export function serializeTtml(doc: LyricsDoc): string {
     let inner: string;
     if (timing === 'Word' && isFullySynced(line)) {
       inner = spansXml(line.syllables);
-      const bg = spansXml(line.background);
+      const bg = spansXml(timedBackground(line, end));
       if (bg) inner += ` <span ttm:role="x-bg">${bg}</span>`;
     } else {
-      inner = escapeXml(lineText(line));
+      inner = escapeXml(plainLineText(line));
     }
     return `<p ${attrs}>${inner}</p>`;
   });
@@ -479,7 +495,7 @@ export function serializeLrc(doc: LyricsDoc): string {
   all.forEach((line, index) => {
     const start = line.start;
     if (start === null) {
-      if (lineText(line).trim()) out.push(lineText(line));
+      if (lineText(line).trim()) out.push(plainLineText(line));
       return;
     }
     if (isFullySynced(line)) {
@@ -490,7 +506,7 @@ export function serializeLrc(doc: LyricsDoc): string {
       const trailing = end !== null && end !== undefined ? `<${formatLrcTime(end)}>` : '';
       out.push(`[${formatLrcTime(start)}]${parts.join('')}${trailing}`);
     } else {
-      out.push(`[${formatLrcTime(start)}]${lineText(line)}`);
+      out.push(`[${formatLrcTime(start)}]${plainLineText(line)}`);
     }
   });
   return `${out.join('\n')}\n`;
@@ -634,7 +650,7 @@ export function toSyllableLine(line: DocLine): DocLine {
             Math.max(MIN_LINE_DURATION_S, line.text.length * SECONDS_PER_CHARACTER),
           );
   const hasTime = line.start !== null && end !== null;
-  return {
+  return alignLinePronunciation({
     ...line,
     text: '',
     syllables: pieces.map((text, i) => {
@@ -647,7 +663,7 @@ export function toSyllableLine(line: DocLine): DocLine {
         end: round3((line.start as number) + span * (i + 1)),
       };
     }),
-  };
+  });
 }
 
 /** Back to a line without syllables, keeping the start and end of the line */
@@ -732,5 +748,254 @@ export function shiftDoc(doc: LyricsDoc, delta: number): { doc: LyricsDoc; appli
           : undefined,
       })),
     },
+  };
+}
+
+// ─── Pronunciation, piece by piece ──────────────────────────────────────────────────────────────
+
+/** Does any syllable of the line carry its piece of the transliteration? */
+export function hasPieces(line: DocLine): boolean {
+  return line.syllables.some((s) => !!s.pron?.trim());
+}
+
+/** The transliteration of the line, put back together from its pieces */
+export function pronTextFromPieces(line: DocLine): string {
+  return line.syllables
+    .map((s) => (s.pron?.trim() ?? '') + (/\s$/.test(s.text) && s.pron?.trim() ? ' ' : ''))
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function pieceSpansXml(line: DocLine): string {
+  return line.syllables
+    .filter((s) => s.pron?.trim() && s.start !== null && s.end !== null)
+    .map(
+      (s) =>
+        `<span begin="${formatTtmlTime(s.start as number)}" end="${formatTtmlTime(s.end as number)}">${escapeXml((s.pron as string).trim())}</span>${/\s$/.test(s.text) ? ' ' : ''}`,
+    )
+    .join('');
+}
+
+function withoutPieces(line: DocLine): DocLine {
+  if (!hasPieces(line)) return line;
+  return { ...line, syllables: line.syllables.map(({ pron: _pron, ...rest }) => rest) };
+}
+
+/**
+ * Cuts the transliteration of a syllable line among its syllables, deciding which symbol each
+ * piece belongs to (kana are anchors; kanji take the stretch between them). A line it cannot cut
+ * with confidence keeps its transliteration as plain text.
+ */
+export function alignLinePronunciation(line: DocLine): DocLine {
+  const text = line.pronunciation?.text.trim();
+  if (!text || !isSyllableLine(line)) return line;
+
+  const pieces = alignTransliterationTexts(
+    line.syllables.map((s) => s.text),
+    text,
+  );
+  if (!pieces) return withoutPieces(line);
+
+  const byIndex = new Map(pieces.map((p) => [p.index, p.text.trim()]));
+  return {
+    ...line,
+    syllables: line.syllables.map((s, i) => {
+      const { pron: _pron, ...rest } = s;
+      const piece = byIndex.get(i);
+      return piece ? { ...rest, pron: piece } : rest;
+    }),
+  };
+}
+
+/** Sets the transliteration of a line (a text), cutting it among the syllables if there are any */
+export function setLinePronunciation(line: DocLine, text: string): DocLine {
+  const clean = text.trim();
+  const base = withoutPieces(line);
+  if (!clean) return { ...base, pronunciation: undefined };
+  return alignLinePronunciation({ ...base, pronunciation: { text: clean } });
+}
+
+const PRON_TIME_TOLERANCE_S = 0.06;
+
+/** Pairs the timed pieces read from a file with the syllables that start at the same time */
+function attachPronunciation(line: DocLine): DocLine {
+  const pron = line.pronunciation;
+  if (!pron || !isSyllableLine(line)) return line;
+
+  const spans = pron.syllables ?? [];
+  if (spans.length === 0) return alignLinePronunciation(line);
+
+  const taken = new Set<number>();
+  const paired = line.syllables.map((syllable) => {
+    let best = -1;
+    let bestDistance = PRON_TIME_TOLERANCE_S;
+    spans.forEach((span, i) => {
+      const distance = Math.abs((span.start ?? Number.NaN) - (syllable.start ?? Number.NaN));
+      if (!taken.has(i) && distance <= bestDistance) {
+        best = i;
+        bestDistance = distance;
+      }
+    });
+    if (best < 0) return syllable;
+    taken.add(best);
+    return { ...syllable, pron: spans[best].text.trim() };
+  });
+
+  // Pieces that do not line up with the syllables are better cut again from the whole text
+  if (taken.size < Math.min(line.syllables.length, spans.length) * 0.8) {
+    return alignLinePronunciation({ ...line, pronunciation: { text: pron.text } });
+  }
+  return { ...line, syllables: paired, pronunciation: { text: pron.text } };
+}
+
+/** Pieces as text, to edit: "sa/yo na/ra" (a slash between syllables, a space between words) */
+export function pronPiecesToEditable(line: DocLine): string {
+  return line.syllables
+    .map((s, i) => {
+      const piece = s.pron?.trim() ?? '';
+      const isLast = i === line.syllables.length - 1;
+      if (isLast) return piece;
+      return /\s$/.test(s.text) ? `${piece} ` : `${piece}/`;
+    })
+    .join('');
+}
+
+/** Reads the edited pieces back: one for each syllable, by position */
+export function applyPronPiecesEditable(line: DocLine, editable: string): DocLine {
+  const tokens = editable
+    .split(/[\s/]+/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+  const count = line.syllables.length;
+  // More pieces than syllables: the last syllable keeps the rest
+  const pieces = tokens.slice(0, count);
+  if (tokens.length > count && count > 0) pieces[count - 1] = tokens.slice(count - 1).join('');
+
+  const syllables = line.syllables.map((s, i) => {
+    const { pron: _pron, ...rest } = s;
+    return pieces[i] ? { ...rest, pron: pieces[i] } : rest;
+  });
+  const next = { ...line, syllables };
+  const text = pronTextFromPieces(next);
+  return { ...next, pronunciation: text ? { text } : undefined };
+}
+
+/** How many pieces the edited text has, against the syllables of the line */
+export function countPronPieces(editable: string): number {
+  return editable.split(/[\s/]+/).filter(Boolean).length;
+}
+
+// ─── Background voices ──────────────────────────────────────────────────────────────────────────
+
+/** The text of the background voices without its parentheses */
+export function backgroundText(line: DocLine): string {
+  return line.background
+    .map((s) => s.text)
+    .join('')
+    .trim()
+    .replace(/^\(\s*/, '')
+    .replace(/\s*\)$/, '');
+}
+
+export function hasBackground(line: DocLine): boolean {
+  return line.background.length > 0;
+}
+
+function wrapBackground(pieces: DocSyllable[]): DocSyllable[] {
+  if (pieces.length === 0) return pieces;
+  const wrapped = pieces.map((s) => ({ ...s }));
+  if (!wrapped[0].text.startsWith('(')) wrapped[0].text = `(${wrapped[0].text}`;
+  const last = wrapped.length - 1;
+  const trimmed = wrapped[last].text.trimEnd();
+  if (!trimmed.endsWith(')')) wrapped[last].text = `${trimmed})`;
+  return wrapped;
+}
+
+/**
+ * Background voices that still wait for their times take the time of the line, spread evenly, so
+ * their text is not lost when the file is written.
+ */
+function timedBackground(line: DocLine, lineEnd: number | null): DocSyllable[] {
+  const list = line.background;
+  if (list.length === 0 || list.every((s) => s.start !== null && s.end !== null)) return list;
+  if (line.start === null) return [];
+  const end = Math.max(lineEnd ?? line.start + MIN_LINE_DURATION_S, line.start + 0.2);
+  const span = (end - line.start) / list.length;
+  return list.map((s, i) => ({
+    ...s,
+    start: s.start ?? round3(line.start! + span * i),
+    end: s.end ?? round3(line.start! + span * (i + 1)),
+  }));
+}
+
+/**
+ * Text of a line as it is edited: the sung text, and the background voices in parentheses at the
+ * end. With `split`, syllables are separated by slashes.
+ */
+export function lineEditText(line: DocLine, split: boolean): string {
+  const main = split ? syllablesToEditable(line) : lineText(line);
+  if (!hasBackground(line)) return main;
+  const bg = split
+    ? syllablesToEditable({ ...line, syllables: line.background.map((s) => ({ ...s, text: s.text })) })
+    : backgroundText(line);
+  return `${main} (${split ? bg.replace(/^\(\s*/, '').replace(/\s*\)$/, '') : bg})`;
+}
+
+const TRAILING_BACKGROUND = /^(.*?\S)\s*\(([^()]*)\)\s*$/;
+
+/**
+ * The line after its text was edited. Parentheses at the end mark background voices. Returns null
+ * when the text is empty (the line is deleted). Times that still fit are kept.
+ */
+export function applyLineEdit(line: DocLine, text: string, split: boolean): DocLine | null {
+  const clean = text.trim();
+  if (!clean) return null;
+
+  const match = TRAILING_BACKGROUND.exec(clean);
+  const mainText = match ? match[1].trim() : clean;
+  const bgText = match ? match[2].trim() : '';
+
+  let next: DocLine;
+  if (split) {
+    const syllables = editableToSyllables(mainText, line.syllables);
+    const changed =
+      syllables.length !== line.syllables.length ||
+      syllables.some((s, i) => s.text !== line.syllables[i]?.text);
+    const base = changed ? withoutPieces({ ...line, text: '', syllables }) : { ...line, syllables };
+    next = fitLineToSyllables(changed ? alignLinePronunciation(base) : base);
+  } else if (isSyllableLine(line)) {
+    next =
+      lineText(line) === mainText
+        ? line
+        : toSyllableLine({
+            ...withoutPieces(line),
+            text: mainText,
+            syllables: [],
+            start: line.start,
+            end: line.end,
+          });
+  } else {
+    next = { ...line, text: mainText };
+  }
+
+  if (!bgText) return { ...next, background: [] };
+
+  const pieces = split
+    ? editableToSyllables(bgText, line.background.map((s) => ({ ...s, text: s.text.replace(/[()]/g, '') })))
+    : splitTextIntoSyllables(bgText).map((t, i) => {
+        const old = line.background[i];
+        return { text: t, start: old?.start ?? null, end: old?.end ?? null };
+      });
+  const sameCount = pieces.length === line.background.length;
+  return {
+    ...next,
+    background: wrapBackground(
+      pieces.map((p, i) => ({
+        ...p,
+        start: sameCount ? (line.background[i].start ?? p.start) : null,
+        end: sameCount ? (line.background[i].end ?? p.end) : null,
+      })),
+    ),
   };
 }

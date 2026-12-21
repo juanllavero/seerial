@@ -1,6 +1,9 @@
 import type { Draft } from './draft';
 import type { SyncPlayer } from './use-sync-player';
 
+/** What a sync pass times: lines, the syllables of each line, or the background voices */
+export type SyncLevel = 'line' | 'syllable' | 'background';
+
 export type Screen =
   | { name: 'overview' }
   | { name: 'create' }
@@ -8,7 +11,7 @@ export type Screen =
   | { name: 'pronunciation' }
   | { name: 'translation'; language: string }
   | { name: 'newTranslation' }
-  | { name: 'sync'; level: 'line' | 'syllable' }
+  | { name: 'sync'; level: SyncLevel }
   | { name: 'review' };
 
 export interface ScreenProps {
@@ -20,4 +23,6 @@ export interface ScreenProps {
   player: SyncPlayer;
   songTitle: string;
   notify: (message: string) => void;
+  /** Writes the changes to the server; true when it worked */
+  save: () => Promise<boolean>;
 }

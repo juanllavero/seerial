@@ -1,16 +1,7 @@
 import { pause, resume } from '@noriginmedia/norigin-spatial-navigation';
 import { useEffect, useRef } from 'react';
 
-export type EditorKey =
-  | 'up'
-  | 'down'
-  | 'left'
-  | 'right'
-  | 'enter'
-  | 'back'
-  | 'delete'
-  | 'plus'
-  | 'minus';
+export type EditorKey = 'up' | 'down' | 'left' | 'right' | 'enter' | 'back' | 'plus' | 'minus';
 
 function toEditorKey(event: KeyboardEvent): EditorKey | null {
   switch (event.key) {
@@ -24,11 +15,13 @@ function toEditorKey(event: KeyboardEvent): EditorKey | null {
       return 'right';
     case 'Enter':
       return 'enter';
+    // A TV remote has a single "back" button: Esc, Backspace and Del are the same key here
     case 'Escape':
-      return 'back';
-    case 'Delete':
     case 'Backspace':
-      return 'delete';
+    case 'Delete':
+    case 'GoBack':
+    case 'BrowserBack':
+      return 'back';
     case '+':
     case '=':
       return 'plus';

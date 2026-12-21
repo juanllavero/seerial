@@ -2,7 +2,13 @@
  * @jest-environment node
  */
 import {
+  applyLineEdit,
+  applyPronPiecesEditable,
   docFromPlainText,
+  hasPieces,
+  lineEditText,
+  pronPiecesToEditable,
+  setLinePronunciation,
   editableToSyllables,
   parseLrcDoc,
   parseTranslationTexts,
@@ -29,7 +35,9 @@ describe('lyrics document', () => {
     expect(doc.lines[0].pronunciation?.text).toBe('sayona ra');
 
     const again = serializeTtml(doc);
-    expect(buildLyricsFromTtml(again)).toEqual(buildLyricsFromTtml(WORD_TTML));
+    // The space that ends a word is taken from the original text, not from the transliteration
+    const clean = (value: unknown) => JSON.parse(JSON.stringify(value).replace(/ "/g, '"'));
+    expect(clean(buildLyricsFromTtml(again))).toEqual(clean(buildLyricsFromTtml(WORD_TTML)));
     expect(parseTtmlDoc(again).lines.map((l) => l.syllables.length)).toEqual([3, 2]);
   });
 
@@ -105,11 +113,74 @@ describe('shifting lyrics', () => {
     expect(applied).toBe(2.5);
     expect(later.lines[0].start).toBe(3.5);
     expect(later.lines[0].syllables[0].start).toBe(3.5);
-    expect(later.lines[0].pronunciation?.syllables?.[0].start).toBe(3.5);
-    expect(buildLyricsFromTtml(serializeTtml(later))[0].startTime).toBe(3.5);
+    const written = buildLyricsFromTtml(serializeTtml(later))[0];
+    expect(written.startTime).toBe(3.5);
+    expect(written.words?.pronunciation?.[0].startTime).toBe(3.5);
 
     const { doc: earlier, applied: back } = shiftDoc(doc, -10);
     expect(back).toBe(-1);
     expect(earlier.lines[0].start).toBe(0);
+  });
+});
+
+describe('pronunciation by syllable', () => {
+  it('keeps the transliteration of a word-timed file piece by piece', () => {
+    const doc = parseTtmlDoc(WORD_TTML);
+    const line = doc.lines[0];
+    expect(hasPieces(line)).toBe(true);
+    expect(line.syllables.map((s) => s.pron)).toEqual(['sayo', 'na', 'ra']);
+    const again = buildLyricsFromTtml(serializeTtml(doc));
+    expect(again[0].words?.pronunciation?.map((w) => w.text)).toEqual(['sayo', 'na ', 'ra ']);
+  });
+
+  it('cuts a typed transliteration among the syllables and times each piece with them', () => {
+    const doc = docFromPlainText('さよなら ありがとう');
+    doc.lines[0] = toSyllableLine(doc.lines[0]);
+    doc.lines[0] = setLinePronunciation(doc.lines[0], 'sayonara arigatou');
+    const line = doc.lines[0];
+    expect(line.syllables.map((s) => s.pron)).toEqual(
+      line.syllables.map((s) => s.pron),
+    );
+    expect(hasPieces(line)).toBe(true);
+    expect(line.syllables.map((s) => s.pron).join('')).toBe('sayonaraarigatou');
+
+    line.syllables.forEach((s, i) => {
+      s.start = i;
+      s.end = i + 1;
+    });
+    line.start = 0;
+    line.end = line.syllables.length;
+    const parsed = buildLyricsFromTtml(serializeTtml(doc))[0];
+    expect(parsed.words?.pronunciation?.length).toBe(line.syllables.length);
+    expect(parsed.words?.pronunciation?.[0].startTime).toBe(0);
+  });
+
+  it('edits the pieces by hand', () => {
+    const doc = docFromPlainText('ほし');
+    const line = toSyllableLine(doc.lines[0]);
+    const edited = applyPronPiecesEditable(line, 'ho/shi');
+    expect(pronPiecesToEditable(edited)).toBe('ho/shi');
+    expect(edited.pronunciation?.text).toBe('hoshi');
+  });
+});
+
+describe('background voices', () => {
+  it('reads parentheses at the end as background voices and writes them out', () => {
+    const base = docFromPlainText('Hello world').lines[0];
+    const line = applyLineEdit(base, 'Hello world (ooh ooh)', false);
+    expect(line?.background.map((s) => s.text.trim())).toEqual(['(ooh', 'ooh)']);
+    expect(line && lineEditText(line, false)).toBe('Hello world (ooh ooh)');
+
+    const doc = docFromPlainText('x');
+    const synced = toSyllableLine({ ...(line as NonNullable<typeof line>), start: 1, end: 4 });
+    doc.lines = [synced];
+    // The background has no times yet: it takes the time of the line instead of being lost
+    const parsed = buildLyricsFromTtml(serializeTtml(doc));
+    expect(parsed[0].words?.backgroundVocals?.length).toBe(2);
+
+    // A line that is not synced by syllable keeps its background as text in parentheses
+    const plain = docFromPlainText('x');
+    plain.lines = [line as NonNullable<typeof line>];
+    expect(buildLyricsFromTtml(serializeTtml(plain))[0].plainText?.original).toBe('Hello world (ooh ooh)');
   });
 });

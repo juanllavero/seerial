@@ -33,11 +33,10 @@ export default function LyricsEditorPage() {
   const state = (location.state ?? null) as EditorLocationState | null;
 
   const currentSong = useMusicStore((s) => s.currentSong);
-  const isLoadingSong = useMusicStore((s) => s.isLoading);
   const setPlaybackContext = useMusicStore((s) => s.setPlaybackContext);
   const song = state?.song ?? (currentSong?.id === songId ? currentSong : null);
 
-  const player = useSyncPlayer();
+  const player = useSyncPlayer(songId);
   useEditorKeyboardOwner();
 
   const [draft, setDraft] = useState<Draft>(emptyDraft);
@@ -99,13 +98,6 @@ export default function LyricsEditorPage() {
     }
   }, [currentSong?.id, song, state?.album, setPlaybackContext]);
 
-  const pausedOnce = useRef(false);
-  useEffect(() => {
-    if (!song || currentSong?.id !== song.id || isLoadingSong || pausedOnce.current) return;
-    pausedOnce.current = true;
-    void player.pause();
-  }, [currentSong?.id, isLoadingSong, player, song]);
-
   const leave = useCallback(() => {
     void player.pause();
     // Back on the page it came from, not in the player that opening the song brought up
@@ -126,12 +118,9 @@ export default function LyricsEditorPage() {
     leave();
   }, [draft, exitArmed, leave, notify, t]);
 
-  const doSave = useCallback(async () => {
-    if (saving) return;
-    if (!isDirty(draft)) {
-      notify(t('leNothingToSave'));
-      return;
-    }
+  const doSave = useCallback(async (): Promise<boolean> => {
+    if (saving) return false;
+    if (!isDirty(draft)) return true;
     setSaving(true);
     try {
       await saveDraft(
@@ -142,8 +131,10 @@ export default function LyricsEditorPage() {
       setDraft(await loadDraft(songId));
       setExitArmed(false);
       notify(t('leSaved'));
+      return true;
     } catch {
       notify(t('leSaveFailed'));
+      return false;
     } finally {
       setSaving(false);
     }
@@ -166,6 +157,7 @@ export default function LyricsEditorPage() {
     player,
     songTitle: song?.title ?? '',
     notify,
+    save: doSave,
   };
 
   let content: React.ReactNode;
@@ -204,7 +196,10 @@ export default function LyricsEditorPage() {
         content = (
           <OverviewScreen
             {...common}
-            onSave={() => void doSave()}
+            onSave={() => {
+              if (isDirty(draft)) void doSave();
+              else notify(t('leNothingToSave'));
+            }}
             onExit={requestExit}
             saving={saving}
             cursorId={cursorId}

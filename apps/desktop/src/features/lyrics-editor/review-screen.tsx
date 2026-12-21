@@ -203,7 +203,20 @@ export default function ReviewScreen({ draft, update, back, player }: ScreenProp
                                 : ''
                         } ${s.start === null ? 'opacity-40' : ''}`}
                       >
-                        {s.text.trimEnd() || '·'}
+                        {s.pron?.trim() ? (
+                          <div className="flex flex-col items-center">
+                            <div>{s.pron.trim()}</div>
+                            <div
+                              className={
+                                selected ? 'text-[2.2dvh] opacity-60' : 'text-[1.6dvh] opacity-60'
+                              }
+                            >
+                              {s.text.trim() || '·'}
+                            </div>
+                          </div>
+                        ) : (
+                          s.text.trimEnd() || '·'
+                        )}
                       </div>
                       {selected && (
                         <div

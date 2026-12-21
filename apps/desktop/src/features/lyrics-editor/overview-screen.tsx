@@ -1,7 +1,8 @@
-import { round3, shiftDoc, translatableLines } from '@seerial/domain';
+import { lineText, round3, shiftDoc, translatableLines } from '@seerial/domain';
 import { type ReactNode, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  type Draft,
   effectiveFormat,
   hasLyrics,
   isDirty,
@@ -38,6 +39,27 @@ interface OverviewProps extends ScreenProps {
   setCursorId: (id: string) => void;
 }
 
+const SYMBOLS = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
+
+/** The next thing that makes sense to do with these lyrics */
+function recommendedStep(draft: Draft): string {
+  if (!hasLyrics(draft)) return 'create';
+  const level = syncLevel(draft.doc);
+  const lines = translatableLines(draft.doc);
+  const needsPronunciation =
+    lines.some((l) => SYMBOLS.test(lineText(l))) &&
+    pronunciationCount(draft.doc) < lines.length / 2;
+
+  if (level === 'none') return 'sync-line';
+  if (needsPronunciation) return 'pron';
+  if (level === 'line' || unsyncedCount(draft.doc) > 0) return 'sync-syllable';
+  const bgPending = draft.doc.lines.some((l) =>
+    l.background.some((s) => s.start === null || s.end === null),
+  );
+  if (bgPending) return 'sync-bg';
+  return isDirty(draft) ? 'save' : 'review';
+}
+
 export default function OverviewScreen({
   draft,
   go,
@@ -63,6 +85,7 @@ export default function OverviewScreen({
     const pending = unsyncedCount(draft.doc);
     const pronCount = pronunciationCount(draft.doc);
     const dirty = isDirty(draft);
+    const hasBackgroundVoices = draft.doc.lines.some((l) => l.background.length > 0);
 
     // ── Original lyrics
     out.push({
@@ -117,6 +140,15 @@ export default function OverviewScreen({
           onEnter: () => go({ name: 'sync', level: 'syllable' }),
         },
       );
+      if (hasBackgroundVoices) {
+        out.push({
+          kind: 'action',
+          id: 'sync-bg',
+          label: t('leSyncBackground'),
+          detail: t('leSyncBackgroundDetail'),
+          onEnter: () => go({ name: 'sync', level: 'background' }),
+        });
+      }
       if (level !== 'none') {
         out.push({
           kind: 'action',
@@ -283,13 +315,19 @@ export default function OverviewScreen({
     songTitle,
   ]);
 
+  const recommended = recommendedStep(draft);
   const actions = rows.filter(
     (row): row is Extract<Row, { kind: 'action' }> => row.kind === 'action',
   );
-  const index = Math.max(
-    0,
-    actions.findIndex((row) => row.id === cursorId),
-  );
+  const found = actions.findIndex((row) => row.id === cursorId);
+  // The first time, the cursor is on the step that makes the most sense now
+  const index =
+    found >= 0
+      ? found
+      : Math.max(
+          0,
+          actions.findIndex((row) => row.id === recommended),
+        );
   const current = actions[index];
   const selectedRef = useScrollSelected<HTMLDivElement>(current?.id);
 
@@ -304,15 +342,12 @@ export default function OverviewScreen({
       return true;
     }
     if (key === 'plus' || key === 'minus') {
-      current?.onPlusMinus?.(key === 'plus' ? 1 : -1);
+      if (current?.onPlusMinus) current.onPlusMinus(key === 'plus' ? 1 : -1);
+      else if (key === 'minus') current?.onDelete?.();
       return true;
     }
     if (key === 'left' || key === 'right') {
       current?.onSide?.(key === 'right' ? 1 : -1);
-      return true;
-    }
-    if (key === 'delete') {
-      current?.onDelete?.();
       return true;
     }
     if (key === 'back') {
@@ -326,13 +361,15 @@ export default function OverviewScreen({
   return (
     <EditorShell
       title={t('leTitle')}
-      subtitle={songTitle}
+      subtitle={isDirty(draft) ? `${songTitle} · ● ${t('leUnsavedShort')}` : songTitle}
       hints={[
         { keys: '↑ ↓', label: t('leKeyMove') },
         { keys: 'Enter', label: t('leKeySelect') },
         ...(current?.onPlusMinus ? [{ keys: '+ −', label: t('leKeyAdjust') }] : []),
         ...(current?.onSide ? [{ keys: '← →', label: t('leKeyAdjustBig') }] : []),
-        ...(current?.onDelete ? [{ keys: 'Del', label: t('leKeyDelete') }] : []),
+        ...(current?.onDelete && !current.onPlusMinus
+          ? [{ keys: '−', label: t('leKeyDelete') }]
+          : []),
         { keys: 'Esc', label: t('leKeyExit') },
       ]}
     >
@@ -357,7 +394,10 @@ export default function OverviewScreen({
                   : 'bg-white/5 text-white'
               }`}
             >
-              <div className="text-[2.3dvh] font-medium">{row.label}</div>
+              <div className="flex items-center gap-[1.2dvh] text-[2.3dvh] font-medium">
+                {row.label}
+                {row.id === recommended && <Chip tone="accent">{t('leRecommended')}</Chip>}
+              </div>
               {row.detail && (
                 <div
                   className={`text-[1.7dvh] ${row.id === current?.id ? 'text-white/70' : 'text-white/50'}`}
