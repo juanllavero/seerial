@@ -22,6 +22,7 @@ import { videoKey } from '@/features/downloads/types';
 import ContinueWatchingContent from '@/features/home/components/continue-watching-content';
 import HomeHeroImage from '@/features/home/components/home-hero-image';
 import { getSelectedInfoItems } from '@/features/home/home-info-items';
+import { useSubtitleEditorActions } from '@/features/subtitle-editor/use-subtitle-editor-actions';
 import AppAlertDialog from '@/shared/components/app-alert-dialog';
 import GradientBackground from '@/shared/components/backgrounds/gradient-background';
 import DetailsBackgroundPlayback from '@/shared/components/details/details-background-playback';
@@ -499,6 +500,7 @@ function TitleScene() {
   const riseBaseMs = useRiseBase();
 
   const home = useHomeModel(mode === 'home');
+  const subtitleEditorActions = useSubtitleEditorActions();
   const movieModel = useMovieModel(isSeries ? undefined : held.id, held.cachedDetails);
   const seriesModel = useSeriesModel(isSeries ? held.id : undefined, {
     details: held.cachedDetails,
@@ -807,10 +809,13 @@ function TitleScene() {
               preferSubLan: movieModel.library?.preferSubLan ?? '',
               subsMode: movieModel.library?.subsMode ?? 'autoSubs',
             }}
-            actions={movieActions(movie, movieModel.effectiveVideo).map(({ label, run }) => ({
-              label,
-              run: async () => run(),
-            }))}
+            actions={[
+              ...movieActions(movie, movieModel.effectiveVideo).map(({ label, run }) => ({
+                label,
+                run: async () => run(),
+              })),
+              ...subtitleEditorActions(movieModel.effectiveVideo, movie?.name),
+            ]}
             onShowMoreInfo={() => movieModel.setMoreInfoRequest((request) => request + 1)}
             onVideoChange={(video) =>
               movieModel.setResolvedVideoData((prev) => new Map(prev).set(video.id, video))
@@ -842,6 +847,10 @@ function TitleScene() {
                 selectedSeason ?? undefined,
                 selectedEpisode ?? undefined,
               ).map(({ label, run }) => ({ label, run: async () => run() })),
+              ...subtitleEditorActions(
+                seriesModel.episodeForTrackInfo?.video,
+                selectedEpisode?.name,
+              ),
             ]}
             onShowMoreInfo={() => seriesModel.setMoreInfoRequest((request) => request + 1)}
             onVideoChange={(video) =>

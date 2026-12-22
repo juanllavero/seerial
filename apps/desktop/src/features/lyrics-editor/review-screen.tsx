@@ -113,7 +113,7 @@ export default function ReviewScreen({ draft, update, back, player }: ScreenProp
       else back();
       return true;
     }
-    if (key === 'enter') {
+    if (key === 'enter' || key === 'space') {
       if (previewing) stopPreview();
       else startPreview();
       return true;
@@ -152,7 +152,9 @@ export default function ReviewScreen({ draft, update, back, player }: ScreenProp
         { keys: '↑ ↓', label: t('leKeyLine') },
         { keys: '← →', label: t('leKeyPiece') },
         { keys: '+ −', label: t('leKeyNudge') },
-        { keys: 'Enter', label: previewing ? t('leKeyStopListening') : t('leKeyListen') },
+        { keys: 'Space', label: previewing ? t('leKeyStopListening') : t('leKeyListen') },
+        { keys: 'Ctrl+S', label: t('leKeySave') },
+        { keys: 'Tab', label: t('leKeyNextStep') },
         { keys: 'Esc', label: t('leKeyBack') },
       ]}
     >

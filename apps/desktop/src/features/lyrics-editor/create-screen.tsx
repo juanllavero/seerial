@@ -49,7 +49,10 @@ export default function CreateScreen({ update, back, go }: ScreenProps) {
       subtitle={t('leCreateHelp')}
       hints={
         typing
-          ? [{ keys: 'Esc', label: t('leKeyDoneTyping') }]
+          ? [
+              { keys: 'Ctrl+Enter', label: t('leKeyCreate', { count: lineCount }) },
+              { keys: 'Esc', label: t('leKeyDoneTyping') },
+            ]
           : [
               { keys: 'Enter', label: t('leKeyCreate', { count: lineCount }) },
               { keys: '↑', label: t('leKeyKeepTyping') },
@@ -65,6 +68,7 @@ export default function CreateScreen({ update, back, go }: ScreenProps) {
           onKeyDown={(event) => {
             event.stopPropagation();
             if (event.key === 'Escape') setTyping(false);
+            else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) accept();
           }}
           placeholder={t('leCreatePlaceholder')}
           className="h-full w-full resize-none rounded-[1.6dvh] bg-white/10 p-[2.4dvh] text-[2.4dvh] leading-snug outline-2 outline-transparent focus:outline-(--app-color)"

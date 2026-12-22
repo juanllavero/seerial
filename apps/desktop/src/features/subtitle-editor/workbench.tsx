@@ -10,7 +10,13 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Chip, type KeyHint, KeyHints } from '@/features/lyrics-editor/ui';
-import { type EditorKey, useEditorKeys } from '@/features/lyrics-editor/use-editor-keys';
+import {
+  type EditorKey,
+  letterOf,
+  useEditorKeys,
+  useEditorShortcuts,
+} from '@/features/lyrics-editor/use-editor-keys';
+import Timeline from './timeline';
 import {
   loadLatencyMs,
   MAX_LATENCY_MS,
@@ -18,7 +24,7 @@ import {
   saveLatencyMs,
 } from './use-subtitle-video';
 
-type Mode = 'idle' | 'sync' | 'edit' | 'menu' | 'timing' | 'shift' | 'bulk';
+type Mode = 'idle' | 'sync' | 'edit' | 'menu' | 'confirm' | 'timing' | 'shift' | 'bulk';
 
 interface Snapshot {
   cues: EditCue[];
@@ -31,8 +37,10 @@ const LEAD_IN_S = 2.5;
 const REWIND_S = 1.5;
 const MIN_STEP_S = 0.05;
 const MIN_DURATION_S = 0.3;
-const ROWS_BEFORE = 3;
-const ROWS_AFTER = 4;
+const SEEK_S = 5;
+const SEEK_BIG_S = 30;
+const ROWS_BEFORE = 2;
+const ROWS_AFTER = 3;
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 
 interface WorkbenchProps {
@@ -52,6 +60,8 @@ type MenuItem = {
   id: string;
   label: string;
   detail?: string;
+  /** The key that does the same from the editor */
+  shortcut?: string;
   /** +/- change what the row says */
   adjust?: (direction: 1 | -1) => void;
   run?: () => void;
@@ -84,13 +94,15 @@ export default function Workbench({
   const [timing, setTiming] = useState({ start: 0, end: 0, field: 'start' as 'start' | 'end' });
   const [shift, setShift] = useState(0);
   const undoRef = useRef<Snapshot[]>([]);
+  const redoRef = useRef<Snapshot[]>([]);
   const baseRef = useRef<EditCue[]>(initialCues);
   const isNewRef = useRef(false);
-  const exitArmedRef = useRef(false);
+  const [leaving, setLeaving] = useState<'exit' | 'file'>('exit');
+  const [confirmIndex, setConfirmIndex] = useState(0);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
   // The clock and the subtitle on screen follow the video
-  const [, setTick] = useState(0);
+  const [tick, setTick] = useState(0);
   useEffect(() => {
     const timer = window.setInterval(() => setTick((n) => n + 1), 100);
     return () => window.clearInterval(timer);
@@ -108,10 +120,10 @@ export default function Workbench({
     (next: EditCue[], nextSel = sel, nextShowing = showing) => {
       undoRef.current.push({ cues, sel, showing });
       if (undoRef.current.length > UNDO_LIMIT) undoRef.current.shift();
+      redoRef.current = [];
       setCues(next);
       setSel(nextSel);
       setShowing(nextShowing);
-      exitArmedRef.current = false;
     },
     [cues, sel, showing],
   );
@@ -128,6 +140,7 @@ export default function Workbench({
       notify(t('seNothingToUndo'));
       return;
     }
+    redoRef.current.push({ cues, sel, showing });
     restore(snapshot);
     if (mode === 'sync') {
       const at = snapshot.cues[snapshot.sel]?.start ?? video.now();
@@ -136,7 +149,19 @@ export default function Workbench({
       const start = snapshot.cues[snapshot.sel]?.start;
       if (start != null) void video.seek(start + 0.05);
     }
-  }, [mode, notify, restore, t, video]);
+  }, [cues, mode, notify, restore, sel, showing, t, video]);
+
+  const redo = useCallback(() => {
+    const snapshot = redoRef.current.pop();
+    if (!snapshot) {
+      notify(t('seNothingToRedo'));
+      return;
+    }
+    undoRef.current.push({ cues, sel, showing });
+    restore(snapshot);
+    const start = snapshot.cues[snapshot.sel]?.start;
+    if (start != null) void video.seek(start + 0.05);
+  }, [cues, notify, restore, sel, showing, t, video]);
 
   const select = useCallback(
     (index: number) => {
@@ -148,6 +173,33 @@ export default function Workbench({
     },
     [cues, video],
   );
+
+  /** Moves the video, without leaving the line being edited */
+  const jump = useCallback(
+    (delta: number) => {
+      const to = Math.max(
+        0,
+        Math.min(video.duration || Number.POSITIVE_INFINITY, video.now() + delta),
+      );
+      void video.seek(to);
+    },
+    [video],
+  );
+
+  /** Plays and pauses the video to watch the subtitles as they are */
+  const togglePreview = useCallback(() => {
+    if (video.status !== 'ready') return;
+    if (video.isPlaying) void video.pause();
+    else void video.play();
+  }, [video]);
+
+  // While the video plays on its own, the selection follows the line on screen
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the clock of the screen drives it
+  useEffect(() => {
+    if (mode !== 'idle' || !video.isPlaying) return;
+    const current = cueAt(cues, video.now());
+    if (current >= 0 && current !== sel) setSel(current);
+  }, [tick, mode, video.isPlaying]);
 
   // ── Syncing
 
@@ -244,23 +296,56 @@ export default function Workbench({
     if (mode === 'edit' || mode === 'bulk') inputRef.current?.focus();
   }, [mode]);
 
-  const acceptEdit = (text: string) => {
-    const clean = text
+  const cleanText = (text: string) =>
+    text
       .split('\n')
       .map((l) => l.trim())
       .filter(Boolean)
       .join('\n');
+
+  /** Accepts the text. With `next`, goes on to the following line (a new one after the last). */
+  const acceptEdit = (text: string, next = false) => {
+    const clean = cleanText(text);
     isNewRef.current = false;
-    setMode('idle');
     if (!clean) {
-      const next = cues.filter((_, i) => i !== sel);
-      commit(next, Math.max(0, Math.min(sel, next.length - 1)), false);
+      setMode('idle');
+      const rest = cues.filter((_, i) => i !== sel);
+      commit(rest, Math.max(0, Math.min(sel, rest.length - 1)), false);
       return;
     }
-    if (clean === cue?.text) return;
-    const next = cues.slice();
-    next[sel] = { ...next[sel], text: clean };
-    commit(next);
+    const changed = clean !== cue?.text;
+    let list = cues;
+    if (changed) {
+      list = cues.slice();
+      list[sel] = { ...list[sel], text: clean };
+    }
+    if (!next) {
+      setMode('idle');
+      if (changed) commit(list);
+      return;
+    }
+
+    if (changed) undoRef.current.push({ cues, sel, showing });
+    redoRef.current = [];
+    if (sel + 1 < list.length) {
+      setCues(list);
+      setSel(sel + 1);
+      setDraftText(list[sel + 1].text);
+    } else {
+      // The step that adds the line is its own, so that cancelling it leaves the text just accepted
+      undoRef.current.push({ cues: list, sel, showing });
+      setCues([...list, { text: '', start: null, end: null }]);
+      setSel(sel + 1);
+      setDraftText('');
+      isNewRef.current = true;
+    }
+  };
+
+  /** Edits the line in focus while syncing: the video stops where it is */
+  const editWhileSyncing = () => {
+    void video.pause();
+    setShowing(false);
+    openEdit(false);
   };
 
   const cancelEdit = () => {
@@ -335,6 +420,7 @@ export default function Workbench({
   const acceptShift = () => {
     // The change is one step of the history: going back returns to what it was before
     undoRef.current.push({ cues: baseRef.current, sel, showing });
+    redoRef.current = [];
     setMode('idle');
   };
 
@@ -353,14 +439,27 @@ export default function Workbench({
     notify(ok ? t('seSaved') : t('seSaveFailed'));
   }, [cues, notify, onSave, saving, t]);
 
-  const requestExit = useCallback(() => {
-    if (dirty && !exitArmedRef.current) {
-      exitArmedRef.current = true;
-      notify(t('seUnsavedChanges'));
-      return;
-    }
-    onExit();
-  }, [dirty, notify, onExit, t]);
+  const leaveNow = useCallback(
+    (kind: 'exit' | 'file') => {
+      if (kind === 'exit') onExit();
+      else onChangeFile();
+    },
+    [onChangeFile, onExit],
+  );
+
+  /** Leaves, asking first what to do with the changes when there are any */
+  const requestLeave = useCallback(
+    (kind: 'exit' | 'file') => {
+      if (!dirty) {
+        leaveNow(kind);
+        return;
+      }
+      setLeaving(kind);
+      setConfirmIndex(0);
+      setMode('confirm');
+    },
+    [dirty, leaveNow],
+  );
 
   const changeLatency = (ms: number) => {
     const next = Math.max(0, Math.min(MAX_LATENCY_MS, latency + ms));
@@ -374,10 +473,23 @@ export default function Workbench({
       id: 'save',
       label: saving ? t('seSaving') : t('seSave'),
       detail: dirty ? t('seSaveDirty') : t('seSaveClean'),
+      shortcut: 'Ctrl+S',
       run: () => void save(),
     },
-    { id: 'timing', label: t('seAdjustLine'), detail: t('seAdjustLineDetail'), run: openTiming },
-    { id: 'shift', label: t('seShiftAll'), detail: t('seShiftAllDetail'), run: openShift },
+    {
+      id: 'timing',
+      label: t('seAdjustLine'),
+      detail: t('seAdjustLineDetail'),
+      shortcut: 'T',
+      run: openTiming,
+    },
+    {
+      id: 'shift',
+      label: t('seShiftAll'),
+      detail: t('seShiftAllDetail'),
+      shortcut: 'D',
+      run: openShift,
+    },
     {
       id: 'bulk',
       label: t('seAddMany'),
@@ -399,8 +511,35 @@ export default function Workbench({
       detail: t('seLatencyDetail'),
       adjust: (direction) => changeLatency(direction * 10),
     },
-    { id: 'file', label: t('seChangeFile'), run: onChangeFile },
-    { id: 'exit', label: t('seExit'), run: requestExit },
+    { id: 'file', label: t('seChangeFile'), run: () => requestLeave('file') },
+    { id: 'exit', label: t('seExit'), shortcut: 'Esc', run: () => requestLeave('exit') },
+  ];
+
+  /** Asked when leaving with changes that are not saved */
+  const confirmItems: MenuItem[] = [
+    {
+      id: 'save',
+      label: leaving === 'exit' ? t('seSaveAndExit') : t('seSaveAndChange'),
+      run: () => {
+        setMode('idle');
+        void (async () => {
+          setSaving(true);
+          const ok = await onSave(cues);
+          setSaving(false);
+          if (ok) leaveNow(leaving);
+          else notify(t('seSaveFailed'));
+        })();
+      },
+    },
+    {
+      id: 'discard',
+      label: leaving === 'exit' ? t('seExitWithoutSaving') : t('seChangeWithoutSaving'),
+      run: () => {
+        setMode('idle');
+        leaveNow(leaving);
+      },
+    },
+    { id: 'keep', label: t('seKeepEditing'), run: () => setMode('idle') },
   ];
 
   // ── Keys
@@ -422,12 +561,14 @@ export default function Workbench({
     if (mode === 'sync') {
       switch (key) {
         case 'enter':
+        case 'space':
           if (!event.repeat) tap(false);
           return true;
         case 'right':
           if (!event.repeat) tap(true);
           return true;
         case 'left':
+        case 'delete':
           undo();
           return true;
         case 'up':
@@ -441,6 +582,14 @@ export default function Workbench({
         case 'minus':
           video.changeSpeed(key === 'plus' ? 1 : -1);
           return true;
+        case 'letter': {
+          const letter = letterOf(event);
+          if (letter === 'z') undo();
+          else if (letter === 'r') restartLine();
+          else if (letter === 'p') pauseSync();
+          else if (letter === 'e') editWhileSyncing();
+          return true;
+        }
         default:
           return false;
       }
@@ -464,6 +613,16 @@ export default function Workbench({
       return true;
     }
 
+    if (mode === 'confirm') {
+      if (key === 'up' || key === 'down') {
+        setConfirmIndex(
+          Math.max(0, Math.min(confirmItems.length - 1, confirmIndex + (key === 'down' ? 1 : -1))),
+        );
+      } else if (key === 'enter') confirmItems[confirmIndex]?.run?.();
+      else if (key === 'back') setMode('idle');
+      return true;
+    }
+
     if (mode === 'timing') {
       if (key === 'up' || key === 'down') {
         setTiming((current) => ({ ...current, field: key === 'up' ? 'start' : 'end' }));
@@ -482,38 +641,75 @@ export default function Workbench({
       return true;
     }
 
-    // Paused
+    // Paused (or just watching the video)
     switch (key) {
       case 'up':
       case 'down':
         select(sel + (key === 'down' ? 1 : -1));
         return true;
+      case 'pageup':
+      case 'pagedown':
+        select(sel + (key === 'pagedown' ? 5 : -5));
+        return true;
+      case 'home':
+        select(0);
+        return true;
+      case 'end':
+        select(cues.length - 1);
+        return true;
       case 'enter':
         if (cue) openEdit(false);
         else addBelow();
         return true;
-      case 'right':
-        resume();
+      case 'space':
+        togglePreview();
         return true;
       case 'left':
-        undo();
+      case 'right':
+        jump((key === 'right' ? 1 : -1) * (event.shiftKey ? SEEK_BIG_S : SEEK_S));
         return true;
       case 'plus':
         addBelow();
         return true;
       case 'minus':
+      case 'delete':
         deleteSelected();
         return true;
       case 'back':
-        setMenuIndex(0);
-        setMode('menu');
+        if (video.isPlaying) void video.pause();
+        else requestLeave('exit');
         return true;
+      case 'letter': {
+        const letter = letterOf(event);
+        if (letter === 'e' && cue) openEdit(false);
+        else if (letter === 's') resume();
+        else if (letter === 'n') addBelow();
+        else if (letter === 't') openTiming();
+        else if (letter === 'd') openShift();
+        else if (letter === 'm') {
+          setMenuIndex(0);
+          setMode('menu');
+        }
+        return true;
+      }
       default:
         return false;
     }
   };
 
   useEditorKeys(handleKey, mode !== 'edit' && mode !== 'bulk');
+
+  // Ctrl+S saves from anywhere (also while typing); Ctrl+Z / Ctrl+Y go back and forth in the changes
+  useEditorShortcuts((shortcut) => {
+    if (mode === 'confirm') return;
+    if (shortcut === 'save') {
+      if (dirty) void save();
+      else notify(t('seSaveClean'));
+    } else if (mode === 'idle') {
+      if (shortcut === 'undo') undo();
+      else redo();
+    }
+  });
 
   // ── What is drawn
 
@@ -530,13 +726,16 @@ export default function Workbench({
     switch (mode) {
       case 'sync':
         return [
-          { keys: 'Enter', label: showing ? t('seKeyHide') : t('seKeyShow') },
+          { keys: 'Space', label: showing ? t('seKeyHide') : t('seKeyShow') },
           { keys: '→', label: showing ? t('seKeyChain') : t('seKeyShow') },
           { keys: '←', label: t('seKeyUndo') },
           { keys: '↑', label: t('seKeyRestart') },
-          { keys: '↓ / Esc', label: t('seKeyPause') },
+          { keys: 'E', label: t('seKeyEditText') },
+          { keys: 'P', label: t('seKeyPause') },
           { keys: '+ −', label: t('seKeySpeed') },
+          { keys: 'Ctrl+S', label: t('seKeySave') },
         ];
+      case 'confirm':
       case 'menu':
         return [
           { keys: '↑ ↓', label: t('seKeyMove') },
@@ -562,6 +761,7 @@ export default function Workbench({
       case 'edit':
         return [
           { keys: 'Enter', label: t('seKeyAccept') },
+          { keys: 'Tab', label: t('seKeyNextLine') },
           { keys: '⇧ Enter', label: t('seKeyNewLine') },
           { keys: 'Esc', label: t('seKeyCancel') },
         ];
@@ -571,11 +771,15 @@ export default function Workbench({
         return [
           { keys: '↑ ↓', label: t('seKeyMove') },
           { keys: 'Enter', label: t('seKeyEdit') },
-          { keys: '→', label: t('seKeyPlaySync') },
-          { keys: '←', label: t('seKeyUndo') },
-          { keys: '+', label: t('seKeyAdd') },
-          { keys: '−', label: t('seKeyDelete') },
-          { keys: 'Esc', label: t('seKeyMenu') },
+          { keys: 'Space', label: video.isPlaying ? t('seKeyPause') : t('seKeyPlay') },
+          { keys: 'S', label: t('seKeySync') },
+          { keys: '← →', label: t('seKeySeek') },
+          { keys: 'N', label: t('seKeyAdd') },
+          { keys: 'Supr', label: t('seKeyDelete') },
+          { keys: 'T', label: t('seKeyTiming') },
+          { keys: 'Ctrl+S', label: t('seKeySave') },
+          { keys: 'M', label: t('seKeyMenu') },
+          { keys: 'Esc', label: t('seKeyExit') },
         ];
     }
   })();
@@ -591,7 +795,7 @@ export default function Workbench({
   return (
     <div className="pointer-events-none fixed inset-0 z-[1000] flex flex-col justify-between text-white">
       {/* Top: what is being edited */}
-      <div className="bg-linear-to-b from-black/80 to-transparent px-[5dvh] pt-[3dvh] pb-[5dvh]">
+      <div className="bg-linear-to-b from-black/80 to-transparent px-[5dvh] pt-[2dvh] pb-[3dvh]">
         <div className="flex items-center justify-between gap-[3dvh]">
           <div className="min-w-0">
             <div className="truncate text-[3dvh] font-semibold">{title}</div>
@@ -634,13 +838,49 @@ export default function Workbench({
 
       {/* Bottom: the lines */}
       <div className="pointer-events-auto bg-black/80 backdrop-blur-md">
+        {mode !== 'edit' && mode !== 'bulk' && (
+          <Timeline
+            cues={cues}
+            position={mode === 'timing' ? timing.start : position}
+            selected={sel}
+            live={mode === 'sync' && showing ? sel : undefined}
+          />
+        )}
         {mode === 'sync' && cue && (
-          <div className="border-b border-white/10 px-[5dvh] py-[1.4dvh]">
-            <div className="text-[1.7dvh] text-white/60">
-              {showing ? t('seSyncShowing') : t('seSyncWaiting')} ·{' '}
-              {t('seLineOf', { current: sel + 1, total: cues.length })}
+          <div className="flex items-stretch gap-[2.4dvh] border-b border-white/10 px-[5dvh] py-[0.9dvh]">
+            <div
+              className={`flex w-[27dvh] shrink-0 flex-col justify-center rounded-[1.2dvh] px-[2dvh] py-[0.8dvh] ${
+                showing ? 'bg-emerald-500/30 ring-1 ring-emerald-400/60 ring-inset' : 'bg-white/10'
+              }`}
+            >
+              <div className="text-[2.4dvh] font-bold">
+                {showing ? `● ${t('seStateOn')}` : `○ ${t('seStateOff')}`}
+              </div>
+              <div className="text-[1.6dvh] text-white/70">
+                {t('seLineOf', { current: sel + 1, total: cues.length })}
+              </div>
             </div>
-            <div className="whitespace-pre-line text-[3.2dvh] font-semibold">{cue.text}</div>
+
+            <div className="min-w-0 flex-1">
+              {cues[sel - 1] && (
+                <div className="truncate text-[1.5dvh] leading-tight text-white/45">
+                  {cues[sel - 1].text.replace(/\n/g, ' ')}
+                </div>
+              )}
+              <div className="whitespace-pre-line text-[2.8dvh] font-semibold leading-tight">
+                {cue.text}
+              </div>
+              {cues[sel + 1] && (
+                <div className="truncate text-[1.5dvh] leading-tight text-white/45">
+                  {cues[sel + 1].text.replace(/\n/g, ' ')}
+                </div>
+              )}
+            </div>
+
+            <div className="flex w-[40dvh] shrink-0 flex-col justify-center gap-[0.8dvh]">
+              <KeyRow keys="Space" label={showing ? t('seKeyHide') : t('seKeyShow')} strong />
+              <KeyRow keys="→" label={showing ? t('seKeyChain') : t('seKeyShow')} />
+            </div>
           </div>
         )}
 
@@ -659,6 +899,9 @@ export default function Workbench({
                 if (event.key === 'Enter' && !event.shiftKey) {
                   event.preventDefault();
                   acceptEdit(draftText);
+                } else if (event.key === 'Tab' && !event.shiftKey) {
+                  event.preventDefault();
+                  acceptEdit(draftText, true);
                 } else if (event.key === 'Escape') cancelEdit();
               }}
               className="w-full resize-none rounded-[1dvh] bg-white/10 px-[1.6dvh] py-[1dvh] text-[2.8dvh] leading-snug outline-2 outline-(--app-color)"
@@ -721,23 +964,7 @@ export default function Workbench({
           </div>
         )}
 
-        {mode === 'menu' && (
-          <div className="grid grid-cols-2 gap-x-[2dvh] border-b border-white/10 px-[5dvh] py-[1.4dvh]">
-            {menuItems.map((item, i) => (
-              <div
-                key={item.id}
-                className={`mb-[0.5dvh] rounded-[1.2dvh] px-[2dvh] py-[1dvh] ${
-                  i === menuIndex ? 'bg-white/16 ring-1 ring-white/30 ring-inset' : 'bg-white/5'
-                }`}
-              >
-                <div className="text-[2.1dvh] font-medium">{item.label}</div>
-                {item.detail && <div className="text-[1.5dvh] text-white/55">{item.detail}</div>}
-              </div>
-            ))}
-          </div>
-        )}
-
-        <div className="px-[5dvh] py-[1.2dvh]">
+        <div className="px-[5dvh] py-[0.8dvh]">
           {cues.length === 0 && (
             <div className="py-[2dvh] text-center text-[2.2dvh] text-white/60">{t('seEmpty')}</div>
           )}
@@ -749,7 +976,7 @@ export default function Workbench({
             return (
               <div
                 key={`${index}-${row.text}`}
-                className={`mb-[0.4dvh] flex items-center gap-[2dvh] rounded-[1dvh] px-[1.6dvh] py-[0.8dvh] ${
+                className={`mb-[0.3dvh] flex items-center gap-[1.6dvh] rounded-[0.8dvh] px-[1.4dvh] py-[0.4dvh] ${
                   selected ? 'bg-white/16 ring-1 ring-white/30 ring-inset' : 'bg-white/5'
                 } ${live ? 'border-l-[0.5dvh] border-(--app-color)' : ''}`}
               >
@@ -759,7 +986,7 @@ export default function Workbench({
                 <div className="w-[17dvh] shrink-0 text-[1.7dvh] tabular-nums text-white/60">
                   {timeLabel(row.start)} → {timeLabel(end)}
                 </div>
-                <div className="min-w-0 flex-1 truncate text-[2.2dvh]">
+                <div className="min-w-0 flex-1 truncate text-[2dvh]">
                   {row.text.replace(/\n/g, ' ⏎ ') || t('seEmptyLine')}
                 </div>
                 {row.start === null && <Chip tone="warn">{t('seNoTime')}</Chip>}
@@ -767,7 +994,75 @@ export default function Workbench({
             );
           })}
         </div>
-        <KeyHints hints={hints} />
+        <KeyHints hints={hints} compact />
+      </div>
+
+      {mode === 'menu' && <Popup title={t('seMenuTitle')} items={menuItems} index={menuIndex} />}
+      {mode === 'confirm' && (
+        <Popup
+          title={t('seConfirmTitle')}
+          subtitle={t('seConfirmHelp')}
+          items={confirmItems}
+          index={confirmIndex}
+        />
+      )}
+    </div>
+  );
+}
+
+/** A key and what it does, big enough to be read from the couch */
+function KeyRow({ keys, label, strong }: { keys: string; label: string; strong?: boolean }) {
+  return (
+    <div className="flex items-center gap-[1.2dvh]">
+      <kbd
+        className={`min-w-[7dvh] rounded-[0.8dvh] border px-[1dvh] py-[0.4dvh] text-center text-[1.9dvh] font-bold ${
+          strong ? 'border-white bg-white text-black' : 'border-white/30 bg-white/10'
+        }`}
+      >
+        {keys}
+      </kbd>
+      <div className="min-w-0 truncate text-[1.9dvh] text-white/85">{label}</div>
+    </div>
+  );
+}
+
+/** A list in the middle of the screen: one column, so up and down go where they look like going */
+function Popup({
+  title,
+  subtitle,
+  items,
+  index,
+}: {
+  title: string;
+  subtitle?: string;
+  items: MenuItem[];
+  index: number;
+}) {
+  return (
+    <div className="pointer-events-auto fixed inset-0 z-10 flex items-center justify-center bg-black/55 backdrop-blur-[0.6dvh]">
+      <div className="w-[62dvh] rounded-[2.4dvh] border border-white/10 bg-neutral-900/90 p-[1.4dvh] shadow-2xl">
+        <div className="px-[1.6dvh] pt-[1dvh] pb-[1.2dvh]">
+          <div className="text-[2.6dvh] font-semibold">{title}</div>
+          {subtitle && <div className="truncate text-[1.7dvh] text-white/55">{subtitle}</div>}
+        </div>
+        {items.map((item, i) => (
+          <div
+            key={item.id}
+            className={`mb-[0.5dvh] flex items-center justify-between gap-[2dvh] rounded-[1.4dvh] px-[2dvh] py-[1.2dvh] ${
+              i === index ? 'bg-white/16 ring-1 ring-white/30 ring-inset' : 'bg-white/5'
+            }`}
+          >
+            <div className="min-w-0">
+              <div className="text-[2.2dvh] font-medium">{item.label}</div>
+              {item.detail && <div className="text-[1.5dvh] text-white/55">{item.detail}</div>}
+            </div>
+            {item.shortcut && (
+              <kbd className="shrink-0 rounded-[0.8dvh] border border-white/30 bg-white/10 px-[1dvh] py-[0.2dvh] text-[1.7dvh] font-bold">
+                {item.shortcut}
+              </kbd>
+            )}
+          </div>
+        ))}
       </div>
     </div>
   );

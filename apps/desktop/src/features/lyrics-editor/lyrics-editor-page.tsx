@@ -7,15 +7,23 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import CreateScreen from './create-screen';
-import { type Draft, emptyDraft, isDirty, loadDraft, saveDraft } from './draft';
+import { type Draft, emptyDraft, hasLyrics, isDirty, loadDraft, saveDraft } from './draft';
 import OverviewScreen from './overview-screen';
 import ReviewScreen from './review-screen';
 import SecondaryScreen, { NewTranslationScreen } from './secondary-screen';
+import StepBar from './step-bar';
+import { stepNumberOf, stepsFor } from './steps';
 import SyncScreen from './sync-screen';
 import TextScreen from './text-screen';
 import type { Screen, ScreenProps } from './types';
-import { Toast } from './ui';
-import { useEditorKeyboardOwner, useEditorKeys } from './use-editor-keys';
+import { ChoicePopup, Toast } from './ui';
+import {
+  digitOf,
+  useEditorGlobalKeys,
+  useEditorKeyboardOwner,
+  useEditorKeys,
+  useEditorShortcuts,
+} from './use-editor-keys';
 import { useSyncPlayer } from './use-sync-player';
 
 interface EditorLocationState {
@@ -45,7 +53,8 @@ export default function LyricsEditorPage() {
   const [screen, setScreen] = useState<Screen>({ name: 'overview' });
   const [cursorId, setCursorId] = useState('');
   const [saving, setSaving] = useState(false);
-  const [exitArmed, setExitArmed] = useState(false);
+  const [confirmIndex, setConfirmIndex] = useState<number | null>(null);
+  const navLockedRef = useRef(false);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
 
@@ -63,7 +72,6 @@ export default function LyricsEditorPage() {
       const next = change(previous);
       return options?.original ? { ...next, originalDirty: true } : next;
     });
-    setExitArmed(false);
   }, []);
 
   // Only administrators edit lyrics
@@ -110,13 +118,9 @@ export default function LyricsEditorPage() {
   }, [navigate, player, songId]);
 
   const requestExit = useCallback(() => {
-    if (isDirty(draft) && !exitArmed) {
-      setExitArmed(true);
-      notify(t('leUnsavedChanges'));
-      return;
-    }
-    leave();
-  }, [draft, exitArmed, leave, notify, t]);
+    if (isDirty(draft)) setConfirmIndex(0);
+    else leave();
+  }, [draft, leave]);
 
   const doSave = useCallback(async (): Promise<boolean> => {
     if (saving) return false;
@@ -129,7 +133,6 @@ export default function LyricsEditorPage() {
         (ref) => remove.mutateAsync(ref),
       );
       setDraft(await loadDraft(songId));
-      setExitArmed(false);
       notify(t('leSaved'));
       return true;
     } catch {
@@ -141,6 +144,9 @@ export default function LyricsEditorPage() {
   }, [draft, notify, remove, save, saving, songId, t]);
 
   const go = useCallback((next: Screen) => setScreen(next), []);
+  const lockNavigation = useCallback((locked: boolean) => {
+    navLockedRef.current = locked;
+  }, []);
   const back = useCallback(() => setScreen({ name: 'overview' }), []);
 
   // While loading, Esc leaves
@@ -149,7 +155,61 @@ export default function LyricsEditorPage() {
     return true;
   }, !loaded);
 
+  const steps = stepsFor(draft);
+  const currentStep = stepNumberOf(screen);
+
+  const confirmItems = [
+    { id: 'save', label: t('leSaveAndExit') },
+    { id: 'discard', label: t('leExitWithoutSaving') },
+    { id: 'keep', label: t('leKeepEditing') },
+  ];
+
+  const answerConfirm = async (id: string) => {
+    setConfirmIndex(null);
+    if (id === 'keep') return;
+    if (id === 'save' && !(await doSave())) return;
+    leave();
+  };
+
+  // What works from every screen: the steps by number (and with Tab), and the question on leaving
+  useEditorGlobalKeys((key, event) => {
+    if (confirmIndex !== null) {
+      if (key === 'up' || key === 'down') {
+        setConfirmIndex(
+          Math.max(0, Math.min(confirmItems.length - 1, confirmIndex + (key === 'down' ? 1 : -1))),
+        );
+      } else if (key === 'enter') void answerConfirm(confirmItems[confirmIndex].id);
+      else if (key === 'back') setConfirmIndex(null);
+      return true;
+    }
+    if (!loaded || navLockedRef.current || currentStep === null) return false;
+
+    if (key === 'digit') {
+      const target = steps.find((step) => step.number === digitOf(event));
+      if (!target) return true;
+      // No lyrics, nothing to work on but the summary
+      if (target.number > 0 && !hasLyrics(draft)) return true;
+      setScreen(target.screen);
+      return true;
+    }
+    if (key === 'tab' && hasLyrics(draft)) {
+      const at = steps.findIndex((step) => step.number === currentStep);
+      const target = steps[Math.max(0, Math.min(steps.length - 1, at + (event.shiftKey ? -1 : 1)))];
+      if (target) setScreen(target.screen);
+      return true;
+    }
+    return false;
+  });
+
+  // Ctrl+S saves from anywhere
+  useEditorShortcuts((shortcut) => {
+    if (shortcut !== 'save' || !loaded) return;
+    if (isDirty(draft)) void doSave();
+    else notify(t('leNothingToSave'));
+  });
+
   const common: ScreenProps = {
+    lockNavigation,
     draft,
     update,
     go,
@@ -216,8 +276,19 @@ export default function LyricsEditorPage() {
   }
 
   return (
-    <div className="fixed inset-0 z-[1000] bg-neutral-950 text-white">
-      {content}
+    <div className="fixed inset-0 z-[1000] flex flex-col bg-neutral-950 text-white">
+      {loaded && currentStep !== null && hasLyrics(draft) && (
+        <StepBar steps={steps} current={currentStep} />
+      )}
+      <div className="min-h-0 flex-1">{content}</div>
+      {confirmIndex !== null && (
+        <ChoicePopup
+          title={t('leConfirmTitle')}
+          subtitle={t('leConfirmHelp')}
+          items={confirmItems}
+          index={confirmIndex}
+        />
+      )}
       <Toast message={toast} />
     </div>
   );

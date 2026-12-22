@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ScreenProps, SyncLevel } from './types';
 import { EditorShell } from './ui';
-import { clampIndex, useEditorKeys } from './use-editor-keys';
+import { clampIndex, letterOf, useEditorKeys } from './use-editor-keys';
 import { loadLatencyMs } from './use-sync-player';
 
 interface Slot {
@@ -246,6 +246,7 @@ export default function SyncScreen({
   player,
   notify,
   save,
+  lockNavigation,
   level,
 }: ScreenProps & { level: SyncLevel }) {
   const { t } = useTranslation();
@@ -301,6 +302,12 @@ export default function SyncScreen({
     const timer = window.setInterval(() => setTick((n) => n + 1), 200);
     return () => window.clearInterval(timer);
   }, []);
+
+  // The number keys do not take the screen away while times are being marked
+  useEffect(() => {
+    lockNavigation(phase === 'running');
+    return () => lockNavigation(false);
+  }, [lockNavigation, phase]);
 
   // Playback stops with the screen
   useEffect(() => () => void player.pause(), [player.pause]);
@@ -421,20 +428,40 @@ export default function SyncScreen({
     if (phase === 'ready') {
       if (key === 'up' || key === 'down') {
         setStartIndex(clampIndex(startIndex + (key === 'down' ? 1 : -1), lineOrder.length));
-      } else if (key === 'enter') begin();
+      } else if (key === 'pageup' || key === 'pagedown') {
+        setStartIndex(clampIndex(startIndex + (key === 'pagedown' ? 5 : -5), lineOrder.length));
+      } else if (key === 'home') setStartIndex(0);
+      else if (key === 'end') setStartIndex(lineOrder.length - 1);
+      else if ((key === 'enter' || key === 'space') && !event.repeat) begin();
       else if (key === 'back') back();
       return true;
     }
 
     if (phase === 'done') {
-      if (key === 'enter') void saveAndReview();
+      if ((key === 'enter' || key === 'space') && !event.repeat) void saveAndReview();
       else if (key === 'back') back();
-      else if (key === 'left') undo();
+      else if (key === 'left' || key === 'delete') undo();
+      return true;
+    }
+
+    // Letters do the same as the arrows, for the hand that is already on the keyboard
+    if (key === 'letter') {
+      const letter = letterOf(event);
+      if (letter === 'z') undo();
+      else if (letter === 'r') restartLine();
+      else if (letter === 'p') {
+        if (player.isPlaying) void player.pause();
+        else void player.play();
+      } else if (letter === 'g' && !event.repeat) markGap();
       return true;
     }
 
     switch (key) {
+      case 'delete':
+        undo();
+        return true;
       case 'enter':
+      case 'space':
         if (event.repeat) return true;
         if (player.isPlaying) mark();
         else void player.play();
@@ -562,24 +589,24 @@ export default function SyncScreen({
           ? [
               { keys: '↑ ↓', label: t('leKeyStartLine') },
               { keys: '+ −', label: t('leKeySpeed') },
-              { keys: 'Enter', label: t('leKeyStart') },
+              { keys: 'Space', label: t('leKeyStart') },
               { keys: 'Esc', label: t('leKeyBack') },
             ]
           : phase === 'done'
             ? [
-                { keys: 'Enter', label: t('leKeySaveListen') },
+                { keys: 'Space', label: t('leKeySaveListen') },
                 { keys: '←', label: t('leKeyUndo') },
                 { keys: 'Esc', label: t('leKeyBack') },
               ]
             : [
                 {
-                  keys: 'Enter',
+                  keys: 'Space',
                   label: level === 'line' ? t('leKeyTapLine') : t('leKeyTapSyllable'),
                 },
-                { keys: '←', label: t('leKeyUndo') },
-                { keys: '↑', label: t('leKeyRestartLine') },
-                ...(level === 'line' ? [] : [{ keys: '→', label: t('leKeyGap') }]),
-                { keys: '↓', label: t('leKeyPause') },
+                { keys: '← / Z', label: t('leKeyUndo') },
+                { keys: '↑ / R', label: t('leKeyRestartLine') },
+                ...(level === 'line' ? [] : [{ keys: '→ / G', label: t('leKeyGap') }]),
+                { keys: '↓ / P', label: t('leKeyPause') },
                 { keys: '+ −', label: t('leKeySpeed') },
                 { keys: 'Esc', label: t('leKeyStop') },
               ]

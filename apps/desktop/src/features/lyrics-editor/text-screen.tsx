@@ -17,7 +17,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ScreenProps } from './types';
 import { Chip, EditorShell, useScrollSelected } from './ui';
-import { clampIndex, useEditorKeys } from './use-editor-keys';
+import { clampIndex, letterOf, useEditorKeys } from './use-editor-keys';
 
 type Field = 'text' | 'pron';
 
@@ -62,9 +62,11 @@ export default function TextScreen({
     );
   }, [split, update]);
 
+  // The input of another line is a new one: it has to take the focus too
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the line being edited changes
   useEffect(() => {
     if (editing) inputRef.current?.focus();
-  }, [editing]);
+  }, [editing, index]);
 
   const open = (field: Field) => {
     if (!line) return;
@@ -84,7 +86,8 @@ export default function TextScreen({
     );
   };
 
-  const commitText = (text: string) => {
+  /** Accepts the text. With `goNext`, goes on to type the following line (a new one after the last). */
+  const commitText = (text: string, goNext = false) => {
     if (!line) return;
     const next = applyLineEdit(line, text, split);
     replaceLine(next);
@@ -97,6 +100,14 @@ export default function TextScreen({
     if (split && next.pronunciation && isSyllableLine(next)) {
       setValue(piecesOrText(next));
       setEditing('pron');
+      return;
+    }
+    if (goNext && !split) {
+      const following = lines[index + 1];
+      if (following) {
+        setIndex(index + 1);
+        setValue(lineEditText(following, split));
+      } else insertBelow();
       return;
     }
     setEditing(null);
@@ -140,17 +151,30 @@ export default function TextScreen({
     replaceLine({ ...line, agent });
   };
 
-  useEditorKeys((key) => {
+  const deleteLine = () => {
+    if (!line) return;
+    replaceLine(null);
+    setIndex(clampIndex(index, lines.length - 1));
+  };
+
+  useEditorKeys((key, event) => {
     if (key === 'up' || key === 'down') {
       setIndex(clampIndex(index + (key === 'down' ? 1 : -1), lines.length));
-    } else if (key === 'enter') open('text');
+    } else if (key === 'pageup' || key === 'pagedown') {
+      setIndex(clampIndex(index + (key === 'pagedown' ? 8 : -8), lines.length));
+    } else if (key === 'home') setIndex(0);
+    else if (key === 'end') setIndex(lines.length - 1);
+    else if (key === 'enter') open('text');
     else if (key === 'plus') insertBelow();
-    else if (key === 'minus' && line) {
-      replaceLine(null);
-      setIndex(clampIndex(index, lines.length - 1));
-    } else if (key === 'left') setVoice('v1');
+    else if (key === 'minus' || key === 'delete') deleteLine();
+    else if (key === 'left') setVoice('v1');
     else if (key === 'right') setVoice('v2');
-    else if (key === 'back') back();
+    else if (key === 'letter') {
+      const letter = letterOf(event);
+      if (letter === 'e') open('text');
+      else if (letter === 'n') insertBelow();
+      else if (letter === 'v' && line) setVoice(line.agent === 'v1' ? 'v2' : 'v1');
+    } else if (key === 'back') back();
     return true;
   }, editing === null);
 
@@ -175,14 +199,17 @@ export default function TextScreen({
         editing
           ? [
               { keys: 'Enter', label: t('leKeyAccept') },
+              ...(split ? [] : [{ keys: 'Tab', label: t('leKeyNextLine') }]),
               { keys: 'Esc', label: t('leKeyCancel') },
             ]
           : [
               { keys: '↑ ↓', label: t('leKeyMove') },
               { keys: 'Enter', label: t('leKeyEditLine') },
-              { keys: '← →', label: t('leKeyVoice') },
-              { keys: '+', label: t('leKeyAddLine') },
-              { keys: '−', label: t('leKeyDeleteLine') },
+              { keys: 'N', label: t('leKeyAddLine') },
+              { keys: 'Supr', label: t('leKeyDeleteLine') },
+              { keys: 'V', label: t('leKeyVoice') },
+              { keys: 'Ctrl+S', label: t('leKeySave') },
+              { keys: 'Tab', label: t('leKeyNextStep') },
               { keys: 'Esc', label: t('leKeyBack') },
             ]
       }
@@ -214,7 +241,10 @@ export default function TextScreen({
                     onKeyDown={(event) => {
                       event.stopPropagation();
                       if (event.key === 'Enter') commitText(value);
-                      else if (event.key === 'Escape') cancelEdit();
+                      else if (event.key === 'Tab' && !event.shiftKey) {
+                        event.preventDefault();
+                        commitText(value, true);
+                      } else if (event.key === 'Escape') cancelEdit();
                     }}
                     className={inputClass}
                   />

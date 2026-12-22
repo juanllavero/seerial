@@ -23,6 +23,8 @@ export interface ScreenProps {
   player: SyncPlayer;
   songTitle: string;
   notify: (message: string) => void;
+  /** While a sync pass runs, the number keys must not take the screen away */
+  lockNavigation: (locked: boolean) => void;
   /** Writes the changes to the server; true when it worked */
   save: () => Promise<boolean>;
 }

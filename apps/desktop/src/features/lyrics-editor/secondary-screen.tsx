@@ -11,7 +11,7 @@ import { hasJapanese, romanizeLyricLine } from '@/shared/utils/romanize';
 import { languageName } from './language-names';
 import type { ScreenProps } from './types';
 import { EditorShell, useScrollSelected } from './ui';
-import { clampIndex, useEditorKeys } from './use-editor-keys';
+import { clampIndex, letterOf, useEditorKeys } from './use-editor-keys';
 
 type Kind = { type: 'pronunciation' } | { type: 'translation'; language: string };
 
@@ -23,6 +23,7 @@ export default function SecondaryScreen({
   draft,
   update,
   back,
+  go,
   notify,
   kind,
 }: ScreenProps & { kind: Kind }) {
@@ -106,19 +107,35 @@ export default function SecondaryScreen({
     }
   };
 
-  useEditorKeys((key) => {
+  useEditorKeys((key, event) => {
     const total = lines.length + offset;
     if (key === 'up' || key === 'down') {
       setIndex(clampIndex(index + (key === 'down' ? 1 : -1), total));
       return true;
     }
-    if (key === 'enter') {
+    if (key === 'pageup' || key === 'pagedown') {
+      setIndex(clampIndex(index + (key === 'pagedown' ? 8 : -8), total));
+      return true;
+    }
+    if (key === 'home' || key === 'end') {
+      setIndex(key === 'home' ? 0 : total - 1);
+      return true;
+    }
+    if (key === 'enter' || (key === 'letter' && letterOf(event) === 'e')) {
       if (rowIndex < 0) void romanizeAll();
       else startEditing(rowIndex);
       return true;
     }
-    if (key === 'minus' && rowIndex >= 0) {
+    if ((key === 'minus' || key === 'delete') && rowIndex >= 0) {
       setText(rowIndex, '');
+      return true;
+    }
+    // The translations of the song, one after the other
+    if ((key === 'left' || key === 'right') && kind.type === 'translation') {
+      const languages = draft.translations.map((x) => x.language);
+      const at = languages.indexOf(kind.language) + (key === 'right' ? 1 : -1);
+      if (at >= 0 && at < languages.length) go({ name: 'translation', language: languages[at] });
+      else if (at >= languages.length) go({ name: 'newTranslation' });
       return true;
     }
     if (key === 'back') {
@@ -129,10 +146,17 @@ export default function SecondaryScreen({
   }, !editing && !busy);
 
   /** Accepts the text. The selection moves to the next line, but it is not opened: Enter again. */
-  const finishEdit = () => {
+  const finishEdit = (goNext = false) => {
     setText(rowIndex, value);
+    if (rowIndex < lines.length - 1) {
+      setIndex(index + 1);
+      // Tab keeps typing: the next line opens with its own text
+      if (goNext) {
+        setValue(textOf(rowIndex + 1));
+        return;
+      }
+    }
     setEditing(false);
-    if (rowIndex < lines.length - 1) setIndex(index + 1);
   };
 
   const title =
@@ -148,12 +172,18 @@ export default function SecondaryScreen({
         editing
           ? [
               { keys: 'Enter', label: t('leKeyAccept') },
+              { keys: 'Tab', label: t('leKeyNextLine') },
               { keys: 'Esc', label: t('leKeyCancel') },
             ]
           : [
               { keys: '↑ ↓', label: t('leKeyMove') },
               { keys: 'Enter', label: t('leKeyWrite') },
-              { keys: '−', label: t('leKeyClear') },
+              { keys: 'Supr', label: t('leKeyClear') },
+              ...(kind.type === 'translation'
+                ? [{ keys: '← →', label: t('leKeyOtherTranslation') }]
+                : []),
+              { keys: 'Ctrl+S', label: t('leKeySave') },
+              { keys: 'Tab', label: t('leKeyNextStep') },
               { keys: 'Esc', label: t('leKeyBack') },
             ]
       }
@@ -202,7 +232,10 @@ export default function SecondaryScreen({
                     onKeyDown={(event) => {
                       event.stopPropagation();
                       if (event.key === 'Enter') finishEdit();
-                      else if (event.key === 'Escape') setEditing(false);
+                      else if (event.key === 'Tab' && !event.shiftKey) {
+                        event.preventDefault();
+                        finishEdit(true);
+                      } else if (event.key === 'Escape') setEditing(false);
                     }}
                     className="mt-[0.4dvh] w-full rounded-[0.8dvh] bg-black/40 px-[1dvh] py-[0.4dvh] text-[2.3dvh] outline-2 outline-(--app-color)"
                   />

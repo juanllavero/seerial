@@ -6,9 +6,11 @@ export interface KeyHint {
   label: string;
 }
 
-export function KeyHints({ hints }: { hints: KeyHint[] }) {
+export function KeyHints({ hints, compact = false }: { hints: KeyHint[]; compact?: boolean }) {
   return (
-    <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-[3dvh] gap-y-[0.6dvh] border-t border-white/10 px-[4dvh] py-[1.6dvh]">
+    <div
+      className={`flex shrink-0 flex-wrap items-center justify-center gap-x-[3dvh] gap-y-[0.6dvh] border-t border-white/10 px-[4dvh] ${compact ? 'py-[0.8dvh]' : 'py-[1.6dvh]'}`}
+    >
       {hints.map((hint) => (
         <div key={hint.keys + hint.label} className="flex items-center gap-[1dvh]">
           <kbd className="rounded-[0.8dvh] border border-white/20 bg-white/10 px-[1dvh] py-[0.3dvh] text-[1.5dvh] font-semibold">
@@ -82,6 +84,40 @@ export function Toast({ message }: { message: string | null }) {
   return (
     <div className="pointer-events-none fixed bottom-[10dvh] left-1/2 z-10 -translate-x-1/2 rounded-full bg-white px-[3dvh] py-[1.2dvh] text-[2dvh] font-medium text-black shadow-xl">
       {message}
+    </div>
+  );
+}
+
+/** A question in the middle of the screen with a few answers, one of them chosen */
+export function ChoicePopup({
+  title,
+  subtitle,
+  items,
+  index,
+}: {
+  title: string;
+  subtitle?: string;
+  items: { id: string; label: string }[];
+  index: number;
+}) {
+  return (
+    <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/60 backdrop-blur-[0.6dvh]">
+      <div className="w-[62dvh] rounded-[2.4dvh] border border-white/10 bg-neutral-900/95 p-[1.4dvh] shadow-2xl">
+        <div className="px-[1.6dvh] pt-[1dvh] pb-[1.2dvh]">
+          <div className="text-[2.6dvh] font-semibold">{title}</div>
+          {subtitle && <div className="text-[1.7dvh] text-white/55">{subtitle}</div>}
+        </div>
+        {items.map((item, i) => (
+          <div
+            key={item.id}
+            className={`mb-[0.5dvh] rounded-[1.4dvh] px-[2dvh] py-[1.2dvh] text-[2.2dvh] font-medium ${
+              i === index ? 'bg-white/16 ring-1 ring-white/30 ring-inset' : 'bg-white/5'
+            }`}
+          >
+            {item.label}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

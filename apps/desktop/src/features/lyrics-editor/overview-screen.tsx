@@ -23,6 +23,8 @@ type Row =
       id: string;
       label: string;
       detail?: string;
+      /** The key that goes there from anywhere */
+      shortcut?: string;
       onEnter: () => void;
       onPlusMinus?: (direction: 1 | -1) => void;
       /** Left and right: the same adjustment in bigger steps */
@@ -114,6 +116,7 @@ export default function OverviewScreen({
         {
           kind: 'action',
           id: 'text',
+          shortcut: '1',
           label: t('leViewEditText'),
           detail: t('leViewEditTextDetail'),
           onEnter: () => go({ name: 'text' }),
@@ -121,6 +124,7 @@ export default function OverviewScreen({
         {
           kind: 'action',
           id: 'sync-line',
+          shortcut: '2',
           label: t('leSyncLines'),
           detail: t('leSyncLinesDetail'),
           onEnter: () => go({ name: 'sync', level: 'line' }),
@@ -128,6 +132,7 @@ export default function OverviewScreen({
         {
           kind: 'action',
           id: 'split',
+          shortcut: '3',
           label: t('leSplitSyllables'),
           detail: t('leSplitSyllablesDetail'),
           onEnter: () => go({ name: 'text', split: true }),
@@ -135,6 +140,7 @@ export default function OverviewScreen({
         {
           kind: 'action',
           id: 'sync-syllable',
+          shortcut: '4',
           label: t('leSyncSyllables'),
           detail: t('leSyncSyllablesDetail'),
           onEnter: () => go({ name: 'sync', level: 'syllable' }),
@@ -144,6 +150,7 @@ export default function OverviewScreen({
         out.push({
           kind: 'action',
           id: 'sync-bg',
+          shortcut: '7',
           label: t('leSyncBackground'),
           detail: t('leSyncBackgroundDetail'),
           onEnter: () => go({ name: 'sync', level: 'background' }),
@@ -153,6 +160,7 @@ export default function OverviewScreen({
         out.push({
           kind: 'action',
           id: 'review',
+          shortcut: '8',
           label: t('leReview'),
           detail: t('leReviewDetail'),
           onEnter: () => go({ name: 'review' }),
@@ -230,6 +238,7 @@ export default function OverviewScreen({
       out.push({
         kind: 'action',
         id: 'pron',
+        shortcut: '5',
         label: pronCount > 0 ? t('leEditPronunciation') : t('leAddPronunciation'),
         detail: t('leAddPronunciationDetail'),
         onEnter: () => go({ name: 'pronunciation' }),
@@ -250,6 +259,7 @@ export default function OverviewScreen({
                   count: translation.texts.filter((x) => x && x !== '♪').length,
                   total: lineCount,
                 }),
+          shortcut: translation === draft.translations[0] ? '6' : undefined,
           onEnter: () => go({ name: 'translation', language: translation.language }),
           onDelete: () => {
             if (confirmDelete === translation.language) {
@@ -275,6 +285,7 @@ export default function OverviewScreen({
       out.push({
         kind: 'action',
         id: 'add-translation',
+        shortcut: '6',
         label: t('leAddTranslation'),
         detail: t('leAddTranslationDetail'),
         onEnter: () => go({ name: 'newTranslation' }),
@@ -294,11 +305,12 @@ export default function OverviewScreen({
     out.push({
       kind: 'action',
       id: 'save',
+      shortcut: 'Ctrl+S',
       label: saving ? t('leSaving') : t('leSave'),
       detail: dirty ? t('leSaveDetailDirty') : t('leSaveDetailClean'),
       onEnter: onSave,
     });
-    out.push({ kind: 'action', id: 'exit', label: t('leExit'), onEnter: onExit });
+    out.push({ kind: 'action', id: 'exit', label: t('leExit'), shortcut: 'Esc', onEnter: onExit });
     return out;
   }, [
     draft,
@@ -341,9 +353,9 @@ export default function OverviewScreen({
       current?.onEnter();
       return true;
     }
-    if (key === 'plus' || key === 'minus') {
-      if (current?.onPlusMinus) current.onPlusMinus(key === 'plus' ? 1 : -1);
-      else if (key === 'minus') current?.onDelete?.();
+    if (key === 'plus' || key === 'minus' || key === 'delete') {
+      if (key !== 'delete' && current?.onPlusMinus) current.onPlusMinus(key === 'plus' ? 1 : -1);
+      else if (key !== 'plus') current?.onDelete?.();
       return true;
     }
     if (key === 'left' || key === 'right') {
@@ -365,11 +377,11 @@ export default function OverviewScreen({
       hints={[
         { keys: '↑ ↓', label: t('leKeyMove') },
         { keys: 'Enter', label: t('leKeySelect') },
+        { keys: '1-8', label: t('leKeyGoStep') },
+        { keys: 'Ctrl+S', label: t('leKeySave') },
         ...(current?.onPlusMinus ? [{ keys: '+ −', label: t('leKeyAdjust') }] : []),
         ...(current?.onSide ? [{ keys: '← →', label: t('leKeyAdjustBig') }] : []),
-        ...(current?.onDelete && !current.onPlusMinus
-          ? [{ keys: '−', label: t('leKeyDelete') }]
-          : []),
+        ...(current?.onDelete ? [{ keys: 'Supr', label: t('leKeyDelete') }] : []),
         { keys: 'Esc', label: t('leKeyExit') },
       ]}
     >
@@ -397,6 +409,11 @@ export default function OverviewScreen({
               <div className="flex items-center gap-[1.2dvh] text-[2.3dvh] font-medium">
                 {row.label}
                 {row.id === recommended && <Chip tone="accent">{t('leRecommended')}</Chip>}
+                {row.shortcut && (
+                  <kbd className="ml-auto rounded-[0.8dvh] border border-white/25 bg-white/10 px-[1dvh] py-[0.2dvh] text-[1.5dvh] font-bold">
+                    {row.shortcut}
+                  </kbd>
+                )}
               </div>
               {row.detail && (
                 <div
