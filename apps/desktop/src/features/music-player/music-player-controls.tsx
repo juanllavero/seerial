@@ -177,21 +177,26 @@ function MusicPlayerControlsContent({
   }, []);
 
   return (
-    <div
-      className={`pointer-events-none absolute inset-x-0 bottom-[3.5vh] z-30 flex justify-center px-[4vh] transition-opacity duration-300 linear ${
-        arePlayerControlsVisible ? 'opacity-100' : 'opacity-0'
-      }`}
-    >
+    <div className="pointer-events-none absolute inset-x-0 bottom-[3.5vh] z-30 flex justify-center px-[4vh]">
       <div className="pointer-events-auto w-full max-w-[160dvh]">
         <div className="flex w-full justify-between pb-4">
           {!!isLoading && (
-            <div className="mb-[2vh] flex h-[7dvh] justify-center">
+            <div className="mb-[2vh] flex h-[7dvh] translate-y-[2.5dvh] justify-center">
               <Loading />
             </div>
           )}
         </div>
 
-        <FlexBox direction="column" gap={2} align="center" width="100%">
+        {/* Only the controls hide: the loader stays visible */}
+        <FlexBox
+          direction="column"
+          gap={2}
+          align="center"
+          width="100%"
+          className={`transition-opacity duration-300 linear ${
+            arePlayerControlsVisible ? 'opacity-100' : 'opacity-0'
+          }`}
+        >
           <TimelineSlider
             position={currentTime}
             setPosition={setCurrentTime}
@@ -379,16 +384,19 @@ function MusicPlayerControls({
   const controlsHideTimeoutRef = useRef<number | null>(null);
   const isTimelineFocusedRef = useRef(false);
   const timelineFocusedAtRef = useRef(0);
-  const arePlayerControlsVisibleRef = useRef(true);
+  const arePlayerControlsVisibleRef = useRef(false);
+  const hasInteractedRef = useRef(false);
 
   const handleTimelineFocusChange = useCallback((focused: boolean) => {
     isTimelineFocusedRef.current = focused;
     if (focused) {
       timelineFocusedAtRef.current = Date.now();
-      setArePlayerControlsVisible(true);
+      // Focusing the timeline on its own (when the player opens) does not show the controls
+      if (hasInteractedRef.current) setArePlayerControlsVisible(true);
     }
   }, []);
-  const [arePlayerControlsVisible, setArePlayerControlsVisible] = useState(true);
+  // The controls come out hidden when the player opens, until the user presses a button
+  const [arePlayerControlsVisible, setArePlayerControlsVisible] = useState(false);
 
   useEffect(() => {
     arePlayerControlsVisibleRef.current = arePlayerControlsVisible;
@@ -407,6 +415,7 @@ function MusicPlayerControls({
 
   const scheduleControlsAutoHide = useCallback(() => {
     clearControlsHideTimeout();
+    if (!hasInteractedRef.current) return;
 
     if (!isExpanded || !isShown || !isTimelineFocusedRef.current || !isPlaying) {
       setArePlayerControlsVisible(true);
@@ -465,15 +474,23 @@ function MusicPlayerControls({
 
   useEffect(() => {
     if (!isShown || !isExpanded) {
-      setArePlayerControlsVisible(true);
+      hasInteractedRef.current = false;
+      setArePlayerControlsVisible(false);
       clearControlsHideTimeoutEvent();
       return;
     }
 
     const handleControlsActivity = (e: KeyboardEvent) => {
+      const isFirstInteraction = !hasInteractedRef.current;
+      hasInteractedRef.current = true;
       const recentlyFocusedTimeline = Date.now() - timelineFocusedAtRef.current < 120;
 
-      if (isTimelineFocusedRef.current && e.key === 'ArrowUp' && !recentlyFocusedTimeline) {
+      if (
+        !isFirstInteraction &&
+        isTimelineFocusedRef.current &&
+        e.key === 'ArrowUp' &&
+        !recentlyFocusedTimeline
+      ) {
         clearControlsHideTimeoutEvent();
 
         if (arePlayerControlsVisibleRef.current) {

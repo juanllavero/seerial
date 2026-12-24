@@ -49,6 +49,19 @@ export const RISE_EASING = [0, 0, 0.58, 1] as const;
 /** A synchronized piece fills for at least this long, so fast syllables never look like a snap */
 export const MIN_FILL_DURATION_MS = 150;
 
+/**
+ * Emphasis (the Apple Music "wave"): a word of the original lyrics that is held for a while and is
+ * short is animated letter by letter. Every letter swells a little when the fill reaches it and goes
+ * back to its size, so the swelling runs through the word like a wave. Long words are not animated
+ * (a wave through nine letters looks busy), and neither are short ones, however short they are sung.
+ */
+export const EMPHASIS_MIN_DURATION_MS = 900;
+export const EMPHASIS_MAX_LETTERS = 7;
+/** Size of a letter at the top of its swell */
+export const EMPHASIS_SCALE = 1.08;
+/** What a letter takes to swell and go back */
+export const EMPHASIS_LETTER_DURATION_MS = 1400;
+
 // ─── Motion of the lines ─────────────────────────────────────────────────────────────────────────
 
 /** How the lines are animated */
@@ -208,9 +221,9 @@ export function buildLineCenters(
     const measured = lineHeights[index];
     return measured === undefined
       ? {
-          units: getGroupHeightWeight(lyricGroups[index]) * UNMEASURED_LINE_UNITS_PER_WEIGHT,
-          px: 0,
-        }
+        units: getGroupHeightWeight(lyricGroups[index]) * UNMEASURED_LINE_UNITS_PER_WEIGHT,
+        px: 0,
+      }
       : { units: 0, px: measured };
   };
 
@@ -321,4 +334,61 @@ export function getSegmentTiming(
     ...timing('scheduled', 0, 0),
     waitMs: Math.max((segment.startTime - audioNow) * 1000, 0),
   };
+}
+
+// ─── Emphasis of a word ──────────────────────────────────────────────────────────────────────────
+
+const LETTER = /[\p{L}\p{M}\p{N}]/u;
+
+/** The characters of a piece that are animated one by one (the spaces are left as they are) */
+export function splitLetters(text: string): string[] {
+  return Array.from(text);
+}
+
+export function isLetter(character: string): boolean {
+  return LETTER.test(character);
+}
+
+/**
+ * Whether a word (its syllables, in order) gets the letter-by-letter wave: it is held for at least
+ * `EMPHASIS_MIN_DURATION_MS` and has at most `EMPHASIS_MAX_LETTERS` letters.
+ */
+export function isEmphasizedWord(
+  syllables: { text: string; startTime: number; endTime: number | null }[],
+): boolean {
+  const first = syllables[0];
+  const last = syllables.at(-1);
+  if (!first || !last || last.endTime === null) return false;
+
+  const letters = syllables.reduce(
+    (total, syllable) => total + splitLetters(syllable.text).filter(isLetter).length,
+    0,
+  );
+  const durationMs = (last.endTime - first.startTime) * 1000;
+  return letters > 0 && letters <= EMPHASIS_MAX_LETTERS && durationMs >= EMPHASIS_MIN_DURATION_MS;
+}
+
+/**
+ * When each letter of a piece starts its swell, in ms from now (negative: it already started), for
+ * a piece that is `running` or `scheduled`. The letters are spread over the time of the piece, so
+ * each one swells as the fill gets to it. Empty for a piece that is over or has not been reached.
+ */
+export function getLetterWaveDelaysMs(
+  letterCount: number,
+  segment: { startTime: number; endTime: number | null },
+  timing: SegmentTiming,
+): number[] {
+  if (timing.phase !== 'running' && timing.phase !== 'scheduled') return [];
+
+  const durationMs = Math.max(
+    ((segment.endTime ?? segment.startTime + 0.3) - segment.startTime) * 1000,
+    0,
+  );
+  const elapsedMs = timing.phase === 'running' ? timing.fillProgress * durationMs : 0;
+  const origin = timing.phase === 'running' ? -elapsedMs : timing.waitMs;
+
+  return Array.from(
+    { length: letterCount },
+    (_, index) => origin + (index / letterCount) * durationMs,
+  );
 }
