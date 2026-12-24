@@ -1,13 +1,12 @@
 import {
   buildLineCenters,
-  EMPHASIS_LETTER_DURATION_MS,
   EMPHASIS_SCALE,
-  getLetterWaveDelaysMs,
+  getEmphasizedSyllables,
+  getLetterWaves,
   getLineDelayMs,
   getLineOpacity,
   getLineRole,
   getSegmentTiming,
-  isEmphasizedWord,
   isLetter,
   LINE_APPEARANCE,
   LINE_MOVE_EASING,
@@ -148,7 +147,7 @@ interface EnhancedSegmentProps {
   lineActivationWallTime: number | null;
   /** The original lyrics (not the pronunciation): they rise into place as they fill, and are whiter */
   isOriginal: boolean;
-  /** The word is held and short: its letters swell one after the other (see `isEmphasizedWord`) */
+  /** The word is held and short: its letters swell one after the other (see `getEmphasizedSyllables`) */
   emphasized?: boolean;
 }
 
@@ -244,8 +243,10 @@ function planSegment(
   };
 }
 
+const SWELL_KEYFRAMES = 16;
+
 /** The wave of an emphasized piece: each letter swells when the fill gets to it */
-function startLetterWaves(root: HTMLElement, segment: LyricSegment, timing: SegmentTiming) {
+function startLetterWaves(root: HTMLElement, timing: SegmentTiming) {
   const letterElements = Array.from(root.querySelectorAll<HTMLElement>('[data-letter]'));
   for (const element of letterElements) {
     for (const animation of element.getAnimations()) animation.cancel();
@@ -253,19 +254,32 @@ function startLetterWaves(root: HTMLElement, segment: LyricSegment, timing: Segm
 
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
-  const letterCount = new Set(letterElements.map((element) => element.dataset.letter)).size;
-  const delays = getLetterWaveDelaysMs(letterCount, segment, timing);
+  // Where each letter is within the piece, as the fill (a part of its width) goes over it. Both
+  // layers are laid out the same, so the first one of each letter is enough
+  const spans = new Map<string | undefined, { start: number; end: number }>();
   for (const element of letterElements) {
-    const delay = delays[Number(element.dataset.letter)];
-    if (delay === undefined || delay + EMPHASIS_LETTER_DURATION_MS <= 0) continue;
+    if (spans.has(element.dataset.letter)) continue;
+    const start = element.offsetLeft / root.offsetWidth;
+    spans.set(element.dataset.letter, {
+      start,
+      end: start + element.offsetWidth / root.offsetWidth,
+    });
+  }
+
+  const waves = getLetterWaves(Array.from(spans.values()), timing);
+  for (const element of letterElements) {
+    const wave = waves[Number(element.dataset.letter)];
+    if (!wave || wave.delayMs + wave.durationMs <= 0) continue;
 
     element.animate(
-      // A sine: it swells and settles smoothly, and the next letters start while this one is still going
-      [0, 0.25, 0.5, 0.75, 1].map((offset) => ({
-        offset,
-        transform: `scale(${1 + (EMPHASIS_SCALE - 1) * Math.sin(Math.PI * offset)})`,
-      })),
-      { delay, duration: EMPHASIS_LETTER_DURATION_MS, easing: 'linear' },
+      // A squared sine: unlike a plain one it also starts and ends gently. Many keyframes, as the
+      // browser draws straight lines between them
+      Array.from({ length: SWELL_KEYFRAMES + 1 }, (_, step) => {
+        const offset = step / SWELL_KEYFRAMES;
+        const swell = Math.sin(Math.PI * offset) ** 2;
+        return { offset, transform: `scale(${1 + (EMPHASIS_SCALE - 1) * swell})` };
+      }),
+      { delay: wave.delayMs, duration: wave.durationMs, easing: 'linear' },
     );
   }
 }
@@ -333,7 +347,7 @@ const EnhancedSegment = memo(function EnhancedSegment({
     apply(plan.initial);
 
     if (emphasized && riseElement && plan.timing.phase !== 'done') {
-      startLetterWaves(riseElement, segment, plan.timing);
+      startLetterWaves(riseElement, plan.timing);
     }
 
     const { next, waitMs = 0 } = plan;
@@ -490,8 +504,8 @@ const AlignedPronunciationPair = memo(function AlignedPronunciationPair({
             >
               <div className="flex items-end pb-[0.2vh]">
                 {origSegments.length > 0 ? (
-                  origSegments.map((segment) =>
-                    renderSegment(segment, origSizeClass, true, isEmphasizedWord(origSegments)),
+                  getEmphasizedSyllables(origSegments).map((emphasized, index) =>
+                    renderSegment(origSegments[index], origSizeClass, true, emphasized),
                   )
                 ) : (
                   <span className={origSizeClass}>&nbsp;</span>
@@ -579,25 +593,28 @@ function renderLyricLine(
       key={`${line.text}-${lineIndex}`}
       className={`flex max-w-[56dvw] flex-wrap items-end ${isV2 ? 'justify-end' : 'justify-start'}`}
     >
-      {groupSegmentsIntoWords(line.segments).map((word) => (
-        <span
-          key={`${word[0].startTime}-${word[0].text}`}
-          className="inline-flex items-end whitespace-nowrap"
-        >
-          {word.map((segment) =>
-            renderEnhancedSegment(
-              segment,
-              lineSizeClass,
-              isCurrentLine,
-              isPastLine,
-              lineActivationAudioTime,
-              lineActivationWallTime,
-              lineIndex === 0,
-              lineIndex === 0 && isEmphasizedWord(word),
-            ),
-          )}
-        </span>
-      ))}
+      {groupSegmentsIntoWords(line.segments).map((word) => {
+        const emphasized = getEmphasizedSyllables(word);
+        return (
+          <span
+            key={`${word[0].startTime}-${word[0].text}`}
+            className="inline-flex items-end whitespace-nowrap"
+          >
+            {word.map((segment, syllableIndex) =>
+              renderEnhancedSegment(
+                segment,
+                lineSizeClass,
+                isCurrentLine,
+                isPastLine,
+                lineActivationAudioTime,
+                lineActivationWallTime,
+                lineIndex === 0,
+                lineIndex === 0 && emphasized[syllableIndex],
+              ),
+            )}
+          </span>
+        );
+      })}
     </div>
   );
 }

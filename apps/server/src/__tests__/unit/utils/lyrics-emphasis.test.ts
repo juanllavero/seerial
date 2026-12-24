@@ -1,7 +1,12 @@
 /**
  * @jest-environment node
  */
-import { isEmphasizedWord } from '@seerial/domain';
+import {
+  getEmphasizedSyllables,
+  getLetterWaves,
+  getSegmentTiming,
+  isEmphasizedWord,
+} from '@seerial/domain';
 
 const word = (text: string, start: number, end: number) => [
   { text, startTime: start, endTime: end },
@@ -38,5 +43,57 @@ describe('isEmphasizedWord', () => {
         { text: 'ven', startTime: 0.6, endTime: 1.2 },
       ]),
     ).toBe(true);
+  });
+});
+
+describe('getEmphasizedSyllables', () => {
+  it('animates the held syllable of a word too long to be animated whole', () => {
+    // "everyone" in "Enter Sandman" (Ado)
+    expect(
+      getEmphasizedSyllables([
+        { text: 'every', startTime: 75.264, endTime: 75.788 },
+        { text: 'one', startTime: 75.788, endTime: 77.465 },
+      ]),
+    ).toEqual([false, true]);
+  });
+
+  it('animates all of a word that qualifies as a whole', () => {
+    expect(
+      getEmphasizedSyllables([
+        { text: 'En', startTime: 97.291, endTime: 98.283 },
+        { text: 'ter:', startTime: 98.283, endTime: 98.982 },
+      ]),
+    ).toEqual([true, true]);
+  });
+});
+
+describe('getLetterWaves', () => {
+  const letters = [
+    { start: 0, end: 0.25 },
+    { start: 0.25, end: 1 },
+  ];
+  const wavesAt = (endTime: number, audioTime: number) =>
+    getLetterWaves(
+      letters,
+      getSegmentTiming({ startTime: 1, endTime }, true, false, audioTime, 0, 0),
+    );
+
+  it('swells each letter when the fill gets to it, for as long as it fills', () => {
+    expect(wavesAt(3, 0)).toEqual([
+      { delayMs: 1000, durationMs: 2000 },
+      { delayMs: 1500, durationMs: 6000 },
+    ]);
+  });
+
+  it('is slower the longer the word is held', () => {
+    expect(wavesAt(5, 1)[1]).toEqual({ delayMs: 1000, durationMs: 12000 });
+  });
+
+  it('does not make a jolt of a fast letter', () => {
+    expect(wavesAt(1.4, 0)[0].durationMs).toBe(700);
+  });
+
+  it('catches up with a piece that is already filling', () => {
+    expect(wavesAt(3, 2).map((wave) => wave.delayMs)).toEqual([-1000, -500]);
   });
 });
