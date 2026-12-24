@@ -10,6 +10,7 @@ import { useLocation, useNavigate, useNavigationType } from 'react-router';
 import { shallow } from 'zustand/shallow';
 import { playExtra, playLiveVersions } from '@/features/details/shared/play-extra';
 import { songActions } from '@/features/downloads/actions';
+import { lyricsEditorPath } from '@/features/lyrics-editor';
 import ListTitle from '@/shared/components/text/list-title';
 import CardContextMenu from '@/shared/components/ui/card-context-menu';
 import DolbyAtmosBadge from '@/shared/components/ui/dolby-atmos-badge';
@@ -351,6 +352,17 @@ function SongsList({
             ).map(({ label, run }) => ({ label, action: run })),
             ...(menuSong.id
               ? refreshMetadataItems({ songId: menuSong.id }, isAdmin, queryClient)
+              : []),
+            ...(menuSong.id && isAdmin
+              ? [
+                  {
+                    label: t('leEditLyrics'),
+                    action: () =>
+                      navigate(lyricsEditorPath(menuSong.id as string), {
+                        state: { song: menuSong, album },
+                      }),
+                  },
+                ]
               : []),
             ...(canReorder
               ? [

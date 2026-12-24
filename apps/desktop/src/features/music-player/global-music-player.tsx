@@ -5,6 +5,7 @@ import {
 } from '@noriginmedia/norigin-spatial-navigation';
 import { useGetSongLyrics } from '@seerial/api';
 import type { LyricsLine } from '@seerial/domain';
+import { useIsAdmin } from '@seerial/hooks';
 import { useMusicStore } from '@seerial/stores';
 import { invoke } from '@tauri-apps/api/core';
 import { AnimatePresence, domAnimation, LazyMotion, m } from 'framer-motion';
@@ -123,7 +124,9 @@ function useLyricsDisplayOptions(
     [lyrics],
   );
   const hasTranslation = useMemo(() => lyrics.some((l) => !!l.translation), [lyrics]);
-  const isLyricsOptionsButtonDisabled = !hasPronunciation && !hasTranslation;
+  // Administrators always have it: the menu is where the lyrics are edited
+  const isAdmin = useIsAdmin();
+  const isLyricsOptionsButtonDisabled = !isAdmin && !hasPronunciation && !hasTranslation;
 
   useEffect(() => {
     if (previousSongIdRef.current === currentSongId) {

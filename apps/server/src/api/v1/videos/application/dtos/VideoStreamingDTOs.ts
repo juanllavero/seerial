@@ -74,3 +74,17 @@ export interface VideoUrlDTO {
   audio?: number;
   expiresIn?: number | string;
 }
+
+export interface SaveSubtitleFileDTO {
+  /** Video of the library the subtitle file is next to. */
+  videoId?: string;
+  /** Extra video: path of the file, with its `collectionId`, `albumId` or `playlistId`. */
+  filePath?: string;
+  collectionId?: string;
+  albumId?: string;
+  playlistId?: string;
+  /** Language (and flags) in the name of the file: `es` for `<video>.es.srt` */
+  suffix: string;
+  /** The SRT */
+  content: string;
+}

@@ -16,17 +16,22 @@ import {
   type PlayList,
   splitLiveAlbums,
 } from '@seerial/domain';
+import { useIsAdmin } from '@seerial/hooks';
 import { useMusicStore } from '@seerial/stores';
 import type { TFunction } from 'i18next';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
+import { stopMusic } from '@/features/music-player/hooks/use-music-player-mpv';
+import { getSubtitleEditorPath } from '@/features/subtitle-editor';
 import { NavigationScrollView } from '@/shared/components/navigation';
 import { ListTitle } from '@/shared/components/text';
+import CardContextMenu from '@/shared/components/ui/card-context-menu';
 import ContentCard from '@/shared/components/ui/content-card';
 import FlexBox from '@/shared/components/ui/flex-box';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
 import { forgetOrigin, openFromCard } from '@/shared/transitions/card-transition';
+import { goToPlayer } from '@/shared/transitions/screen-cover';
 import MusicExtraCard from '../collection/music-extra-card';
 import { playExtra } from './play-extra';
 
@@ -376,6 +381,11 @@ function RelatedContentPage({
   const { collectionId } = owner;
   const extraSections = useMemo(() => getExtraSections(extras, t), [extras, t]);
   const [focusedElementId, setFocusedElementId] = useState<string | undefined>();
+  const isAdmin = useIsAdmin();
+  const [menuExtra, setMenuExtra] = useState<{
+    extra: (typeof extras)[number];
+    key: string;
+  } | null>(null);
   const hasFocusedRef = useRef(false);
 
   // The full screen music player handles "back" itself (closing it) while it is open
@@ -552,12 +562,42 @@ function RelatedContentPage({
                     onPlayExtra?.(getExtraFocusKey(index));
                     void playExtra(navigate, extra, owner, title);
                   }}
+                  onLongPress={
+                    isAdmin
+                      ? () => setMenuExtra({ extra, key: getExtraFocusKey(index) })
+                      : undefined
+                  }
                 />
               ))}
             </NavigationScrollView>
           </FlexBox>
         ))}
       </NavigationScrollView>
+      {menuExtra && (
+        <CardContextMenu
+          title={menuExtra.extra.title}
+          previousFocusKey={menuExtra.key}
+          onClose={() => setMenuExtra(null)}
+          items={[
+            {
+              label: t('seEditSubtitles'),
+              action: async () => {
+                const { extra } = menuExtra;
+                if (useMusicStore.getState().currentSong) await stopMusic();
+                await goToPlayer(() =>
+                  navigate(
+                    getSubtitleEditorPath({
+                      path: extra.src,
+                      title: title ? `${title} - ${extra.title}` : extra.title,
+                      ...owner,
+                    }),
+                  ),
+                );
+              },
+            },
+          ]}
+        />
+      )}
     </FlexBox>
   );
 }

@@ -3,6 +3,7 @@ import { memo } from 'react';
 import { Romanized } from '@/shared/components/text';
 import CardOutline from '@/shared/components/ui/card-outline';
 import FlexBox from '@/shared/components/ui/flex-box';
+import { useLongPressEnter } from '@/shared/hooks/use-long-press-enter';
 import { useImagesRevision } from '@/shared/images/image-revision';
 import { getImageSrc } from '@/shared/images/image-source';
 import { useSettingsStore } from '@/shared/stores';
@@ -16,6 +17,8 @@ interface MusicExtraCardProps {
   width?: string;
   onFocus?: () => void;
   action?: () => void;
+  /** Holding Enter: a menu with more things to do with the video */
+  onLongPress?: () => void;
   onArrowPress?: (direction: string) => boolean;
 }
 
@@ -27,17 +30,21 @@ function MusicExtraCardComponent({
   width = '30vh',
   onFocus,
   action,
+  onLongPress,
   onArrowPress,
 }: MusicExtraCardProps) {
   const { ref, focused } = useFocusable({
     focusKey: customKey,
-    onEnterPress: action,
+    // With a long press, Enter is handled on release (see useLongPressEnter)
+    onEnterPress: onLongPress ? undefined : action,
     onArrowPress,
     onFocus: () => {
       setFocusedKey(customKey);
       onFocus?.();
     },
   });
+
+  useLongPressEnter(focused, onLongPress, action);
 
   const { setFocusedKey } = useMusicExtraCardFocus();
   const cardRoundness = useSettingsStore((state) => state.settings.cardRoundness);

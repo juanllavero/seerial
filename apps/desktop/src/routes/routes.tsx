@@ -1,4 +1,8 @@
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import DownloadsPage from '@/features/downloads/components/downloads-page';
+import LocalScope from '@/features/downloads/components/local-scope';
+import { LyricsEditorPage } from '@/features/lyrics-editor';
+import { SubtitleEditorPage } from '@/features/subtitle-editor';
 import {
   AlbumDetails,
   AlbumsPage,
@@ -14,8 +18,6 @@ import {
   VideoPlayer,
   VideoPlayerFile,
 } from '@/pages';
-import DownloadsPage from '@/features/downloads/components/downloads-page';
-import LocalScope from '@/features/downloads/components/local-scope';
 import { BaseLayout, TopBarLayout } from '@/shared/layouts';
 import Root from './root';
 
@@ -60,6 +62,8 @@ export default function AppRoutes() {
         <Route element={<BaseLayout />}>
           <Route path="video-player/file" element={<VideoPlayerFile />} />
           <Route path="video-player/:videoId" element={<VideoPlayer />} />
+          <Route path="lyrics-editor/:songId" element={<LyricsEditorPage />} />
+          <Route path="subtitle-editor" element={<SubtitleEditorPage />} />
         </Route>
       </Route>
     </Routes>

@@ -1,4 +1,5 @@
 import type { Song } from '@seerial/domain';
+import { useIsAdmin } from '@seerial/hooks';
 import { useMusicStore } from '@seerial/stores';
 import { AnimatePresence, domAnimation, LazyMotion, m } from 'framer-motion';
 import { Languages, List, MicVocal, SkipBack, SkipForward } from 'lucide-react';
@@ -12,6 +13,8 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { lyricsEditorPath } from '@/features/lyrics-editor';
 import LyricsOptionsMenu from '@/features/music-player/lyrics-options-menu';
 import TimelineSlider from '@/features/video-player/components/controls/timeline-slider';
 import Loading from '@/shared/components/loading';
@@ -145,12 +148,20 @@ function MusicPlayerControlsContent({
     showLyrics,
     isLyricsOptionsOpen,
     isLyricsOptionsButtonDisabled,
-    hasLyrics,
     hasPronunciation,
     showPronunciation,
     hasTranslation,
     showTranslation,
   } = lyricsUi;
+
+  const navigate = useNavigate();
+  const isAdmin = useIsAdmin();
+  const openLyricsEditor = useCallback(() => {
+    const { currentSong: song, album } = useMusicStore.getState();
+    if (!song?.id) return;
+    setIsLyricsOptionsOpen(false);
+    navigate(lyricsEditorPath(song.id), { state: { song, album } });
+  }, [navigate, setIsLyricsOptionsOpen]);
 
   // The options menu is centred on its button, moved left when it would not fit on screen
   const [lyricsMenuShift, setLyricsMenuShift] = useState(0);
@@ -166,22 +177,26 @@ function MusicPlayerControlsContent({
   }, []);
 
   return (
-    <div
-      className={`pointer-events-none absolute inset-x-0 bottom-[3.5vh] z-30 flex justify-center px-[4vh] transition-opacity duration-300 linear ${
-        arePlayerControlsVisible ? 'opacity-100' : 'opacity-0'
-      }`}
-    >
+    <div className="pointer-events-none absolute inset-x-0 bottom-[3.5vh] z-30 flex justify-center px-[4vh]">
       <div className="pointer-events-auto w-full max-w-[160dvh]">
         <div className="flex w-full justify-between pb-4">
           {!!isLoading && (
-            <div className="mb-[2vh] flex h-[7dvh] justify-center">
+            <div className="mb-[2vh] flex h-[7dvh] translate-y-[2.5dvh] justify-center">
               <Loading />
             </div>
           )}
-
         </div>
 
-        <FlexBox direction="column" gap={2} align="center" width="100%">
+        {/* Only the controls hide: the loader stays visible */}
+        <FlexBox
+          direction="column"
+          gap={2}
+          align="center"
+          width="100%"
+          className={`transition-opacity duration-300 linear ${
+            arePlayerControlsVisible ? 'opacity-100' : 'opacity-0'
+          }`}
+        >
           <TimelineSlider
             position={currentTime}
             setPosition={setCurrentTime}
@@ -255,7 +270,7 @@ function MusicPlayerControlsContent({
                   />
                 </NavigationButton>
               )}
-              {!isLyricsOptionsButtonDisabled && !!hasLyrics && (
+              {!isLyricsOptionsButtonDisabled && (
                 <div className="relative">
                   <NavigationButton
                     customKey={NavigationFocusKeys.player.lyricsOptionsButton}
@@ -300,6 +315,11 @@ function MusicPlayerControlsContent({
                           onToggleTranslation={() => {
                             setShowTranslation(!showTranslation);
                           }}
+                          editOption={
+                            isAdmin
+                              ? { label: t('leEditLyrics'), onSelect: openLyricsEditor }
+                              : undefined
+                          }
                           onClose={() => closeLyricsOptions()}
                         />
                       </m.div>
@@ -364,16 +384,19 @@ function MusicPlayerControls({
   const controlsHideTimeoutRef = useRef<number | null>(null);
   const isTimelineFocusedRef = useRef(false);
   const timelineFocusedAtRef = useRef(0);
-  const arePlayerControlsVisibleRef = useRef(true);
+  const arePlayerControlsVisibleRef = useRef(false);
+  const hasInteractedRef = useRef(false);
 
   const handleTimelineFocusChange = useCallback((focused: boolean) => {
     isTimelineFocusedRef.current = focused;
     if (focused) {
       timelineFocusedAtRef.current = Date.now();
-      setArePlayerControlsVisible(true);
+      // Focusing the timeline on its own (when the player opens) does not show the controls
+      if (hasInteractedRef.current) setArePlayerControlsVisible(true);
     }
   }, []);
-  const [arePlayerControlsVisible, setArePlayerControlsVisible] = useState(true);
+  // The controls come out hidden when the player opens, until the user presses a button
+  const [arePlayerControlsVisible, setArePlayerControlsVisible] = useState(false);
 
   useEffect(() => {
     arePlayerControlsVisibleRef.current = arePlayerControlsVisible;
@@ -392,6 +415,7 @@ function MusicPlayerControls({
 
   const scheduleControlsAutoHide = useCallback(() => {
     clearControlsHideTimeout();
+    if (!hasInteractedRef.current) return;
 
     if (!isExpanded || !isShown || !isTimelineFocusedRef.current || !isPlaying) {
       setArePlayerControlsVisible(true);
@@ -450,15 +474,23 @@ function MusicPlayerControls({
 
   useEffect(() => {
     if (!isShown || !isExpanded) {
-      setArePlayerControlsVisible(true);
+      hasInteractedRef.current = false;
+      setArePlayerControlsVisible(false);
       clearControlsHideTimeoutEvent();
       return;
     }
 
     const handleControlsActivity = (e: KeyboardEvent) => {
+      const isFirstInteraction = !hasInteractedRef.current;
+      hasInteractedRef.current = true;
       const recentlyFocusedTimeline = Date.now() - timelineFocusedAtRef.current < 120;
 
-      if (isTimelineFocusedRef.current && e.key === 'ArrowUp' && !recentlyFocusedTimeline) {
+      if (
+        !isFirstInteraction &&
+        isTimelineFocusedRef.current &&
+        e.key === 'ArrowUp' &&
+        !recentlyFocusedTimeline
+      ) {
         clearControlsHideTimeoutEvent();
 
         if (arePlayerControlsVisibleRef.current) {

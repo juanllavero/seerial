@@ -110,3 +110,9 @@ export function useRomanized<T extends string | null | undefined>(text: T): T | 
   schedule(text);
   return text;
 }
+
+/** Romaji of a lyric line, in lowercase and ready to be edited. Rejects if it cannot be converted. */
+export async function romanizeLyricLine(text: string): Promise<string> {
+  if (!hasJapanese(text)) return text;
+  return (await convert(text)).toLowerCase();
+}

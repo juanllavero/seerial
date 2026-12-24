@@ -347,6 +347,36 @@ export interface LyricWord {
   endTime: number;
 }
 
+export type LyricFileFormat = 'ttml' | 'lrc';
+export type LyricFileRole = 'original' | 'translation' | 'pronunciation';
+
+/** Which lyric file of a song: the server derives the file name from it. */
+export interface LyricFileRef {
+  format: LyricFileFormat;
+  role: LyricFileRole;
+  /** Only for translations */
+  language?: string;
+}
+
+export interface LyricFile extends LyricFileRef {
+  fileName: string;
+  size: number;
+  modifiedAt: number;
+}
+
+export interface SaveLyricFileDTO extends LyricFileRef {
+  content: string;
+}
+
+/** An SRT next to a video: `<video>.<suffix>.srt` */
+export interface SubtitleFile {
+  /** What goes between the name of the video and ".srt": the language (`es`), maybe more (`es.forced`) */
+  suffix: string;
+  fileName: string;
+  size: number;
+  modifiedAt: number;
+}
+
 export interface LRCFile {
   language: string;
   content: string;

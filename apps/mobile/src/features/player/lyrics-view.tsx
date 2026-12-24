@@ -3,11 +3,14 @@ import {
   type AlignedPair,
   buildLineCenters,
   buildLyricGroups,
+  EMPHASIS_LETTER_DURATION_MS,
+  EMPHASIS_SCALE,
   getGroupHeightWeight,
   getLineDelayMs,
   getLineOpacity,
   getLineRole,
   groupAlignedPairsIntoWords,
+  isEmphasizedWord,
   LINE_APPEARANCE,
   LINE_MOVE_EASING,
   type LineLength,
@@ -24,6 +27,7 @@ import {
   RISE_MIN_DURATION_MS,
   RISE_OFFSET_UNITS,
   SECONDARY_TEXT_COLOR,
+  splitLetters,
   UNMEASURED_LINE_UNITS_PER_WEIGHT,
 } from '@seerial/domain';
 import { BlurView } from 'expo-blur';
@@ -102,11 +106,14 @@ const LiveSegment = memo(function LiveSegment({
   position,
   textStyle,
   isOriginal,
+  swell = false,
 }: {
   segment: LyricSegment;
   position: SharedValue<number>;
   textStyle: object;
   isOriginal: boolean;
+  /** The piece is a letter of an emphasized word: it swells a little when it is sung */
+  swell?: boolean;
 }) {
   const [width, setWidth] = useState(0);
   const start = segment.startTime;
@@ -125,7 +132,12 @@ const LiveSegment = memo(function LiveSegment({
   const rise = useAnimatedStyle(() => {
     if (!isOriginal) return {};
     const progress = Math.min(1, Math.max(0, ((position.value - start) * 1000) / riseMs));
-    return { transform: [{ translateY: RISE_OFFSET_DP * (1 - riseCurve(progress)) }] };
+    const translateY = RISE_OFFSET_DP * (1 - riseCurve(progress));
+    if (!swell) return { transform: [{ translateY }] };
+
+    const wave = ((position.value - start) * 1000) / EMPHASIS_LETTER_DURATION_MS;
+    const scale = wave > 0 && wave < 1 ? 1 + (EMPHASIS_SCALE - 1) * Math.sin(Math.PI * wave) : 1;
+    return { transform: [{ translateY }, { scale }] };
   });
 
   return (
@@ -160,15 +172,34 @@ function Segments({
   live,
   position,
   isOriginal,
+  emphasized = false,
 }: {
   segments: LyricSegment[];
   textStyle: object;
   live: boolean;
   position: SharedValue<number>;
   isOriginal: boolean;
+  /** The word is held and short: its letters swell one after the other (see `isEmphasizedWord`) */
+  emphasized?: boolean;
 }) {
   return segments.map((segment, index) =>
-    live ? (
+    live && emphasized && isOriginal ? (
+      splitLetters(segment.text).map((letter, letterIndex, letters) => {
+        const end = Math.max(segment.endTime ?? segment.startTime + 0.3, segment.startTime + 0.12);
+        const step = (end - segment.startTime) / letters.length;
+        const start = segment.startTime + letterIndex * step;
+        return (
+          <LiveSegment
+            key={`${segment.startTime}-${index}-${letterIndex}`}
+            segment={{ text: letter, startTime: start, endTime: start + step }}
+            position={position}
+            textStyle={textStyle}
+            isOriginal
+            swell
+          />
+        );
+      })
+    ) : live ? (
       <LiveSegment
         key={`${segment.startTime}-${index}`}
         segment={segment}
@@ -270,6 +301,7 @@ const LineContent = memo(function LineContent({ group, live, position }: Content
                     live={live}
                     position={position}
                     isOriginal
+                    emphasized={isEmphasizedWord(origSegments)}
                   />
                 </View>
                 <View style={styles.row}>
@@ -315,6 +347,7 @@ const LineContent = memo(function LineContent({ group, live, position }: Content
                   live={live}
                   position={position}
                   isOriginal={isOriginal}
+                  emphasized={isOriginal && isEmphasizedWord(word)}
                 />
               </View>
             ))}

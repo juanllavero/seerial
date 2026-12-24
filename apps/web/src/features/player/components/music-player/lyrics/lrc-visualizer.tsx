@@ -3,11 +3,16 @@ import {
   type AlignedPair,
   buildLineCenters,
   buildLyricGroups,
+  EMPHASIS_LETTER_DURATION_MS,
+  EMPHASIS_SCALE,
+  getLetterWaveDelaysMs,
   getLineDelayMs,
   getLineOpacity,
   getLineRole,
   getSegmentTiming,
   groupAlignedPairsIntoWords,
+  isEmphasizedWord,
+  isLetter,
   LINE_APPEARANCE,
   LINE_MOVE_EASING,
   type LineMotion,
@@ -18,6 +23,8 @@ import {
   type LyricsLine,
   RISE_OFFSET_UNITS,
   SECONDARY_TEXT_COLOR,
+  type SegmentTiming,
+  splitLetters,
 } from '@seerial/domain';
 import { useLineHeights, useLineMotion } from '@seerial/hooks';
 import { useMusicStore } from '@seerial/stores';
@@ -140,6 +147,8 @@ interface EnhancedSegmentProps {
   lineActivationWallTime: number | null;
   /** The original lyrics (not the pronunciation): they rise into place as they fill, and are whiter */
   isOriginal: boolean;
+  /** The word is held and short: its letters swell one after the other (see `isEmphasizedWord`) */
+  emphasized?: boolean;
 }
 
 interface GroupRenderState {
@@ -168,6 +177,7 @@ interface SegmentCss {
 }
 
 interface SegmentPlan {
+  timing: SegmentTiming;
   /** What it looks like now */
   initial: SegmentCss;
   /** What it animates to, after `waitMs` */
@@ -210,11 +220,12 @@ function planSegment(
     rise: rise(0, `transform ${riseRemainingMs}ms ease-out`),
   });
 
-  if (timing.phase === 'done') return { initial: done };
-  if (timing.phase === 'idle') return { initial: idle };
+  if (timing.phase === 'done') return { timing, initial: done };
+  if (timing.phase === 'idle') return { timing, initial: idle };
 
   if (timing.phase === 'running') {
     return {
+      timing,
       initial: {
         fill: fill(`${Math.round(timing.fillProgress * 1000) / 10}%`),
         rise: rise(RISE_OFFSET_UNITS * (1 - timing.riseProgress)),
@@ -225,10 +236,60 @@ function planSegment(
 
   // It has not started: it waits for its time
   return {
+    timing,
     initial: idle,
     next: animateTo(timing.fillMs, timing.riseMs),
     waitMs: timing.waitMs,
   };
+}
+
+/** The wave of an emphasized piece: each letter swells when the fill gets to it */
+function startLetterWaves(root: HTMLElement, segment: LyricSegment, timing: SegmentTiming) {
+  const letterElements = Array.from(root.querySelectorAll<HTMLElement>('[data-letter]'));
+  for (const element of letterElements) {
+    for (const animation of element.getAnimations()) animation.cancel();
+  }
+
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  const letterCount = new Set(letterElements.map((element) => element.dataset.letter)).size;
+  const delays = getLetterWaveDelaysMs(letterCount, segment, timing);
+  for (const element of letterElements) {
+    const delay = delays[Number(element.dataset.letter)];
+    if (delay === undefined || delay + EMPHASIS_LETTER_DURATION_MS <= 0) continue;
+
+    element.animate(
+      // A sine: it swells and settles smoothly, and the next letters start while this one is still going
+      [0, 0.25, 0.5, 0.75, 1].map((offset) => ({
+        offset,
+        transform: `scale(${1 + (EMPHASIS_SCALE - 1) * Math.sin(Math.PI * offset)})`,
+      })),
+      { delay, duration: EMPHASIS_LETTER_DURATION_MS, easing: 'linear' },
+    );
+  }
+}
+
+/** The letters of an emphasized piece, each one its own box (the spaces stay as they are) */
+function renderLetters(text: string) {
+  let letterIndex = 0;
+  return splitLetters(text).map((character, index) => {
+    if (!isLetter(character)) return character;
+
+    const letter = letterIndex;
+    letterIndex += 1;
+    return (
+      <span
+        // biome-ignore lint/suspicious/noArrayIndexKey: the letters of a piece never reorder
+        key={index}
+        data-letter={letter}
+        className="inline-block origin-bottom"
+        // The global `span` color rule would make every letter white: take the one of the layer
+        style={{ color: 'inherit' }}
+      >
+        {character}
+      </span>
+    );
+  });
 }
 
 // Wall-clock-based scheduler: fires CSS animations via setTimeout so they continue
@@ -242,6 +303,7 @@ const EnhancedSegment = memo(function EnhancedSegment({
   lineActivationAudioTime,
   lineActivationWallTime,
   isOriginal,
+  emphasized = false,
 }: EnhancedSegmentProps) {
   const fillRef = useRef<HTMLSpanElement>(null);
   const riseRef = useRef<HTMLSpanElement>(null);
@@ -269,6 +331,10 @@ const EnhancedSegment = memo(function EnhancedSegment({
     );
     apply(plan.initial);
 
+    if (emphasized && riseElement && plan.timing.phase !== 'done') {
+      startLetterWaves(riseElement, segment, plan.timing);
+    }
+
     const { next, waitMs = 0 } = plan;
     if (!next) return;
 
@@ -284,7 +350,11 @@ const EnhancedSegment = memo(function EnhancedSegment({
     lineActivationWallTime,
     segment,
     isOriginal,
+    emphasized,
   ]);
+
+  // An emphasized word draws each letter on its own so it can swell; the fill still clips both layers
+  const content = emphasized ? renderLetters(segment.text) : segment.text;
 
   return (
     <span
@@ -296,15 +366,15 @@ const EnhancedSegment = memo(function EnhancedSegment({
       }
     >
       {/* 1. Background layer (dimmed) */}
-      <span className={isCurrentLine ? 'text-white/30!' : 'text-white/20'}>{segment.text}</span>
+      <span className={isCurrentLine ? 'text-white/30!' : 'text-white/20'}>{content}</span>
 
       {/* 2. Fill layer — width driven imperatively via ref */}
       <span
         ref={fillRef}
-        className="absolute inset-y-0 left-0 overflow-hidden whitespace-pre text-white will-change-[width]"
+        className={`absolute left-0 overflow-hidden whitespace-pre text-white will-change-[width] ${emphasized ? '-inset-y-[0.25em] py-[0.25em]' : 'inset-y-0'}`}
         style={{ width: '0%', color: isOriginal ? undefined : SECONDARY_TEXT_COLOR }}
       >
-        {segment.text}
+        {content}
       </span>
     </span>
   );
@@ -318,6 +388,7 @@ function renderEnhancedSegment(
   lineActivationAudioTime: number | null,
   lineActivationWallTime: number | null,
   isOriginal: boolean,
+  emphasized = false,
 ) {
   return (
     <EnhancedSegment
@@ -329,6 +400,7 @@ function renderEnhancedSegment(
       lineActivationAudioTime={lineActivationAudioTime}
       lineActivationWallTime={lineActivationWallTime}
       isOriginal={isOriginal}
+      emphasized={emphasized}
     />
   );
 }
@@ -382,7 +454,12 @@ const AlignedPronunciationPair = memo(function AlignedPronunciationPair({
   const origSizeClass = getLineSizeClass(0);
   const pronSizeClass = getLineSizeClass(1);
 
-  const renderSegment = (segment: LyricSegment, sizeClass: string, isOriginal: boolean) =>
+  const renderSegment = (
+    segment: LyricSegment,
+    sizeClass: string,
+    isOriginal: boolean,
+    emphasized = false,
+  ) =>
     renderEnhancedSegment(
       segment,
       sizeClass,
@@ -391,6 +468,7 @@ const AlignedPronunciationPair = memo(function AlignedPronunciationPair({
       lineActivationAudioTime,
       lineActivationWallTime,
       isOriginal,
+      emphasized,
     );
 
   // Each word is a column: its original text over its whole transliteration ("居る" over "iru"),
@@ -413,7 +491,9 @@ const AlignedPronunciationPair = memo(function AlignedPronunciationPair({
             >
               <div className="flex items-end pb-[calc(0.2*var(--lu))]">
                 {origSegments.length > 0 ? (
-                  origSegments.map((segment) => renderSegment(segment, origSizeClass, true))
+                  origSegments.map((segment) =>
+                    renderSegment(segment, origSizeClass, true, isEmphasizedWord(origSegments)),
+                  )
                 ) : (
                   <span className={origSizeClass}>&nbsp;</span>
                 )}
@@ -514,6 +594,7 @@ function renderLyricLine(
               lineActivationAudioTime,
               lineActivationWallTime,
               lineIndex === 0,
+              lineIndex === 0 && isEmphasizedWord(word),
             ),
           )}
         </span>

@@ -19,7 +19,7 @@ use video::{
     MpvState,
     // Playback
     embed_mpv, play, pause, stop, toggle_play_pause, loadfile, load_url, seek_keyframe,
-    get_position, set_position, get_duration, get_playback_status,
+    get_position, set_position, set_speed, get_duration, get_playback_status,
     // Video
     set_volume, get_volume, set_zoom, set_video_quality,
     set_hwdec,
@@ -156,6 +156,7 @@ async fn main() {
             seek_keyframe,
             get_position,
             set_position,
+            set_speed,
             get_duration,
             get_playback_status,
             set_volume,

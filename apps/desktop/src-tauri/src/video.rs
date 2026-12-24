@@ -879,6 +879,14 @@ pub fn set_zoom(state: State<MpvState>, zoom_level: f64) -> Result<(), String> {
     state.with_mpv(|mpv| mpv.set_property("video-zoom", zoom_level))
 }
 
+/// Playback speed (1.0 is normal). The pitch is kept: used to sync lyrics at a slower pace.
+#[cfg_attr(not(target_os = "macos"), tauri::command)]
+#[cfg_attr(target_os = "macos", tauri::command(async))]
+pub fn set_speed(state: State<MpvState>, speed: f64) -> Result<(), String> {
+    let speed = speed.clamp(0.25, 2.0);
+    state.with_mpv(|mpv| mpv.set_property("speed", speed))
+}
+
 #[cfg_attr(not(target_os = "macos"), tauri::command)]
 #[cfg_attr(target_os = "macos", tauri::command(async))]
 pub fn set_audio_delay(state: State<MpvState>, delay: f64) -> Result<(), String> {
