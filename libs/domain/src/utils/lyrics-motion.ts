@@ -51,16 +51,21 @@ export const MIN_FILL_DURATION_MS = 150;
 
 /**
  * Emphasis (the Apple Music "wave"): a word of the original lyrics that is held for a while and is
- * short is animated letter by letter. Every letter swells a little when the fill reaches it and goes
- * back to its size, so the swelling runs through the word like a wave. Long words are not animated
+ * short is animated letter by letter. Every letter swells a little as it fills and goes back to its
+ * size, so the swelling runs through the word like a wave, at the pace of the singer. Long words are not animated
  * (a wave through nine letters looks busy), and neither are short ones, however short they are sung.
  */
 export const EMPHASIS_MIN_DURATION_MS = 900;
 export const EMPHASIS_MAX_LETTERS = 7;
 /** Size of a letter at the top of its swell */
-export const EMPHASIS_SCALE = 1.08;
-/** What a letter takes to swell and go back */
-export const EMPHASIS_LETTER_DURATION_MS = 1400;
+export const EMPHASIS_SCALE = 1.06;
+/**
+ * How long the swell of a letter lasts, in times what the letter takes to fill. The more, the
+ * smoother: more letters are swelling at once. It starts when the fill gets to the letter.
+ */
+export const EMPHASIS_WAVE_SPAN = 4;
+/** A swell lasts at least this long, so a fast word does not look like a jolt */
+export const EMPHASIS_MIN_SWELL_MS = 700;
 
 // ─── Motion of the lines ─────────────────────────────────────────────────────────────────────────
 
@@ -221,9 +226,9 @@ export function buildLineCenters(
     const measured = lineHeights[index];
     return measured === undefined
       ? {
-        units: getGroupHeightWeight(lyricGroups[index]) * UNMEASURED_LINE_UNITS_PER_WEIGHT,
-        px: 0,
-      }
+          units: getGroupHeightWeight(lyricGroups[index]) * UNMEASURED_LINE_UNITS_PER_WEIGHT,
+          px: 0,
+        }
       : { units: 0, px: measured };
   };
 
@@ -369,26 +374,32 @@ export function isEmphasizedWord(
 }
 
 /**
- * When each letter of a piece starts its swell, in ms from now (negative: it already started), for
- * a piece that is `running` or `scheduled`. The letters are spread over the time of the piece, so
- * each one swells as the fill gets to it. Empty for a piece that is over or has not been reached.
+ * Which syllables of a word get the wave: all of them if the word as a whole does. If it does not,
+ * each one that would as a word of its own, as Apple Music does with the "one" of a long "everyone".
  */
-export function getLetterWaveDelaysMs(
-  letterCount: number,
-  segment: { startTime: number; endTime: number | null },
+export function getEmphasizedSyllables(
+  syllables: { text: string; startTime: number; endTime: number | null }[],
+): boolean[] {
+  const wholeWord = isEmphasizedWord(syllables);
+  return syllables.map((syllable) => wholeWord || isEmphasizedWord([syllable]));
+}
+
+/**
+ * When each letter of a piece swells, for a piece that is `running` or `scheduled`. It follows the
+ * fill: `letters` says which part of the piece each one takes (0 to 1, from its left to its right
+ * edge); its swell starts when the fill gets to it and is as slow or fast as the fill is. `delayMs`
+ * is from now (negative: it already started). Empty for a piece that is over or has not been reached.
+ */
+export function getLetterWaves(
+  letters: { start: number; end: number }[],
   timing: SegmentTiming,
-): number[] {
+): { delayMs: number; durationMs: number }[] {
   if (timing.phase !== 'running' && timing.phase !== 'scheduled') return [];
 
-  const durationMs = Math.max(
-    ((segment.endTime ?? segment.startTime + 0.3) - segment.startTime) * 1000,
-    0,
-  );
-  const elapsedMs = timing.phase === 'running' ? timing.fillProgress * durationMs : 0;
-  const origin = timing.phase === 'running' ? -elapsedMs : timing.waitMs;
+  const origin = timing.phase === 'running' ? -timing.fillProgress * timing.fillMs : timing.waitMs;
 
-  return Array.from(
-    { length: letterCount },
-    (_, index) => origin + (index / letterCount) * durationMs,
-  );
+  return letters.map(({ start, end }) => ({
+    delayMs: origin + start * timing.fillMs,
+    durationMs: Math.max((end - start) * timing.fillMs * EMPHASIS_WAVE_SPAN, EMPHASIS_MIN_SWELL_MS),
+  }));
 }

@@ -3,14 +3,15 @@ import {
   type AlignedPair,
   buildLineCenters,
   buildLyricGroups,
-  EMPHASIS_LETTER_DURATION_MS,
+  EMPHASIS_MIN_SWELL_MS,
   EMPHASIS_SCALE,
+  EMPHASIS_WAVE_SPAN,
+  getEmphasizedSyllables,
   getGroupHeightWeight,
   getLineDelayMs,
   getLineOpacity,
   getLineRole,
   groupAlignedPairsIntoWords,
-  isEmphasizedWord,
   LINE_APPEARANCE,
   LINE_MOVE_EASING,
   type LineLength,
@@ -135,8 +136,12 @@ const LiveSegment = memo(function LiveSegment({
     const translateY = RISE_OFFSET_DP * (1 - riseCurve(progress));
     if (!swell) return { transform: [{ translateY }] };
 
-    const wave = ((position.value - start) * 1000) / EMPHASIS_LETTER_DURATION_MS;
-    const scale = wave > 0 && wave < 1 ? 1 + (EMPHASIS_SCALE - 1) * Math.sin(Math.PI * wave) : 1;
+    // As slow or fast as the letter fills
+    const swellSec = Math.max((end - start) * EMPHASIS_WAVE_SPAN, EMPHASIS_MIN_SWELL_MS / 1000);
+    const wave = (position.value - start) / swellSec;
+    // A squared sine: it starts and ends gently
+    const scale =
+      wave > 0 && wave < 1 ? 1 + (EMPHASIS_SCALE - 1) * Math.sin(Math.PI * wave) ** 2 : 1;
     return { transform: [{ translateY }, { scale }] };
   });
 
@@ -172,18 +177,18 @@ function Segments({
   live,
   position,
   isOriginal,
-  emphasized = false,
+  emphasized,
 }: {
   segments: LyricSegment[];
   textStyle: object;
   live: boolean;
   position: SharedValue<number>;
   isOriginal: boolean;
-  /** The word is held and short: its letters swell one after the other (see `isEmphasizedWord`) */
-  emphasized?: boolean;
+  /** Which pieces swell letter by letter, by index (see `getEmphasizedSyllables`) */
+  emphasized?: boolean[];
 }) {
   return segments.map((segment, index) =>
-    live && emphasized && isOriginal ? (
+    live && emphasized?.[index] && isOriginal ? (
       splitLetters(segment.text).map((letter, letterIndex, letters) => {
         const end = Math.max(segment.endTime ?? segment.startTime + 0.3, segment.startTime + 0.12);
         const step = (end - segment.startTime) / letters.length;
@@ -301,7 +306,7 @@ const LineContent = memo(function LineContent({ group, live, position }: Content
                     live={live}
                     position={position}
                     isOriginal
-                    emphasized={isEmphasizedWord(origSegments)}
+                    emphasized={getEmphasizedSyllables(origSegments)}
                   />
                 </View>
                 <View style={styles.row}>
@@ -347,7 +352,7 @@ const LineContent = memo(function LineContent({ group, live, position }: Content
                   live={live}
                   position={position}
                   isOriginal={isOriginal}
-                  emphasized={isOriginal && isEmphasizedWord(word)}
+                  emphasized={isOriginal ? getEmphasizedSyllables(word) : undefined}
                 />
               </View>
             ))}
