@@ -17,6 +17,8 @@ export type EditorKey =
   | 'pagedown'
   | 'home'
   | 'end'
+  | 'comma'
+  | 'period'
   /** A letter: `letterOf(event)` says which one */
   | 'letter'
   /** A digit: `digitOf(event)` says which one */
@@ -59,6 +61,10 @@ function toEditorKey(event: KeyboardEvent): EditorKey | null {
       return 'home';
     case 'End':
       return 'end';
+    case ',':
+      return 'comma';
+    case '.':
+      return 'period';
     case '+':
     case '=':
       return 'plus';

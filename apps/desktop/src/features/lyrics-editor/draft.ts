@@ -1,14 +1,18 @@
 import { fetchLyricFileContent, fetchLyricFiles } from '@seerial/api';
 import {
   emptyDoc,
+  isPending,
   isSyllableLine,
+  joinWithNext,
   type LyricFile,
   type LyricFileRef,
   type LyricsDoc,
+  lineSyncState,
   lineText,
   parseLrcDoc,
   parseTranslationTexts,
   parseTtmlDoc,
+  renumberLines,
   serializeLrc,
   serializeTranslation,
   serializeTtml,
@@ -33,12 +37,8 @@ export interface Draft {
   translations: TranslationDraft[];
   /** Files that were there when it was loaded */
   files: LyricFile[];
-  /** Files to delete when saving (e.g. the LRC that a TTML replaces) */
-  removed: LyricFileRef[];
   /** The original (and its pronunciation) changed */
   originalDirty: boolean;
-  /** How far the whole lyrics have been moved in this session, in seconds */
-  shift: number;
 }
 
 export function emptyDraft(): Draft {
@@ -49,9 +49,7 @@ export function emptyDraft(): Draft {
     pronunciationStorage: 'inline',
     translations: [],
     files: [],
-    removed: [],
     originalDirty: false,
-    shift: 0,
   };
 }
 
@@ -75,6 +73,8 @@ export async function loadDraft(songId: string): Promise<Draft> {
       draft.doc = parseLrcDoc(await fetchLyricFileContent(songId, lrc));
     }
 
+    // Each line has an id of its own while it is edited: the translations follow it
+    draft.doc = renumberLines(draft.doc);
     draft.sourceFormat = draft.format;
 
     if (draft.format === 'lrc') {
@@ -116,36 +116,88 @@ export function effectiveFormat(draft: Draft): 'ttml' | 'lrc' {
   return draft.format === 'ttml' || needsTtml(draft) ? 'ttml' : 'lrc';
 }
 
-export type SyncLevel = 'none' | 'line' | 'syllable';
-
-export function syncLevel(doc: LyricsDoc): SyncLevel {
-  const lines = doc.lines.filter((l) => lineText(l).trim());
-  if (lines.some((l) => isSyllableLine(l) && l.syllables.some((s) => s.start !== null))) {
-    return 'syllable';
-  }
-  return lines.some((l) => l.start !== null) ? 'line' : 'none';
-}
-
 export function pronunciationCount(doc: LyricsDoc): number {
   return translatableLines(doc).filter((l) => l.pronunciation?.text.trim()).length;
 }
 
+/** Translations that were there when it was loaded and are not any more */
+function removedTranslations(draft: Draft): LyricFile[] {
+  return draft.files.filter(
+    (f) =>
+      f.role === 'translation' &&
+      !draft.translations.some((t) => t.language.toLowerCase() === f.language?.toLowerCase()),
+  );
+}
+
 export function isDirty(draft: Draft): boolean {
-  return draft.originalDirty || draft.removed.length > 0 || draft.translations.some((t) => t.dirty);
+  return (
+    draft.originalDirty ||
+    draft.translations.some((t) => t.dirty) ||
+    removedTranslations(draft).length > 0
+  );
 }
 
-/** Lines that are still waiting for a time, for the level of sync the lyrics have */
-export function unsyncedCount(doc: LyricsDoc): number {
-  const level = syncLevel(doc);
-  if (level === 'none') return 0;
-  return translatableLines(doc).filter(
+/** Does it have something the files cannot hold: syllables or voices still waiting for a time? */
+export function hasPendingWork(draft: Draft): boolean {
+  return draft.doc.lines.some(
     (l) =>
-      l.start === null ||
-      (level === 'syllable' && isSyllableLine(l) && l.syllables.some((s) => s.start === null)),
-  ).length;
+      (isSyllableLine(l) && isPending(lineSyncState(l, 'syllable'))) ||
+      isPending(lineSyncState(l, 'background')),
+  );
 }
 
-/** Writes what changed. Returns the files it wrote. */
+/** Identifies the files a draft was loaded from */
+export function filesVersion(files: LyricFile[]): string {
+  return files
+    .map((f) => `${f.fileName}:${f.size}:${f.modifiedAt}`)
+    .sort()
+    .join('|');
+}
+
+/**
+ * Notes what a change of the lyrics brings along: the original has to be written, and each text of
+ * the translations stays with its line when lines are added, removed, cut or joined.
+ */
+export function followChange(previous: Draft, next: Draft): Draft {
+  if (next.doc === previous.doc && next.format === previous.format) return next;
+  const before = translatableLines(previous.doc).map((l) => l.id);
+  const after = translatableLines(next.doc).map((l) => l.id);
+  const sameLines = before.length === after.length && before.every((id, i) => id === after[i]);
+  if (sameLines || next.translations !== previous.translations) {
+    return { ...next, originalDirty: true };
+  }
+
+  return {
+    ...next,
+    originalDirty: true,
+    translations: next.translations.map((translation) => {
+      const byId = new Map(before.map((id, i) => [id, translation.texts[i] ?? '']));
+      return { ...translation, texts: after.map((id) => byId.get(id) ?? ''), dirty: true };
+    }),
+  };
+}
+
+/** Joins a line with the next one, and their translations too */
+export function joinDraftLines(draft: Draft, index: number): Draft {
+  const doc = joinWithNext(draft.doc, index);
+  if (doc === draft.doc) return draft;
+  const lines = translatableLines(draft.doc);
+  const at = lines.indexOf(draft.doc.lines[index]);
+  const other = lines.indexOf(draft.doc.lines[index + 1]);
+  if (at < 0 || other < 0) return { ...draft, doc };
+  return {
+    ...draft,
+    doc,
+    translations: draft.translations.map((translation) => {
+      const texts = lines.map((_, i) => translation.texts[i] ?? '');
+      texts[at] = [texts[at], texts[other]].filter((x) => x && x !== '♪').join(' ');
+      texts.splice(other, 1);
+      return { ...translation, texts, dirty: true };
+    }),
+  };
+}
+
+/** Writes what changed */
 export async function saveDraft(
   draft: Draft,
   save: (ref: LyricFileRef & { content: string }) => Promise<unknown>,
@@ -182,7 +234,8 @@ export async function saveDraft(
     }
   }
 
-  for (const translation of draft.translations.filter((t) => t.dirty)) {
+  // Their times come from the lines of the original
+  for (const translation of draft.translations.filter((t) => t.dirty || draft.originalDirty)) {
     await save({
       format: 'lrc',
       role: 'translation',
@@ -191,9 +244,21 @@ export async function saveDraft(
     });
   }
 
-  for (const ref of draft.removed) {
-    // Already replaced by the save above
-    if (ref.role === 'original' || ref.role === 'pronunciation') continue;
-    await remove(ref);
+  for (const { format: fileFormat, role, language } of removedTranslations(draft)) {
+    await remove({ format: fileFormat, role, language });
   }
+}
+
+/** The draft once it is written: nothing pending, and what the files cannot hold is still there */
+export function asSaved(draft: Draft, files: LyricFile[]): Draft {
+  const format = effectiveFormat(draft);
+  return {
+    ...draft,
+    files,
+    format,
+    sourceFormat: draft.originalDirty ? format : draft.sourceFormat,
+    pronunciationStorage: format === 'ttml' ? 'inline' : draft.pronunciationStorage,
+    originalDirty: false,
+    translations: draft.translations.map((t) => ({ ...t, dirty: false })),
+  };
 }

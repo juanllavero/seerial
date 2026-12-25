@@ -45,6 +45,7 @@ export function useSaveLyricFile(songId: string) {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: lyricFilesKey(songId) }),
         queryClient.invalidateQueries({ queryKey: ['songs', 'lyrics', songId] }),
+        queryClient.invalidateQueries({ queryKey: ['lyricsTimings'] }),
       ]);
     },
   });
@@ -60,6 +61,7 @@ export function useDeleteLyricFile(songId: string) {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: lyricFilesKey(songId) }),
         queryClient.invalidateQueries({ queryKey: ['songs', 'lyrics', songId] }),
+        queryClient.invalidateQueries({ queryKey: ['lyricsTimings'] }),
       ]);
     },
   });

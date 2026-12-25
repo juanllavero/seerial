@@ -5,6 +5,7 @@ import {
   saveSubtitleFile,
 } from '@seerial/api';
 import {
+  countUnsyncedCues,
   cuesFromSrt,
   cuesFromText,
   cuesToSrt,
@@ -18,12 +19,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { languageName } from '@/features/lyrics-editor/language-names';
-import { EditorShell, Toast } from '@/features/lyrics-editor/ui';
+import { EditorShell, Press, Toast } from '@/features/lyrics-editor/ui';
 import {
   clampIndex,
   useEditorKeyboardOwner,
   useEditorKeys,
 } from '@/features/lyrics-editor/use-editor-keys';
+import {
+  readWorkingCopy,
+  removeWorkingCopy,
+  writeWorkingCopy,
+} from '@/features/lyrics-editor/working-copy';
 import { useAppSettingsMpv } from '@/features/video-player/hooks/use-app-settings-mpv';
 import { leavePlayer } from '@/shared/transitions/screen-cover';
 import { useSubtitleVideo } from './use-subtitle-video';
@@ -38,6 +44,7 @@ type Stage =
 
 const SUFFIX_RE = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,30}[A-Za-z0-9])?$/;
 const cuesKey = (cues: EditCue[]) => JSON.stringify(cues);
+const copyKey = (filePath: string, suffix: string) => `subtitles:${filePath}:${suffix}`;
 
 /** Editor of the SRT subtitles of a video, over the video. */
 export default function SubtitleEditorPage() {
@@ -66,6 +73,8 @@ export default function SubtitleEditorPage() {
   const [error, setError] = useState(false);
   const toastTimer = useRef<number | undefined>(undefined);
   const savedKeyRef = useRef('');
+  /** What the file has, and what was in the editor when it was written */
+  const fileRef = useRef<{ content: string; cues: EditCue[] }>({ content: '', cues: [] });
 
   const notify = useCallback((message: string) => {
     setToast(message);
@@ -86,14 +95,20 @@ export default function SubtitleEditorPage() {
   const openFile = useCallback(
     async (suffix: string) => {
       try {
-        const cues = cuesFromSrt(parseSrt(await fetchSubtitleFileContent(target, suffix)));
-        savedKeyRef.current = cuesKey(cues);
+        const content = await fetchSubtitleFileContent(target, suffix);
+        const saved = cuesFromSrt(parseSrt(content));
+        // The lines that had no time yet, and the changes that were not saved
+        const copy = readWorkingCopy<EditCue[]>(copyKey(filePath, suffix), content);
+        const cues = copy?.data ?? saved;
+        fileRef.current = { content, cues: copy && !copy.unsaved ? copy.data : saved };
+        savedKeyRef.current = cuesKey(fileRef.current.cues);
+        if (copy?.unsaved) notify(t('seRecovered'));
         setStage({ name: 'work', suffix, cues });
       } catch {
         notify(t('seLoadFailed'));
       }
     },
-    [notify, t, target],
+    [filePath, notify, t, target],
   );
 
   const loadFiles = useCallback(
@@ -129,15 +144,32 @@ export default function SubtitleEditorPage() {
     async (suffix: string, cues: EditCue[]): Promise<boolean> => {
       try {
         const { cues: srt, unsynced } = cuesToSrt(cues);
-        await saveSubtitleFile(target, suffix, serializeSrt(srt));
+        const content = serializeSrt(srt);
+        await saveSubtitleFile(target, suffix, content);
         savedKeyRef.current = cuesKey(cues);
+        fileRef.current = { content, cues };
+        // The file cannot say which lines have no time: the copy of the device does
+        if (unsynced > 0) writeWorkingCopy(copyKey(filePath, suffix), content, false, cues);
+        else removeWorkingCopy(copyKey(filePath, suffix));
         if (unsynced > 0) notify(t('seSavedUnsynced', { count: unsynced }));
         return true;
       } catch {
         return false;
       }
     },
-    [notify, t, target],
+    [filePath, notify, t, target],
+  );
+
+  /** Keeps the work in progress on the device, so closing the app does not lose it */
+  const keep = useCallback(
+    (suffix: string, cues: EditCue[]) => {
+      const key = copyKey(filePath, suffix);
+      const unsaved = cuesKey(cues) !== savedKeyRef.current;
+      if (unsaved || countUnsyncedCues(cues) > 0) {
+        writeWorkingCopy(key, fileRef.current.content, unsaved, cues);
+      } else removeWorkingCopy(key);
+    },
+    [filePath],
   );
 
   let content: React.ReactNode;
@@ -169,7 +201,14 @@ export default function SubtitleEditorPage() {
                 suffix,
             );
           } else {
-            setStage({ name: 'paste', suffix });
+            // Subtitles that were started another day and never got to be saved
+            const copy = readWorkingCopy<EditCue[]>(copyKey(filePath, suffix), '');
+            if (copy?.data.length) {
+              savedKeyRef.current = '';
+              fileRef.current = { content: '', cues: [] };
+              notify(t('seRecovered'));
+              setStage({ name: 'work', suffix, cues: copy.data });
+            } else setStage({ name: 'paste', suffix });
           }
         }}
         onBack={() => void loadFiles(false)}
@@ -181,6 +220,7 @@ export default function SubtitleEditorPage() {
         suffix={stage.suffix}
         onAccept={(text) => {
           savedKeyRef.current = '';
+          fileRef.current = { content: '', cues: [] };
           setStage({ name: 'work', suffix: stage.suffix, cues: cuesFromText(text) });
         }}
         onBack={() => setStage({ name: 'new' })}
@@ -197,6 +237,8 @@ export default function SubtitleEditorPage() {
         video={video}
         isDirty={(current) => cuesKey(current) !== savedKeyRef.current}
         onSave={(current) => save(suffix, current)}
+        onKeep={(current) => keep(suffix, current)}
+        onDiscard={() => keep(suffix, fileRef.current.cues)}
         onChangeFile={() => void loadFiles(false)}
         onExit={() => void leave()}
         notify={notify}
@@ -278,20 +320,24 @@ function StartScreen({
           {files.map((file, i) => {
             const language = languageName(file.suffix.split('.')[0], appLanguage);
             return (
-              <div key={file.suffix} className={rowClass(i === index)}>
+              <Press
+                key={file.suffix}
+                onPress={() => onOpen(file.suffix)}
+                className={`block w-full ${rowClass(i === index)}`}
+              >
                 <div className="text-[2.3dvh] font-medium">
                   {file.suffix ? `${language} (${file.suffix})` : t('seNoLanguage')}
                 </div>
                 <div className="text-[1.7dvh] text-white/60">
                   {t('seLineCount', { count: file.lines })} · {file.fileName}
                 </div>
-              </div>
+              </Press>
             );
           })}
-          <div className={rowClass(index === files.length)}>
+          <Press onPress={onNew} className={`block w-full ${rowClass(index === files.length)}`}>
             <div className="text-[2.3dvh] font-medium">{t('seNewFile')}</div>
             <div className="text-[1.7dvh] text-white/60">{t('seNewFileDetail')}</div>
-          </div>
+          </Press>
         </div>
       </EditorShell>
     </Panel>
@@ -358,7 +404,7 @@ function NewFileScreen({
                 if (valid) void onAccept(clean);
               } else if (event.key === 'Escape') onBack();
             }}
-            className="w-[40dvh] rounded-[1.2dvh] bg-white/10 px-[2dvh] py-[1.4dvh] text-[3dvh] outline-2 outline-(--app-color)"
+            className="w-[40dvh] rounded-[1.2dvh] bg-white/10 px-[2dvh] py-[1.4dvh] text-[3dvh]! outline-2 outline-(--app-color)"
             placeholder="es"
           />
           <div className="mt-[1.4dvh] text-[2dvh] text-white/60">
@@ -404,7 +450,10 @@ function PasteScreen({
         subtitle={t('sePasteHelp')}
         hints={
           typing
-            ? [{ keys: 'Esc', label: t('seKeyDoneTyping') }]
+            ? [
+                { keys: 'Ctrl+Enter', label: t('seKeyCreate', { count }) },
+                { keys: 'Esc', label: t('seKeyDoneTyping') },
+              ]
             : [
                 { keys: 'Enter', label: t('seKeyCreate', { count }) },
                 { keys: '↑', label: t('seKeyKeepTyping') },
@@ -420,9 +469,12 @@ function PasteScreen({
             onKeyDown={(event) => {
               event.stopPropagation();
               if (event.key === 'Escape') setTyping(false);
+              else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && count > 0) {
+                onAccept(text);
+              }
             }}
             placeholder={t('sePastePlaceholder')}
-            className="h-full w-full resize-none rounded-[1.6dvh] bg-white/10 p-[2.4dvh] text-[2.4dvh] leading-snug outline-2 outline-transparent focus:outline-(--app-color)"
+            className="h-full w-full resize-none rounded-[1.6dvh] bg-white/10 p-[2.4dvh] text-[2.4dvh]! leading-snug! outline-2 outline-transparent focus:outline-(--app-color)"
           />
         </div>
       </EditorShell>

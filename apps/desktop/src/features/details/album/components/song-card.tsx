@@ -1,4 +1,4 @@
-import { formatTime, type Song } from '@seerial/domain';
+import { formatTime, type LyricsTiming, type Song } from '@seerial/domain';
 import { ChevronDown, ChevronUp, Tv } from 'lucide-react';
 import { memo, useState } from 'react';
 import { AnimatedSoundBars } from '@/features/music-player';
@@ -8,6 +8,7 @@ import MarqueeText from '@/shared/components/text/marquee-text';
 import AudioFormatBadge from '@/shared/components/ui/audio-format-badge';
 import FlexBox from '@/shared/components/ui/flex-box';
 import Image from '@/shared/components/ui/image';
+import LyricsBadge from '@/shared/components/ui/lyrics-badge';
 
 interface SongCardProps {
   song: Song;
@@ -32,6 +33,8 @@ interface SongCardProps {
   /** Narrower title, for the queue panel. */
   compact?: boolean;
   hasMusicVideo?: boolean;
+  /** How its lyrics are synced; undefined when it has none */
+  lyricsTiming?: LyricsTiming;
 }
 
 /** Focused: a title that does not fit scrolls instead of being cut. */
@@ -75,6 +78,7 @@ function SongCard({
   focusKey,
   compact = false,
   hasMusicVideo = false,
+  lyricsTiming,
 }: SongCardProps) {
   const isCurrentSong = currentSongId === song.id;
   const [isFocused, setIsFocused] = useState(false);
@@ -133,7 +137,7 @@ function SongCard({
               descender of the "y", which leaves the wordmark high when the boxes are centered */}
           <FlexBox
             align="center"
-            className="shrink-0"
+            className="shrink-0 empty:hidden!"
             style={song.hasDolbyAtmos ? { position: 'relative', top: '0.3dvh' } : undefined}
           >
             <AudioFormatBadge
@@ -142,6 +146,7 @@ function SongCard({
               height="1.2dvh"
             />
           </FlexBox>
+          <LyricsBadge timing={lyricsTiming} height="1.2dvh" />
           {hasMusicVideo && <Tv size="1.8dvh" className="shrink-0 opacity-70" />}
         </FlexBox>
         <FlexBox gap={1.5} align="center" items="center" className="shrink-0">

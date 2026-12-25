@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { hasJapanese, romanizeLyricLine } from '@/shared/utils/romanize';
 import { languageName } from './language-names';
 import type { ScreenProps } from './types';
-import { EditorShell, useScrollSelected } from './ui';
+import { EditorShell, Press, useScrollSelected } from './ui';
 import { clampIndex, letterOf, useEditorKeys } from './use-editor-keys';
 
 type Kind = { type: 'pronunciation' } | { type: 'translation'; language: string };
@@ -25,8 +25,9 @@ export default function SecondaryScreen({
   back,
   go,
   notify,
+  player,
   kind,
-}: ScreenProps & { kind: Kind }) {
+}: ScreenProps & { back: () => void; kind: Kind }) {
   const { t, i18n } = useTranslation();
   const lines = useMemo(() => translatableLines(draft.doc), [draft.doc]);
   const hasAuto = kind.type === 'pronunciation' && lines.some((l) => hasJapanese(lineText(l)));
@@ -36,6 +37,7 @@ export default function SecondaryScreen({
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const selectedRef = useScrollSelected<HTMLDivElement>(index);
 
@@ -50,7 +52,7 @@ export default function SecondaryScreen({
     return text === EMPTY_TRANSLATION_PLACEHOLDER ? '' : text;
   };
 
-  const setText = (i: number, text: string) => {
+  const setText = (i: number, text: string, merge?: string) => {
     const clean = text.trim();
     if (kind.type === 'pronunciation') {
       update(
@@ -61,7 +63,7 @@ export default function SecondaryScreen({
           const lines = d.doc.lines.map((l) => (l === target ? setLinePronunciation(l, clean) : l));
           return { ...d, doc: { ...d.doc, lines } };
         },
-        { original: true },
+        { merge },
       );
     } else {
       update((d) => ({
@@ -77,6 +79,29 @@ export default function SecondaryScreen({
   };
 
   const rowIndex = index - offset;
+
+  useEffect(() => () => void player.pause(), [player.pause]);
+
+  /** Hears the selected line, to write what it says */
+  const listen = () => {
+    if (player.isPlaying) void player.pause();
+    else void player.play(Math.max(0, (lines[rowIndex]?.start ?? player.now()) - 0.4));
+  };
+
+  const removeTranslation = () => {
+    if (kind.type !== 'translation') return;
+    if (!confirmRemove) {
+      setConfirmRemove(true);
+      notify(t('leConfirmDeleteTranslation'));
+      return;
+    }
+    update((d) => ({
+      ...d,
+      translations: d.translations.filter((x) => x.language !== kind.language),
+    }));
+    notify(t('leTranslationDeleted'));
+    back();
+  };
 
   // The input of the next line is a new one: it has to take the focus again
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the line being edited changes
@@ -96,7 +121,7 @@ export default function SecondaryScreen({
       for (let i = 0; i < lines.length; i++) {
         const original = lineText(lines[i]);
         if (!hasJapanese(original) || textOf(i)) continue;
-        setText(i, await romanizeLyricLine(original));
+        setText(i, await romanizeLyricLine(original), 'romanize');
         done++;
       }
       notify(t('leRomanized', { count: done }));
@@ -109,6 +134,16 @@ export default function SecondaryScreen({
 
   useEditorKeys((key, event) => {
     const total = lines.length + offset;
+    const letter = key === 'letter' ? letterOf(event) : '';
+    if (letter === 'x') {
+      removeTranslation();
+      return true;
+    }
+    setConfirmRemove(false);
+    if (key === 'space') {
+      if (!event.repeat) listen();
+      return true;
+    }
     if (key === 'up' || key === 'down') {
       setIndex(clampIndex(index + (key === 'down' ? 1 : -1), total));
       return true;
@@ -121,7 +156,7 @@ export default function SecondaryScreen({
       setIndex(key === 'home' ? 0 : total - 1);
       return true;
     }
-    if (key === 'enter' || (key === 'letter' && letterOf(event) === 'e')) {
+    if (key === 'enter' || letter === 'e') {
       if (rowIndex < 0) void romanizeAll();
       else startEditing(rowIndex);
       return true;
@@ -178,12 +213,16 @@ export default function SecondaryScreen({
           : [
               { keys: '↑ ↓', label: t('leKeyMove') },
               { keys: 'Enter', label: t('leKeyWrite') },
-              { keys: 'Supr', label: t('leKeyClear') },
+              { keys: 'Space', label: t('leKeyListen') },
+              { keys: t('leDelKey'), label: t('leKeyClear') },
               ...(kind.type === 'translation'
-                ? [{ keys: '← →', label: t('leKeyOtherTranslation') }]
+                ? [
+                    { keys: '← →', label: t('leKeyOtherTranslation') },
+                    { keys: 'X', label: t('leKeyDeleteTranslation') },
+                  ]
                 : []),
+              { keys: 'Ctrl+Z', label: t('leKeyUndo') },
               { keys: 'Ctrl+S', label: t('leKeySave') },
-              { keys: 'Tab', label: t('leKeyNextStep') },
               { keys: 'Esc', label: t('leKeyBack') },
             ]
       }
@@ -215,14 +254,17 @@ export default function SecondaryScreen({
                 selected ? 'bg-white/16 text-white ring-1 ring-white/30 ring-inset' : 'bg-white/5'
               }`}
             >
-              <div className="flex items-baseline gap-[2dvh]">
+              <Press
+                onPress={() => !editing && setIndex(i + offset)}
+                className="flex w-full items-baseline gap-[2dvh]"
+              >
                 <div className="w-[7dvh] shrink-0 text-[1.6dvh] tabular-nums opacity-50">
                   {line.start === null ? '–' : formatClock(line.start)}
                 </div>
                 <div className="min-w-0 flex-1 truncate text-[2.1dvh] opacity-80">
                   {lineText(line)}
                 </div>
-              </div>
+              </Press>
               <div className="pl-[9dvh]">
                 {selected && editing ? (
                   <input
@@ -237,7 +279,7 @@ export default function SecondaryScreen({
                         finishEdit(true);
                       } else if (event.key === 'Escape') setEditing(false);
                     }}
-                    className="mt-[0.4dvh] w-full rounded-[0.8dvh] bg-black/40 px-[1dvh] py-[0.4dvh] text-[2.3dvh] outline-2 outline-(--app-color)"
+                    className="mt-[0.4dvh] w-full rounded-[0.8dvh] bg-black/40 px-[1dvh] py-[0.4dvh] text-[2.3dvh]! outline-2 outline-(--app-color)"
                   />
                 ) : (
                   <div
@@ -263,7 +305,12 @@ export default function SecondaryScreen({
   );
 }
 
-export function NewTranslationScreen({ draft, update, back, go }: ScreenProps) {
+export function NewTranslationScreen({
+  draft,
+  update,
+  back,
+  go,
+}: ScreenProps & { back: () => void }) {
   const { t, i18n } = useTranslation();
   const [code, setCode] = useState(() => i18n.language.split('-')[0]);
   const [typing, setTyping] = useState(true);
@@ -337,7 +384,7 @@ export function NewTranslationScreen({ draft, update, back, go }: ScreenProps) {
               if (valid) create();
             } else if (event.key === 'Escape') back();
           }}
-          className="w-[40dvh] rounded-[1.2dvh] bg-white/10 px-[2dvh] py-[1.4dvh] text-[3dvh] outline-2 outline-(--app-color)"
+          className="w-[40dvh] rounded-[1.2dvh] bg-white/10 px-[2dvh] py-[1.4dvh] text-[3dvh]! outline-2 outline-(--app-color)"
           placeholder="es"
         />
         <div className="mt-[1.4dvh] text-[2dvh] text-white/60">

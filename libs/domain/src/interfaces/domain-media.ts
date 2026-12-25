@@ -364,6 +364,15 @@ export interface LyricFile extends LyricFileRef {
   modifiedAt: number;
 }
 
+/** How a lyrics file is synced: not at all (only text), by line, or by word or syllable */
+export type LyricsTiming = 'None' | 'Line' | 'Word';
+
+/** How the lyrics of a song are synced */
+export interface SongLyricsTiming {
+  songId: string;
+  timing: LyricsTiming;
+}
+
 export interface SaveLyricFileDTO extends LyricFileRef {
   content: string;
 }
