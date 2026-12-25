@@ -1,6 +1,7 @@
 import { useMusicStore } from '@seerial/stores';
 import { invoke } from '@tauri-apps/api/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { invalidatePreparedFormat } from '@/shared/utils/playback-delay';
 
 export const SPEEDS = [0.5, 0.6, 0.7, 0.8, 0.9, 1] as const;
 const LATENCY_KEY = 'lyrics-editor-latency-ms';
@@ -108,6 +109,18 @@ export function useSyncPlayer(songId: string): SyncPlayer {
         setDuration(value);
       })
       .catch(() => undefined);
+  }, [isReady]);
+
+  // What goes bit for bit to a receiver (Atmos, DTS…) cannot be slowed down: it is silent. The song
+  // is decoded while the editor is open. Here and not on playing, as the receiver takes a moment
+  // to change of format
+  useEffect(() => {
+    if (!isReady) return;
+    void invoke('set_audio_decoded', { decoded: true }).catch(console.error);
+    return () => {
+      invalidatePreparedFormat();
+      void invoke('set_audio_decoded', { decoded: false }).catch(console.error);
+    };
   }, [isReady]);
 
   const now = useCallback(() => {

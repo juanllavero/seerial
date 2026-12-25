@@ -2,6 +2,7 @@ import { useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import type { CSSProperties } from 'react';
 import { memo, useEffect } from 'react';
 import { useLongPressEnter } from '@/shared/hooks/use-long-press-enter';
+import { MENU_ROW_ATTRIBUTE, wrapMenuFocus } from '../menus/wrap-menu-focus';
 import Tertiary from '../text/tertiary';
 import { Button } from '../ui/button';
 
@@ -29,7 +30,8 @@ interface FocusableButtonProps {
   animateText?: boolean;
   /**
    * A row of a menu: soft translucent focus instead of the white pill, and the content
-   * (`children`) lays itself out. The size and shape come from `className`.
+   * (`children`) lays itself out. The size and shape come from `className`. Up on the first row
+   * goes to the last one, and down on the last one to the first.
    */
   menu?: boolean;
 }
@@ -101,13 +103,14 @@ function FocusableButton({
     onEnterPress: onLongPress ? undefined : onClick,
     onFocus,
     onBlur,
-    onArrowPress: onArrowPress
-      ? (direction) => {
-          const shouldContinueNavigation = onArrowPress(direction);
-
-          return shouldContinueNavigation ?? true;
-        }
-      : undefined,
+    onArrowPress:
+      onArrowPress || menu
+        ? (direction, _props, details): boolean => {
+            if (onArrowPress?.(direction) === false) return false;
+            const isHeld = (details.pressedKeys[direction] ?? 0) > 1;
+            return !(menu && wrapMenuFocus(ref.current, direction, isHeld));
+          }
+        : undefined,
     focusKey: customKey,
   });
 
@@ -137,6 +140,7 @@ function FocusableButton({
         size={null}
         variant={null}
         title={title}
+        {...MENU_ROW_ATTRIBUTE}
         data-focus-key={customKey}
         data-focused={focused || undefined}
         className={`${className ?? ''} hover:bg-white/8`}

@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react';
 import { NavigationButton } from '@/shared/components/navigation';
 import { Romanized } from '@/shared/components/text';
+import { getMenuRows } from './wrap-menu-focus';
 
 function findScrollList(element: HTMLElement) {
   for (let parent = element.parentElement; parent; parent = parent.parentElement) {
@@ -21,6 +22,12 @@ export function scrollFocusedRowIntoView(focusKey: string) {
   const row = document.querySelector<HTMLElement>(`[data-focus-key="${focusKey}"]`);
   const list = row && findScrollList(row);
   if (!row || !list) {
+    return;
+  }
+
+  // What is above the first row (the title of its section) is seen too
+  if (getMenuRows(row)[0] === row) {
+    list.scrollTop = 0;
     return;
   }
 

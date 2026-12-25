@@ -13,8 +13,8 @@ import type { DraftView, Screen, ScreenProps } from './types';
 import { Chip, type EditorTab, EditorTabs, MenuPopup, Toast } from './ui';
 import { useDraft } from './use-draft';
 import {
-  clampIndex,
   digitOf,
+  stepMenuIndex,
   useEditorGlobalKeys,
   useEditorKeyboardOwner,
   useEditorKeys,
@@ -183,7 +183,7 @@ export default function LyricsEditorPage() {
   useEditorGlobalKeys((key, event) => {
     if (confirmIndex !== null) {
       if (key === 'up' || key === 'down') {
-        setConfirmIndex(clampIndex(confirmIndex + (key === 'down' ? 1 : -1), confirmItems.length));
+        setConfirmIndex(stepMenuIndex(confirmIndex, key, confirmItems.length, event.repeat));
       } else if (key === 'enter') void answerConfirm(confirmItems[confirmIndex].id);
       else if (key === 'back') setConfirmIndex(null);
       return true;

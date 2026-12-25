@@ -25,6 +25,7 @@ import {
 import {
   type EditorKey,
   letterOf,
+  stepMenuIndex,
   useEditorKeys,
   useEditorShortcuts,
 } from '@/features/lyrics-editor/use-editor-keys';
@@ -108,8 +109,6 @@ export default function Workbench({
   const isNewRef = useRef(false);
   /** The line to go on syncing from when the text being written is accepted */
   const syncAgainRef = useRef<number | null>(null);
-  /** Sync again the lines that already have times, instead of stopping at them */
-  const overwriteRef = useRef(false);
   const [leaving, setLeaving] = useState<'exit' | 'file'>('exit');
   const [confirmIndex, setConfirmIndex] = useState(0);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -257,13 +256,6 @@ export default function Workbench({
     [cues],
   );
 
-  /** The line that has just been synced is the last one to do: the next ones had their times */
-  const stopAtSynced = useCallback(() => {
-    setMode('idle');
-    void video.pause();
-    notify(t('seSyncStopped'));
-  }, [notify, t, video]);
-
   const tap = useCallback(
     (chain: boolean) => {
       if (!cue || !video.isPlaying) return;
@@ -284,45 +276,23 @@ export default function Workbench({
       const next = cues.slice();
       const start = next[sel].start ?? time;
       const following: EditCue | undefined = cues[sel + 1];
-      const keepsNext = following?.start != null && !overwriteRef.current;
-      let end = Math.max(time - (chain && !keepsNext ? 0.04 : 0), start + MIN_DURATION_S);
-      // A line that is not being synced keeps its place: this one ends before it
-      if (keepsNext && (following.start as number) > start + MIN_DURATION_S) {
-        end = Math.min(end, following.start as number);
-      }
+      const end = Math.max(time - (chain ? 0.04 : 0), start + MIN_DURATION_S);
       next[sel] = { ...next[sel], end: round3(end) };
 
       if (!following) {
         commit(next, sel, false);
         finishSync();
-      } else if (keepsNext) {
-        commit(next, sel, false);
-        stopAtSynced();
       } else if (chain) commit(startCue(sel + 1, time, next), sel + 1, true);
       else commit(next, sel + 1, false);
     },
-    [
-      commit,
-      cue,
-      cues,
-      finishSync,
-      notify,
-      sel,
-      showing,
-      startCue,
-      stopAtSynced,
-      t,
-      tapTime,
-      video.isPlaying,
-    ],
+    [commit, cue, cues, finishSync, notify, sel, showing, startCue, t, tapTime, video.isPlaying],
   );
 
   /** Plays the video and waits for the taps from a line on */
   const syncFrom = useCallback(
-    (index: number, list: EditCue[] = cues, overwrite = false) => {
+    (index: number, list: EditCue[] = cues) => {
       const target: EditCue | undefined = list[index];
       if (!target || video.status !== 'ready') return;
-      overwriteRef.current = overwrite;
       setMode('sync');
       setShowing(false);
       setSel(index);
@@ -334,12 +304,20 @@ export default function Workbench({
   const pauseSync = useCallback(() => {
     void video.pause();
     setMode('idle');
+    // The one after the last that was synced keeps its times: the last one ends before it
+    const last = cues[sel - 1];
+    const start = cue?.start ?? null;
+    if (!showing && last && last.start !== null && last.end !== null && start !== null) {
+      if (last.end > start && start >= last.start + MIN_DURATION_S) {
+        setCues(cues.map((c, i) => (i === sel - 1 ? { ...c, end: start } : c)));
+      }
+    }
     // A line shown when pausing keeps the end its text asks for, and the next one is pending
     if (showing) {
       setShowing(false);
       setSel((current) => Math.min(cues.length - 1, current + 1));
     }
-  }, [cues.length, showing, video.pause]);
+  }, [cue, cues, sel, showing, video.pause]);
 
   const restartLine = useCallback(() => {
     const target = showing ? sel : Math.max(0, sel - 1);
@@ -370,7 +348,7 @@ export default function Workbench({
     const index = syncAgainRef.current;
     syncAgainRef.current = null;
     if (index !== null && list.length > 0) {
-      syncFrom(Math.min(index, list.length - 1), list, overwriteRef.current);
+      syncFrom(Math.min(index, list.length - 1), list);
     }
   };
 
@@ -627,13 +605,6 @@ export default function Workbench({
       shortcut: 'D',
       run: openShift,
     },
-    {
-      id: 'overwrite',
-      label: t('seOverwrite'),
-      detail: t('seOverwriteDetail'),
-      shortcut: '⇧ S',
-      run: () => syncFrom(sel, cues, true),
-    },
     { id: 'cut', label: t('seCut'), detail: t('seCutDetail'), shortcut: 'C', run: cutHere },
     { id: 'join', label: t('seJoin'), shortcut: 'J', run: joinNext },
     {
@@ -757,9 +728,7 @@ export default function Workbench({
     if (mode === 'menu') {
       const item = menuItems[menuIndex];
       if (key === 'up' || key === 'down') {
-        setMenuIndex(
-          Math.max(0, Math.min(menuItems.length - 1, menuIndex + (key === 'down' ? 1 : -1))),
-        );
+        setMenuIndex(stepMenuIndex(menuIndex, key, menuItems.length, event.repeat));
       } else if (key === 'enter') {
         if (item) chooseMenu(item);
       } else if (key === 'plus' || key === 'minus' || key === 'left' || key === 'right') {
@@ -771,9 +740,7 @@ export default function Workbench({
 
     if (mode === 'confirm') {
       if (key === 'up' || key === 'down') {
-        setConfirmIndex(
-          Math.max(0, Math.min(confirmItems.length - 1, confirmIndex + (key === 'down' ? 1 : -1))),
-        );
+        setConfirmIndex(stepMenuIndex(confirmIndex, key, confirmItems.length, event.repeat));
       } else if (key === 'enter') confirmItems[confirmIndex]?.run?.();
       else if (key === 'back') setMode('idle');
       return true;
@@ -838,7 +805,7 @@ export default function Workbench({
       case 'letter': {
         const letter = letterOf(event);
         if (letter === 'e' && cue) openEdit(false);
-        else if (letter === 's') syncFrom(sel, cues, event.shiftKey);
+        else if (letter === 's') syncFrom(sel);
         else if (letter === 'i') setEdge('start');
         else if (letter === 'o') setEdge('end');
         else if (letter === 'c') cutHere();
@@ -1046,7 +1013,11 @@ export default function Workbench({
 
             <div className="flex w-[40dvh] shrink-0 flex-col justify-center gap-[0.8dvh]">
               <KeyRow keys="Space" label={showing ? t('seKeyHide') : t('seKeyShow')} strong />
-              <KeyRow keys="→" label={showing ? t('seKeyChain') : t('seKeyShow')} />
+              {showing || cue.start === null ? (
+                <KeyRow keys="→" label={showing ? t('seKeyChain') : t('seKeyShow')} />
+              ) : (
+                <KeyRow keys="P" label={t('seTapKeep')} />
+              )}
             </div>
           </div>
         )}

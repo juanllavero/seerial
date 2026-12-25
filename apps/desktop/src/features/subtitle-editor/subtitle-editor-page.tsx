@@ -211,7 +211,12 @@ export default function SubtitleEditorPage() {
             } else setStage({ name: 'paste', suffix });
           }
         }}
-        onBack={() => void loadFiles(false)}
+        onBack={async () => {
+          // Without files there is no list to go back to: it would come straight back here
+          const files = await fetchSubtitleFiles(target).catch(() => null);
+          if (files?.length === 0) await leave();
+          else await loadFiles(false);
+        }}
       />
     );
   } else if (stage.name === 'paste') {
@@ -353,7 +358,7 @@ function NewFileScreen({
   defaultSuffix: string;
   title: string;
   onAccept: (suffix: string) => void | Promise<void>;
-  onBack: () => void;
+  onBack: () => void | Promise<void>;
 }) {
   const { t, i18n } = useTranslation();
   const [value, setValue] = useState(defaultSuffix);
@@ -367,12 +372,15 @@ function NewFileScreen({
     else inputRef.current?.blur();
   }, [typing]);
 
+  // Always listening: a click outside the field takes the focus from it
   useEditorKeys((key) => {
     if (key === 'enter' && valid) void onAccept(clean);
-    else if (key === 'up') setTyping(true);
-    else if (key === 'back') onBack();
+    else if (key === 'up') {
+      setTyping(true);
+      inputRef.current?.focus();
+    } else if (key === 'back') void onBack();
     return true;
-  }, !typing);
+  });
 
   return (
     <Panel>
@@ -402,7 +410,7 @@ function NewFileScreen({
               event.stopPropagation();
               if (event.key === 'Enter') {
                 if (valid) void onAccept(clean);
-              } else if (event.key === 'Escape') onBack();
+              } else if (event.key === 'Escape') void onBack();
             }}
             className="w-[40dvh] rounded-[1.2dvh] bg-white/10 px-[2dvh] py-[1.4dvh] text-[3dvh]! outline-2 outline-(--app-color)"
             placeholder="es"
@@ -436,12 +444,15 @@ function PasteScreen({
     else areaRef.current?.blur();
   }, [typing]);
 
+  // Always listening: a click outside the field takes the focus from it
   useEditorKeys((key) => {
     if (key === 'enter' && count > 0) onAccept(text);
-    else if (key === 'up') setTyping(true);
-    else if (key === 'back') onBack();
+    else if (key === 'up') {
+      setTyping(true);
+      areaRef.current?.focus();
+    } else if (key === 'back') onBack();
     return true;
-  }, !typing);
+  });
 
   return (
     <Panel>

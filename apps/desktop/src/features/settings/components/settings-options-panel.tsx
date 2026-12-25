@@ -2,6 +2,8 @@ import { FocusContext, setFocus, useFocusable } from '@noriginmedia/norigin-spat
 import { AnimatePresence, domAnimation, LazyMotion, m } from 'framer-motion';
 import { Check } from 'lucide-react';
 import { memo, useCallback, useEffect } from 'react';
+import { scrollFocusedRowIntoView } from '@/shared/components/menus/menu-row';
+import { MENU_ROW_ATTRIBUTE, wrapMenuFocus } from '@/shared/components/menus/wrap-menu-focus';
 import { Tertiary } from '@/shared/components/text';
 import type { OptionsRequest } from './settings-options-context';
 
@@ -19,12 +21,13 @@ function OptionItem({ focusKey, label, selected, onSelect, onGoBack }: OptionIte
   const { ref, focused } = useFocusable({
     focusKey,
     onEnterPress: onSelect,
-    onArrowPress: (direction) => {
+    onFocus: () => scrollFocusedRowIntoView(focusKey),
+    onArrowPress: (direction, _props, details): boolean => {
       if (direction === 'left') {
         onGoBack();
         return false;
       }
-      return true;
+      return !wrapMenuFocus(ref.current, direction, (details.pressedKeys[direction] ?? 0) > 1);
     },
   });
 
@@ -32,6 +35,8 @@ function OptionItem({ focusKey, label, selected, onSelect, onGoBack }: OptionIte
     <button
       ref={ref}
       type="button"
+      {...MENU_ROW_ATTRIBUTE}
+      data-focus-key={focusKey}
       onClick={onSelect}
       className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-sm ${
         focused ? 'bg-white/15 text-white' : 'text-white/70 hover:bg-white/5'

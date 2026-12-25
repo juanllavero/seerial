@@ -16,7 +16,7 @@ import type { DraftView, ScreenProps } from './types';
 import { Chip, type KeyHint, KeyHints, KeyRow, type MenuItem, MenuPopup } from './ui';
 import { useClock } from './use-clock';
 import type { useDraft } from './use-draft';
-import { clampIndex, type EditorKey, letterOf, useEditorKeys } from './use-editor-keys';
+import { type EditorKey, letterOf, stepMenuIndex, useEditorKeys } from './use-editor-keys';
 import { type Studio, type StudioMode, useStudio } from './use-studio';
 
 const PAGE_LINES = 8;
@@ -111,10 +111,10 @@ export default function StudioScreen({
     else if (letter === 't') studio.applyTwin();
   };
 
-  const menuKey = (key: EditorKey) => {
+  const menuKey = (key: EditorKey, event: KeyboardEvent) => {
     const item = menuItems[menuIndex];
     if (key === 'up' || key === 'down') {
-      setMenuIndex(clampIndex(menuIndex + (key === 'down' ? 1 : -1), menuItems.length));
+      setMenuIndex(stepMenuIndex(menuIndex, key, menuItems.length, event.repeat));
     } else if (key === 'enter' || key === 'space') chooseMenu(item);
     else if (key === 'left' || key === 'minus') item.adjust?.(-1);
     else if (key === 'right' || key === 'plus') item.adjust?.(1);
@@ -130,7 +130,7 @@ export default function StudioScreen({
   };
 
   const letterActions: Record<string, (event: KeyboardEvent) => void> = {
-    s: (event) => studio.startSync(view, event.shiftKey),
+    s: () => studio.startSync(view),
     e: () => studio.openEdit(),
     n: (event) => studio.addLine(event.shiftKey),
     g: studio.goToPending,
@@ -179,7 +179,7 @@ export default function StudioScreen({
   const writing = mode === 'edit' || mode === 'pron' || mode === 'bulk';
   useEditorKeys((key, event) => {
     if (mode === 'sync') syncKey(key, event);
-    else if (mode === 'menu') menuKey(key);
+    else if (mode === 'menu') menuKey(key, event);
     else if (mode === 'shift') shiftKey(key);
     else idleKey(key, event);
     return true;
@@ -197,7 +197,6 @@ export default function StudioScreen({
         progress={progress}
         player={player}
         loop={studio.loop}
-        overwriting={studio.overwriting}
         onTarget={() => mode === 'idle' && studio.cycleTarget()}
       />
       <div className="flex min-h-0 flex-1">
@@ -250,6 +249,7 @@ export default function StudioScreen({
             target={view.target}
             atEnd={view.target !== 'line' && view.piece === slotCount(line, view.target) - 1}
             twin={view.piece === 0 ? twin : -1}
+            isDone={view.piece === 0 && lineSyncState(line, view.target) === 'done'}
           />
         )}
         {mode === 'shift' && (
@@ -331,13 +331,6 @@ function buildMenu({
       label: t('leLatency', { ms: studio.latency }),
       detail: t('leLatencyDetail'),
       adjust: (direction) => studio.changeLatency(direction * 10),
-    },
-    {
-      id: 'overwrite',
-      label: t('leOverwrite'),
-      detail: t('leOverwriteDetail'),
-      shortcut: '⇧ S',
-      run: () => studio.startSync(studio.view, true),
     },
     {
       id: 'loop',
@@ -473,14 +466,12 @@ function StatusBar({
   progress,
   player,
   loop,
-  overwriting,
   onTarget,
 }: {
   mode: StudioMode;
   target: SyncTarget;
   progress: { done: number; total: number };
   loop: boolean;
-  overwriting: boolean;
   onTarget: () => void;
 } & Pick<ScreenProps, 'player'>) {
   const { t } = useTranslation();
@@ -508,7 +499,6 @@ function StatusBar({
         <Chip>{t(TARGET_LABEL[target])}</Chip>
       </button>
       {loop && <Chip tone="accent">↻ {t('leLoopChip')}</Chip>}
-      {mode === 'sync' && overwriting && <Chip tone="warn">{t('leOverwriteChip')}</Chip>}
       <div className="flex min-w-0 flex-1 items-center gap-[1.2dvh]">
         <div className="h-[0.6dvh] flex-1 overflow-hidden rounded-full bg-white/10">
           <div
@@ -532,13 +522,27 @@ function StatusBar({
 }
 
 /** What each key marks right now: it changes at the end of a line */
-function TapPanel({ target, atEnd, twin }: { target: SyncTarget; atEnd: boolean; twin: number }) {
+function TapPanel({
+  target,
+  atEnd,
+  twin,
+  isDone,
+}: {
+  target: SyncTarget;
+  atEnd: boolean;
+  twin: number;
+  /** The line has its times: they stay unless it is tapped */
+  isDone: boolean;
+}) {
   const { t } = useTranslation();
   const tapLabel = target === 'line' ? 'leTapLine' : atEnd ? 'leTapLineEnd' : 'leTapSyllable';
   return (
     <div className="flex items-center justify-center gap-[5dvh] px-[3dvh] pt-[1.4dvh]">
-      <KeyRow keys="Space" label={t(tapLabel)} strong />
-      {target !== 'line' && <KeyRow keys="→" label={t(atEnd ? 'leTapChain' : 'leTapSilence')} />}
+      <KeyRow keys="Space" label={t(isDone ? 'leTapAgain' : tapLabel)} strong />
+      {isDone && <KeyRow keys="P" label={t('leTapKeep')} />}
+      {target !== 'line' && !isDone && (
+        <KeyRow keys="→" label={t(atEnd ? 'leTapChain' : 'leTapSilence')} />
+      )}
       {twin >= 0 && <KeyRow keys="T" label={t('leTapTwin', { line: twin + 1 })} />}
     </div>
   );

@@ -976,6 +976,35 @@ pub fn set_audio_exclusive(
     state.with_mpv(|mpv| apply_audio_passthrough(mpv, enabled, &list))
 }
 
+/// Decodes the sound of what is loaded, instead of sending it bit for bit to the receiver, or goes
+/// back to it. A bitstream cannot be slowed down: mpv repeats packets and the receiver goes silent.
+#[cfg_attr(not(target_os = "macos"), tauri::command)]
+#[cfg_attr(target_os = "macos", tauri::command(async))]
+pub fn set_audio_decoded(state: State<MpvState>, decoded: bool) -> Result<(), String> {
+    if !state.exclusive_audio.load(Ordering::SeqCst) {
+        return Ok(());
+    }
+    let list = state.passthrough_codecs.lock().map_err(|e| e.to_string())?.clone();
+    state.with_mpv(|mpv| {
+        mpv.set_property("audio-spdif", if decoded { "" } else { list.as_str() })?;
+
+        // The decoder is chosen when the track is selected: again, only if it would be another one
+        let (Ok(track), Ok(codec)) =
+            (mpv.get_property::<i64>("aid"), mpv.get_property::<String>("audio-codec-name"))
+        else {
+            return Ok(());
+        };
+        let passes = list
+            .split(',')
+            .any(|known| known == codec || (known == "dts-hd" && codec == "dts"));
+        if passes {
+            mpv.set_property("aid", "no")?;
+            mpv.set_property("aid", track)?;
+        }
+        Ok(())
+    })
+}
+
 /// Keeps sending silence to the audio device while paused, so a receiver can lock onto the format
 /// during the pause that precedes playback.
 #[cfg_attr(not(target_os = "macos"), tauri::command)]

@@ -28,6 +28,7 @@ export default function CreateScreen({ update, go, onExit }: ScreenProps & { onE
     go({ name: 'studio' });
   };
 
+  // Always listening: a click outside the field takes the focus from it
   useEditorKeys((key) => {
     if (key === 'enter') {
       accept();
@@ -35,6 +36,7 @@ export default function CreateScreen({ update, go, onExit }: ScreenProps & { onE
     }
     if (key === 'up') {
       setTyping(true);
+      areaRef.current?.focus();
       return true;
     }
     if (key === 'back') {
@@ -42,7 +44,7 @@ export default function CreateScreen({ update, go, onExit }: ScreenProps & { onE
       return true;
     }
     return false;
-  }, !typing);
+  });
 
   return (
     <EditorShell

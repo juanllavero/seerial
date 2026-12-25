@@ -196,6 +196,21 @@ export function useEditorShortcuts(
   }, [enabled]);
 }
 
+/**
+ * Cursor over a menu: past one end it goes to the other. A key that is being held stops at the end,
+ * as in the menus of the rest of the app.
+ */
+export function stepMenuIndex(
+  index: number,
+  key: 'up' | 'down',
+  length: number,
+  isHeld: boolean,
+): number {
+  const next = index + (key === 'down' ? 1 : -1);
+  if (isHeld || length === 0) return clampIndex(next, length);
+  return (next + length) % length;
+}
+
 /** Cursor over a list: up and down move it, clamped to the ends. */
 export function clampIndex(index: number, length: number): number {
   return Math.max(0, Math.min(length - 1, index));

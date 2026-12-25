@@ -108,9 +108,6 @@ export function useStudio({
   const [loop, setLoop] = useState(false);
   const [text, setText] = useState('');
   const [shift, setShift] = useState(0);
-  /** Sync again the lines that were already synced, instead of stopping at them */
-  const [overwriting, setOverwriting] = useState(false);
-  const overwriteRef = useRef(false);
   /** Where the song was when it was paused on a line: a line without times goes on from there */
   const anchorRef = useRef<{ line: number; time: number } | null>(null);
   /** What to go back to when the text being written is accepted */
@@ -298,7 +295,7 @@ export function useStudio({
 
   /** Plays the song and waits for the taps from a slot on */
   const startSync = useCallback(
-    (slot: SyncSlot, overwrite = false) => {
+    (slot: SyncSlot) => {
       if (!player.isReady) {
         notify(t('leSongLoading'));
         return;
@@ -322,8 +319,6 @@ export function useStudio({
         const previous = timeOf({ line, piece: piece - 1 });
         from = Math.max(Math.min(start - 0.8, previous - 1.5), previous - 4);
       }
-      overwriteRef.current = overwrite;
-      setOverwriting(overwrite);
       // A silence that was marked before stopping is still there
       const pieces = syncPieces(doc.lines[line], target);
       const silence = pieces[piece]?.start === null && (pieces[piece - 1]?.end ?? null) !== null;
@@ -352,18 +347,16 @@ export function useStudio({
     [notify, player, setMode, setView, timeOf],
   );
 
-  /** The line is finished: on to the next one, stopping at one that is already synced */
+  /**
+   * The line is finished: on to the next one. One that is already synced keeps its times unless it
+   * is tapped, so stopping here leaves the rest as it was.
+   */
   const nextLine = useCallback(
     (line: number) => {
       const doc = getDoc();
       const next = findSyncLine(doc, viewRef.current.target, line + 1);
       if (next < 0) {
         finishAt(line, t('leSyncDone'));
-        return;
-      }
-      const state = lineSyncState(doc.lines[next], viewRef.current.target);
-      if (state === 'done' && !overwriteRef.current) {
-        finishAt(line, t('leSyncStopped'));
         return;
       }
       setView({ line: next, piece: 0 });
@@ -412,9 +405,7 @@ export function useStudio({
 
     if (target !== 'line' && piece === slotCount(doc.lines[line], target) - 1) {
       const next = findSyncLine(doc, target, line + 1);
-      const chained =
-        next >= 0 && (overwriteRef.current || lineSyncState(doc.lines[next], target) !== 'done');
-      if (!chained) {
+      if (next < 0) {
         tap();
         return;
       }
@@ -576,7 +567,7 @@ export function useStudio({
       }
       const next = findSyncLine(doc, target, line);
       if (next < 0) return;
-      startSync({ line: next, piece: next === line ? piece : 0 }, overwriteRef.current);
+      startSync({ line: next, piece: next === line ? piece : 0 });
     },
     [getDoc, player, setMode, startSync, timeOf],
   );
@@ -819,7 +810,6 @@ export function useStudio({
     changeLatency,
     loop,
     toggleLoop: () => setLoop((value) => !value),
-    overwriting,
     text,
     setText,
     splits,

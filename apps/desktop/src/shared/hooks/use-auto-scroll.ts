@@ -17,6 +17,15 @@ interface UseAutoScrollProps {
   debug?: boolean;
 }
 
+/**
+ * Whether everything is in view without scrolling. The space left under the last row does not
+ * count: with only that out of view, going from one row to another would move the page a little.
+ */
+function isAllInView(container: HTMLDivElement): boolean {
+  const spaceBelow = Number.parseFloat(window.getComputedStyle(container).paddingBottom) || 0;
+  return container.scrollHeight - spaceBelow <= container.clientHeight;
+}
+
 function calculateTopModeScroll(focusedElement: HTMLElement, container: HTMLDivElement): number {
   const containerRect = container.getBoundingClientRect();
   const elementRect = focusedElement.getBoundingClientRect();
@@ -25,8 +34,7 @@ function calculateTopModeScroll(focusedElement: HTMLElement, container: HTMLDivE
   const containerHeight = container.clientHeight;
   const scrollHeight = container.scrollHeight;
 
-  // Don't scroll if all content fits
-  if (scrollHeight <= containerHeight) {
+  if (isAllInView(container)) {
     return 0;
   }
 
@@ -38,6 +46,10 @@ function calculateTopModeScroll(focusedElement: HTMLElement, container: HTMLDivE
 const CENTER_SCROLL_TOLERANCE = 80;
 
 function calculateCenterModeScroll(focusedElement: HTMLElement, container: HTMLDivElement): number {
+  if (isAllInView(container)) {
+    return 0;
+  }
+
   const containerRect = container.getBoundingClientRect();
   const elementRect = focusedElement.getBoundingClientRect();
   const elementOffsetTop = elementRect.top - containerRect.top + container.scrollTop;

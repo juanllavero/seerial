@@ -100,7 +100,8 @@ export function useSubtitleVideo(target: SubtitleTarget, reapplySettings: () => 
         if (!url) throw new Error('The server did not provide a stream URL for this video');
 
         const [, ready] = await Promise.all([
-          mpv.loadUrl(`${serverUrl}${url}`, null),
+          // Decoded: what goes bit for bit to a receiver cannot be slowed down
+          mpv.loadUrl(`${serverUrl}${url}`, null, true),
           mpv.waitForReady(LOAD_TIMEOUT_MS),
         ]);
         if (cancelled) return;
