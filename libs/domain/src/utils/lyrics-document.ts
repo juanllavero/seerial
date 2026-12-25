@@ -7,9 +7,8 @@
  * the server keeps the previous version as `.bak`.
  */
 
+import type { LyricsTiming } from '../interfaces/domain-media';
 import { alignTransliterationTexts } from './transliteration-alignment';
-
-export type LyricsTiming = 'None' | 'Line' | 'Word';
 
 /** A piece of text with its own timing: a syllable, or a word. A trailing space ends a word. */
 export interface DocSyllable {
@@ -18,6 +17,8 @@ export interface DocSyllable {
   end: number | null;
   /** What this syllable reads like in the transliteration (without its trailing space) */
   pron?: string;
+  /** Its times were worked out from its neighbours when the text changed, not marked by hand */
+  estimated?: boolean;
 }
 
 export interface DocPronunciation {
@@ -377,8 +378,41 @@ export function resolveLineEnd(lines: DocLine[], index: number): number | null {
   return nextStart !== undefined && nextStart !== null ? Math.min(nextStart, estimate) : estimate;
 }
 
-export function serializeTtml(doc: LyricsDoc): string {
-  const lines = withCarriedStarts(doc.lines.filter((l) => lineText(l).trim() || l.background.length));
+/** How long the last syllable lasts when its end was never marked */
+const OPEN_END_S = 0.6;
+
+function closeList(list: DocSyllable[], limit: number): DocSyllable[] {
+  if (list.some((s) => s.start === null) || list.every((s) => s.end !== null)) return list;
+  return list.map((s, i) => {
+    if (s.end !== null) return s;
+    const start = s.start as number;
+    const next = list[i + 1]?.start ?? (limit > start ? limit : Number.POSITIVE_INFINITY);
+    return { ...s, end: round3(list[i + 1] ? next : Math.min(next, start + OPEN_END_S)) };
+  });
+}
+
+/**
+ * Lines whose syllables all have a start but one is still waiting for its end (the sync stopped
+ * right there): the end is estimated, so the line is not written as if it had no syllables.
+ */
+export function closeOpenEnds(lines: DocLine[]): DocLine[] {
+  return lines.map((line, index) => {
+    const limit =
+      lines.slice(index + 1).find((l) => l.start !== null)?.start ?? Number.POSITIVE_INFINITY;
+    const syllables = closeList(line.syllables, limit);
+    const background = closeList(line.background, Number.POSITIVE_INFINITY);
+    if (syllables === line.syllables && background === line.background) return line;
+    return fitLineToSyllables({ ...line, syllables, background });
+  });
+}
+
+export function serializeTtml(source: LyricsDoc): string {
+  // The ids of the editor are only for itself: in the file they follow the order of the lines
+  const doc = renumberLines({
+    ...source,
+    lines: source.lines.filter((l) => lineText(l).trim() || l.background.length),
+  });
+  const lines = withCarriedStarts(closeOpenEnds(doc.lines));
   const timing = effectiveTiming({ ...doc, lines });
   const hasV2 = lines.some((l) => l.agent === 'v2');
 
@@ -449,8 +483,13 @@ export function serializeTtml(doc: LyricsDoc): string {
 
 const LRC_LINE_RE = /^\[(\d+:\d+\.\d+)\](.*)/;
 const ELRC_TOKEN_RE = /<(\d+:\d+\.\d+)>([^<]*)/g;
+/** `[ar:Artist]`, `[offset:0]`… */
+const LRC_TAG_RE = /^\s*\[[a-z#]+:[^\]]*\]\s*$/i;
 
-/** Reads an LRC or ELRC file. Blank timed lines (`[00:10.00]`) are kept as empty lines. */
+/**
+ * Reads an LRC or ELRC file. Blank timed lines (`[00:10.00]`) are kept as empty lines. A file
+ * without a single time is plain text: its lines are waiting to be synced.
+ */
 export function parseLrcDoc(source: string): LyricsDoc {
   const doc = emptyDoc();
   let anyWords = false;
@@ -485,13 +524,56 @@ export function parseLrcDoc(source: string): LyricsDoc {
     doc.lines.push(newLine(index, { start, text: rest.trim() }));
   }
 
-  doc.timing = anyWords ? 'Word' : doc.lines.length ? 'Line' : 'None';
+  if (doc.lines.length === 0) {
+    return docFromPlainText(
+      stripBom(source)
+        .split(/\r?\n/)
+        .filter((raw) => !LRC_TAG_RE.test(raw))
+        .join('\n'),
+    );
+  }
+
+  doc.timing = anyWords ? 'Word' : 'Line';
   return doc;
+}
+
+/**
+ * How a lyrics file is synced, without reading it whole into a document: by word or syllable, by
+ * line, or not at all. Null when it has no lyrics. A file that is only synced by word here and
+ * there (work in progress) counts for what most of its lines are.
+ */
+export function detectLyricsTiming(source: string, format: 'ttml' | 'lrc'): LyricsTiming | null {
+  let total = 0;
+  let timed = 0;
+  let words = 0;
+
+  if (format === 'ttml') {
+    const body = /<body\b[^>]*>([\s\S]*?)<\/body>/.exec(source)?.[1] ?? '';
+    for (const m of body.matchAll(/<p\b([^>]*)>([\s\S]*?)<\/p>/g)) {
+      if (!plainOf(m[2])) continue;
+      total++;
+      if (/\sbegin\s*=/.test(m[1])) timed++;
+      if (/<span\b[^>]*\sbegin\s*=/.test(m[2])) words++;
+    }
+  } else {
+    for (const raw of stripBom(source).split(/\r?\n/)) {
+      const m = LRC_LINE_RE.exec(raw);
+      const text = (m ? m[2] : raw).replace(/<\d+:\d+\.\d+>/g, '').trim();
+      if (!text || (!m && LRC_TAG_RE.test(raw))) continue;
+      total++;
+      if (m) timed++;
+      if (m && /<\d+:\d+\.\d+>/.test(m[2])) words++;
+    }
+  }
+
+  if (total === 0) return null;
+  if (words > 0 && words * 2 >= total) return 'Word';
+  return timed > 0 ? 'Line' : 'None';
 }
 
 export function serializeLrc(doc: LyricsDoc): string {
   const out: string[] = [];
-  const all = withCarriedStarts(doc.lines);
+  const all = withCarriedStarts(closeOpenEnds(doc.lines));
   all.forEach((line, index) => {
     const start = line.start;
     if (start === null) {
@@ -614,7 +696,93 @@ export function syllablesToEditable(line: DocLine): string {
     .join('');
 }
 
-/** Reads the `/`-separated text back. Pieces keep their timing when their text is unchanged. */
+/** Pairs of positions of the longest run of pieces that both lists share, in order */
+function matchPieces(before: string[], after: string[]): [number, number][] {
+  const table = Array.from({ length: before.length + 1 }, () =>
+    new Array<number>(after.length + 1).fill(0),
+  );
+  for (let i = before.length - 1; i >= 0; i--) {
+    for (let j = after.length - 1; j >= 0; j--) {
+      table[i][j] =
+        before[i] === after[j]
+          ? table[i + 1][j + 1] + 1
+          : Math.max(table[i + 1][j], table[i][j + 1]);
+    }
+  }
+  const pairs: [number, number][] = [];
+  let i = 0;
+  let j = 0;
+  while (i < before.length && j < after.length) {
+    if (before[i] === after[j]) pairs.push([i++, j++]);
+    else if (table[i + 1][j] >= table[i][j + 1]) i++;
+    else j++;
+  }
+  return pairs;
+}
+
+const isTimed = (s: DocSyllable | undefined): s is DocSyllable & { start: number; end: number } =>
+  !!s && s.start !== null && s.end !== null;
+
+/** Shares a stretch of time among some pieces, longer ones getting more of it */
+function spreadPieces(texts: string[], start: number, end: number): DocSyllable[] {
+  const weights = texts.map((t) => Math.max(1, Array.from(t.trim()).length));
+  const total = weights.reduce((sum, w) => sum + w, 0);
+  let passed = 0;
+  return texts.map((text, i) => {
+    const from = start + ((end - start) * passed) / total;
+    passed += weights[i];
+    const to = start + ((end - start) * passed) / total;
+    return { text, start: round3(from), end: round3(to), estimated: true };
+  });
+}
+
+/**
+ * The pieces of a line after its text was edited, disturbing as few times as possible: what did
+ * not change keeps its times, a corrected piece keeps the times of the one it replaces, and pieces
+ * that were cut, merged or added share the time of what was there (marked as `estimated`). Pieces
+ * with nothing around to lean on are left waiting for their time.
+ */
+export function retimePieces(texts: string[], previous: DocSyllable[]): DocSyllable[] {
+  const pairs = matchPieces(
+    previous.map((s) => s.text.trim()),
+    texts.map((t) => t.trim()),
+  );
+  const out: DocSyllable[] = [];
+  let oldAt = 0;
+  let newAt = 0;
+
+  for (const [oldNext, newNext] of [...pairs, [previous.length, texts.length] as const]) {
+    const gone = previous.slice(oldAt, oldNext);
+    const added = texts.slice(newAt, newNext);
+    const next: DocSyllable | undefined = previous[oldNext];
+    let kept: DocSyllable | null = next ? { ...next, text: texts[newNext] } : null;
+
+    if (added.length > 0) {
+      const last = out.at(-1);
+      if (gone.length === added.length) {
+        out.push(...gone.map((s, i) => ({ ...s, text: added[i] })));
+      } else if (gone.length > 0 && gone.every(isTimed)) {
+        out.push(...spreadPieces(added, gone[0].start as number, gone.at(-1)?.end as number));
+      } else if (gone.length === 0 && isTimed(last) && (!next || isTimed(next))) {
+        const shared = spreadPieces([last.text, ...added], last.start, last.end);
+        out[out.length - 1] = { ...last, ...shared[0] };
+        out.push(...shared.slice(1));
+      } else if (gone.length === 0 && !last && isTimed(next)) {
+        const shared = spreadPieces([...added, next.text], next.start, next.end);
+        kept = { ...next, ...shared[added.length], text: texts[newNext] };
+        out.push(...shared.slice(0, -1));
+      } else {
+        out.push(...added.map((text) => ({ text, start: null, end: null })));
+      }
+    }
+    if (kept) out.push(kept);
+    oldAt = oldNext + 1;
+    newAt = newNext + 1;
+  }
+  return out;
+}
+
+/** Reads the `/`-separated text back. The times that still fit are kept (see `retimePieces`). */
 export function editableToSyllables(editable: string, previous: DocSyllable[] = []): DocSyllable[] {
   const texts: string[] = [];
   for (const word of editable.trim().split(/\s+/).filter(Boolean)) {
@@ -622,16 +790,30 @@ export function editableToSyllables(editable: string, previous: DocSyllable[] = 
     parts.forEach((p, i) => texts.push(i === parts.length - 1 ? `${p} ` : p));
   }
   if (texts.length) texts[texts.length - 1] = texts[texts.length - 1].trimEnd();
-  return texts.map((text, i) => {
-    const old = previous[i];
-    return old && old.text === text
-      ? old
-      : {
-          text,
-          start: old && texts.length === previous.length ? old.start : null,
-          end: old && texts.length === previous.length ? old.end : null,
-        };
+  return retimePieces(texts, previous);
+}
+
+/** The pieces of a new text, cutting the words that were already there as they were cut */
+function splitLike(text: string, previous: DocSyllable[]): string[] {
+  const cuts = new Map<string, string[]>();
+  let word: string[] = [];
+  previous.forEach((s, i) => {
+    word.push(s.text.trim());
+    if (/\s$/.test(s.text) || i === previous.length - 1) {
+      cuts.set(word.join(''), word);
+      word = [];
+    }
   });
+  const out = text
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .flatMap((w) => {
+      const pieces = cuts.get(w) ?? splitTextIntoSyllables(w);
+      return pieces.map((p, i) => (i === pieces.length - 1 ? `${p.trim()} ` : p));
+    });
+  if (out.length) out[out.length - 1] = out[out.length - 1].trimEnd();
+  return out;
 }
 
 /** A syllable line from the text of the line, with every piece waiting to be timed */
@@ -922,11 +1104,11 @@ function timedBackground(line: DocLine, lineEnd: number | null): DocSyllable[] {
   if (line.start === null) return [];
   const end = Math.max(lineEnd ?? line.start + MIN_LINE_DURATION_S, line.start + 0.2);
   const span = (end - line.start) / list.length;
-  return list.map((s, i) => ({
-    ...s,
-    start: s.start ?? round3(line.start! + span * i),
-    end: s.end ?? round3(line.start! + span * (i + 1)),
-  }));
+  return list.map((s, i) => {
+    const start = s.start ?? round3((line.start as number) + span * i);
+    const stop = s.end ?? round3((line.start as number) + span * (i + 1));
+    return { ...s, start, end: Math.max(stop, round3(start + 0.05)) };
+  });
 }
 
 /**
@@ -940,6 +1122,17 @@ export function lineEditText(line: DocLine, split: boolean): string {
     ? syllablesToEditable({ ...line, syllables: line.background.map((s) => ({ ...s, text: s.text })) })
     : backgroundText(line);
   return `${main} (${split ? bg.replace(/^\(\s*/, '').replace(/\s*\)$/, '') : bg})`;
+}
+
+/** The line with other syllables; its transliteration is cut again when they are not as many */
+function withEditedSyllables(line: DocLine, syllables: DocSyllable[]): DocLine {
+  if (syllables === line.syllables) return line;
+  const next = { ...line, text: '', syllables };
+  return fitLineToSyllables(
+    syllables.length === line.syllables.length
+      ? next
+      : alignLinePronunciation(withoutPieces(next)),
+  );
 }
 
 const TRAILING_BACKGROUND = /^(.*?\S)\s*\(([^()]*)\)\s*$/;
@@ -962,40 +1155,24 @@ export function applyLineEdit(line: DocLine, text: string, split: boolean): DocL
     const changed =
       syllables.length !== line.syllables.length ||
       syllables.some((s, i) => s.text !== line.syllables[i]?.text);
-    const base = changed ? withoutPieces({ ...line, text: '', syllables }) : { ...line, syllables };
-    next = fitLineToSyllables(changed ? alignLinePronunciation(base) : base);
+    next = withEditedSyllables(line, changed ? syllables : line.syllables);
   } else if (isSyllableLine(line)) {
     next =
       lineText(line) === mainText
         ? line
-        : toSyllableLine({
-            ...withoutPieces(line),
-            text: mainText,
-            syllables: [],
-            start: line.start,
-            end: line.end,
-          });
+        : withEditedSyllables(
+            line,
+            retimePieces(splitLike(mainText, line.syllables), line.syllables),
+          );
   } else {
     next = { ...line, text: mainText };
   }
 
   if (!bgText) return { ...next, background: [] };
 
+  const bare = line.background.map((s) => ({ ...s, text: s.text.replace(/[()]/g, '') }));
   const pieces = split
-    ? editableToSyllables(bgText, line.background.map((s) => ({ ...s, text: s.text.replace(/[()]/g, '') })))
-    : splitTextIntoSyllables(bgText).map((t, i) => {
-        const old = line.background[i];
-        return { text: t, start: old?.start ?? null, end: old?.end ?? null };
-      });
-  const sameCount = pieces.length === line.background.length;
-  return {
-    ...next,
-    background: wrapBackground(
-      pieces.map((p, i) => ({
-        ...p,
-        start: sameCount ? (line.background[i].start ?? p.start) : null,
-        end: sameCount ? (line.background[i].end ?? p.end) : null,
-      })),
-    ),
-  };
+    ? editableToSyllables(bgText, bare)
+    : retimePieces(splitTextIntoSyllables(bgText), bare);
+  return { ...next, background: wrapBackground(pieces) };
 }

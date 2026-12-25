@@ -590,7 +590,8 @@ function CollectionDetailsContent({
       >
         {orderedSections.map((section, sectionIndex) => (
           <FlexBox
-            key={section.key}
+            // Not its `key`: the singles share the one of the albums
+            key={section.title}
             direction="column"
             gap={1.5}
             width="100%"

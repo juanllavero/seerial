@@ -18,6 +18,7 @@ export * from "./utils/media-badges";
 export * from "./utils/lyrics";
 export * from "./utils/lyrics-motion";
 export * from "./utils/lyrics-document";
+export * from "./utils/lyrics-editing";
 export * from "./utils/srt-document";
 export * from "./utils/transliteration-alignment";
 export * from "./utils/media-segments";

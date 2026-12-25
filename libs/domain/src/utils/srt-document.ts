@@ -200,6 +200,73 @@ export function cueAt(cues: EditCue[], time: number): number {
   return -1;
 }
 
+/** What would make a subtitle hard to read: it covers the next one, or there is no time to read it */
+export type CueProblem = 'overlap' | 'fast';
+
+const MAX_CHARACTERS_PER_SECOND = 23;
+
+export function cueProblem(cues: EditCue[], index: number): CueProblem | null {
+  const cue = cues[index];
+  if (!cue || cue.start === null || cue.end === null) return null;
+  const next = cues.slice(index + 1).find((c) => c.start !== null)?.start;
+  if (next !== undefined && next !== null && cue.end > next + 0.001) return 'overlap';
+  const characters = cue.text.replace(/\s+/g, ' ').trim().length;
+  const seconds = cue.end - cue.start;
+  return seconds > 0 && characters / seconds > MAX_CHARACTERS_PER_SECOND ? 'fast' : null;
+}
+
+/**
+ * The times for a new subtitle written at a moment when there is none on screen: from there, for
+ * as long as its text asks for, without covering the next one. Null when there is no room.
+ */
+export function gapAt(cues: EditCue[], index: number, time: number): number | null {
+  const previous = index > 0 ? resolveCueEnd(cues, index - 1) : 0;
+  const next = cues.slice(index).find((c) => c.start !== null)?.start ?? Number.POSITIVE_INFINITY;
+  if (previous === null || time < previous || time > next - 0.3) return null;
+  return round3(time);
+}
+
+/** Cuts a subtitle in two at a moment: its words are shared out in proportion to the time */
+export function cutCue(cues: EditCue[], index: number, time: number): EditCue[] {
+  const cue = cues[index];
+  const words = cue?.text.split(/\s+/).filter(Boolean) ?? [];
+  const end = cue ? resolveCueEnd(cues, index) : null;
+  if (!cue || cue.start === null || end === null || words.length < 2) return cues;
+  if (time < cue.start + 0.1 || time > end - 0.1) return cues;
+
+  // Two rows are cut between them; anything else, where the moment falls
+  const rows = cue.text.split('\n').filter((row) => row.trim());
+  let texts: string[];
+  if (rows.length === 2) texts = rows;
+  else {
+    const share = Math.round((words.length * (time - cue.start)) / (end - cue.start));
+    const at = Math.min(words.length - 1, Math.max(1, share));
+    texts = [words.slice(0, at).join(' '), words.slice(at).join(' ')];
+  }
+  const next = cues.slice();
+  next.splice(
+    index,
+    1,
+    { text: texts[0], start: cue.start, end: round3(time) },
+    { text: texts[1], start: round3(time), end: cue.end },
+  );
+  return next;
+}
+
+/** Joins a subtitle with the next one, from the start of the first to the end of the second */
+export function joinCues(cues: EditCue[], index: number): EditCue[] {
+  const cue = cues[index];
+  const other = cues[index + 1];
+  if (!cue || !other) return cues;
+  const next = cues.slice();
+  next.splice(index, 2, {
+    text: `${cue.text}\n${other.text}`.trim(),
+    start: cue.start ?? other.start,
+    end: other.end,
+  });
+  return next;
+}
+
 /** Moves the times of every cue; the ones without time stay as they are */
 export function shiftEditCues(cues: EditCue[], delta: number): { cues: EditCue[]; applied: number } {
   const starts = cues.map((c) => c.start).filter((v): v is number => v !== null);

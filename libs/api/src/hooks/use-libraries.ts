@@ -178,6 +178,19 @@ export const useGetMusicVideos = <TResponse = unknown>(
         options,
     )
 
+/** How the lyrics of the songs of an album or a playlist are synced (only the songs that have them) */
+export const useGetLyricsTimings = <TResponse = unknown>(
+    { albumId, playlistId }: ExtrasOwner,
+    options?: QueryHookOptions<TResponse>,
+): ApiQueryResult<TResponse> =>
+    useApiQuery<TResponse>(
+        ['lyricsTimings', albumId, playlistId],
+        playlistId
+            ? API.playlists.lyricsTimings(playlistId)
+            : API.albums.lyricsTimings(albumId ?? ''),
+        options,
+    )
+
 /** Live performances of the songs of an album or a playlist */
 export const useGetLiveVersions = <TResponse = unknown>(
     { albumId, playlistId }: ExtrasOwner,

@@ -21,7 +21,7 @@ import {
 import { useLineHeights, useLineMotion } from '@seerial/hooks';
 import { useMusicStore } from '@seerial/stores';
 import type { CSSProperties, WheelEvent } from 'react';
-import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { shallow } from 'zustand/shallow';
 import {
@@ -186,6 +186,15 @@ interface SegmentPlan {
 }
 
 /**
+ * Room at the sides of the fill for what a letter draws out of its own box (the tail of a "j", the
+ * top of an "f"): the fill clips, and would cut it when the letter is at the edge of the piece. It is
+ * a padding, so the width of the fill, and with it the time each letter is reached, stays the same.
+ */
+const FILL_ROOM_CLASS = '-left-[0.2em] box-content! pl-[0.2em]';
+const FILL_ROOM_END = '0.2em';
+const FILL_ROOM_END_MS = 60;
+
+/**
  * How a synchronized piece of a line is drawn: filled (white, from left to right) and, for the original
  * lyrics, risen (from below into its place, slower than the fill). When each thing happens is shared
  * with the other clients (`getSegmentTiming`); here it becomes CSS.
@@ -208,15 +217,23 @@ function planSegment(
   );
 
   const color = isOriginal ? '' : `color: ${SECONDARY_TEXT_COLOR};`;
+  // Hidden until it starts, as the room at its left would already show. The one at its right only
+  // opens at the end: before, it would show the next letter early
   const fill = (width: string, transition = 'none') =>
-    `${color} transition: ${transition}; width: ${width};`;
+    `${color} transition: ${transition}; width: ${width}; padding-right: ${width === '100%' ? FILL_ROOM_END : '0'};`;
   const rise = (offsetVh: number, transition = 'none') =>
     `transform: translateY(${offsetVh}vh); transition: ${transition}; will-change: transform;`;
 
   const done: SegmentCss = { fill: fill('100%'), rise: null };
-  const idle: SegmentCss = { fill: fill('0%'), rise: rise(RISE_OFFSET_UNITS) };
+  const idle: SegmentCss = {
+    fill: `${fill('0%')} visibility: hidden;`,
+    rise: rise(RISE_OFFSET_UNITS),
+  };
   const animateTo = (fillRemainingMs: number, riseRemainingMs: number): SegmentCss => ({
-    fill: fill('100%', `width ${fillRemainingMs}ms linear`),
+    fill: fill(
+      '100%',
+      `width ${fillRemainingMs}ms linear, padding-right ${FILL_ROOM_END_MS}ms linear ${fillRemainingMs}ms`,
+    ),
     rise: rise(0, `transform ${riseRemainingMs}ms ease-out`),
   });
 
@@ -384,8 +401,12 @@ const EnhancedSegment = memo(function EnhancedSegment({
       {/* 2. Fill layer — width driven imperatively via ref */}
       <span
         ref={fillRef}
-        className={`absolute left-0 overflow-hidden whitespace-pre text-white will-change-[width] ${emphasized ? '-inset-y-[0.25em] py-[0.25em]' : 'inset-y-0'}`}
-        style={{ width: '0%', color: isOriginal ? undefined : SECONDARY_TEXT_COLOR }}
+        className={`absolute ${FILL_ROOM_CLASS} overflow-hidden whitespace-pre text-white will-change-[width] ${emphasized ? '-inset-y-[0.25em] py-[0.25em]' : 'inset-y-0'}`}
+        style={{
+          width: '0%',
+          visibility: 'hidden',
+          color: isOriginal ? undefined : SECONDARY_TEXT_COLOR,
+        }}
       >
         {content}
       </span>
@@ -891,6 +912,45 @@ function useMeasuredLines(lyricGroups: LyricGroup[]) {
   return { lineHeights, registerLine };
 }
 
+/** A little more than what passes between two readings of the player (500 ms) */
+const READING_LIFE_S = 0.7;
+/** What the animations can be off by before they are put back in step (a seek, a pause) */
+const MAX_DRIFT_S = 0.1;
+
+/**
+ * Position of the song for the lyrics. The player is read every half a second: a line that starts
+ * between two readings is given its exact time here, so it neither waits for the next one nor has to
+ * be brought forward. It is the same clock the lyrics editor syncs with, so nothing is added to it.
+ */
+function useLyricsTime(lyricGroups: LyricGroup[]): number {
+  const { reading, isRunning } = useMusicStore(
+    (state) => ({
+      reading: state.currentTime,
+      isRunning: state.isPlaying && !state.isLoading,
+    }),
+    shallow,
+  );
+  // While the receiver warms up nothing is heard yet and the song will go back to the start: no
+  // line may be active (its animation would run on its own and the rewind would show)
+  const isWarmingUp = useIsWarmingUp();
+  const [reached, setReached] = useState<number | null>(null);
+
+  // A reading can be slightly behind the line that has just started: it must not go back
+  const isAhead = reached !== null && reached > reading && reached - reading <= READING_LIFE_S;
+  const time = isAhead ? reached : reading;
+
+  useEffect(() => {
+    if (!isRunning || isWarmingUp) return;
+    const next = lyricGroups.find((group) => group.time > time);
+    if (!next || next.time - reading > READING_LIFE_S) return;
+
+    const timer = setTimeout(() => setReached(next.time), (next.time - time) * 1000);
+    return () => clearTimeout(timer);
+  }, [isRunning, isWarmingUp, lyricGroups, reading, time]);
+
+  return isWarmingUp ? -1 : time;
+}
+
 function LRCVisualizer({
   lyrics,
   isLoading,
@@ -898,19 +958,6 @@ function LRCVisualizer({
   showTranslation,
 }: LRCVisualizerProps) {
   const { t } = useTranslation();
-  const { realAudioTime } = useMusicStore(
-    (state) => ({
-      realAudioTime: state.currentTime,
-    }),
-    shallow,
-  );
-
-  // While the receiver warms up nothing is heard yet and the song will go back to the start: no
-  // line may be active (its animation would run on its own and the rewind would show)
-  const isWarmingUp = useIsWarmingUp();
-  const WHISPER_OFFSET = 0.25;
-  const currentTime = isWarmingUp ? -1 : realAudioTime + WHISPER_OFFSET;
-
   const lyricGroups = useMemo(
     () =>
       buildLyricGroups(lyrics, {
@@ -919,6 +966,7 @@ function LRCVisualizer({
       }),
     [lyrics, showTranslation, showPronunciation],
   );
+  const currentTime = useLyricsTime(lyricGroups);
 
   const currentLineIndex = useMemo(() => {
     for (let index = lyricGroups.length - 1; index >= 0; index -= 1) {
@@ -940,8 +988,13 @@ function LRCVisualizer({
     wallTime: number;
   } | null>(null);
 
-  // Detect seek: if audio time jumped by more than 0.5s in a single render tick
-  const isSeeked = Math.abs(currentTime - prevAudioTimeRef.current) > 0.5;
+  // A new position that is not where the animations are by now: a seek, or playing after a pause
+  const activation = lineActivationRef.current;
+  const isSeeked =
+    currentTime !== prevAudioTimeRef.current &&
+    activation !== null &&
+    Math.abs(currentTime - activation.audioTime - (Date.now() - activation.wallTime) / 1000) >
+      MAX_DRIFT_S;
   prevAudioTimeRef.current = currentTime;
 
   if (prevLineIndexRef.current !== currentLineIndex || isSeeked) {

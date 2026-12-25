@@ -1,4 +1,4 @@
-import { docFromPlainText } from '@seerial/domain';
+import { docFromPlainText, parseLrcDoc, renumberLines } from '@seerial/domain';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ScreenProps } from './types';
@@ -6,7 +6,7 @@ import { EditorShell } from './ui';
 import { useEditorKeys } from './use-editor-keys';
 
 /** The lyrics of a song that has none: paste the text, one line per line. */
-export default function CreateScreen({ update, back, go }: ScreenProps) {
+export default function CreateScreen({ update, go, onExit }: ScreenProps & { onExit: () => void }) {
   const { t } = useTranslation();
   const [text, setText] = useState('');
   const [typing, setTyping] = useState(true);
@@ -17,16 +17,18 @@ export default function CreateScreen({ update, back, go }: ScreenProps) {
     else areaRef.current?.blur();
   }, [typing]);
 
-  const lineCount = text.split(/\r?\n/).filter((l) => l.trim()).length;
+  // Lyrics copied with their times ([00:12.34]…) keep them
+  const timed = /^\s*\[\d+:\d+\.\d+\]/m.test(text);
+  const doc = timed ? parseLrcDoc(text) : docFromPlainText(text);
+  const lineCount = doc.lines.length;
 
   const accept = () => {
     if (lineCount === 0) return;
-    update((d) => ({ ...d, doc: docFromPlainText(text), format: 'ttml', originalDirty: true }), {
-      original: true,
-    });
-    go({ name: 'overview' });
+    update((d) => ({ ...d, doc: renumberLines(doc), format: 'ttml' }));
+    go({ name: 'studio' });
   };
 
+  // Always listening: a click outside the field takes the focus from it
   useEditorKeys((key) => {
     if (key === 'enter') {
       accept();
@@ -34,14 +36,15 @@ export default function CreateScreen({ update, back, go }: ScreenProps) {
     }
     if (key === 'up') {
       setTyping(true);
+      areaRef.current?.focus();
       return true;
     }
     if (key === 'back') {
-      back();
+      onExit();
       return true;
     }
     return false;
-  }, !typing);
+  });
 
   return (
     <EditorShell
@@ -56,7 +59,7 @@ export default function CreateScreen({ update, back, go }: ScreenProps) {
           : [
               { keys: 'Enter', label: t('leKeyCreate', { count: lineCount }) },
               { keys: '↑', label: t('leKeyKeepTyping') },
-              { keys: 'Esc', label: t('leKeyBack') },
+              { keys: 'Esc', label: t('leKeyExit') },
             ]
       }
     >
@@ -71,7 +74,7 @@ export default function CreateScreen({ update, back, go }: ScreenProps) {
             else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) accept();
           }}
           placeholder={t('leCreatePlaceholder')}
-          className="h-full w-full resize-none rounded-[1.6dvh] bg-white/10 p-[2.4dvh] text-[2.4dvh] leading-snug outline-2 outline-transparent focus:outline-(--app-color)"
+          className="h-full w-full resize-none rounded-[1.6dvh] bg-white/10 p-[2.4dvh] text-[2.4dvh]! leading-snug! outline-2 outline-transparent focus:outline-(--app-color)"
         />
       </div>
     </EditorShell>

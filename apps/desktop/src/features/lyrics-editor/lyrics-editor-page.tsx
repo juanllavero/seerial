@@ -1,5 +1,4 @@
 import { doesFocusableExist, setFocus } from '@noriginmedia/norigin-spatial-navigation';
-import { useDeleteLyricFile, useSaveLyricFile } from '@seerial/api';
 import type { Album, Song } from '@seerial/domain';
 import { useIsAdmin } from '@seerial/hooks';
 import { useMusicStore } from '@seerial/stores';
@@ -7,29 +6,35 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import CreateScreen from './create-screen';
-import { type Draft, emptyDraft, hasLyrics, isDirty, loadDraft, saveDraft } from './draft';
-import OverviewScreen from './overview-screen';
-import ReviewScreen from './review-screen';
+import { hasLyrics, isDirty, pronunciationCount } from './draft';
 import SecondaryScreen, { NewTranslationScreen } from './secondary-screen';
-import StepBar from './step-bar';
-import { stepNumberOf, stepsFor } from './steps';
-import SyncScreen from './sync-screen';
-import TextScreen from './text-screen';
-import type { Screen, ScreenProps } from './types';
-import { ChoicePopup, Toast } from './ui';
+import StudioScreen from './studio';
+import type { DraftView, Screen, ScreenProps } from './types';
+import { Chip, type EditorTab, EditorTabs, MenuPopup, Toast } from './ui';
+import { useDraft } from './use-draft';
 import {
   digitOf,
+  stepMenuIndex,
   useEditorGlobalKeys,
   useEditorKeyboardOwner,
   useEditorKeys,
   useEditorShortcuts,
 } from './use-editor-keys';
+import { initialView } from './use-studio';
 import { useSyncPlayer } from './use-sync-player';
 
 interface EditorLocationState {
   song?: Song;
   album?: Album;
 }
+
+const TAB_OF: Record<Screen['name'], number> = {
+  create: 0,
+  studio: 1,
+  pronunciation: 2,
+  translation: 3,
+  newTranslation: 3,
+};
 
 /** Full-screen editor of the lyric files of a song. */
 export default function LyricsEditorPage() {
@@ -47,31 +52,22 @@ export default function LyricsEditorPage() {
   const player = useSyncPlayer(songId);
   useEditorKeyboardOwner();
 
-  const [draft, setDraft] = useState<Draft>(emptyDraft);
-  const [loaded, setLoaded] = useState(false);
-  const [loadError, setLoadError] = useState(false);
-  const [screen, setScreen] = useState<Screen>({ name: 'overview' });
-  const [cursorId, setCursorId] = useState('');
-  const [saving, setSaving] = useState(false);
+  const { draft, draftRef, status, recovered, saving, update, travel, save, discard } =
+    useDraft(songId);
+  const loaded = status === 'ready';
+  const [screen, setScreen] = useState<Screen | null>(null);
+  /** The place of the studio, kept while another tab is on screen */
+  const viewRef = useRef<DraftView | null>(null);
+  const historyRef = useRef<((direction: 'undo' | 'redo') => void) | null>(null);
   const [confirmIndex, setConfirmIndex] = useState<number | null>(null);
   const navLockedRef = useRef(false);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
 
-  const save = useSaveLyricFile(songId);
-  const remove = useDeleteLyricFile(songId);
-
   const notify = useCallback((message: string) => {
     setToast(message);
     window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), 2600);
-  }, []);
-
-  const update = useCallback<ScreenProps['update']>((change, options) => {
-    setDraft((previous) => {
-      const next = change(previous);
-      return options?.original ? { ...next, originalDirty: true } : next;
-    });
+    toastTimer.current = window.setTimeout(() => setToast(null), 2800);
   }, []);
 
   // Only administrators edit lyrics
@@ -79,21 +75,16 @@ export default function LyricsEditorPage() {
     if (!isAdmin) navigate(-1);
   }, [isAdmin, navigate]);
 
+  // Straight to work: the studio, or a place to paste the text when there are no lyrics
   useEffect(() => {
-    let cancelled = false;
-    loadDraft(songId)
-      .then((value) => {
-        if (cancelled) return;
-        setDraft(value);
-        setLoaded(true);
-      })
-      .catch(() => !cancelled && setLoadError(true));
-    return () => {
-      cancelled = true;
-    };
-  }, [songId]);
+    if (loaded) setScreen((s) => s ?? { name: hasLyrics(draftRef.current) ? 'studio' : 'create' });
+  }, [draftRef, loaded]);
 
-  // The song of the editor plays in the app's player, paused until the sync starts
+  useEffect(() => {
+    if (recovered) notify(t('leRecovered'));
+  }, [notify, recovered, t]);
+
+  // The song of the editor plays in the app's player, paused until it is asked to play
   const switchedRef = useRef(false);
   useEffect(() => {
     if (!song) return;
@@ -118,45 +109,61 @@ export default function LyricsEditorPage() {
   }, [navigate, player, songId]);
 
   const requestExit = useCallback(() => {
-    if (isDirty(draft)) setConfirmIndex(0);
+    if (isDirty(draftRef.current)) setConfirmIndex(0);
     else leave();
-  }, [draft, leave]);
+  }, [draftRef, leave]);
 
   const doSave = useCallback(async (): Promise<boolean> => {
-    if (saving) return false;
-    if (!isDirty(draft)) return true;
-    setSaving(true);
-    try {
-      await saveDraft(
-        draft,
-        (ref) => save.mutateAsync(ref),
-        (ref) => remove.mutateAsync(ref),
-      );
-      setDraft(await loadDraft(songId));
-      notify(t('leSaved'));
-      return true;
-    } catch {
-      notify(t('leSaveFailed'));
-      return false;
-    } finally {
-      setSaving(false);
-    }
-  }, [draft, notify, remove, save, saving, songId, t]);
+    const result = await save();
+    if (result === 'saved') notify(t('leSaved'));
+    else if (result === 'clean') notify(t('leNothingToSave'));
+    else if (result === 'empty') notify(t('leNothingLeft'));
+    else if (result === 'failed') notify(t('leSaveFailed'));
+    return result === 'saved' || result === 'clean';
+  }, [notify, save, t]);
 
-  const go = useCallback((next: Screen) => setScreen(next), []);
   const lockNavigation = useCallback((locked: boolean) => {
     navLockedRef.current = locked;
   }, []);
-  const back = useCallback(() => setScreen({ name: 'overview' }), []);
+  const setHistory = useCallback((handler: typeof historyRef.current) => {
+    historyRef.current = handler;
+  }, []);
+  const setStudioView = useCallback((view: DraftView) => {
+    viewRef.current = view;
+  }, []);
+  const toStudio = useCallback(() => setScreen({ name: 'studio' }), []);
 
   // While loading, Esc leaves
   useEditorKeys((key) => {
     if (key === 'back') leave();
     return true;
-  }, !loaded);
+  }, !screen);
 
-  const steps = stepsFor(draft);
-  const currentStep = stepNumberOf(screen);
+  const screenOfTab = (tab: number): Screen => {
+    if (tab === 2) return { name: 'pronunciation' };
+    if (tab !== 3) return { name: 'studio' };
+    const [first] = draft.translations;
+    return first ? { name: 'translation', language: first.language } : { name: 'newTranslation' };
+  };
+  const goToTab = (tab: number) => {
+    if (!navLockedRef.current) setScreen(screenOfTab(tab));
+  };
+  const currentTab = screen ? TAB_OF[screen.name] : 0;
+
+  const pronunciations = pronunciationCount(draft.doc);
+  const tabs: EditorTab[] = [
+    { number: 1, label: t('leTabStudio') },
+    {
+      number: 2,
+      label: t('leTabPronunciation'),
+      detail: pronunciations > 0 ? String(pronunciations) : undefined,
+    },
+    {
+      number: 3,
+      label: t('leTabTranslations'),
+      detail: draft.translations.map((x) => x.language).join(' · ') || undefined,
+    },
+  ];
 
   const confirmItems = [
     { id: 'save', label: t('leSaveAndExit') },
@@ -167,126 +174,114 @@ export default function LyricsEditorPage() {
   const answerConfirm = async (id: string) => {
     setConfirmIndex(null);
     if (id === 'keep') return;
-    if (id === 'save' && !(await doSave())) return;
+    if (id === 'discard') discard();
+    else if (!(await doSave())) return;
     leave();
   };
 
-  // What works from every screen: the steps by number (and with Tab), and the question on leaving
+  // What works from every screen: the tabs by number (and with Tab), and the question on leaving
   useEditorGlobalKeys((key, event) => {
     if (confirmIndex !== null) {
       if (key === 'up' || key === 'down') {
-        setConfirmIndex(
-          Math.max(0, Math.min(confirmItems.length - 1, confirmIndex + (key === 'down' ? 1 : -1))),
-        );
+        setConfirmIndex(stepMenuIndex(confirmIndex, key, confirmItems.length, event.repeat));
       } else if (key === 'enter') void answerConfirm(confirmItems[confirmIndex].id);
       else if (key === 'back') setConfirmIndex(null);
       return true;
     }
-    if (!loaded || navLockedRef.current || currentStep === null) return false;
+    if (navLockedRef.current || currentTab === 0) return false;
 
     if (key === 'digit') {
-      const target = steps.find((step) => step.number === digitOf(event));
-      if (!target) return true;
-      // No lyrics, nothing to work on but the summary
-      if (target.number > 0 && !hasLyrics(draft)) return true;
-      setScreen(target.screen);
+      const digit = digitOf(event);
+      if (tabs.some((tab) => tab.number === digit)) goToTab(digit);
       return true;
     }
-    if (key === 'tab' && hasLyrics(draft)) {
-      const at = steps.findIndex((step) => step.number === currentStep);
-      const target = steps[Math.max(0, Math.min(steps.length - 1, at + (event.shiftKey ? -1 : 1)))];
-      if (target) setScreen(target.screen);
+    if (key === 'tab') {
+      const step = event.shiftKey ? tabs.length - 1 : 1;
+      goToTab(((currentTab - 1 + step) % tabs.length) + 1);
       return true;
     }
     return false;
   });
 
-  // Ctrl+S saves from anywhere
+  // Ctrl+S saves from anywhere, also while syncing or writing; Ctrl+Z and Ctrl+Y go back and forth
   useEditorShortcuts((shortcut) => {
-    if (shortcut !== 'save' || !loaded) return;
-    if (isDirty(draft)) void doSave();
-    else notify(t('leNothingToSave'));
+    if (!loaded || confirmIndex !== null) return;
+    if (shortcut === 'save') void doSave();
+    else if (historyRef.current) historyRef.current(shortcut);
+    else if (!travel(shortcut)) {
+      notify(t(shortcut === 'undo' ? 'leNothingToUndo' : 'leNothingToRedo'));
+    }
   });
 
-  const common: ScreenProps = {
-    lockNavigation,
-    draft,
-    update,
-    go,
-    back,
-    player,
-    songTitle: song?.title ?? '',
-    notify,
-    save: doSave,
-  };
+  const common: ScreenProps = { draft, draftRef, update, go: setScreen, player, notify };
 
   let content: React.ReactNode;
-  if (loaded) {
-    switch (screen.name) {
-      case 'create':
-        content = <CreateScreen {...common} />;
-        break;
-      case 'text':
-        content = (
-          <TextScreen key={screen.split ? 'split' : 'text'} {...common} split={screen.split} />
-        );
-        break;
-      case 'pronunciation':
-        content = <SecondaryScreen {...common} kind={{ type: 'pronunciation' }} />;
-        break;
-      case 'translation':
-        content = (
-          <SecondaryScreen
-            key={screen.language}
-            {...common}
-            kind={{ type: 'translation', language: screen.language }}
-          />
-        );
-        break;
-      case 'newTranslation':
-        content = <NewTranslationScreen {...common} />;
-        break;
-      case 'sync':
-        content = <SyncScreen key={screen.level} {...common} level={screen.level} />;
-        break;
-      case 'review':
-        content = <ReviewScreen {...common} />;
-        break;
-      default:
-        content = (
-          <OverviewScreen
-            {...common}
-            onSave={() => {
-              if (isDirty(draft)) void doSave();
-              else notify(t('leNothingToSave'));
-            }}
-            onExit={requestExit}
-            saving={saving}
-            cursorId={cursorId}
-            setCursorId={setCursorId}
-          />
-        );
-    }
-  } else {
-    content = (
-      <div className="flex h-full items-center justify-center text-[2.4dvh] text-white/60">
-        {loadError ? t('leLoadFailed') : t('leLoading')}
-      </div>
-    );
+  switch (screen?.name) {
+    case 'create':
+      content = <CreateScreen {...common} onExit={requestExit} />;
+      break;
+    case 'pronunciation':
+      content = <SecondaryScreen {...common} back={toStudio} kind={{ type: 'pronunciation' }} />;
+      break;
+    case 'translation':
+      content = (
+        <SecondaryScreen
+          key={screen.language}
+          {...common}
+          back={toStudio}
+          kind={{ type: 'translation', language: screen.language }}
+        />
+      );
+      break;
+    case 'newTranslation':
+      content = <NewTranslationScreen {...common} back={toStudio} />;
+      break;
+    case 'studio':
+      content = (
+        <StudioScreen
+          {...common}
+          travel={travel}
+          startView={viewRef.current ?? initialView(draft.doc)}
+          onView={setStudioView}
+          onHistory={setHistory}
+          lockNavigation={lockNavigation}
+          onSave={() => void doSave()}
+          onExit={requestExit}
+        />
+      );
+      break;
+    default:
+      content = (
+        <div className="flex h-full items-center justify-center text-[2.4dvh] text-white/60">
+          {status === 'error' ? t('leLoadFailed') : t('leLoading')}
+        </div>
+      );
   }
 
   return (
     <div className="fixed inset-0 z-[1000] flex flex-col bg-neutral-950 text-white">
-      {loaded && currentStep !== null && hasLyrics(draft) && (
-        <StepBar steps={steps} current={currentStep} />
+      {currentTab > 0 && (
+        <div className="flex shrink-0 items-center gap-[3dvh] border-b border-white/10 bg-black/30 px-[3dvh] py-[1.2dvh]">
+          <div className="flex min-w-0 flex-1 items-center gap-[1.4dvh]">
+            <div className="truncate text-[2.2dvh] font-semibold">{song?.title ?? ''}</div>
+            {saving ? (
+              <Chip>{t('leSaving')}</Chip>
+            ) : (
+              isDirty(draft) && <Chip tone="warn">● {t('leUnsavedShort')}</Chip>
+            )}
+          </div>
+          <EditorTabs tabs={tabs} current={currentTab} onSelect={goToTab} />
+        </div>
       )}
       <div className="min-h-0 flex-1">{content}</div>
       {confirmIndex !== null && (
-        <ChoicePopup
+        <MenuPopup
           title={t('leConfirmTitle')}
           subtitle={t('leConfirmHelp')}
           items={confirmItems}
           index={confirmIndex}
+          onChoose={(item) => void answerConfirm(item.id)}
+          onClose={() => setConfirmIndex(null)}
         />
       )}
       <Toast message={toast} />

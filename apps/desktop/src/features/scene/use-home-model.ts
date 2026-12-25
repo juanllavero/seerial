@@ -24,8 +24,8 @@ export function useHomeModel(active: boolean) {
   const selectedServer = useServerStore((state) => state.selectedServer);
   const serverUrl = selectedServer?.url ?? '';
   const [isExitDialogOpen, setIsExitDialogOpen] = useState(false);
-  // Read by the effects that move the focus: the list is refreshed when coming back from the
-  // player, and that must not take the focus from the dialog if it is already open
+  // Read when the focus is about to move: coming back, the list is refreshed and the movement of the
+  // scene ends after the input is back, and neither may take the focus from an open dialog
   const isExitDialogOpenRef = useRef(false);
   isExitDialogOpenRef.current = isExitDialogOpen;
 
@@ -66,8 +66,12 @@ export function useHomeModel(active: boolean) {
     };
   }, [serverUrl, currentUser?.id]);
 
-  /** Focuses the card the user opened (or the first one), or the home itself when there is none. */
+  /**
+   * Focuses the card the user opened (or the first one), or the home itself when there is none.
+   * Does nothing while the dialog to leave the app is open: the focus belongs to it.
+   */
   const focusSelectedCard = useCallback(() => {
+    if (isExitDialogOpenRef.current) return;
     const items = continueWatchingRef.current;
     const focusId = items?.some((e) => e.id === getLastFocusedElementId())
       ? (getLastFocusedElementId() as string)
@@ -78,9 +82,7 @@ export function useHomeModel(active: boolean) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: the list is refreshed: focus again
   useEffect(() => {
     if (!active) return;
-    const frameId = window.requestAnimationFrame(() => {
-      if (!isExitDialogOpenRef.current) focusSelectedCard();
-    });
+    const frameId = window.requestAnimationFrame(focusSelectedCard);
     return () => window.cancelAnimationFrame(frameId);
     // The list changing (it was refreshed) moves the focus as it always did
   }, [active, continueWatching, focusSelectedCard]);

@@ -1,4 +1,5 @@
 import { type EditCue, resolveCueEnd } from '@seerial/domain';
+import { Press } from '@/features/lyrics-editor/ui';
 
 const WINDOW_S = 24;
 
@@ -12,18 +13,27 @@ export default function Timeline({
   position,
   selected,
   live,
+  onSeek,
 }: {
   cues: EditCue[];
   position: number;
   selected: number;
   /** A line that is on screen right now and has no end yet: it grows with the video */
   live?: number;
+  onSeek: (time: number) => void;
 }) {
   const from = position - WINDOW_S / 2;
   const toPercent = (time: number) => ((time - from) / WINDOW_S) * 100;
 
   return (
-    <div className="relative mx-[5dvh] mt-[0.9dvh] h-[3.6dvh] overflow-hidden rounded-[0.8dvh] bg-white/8">
+    <Press
+      onPress={(event) => {
+        const { left, width } = event.currentTarget.getBoundingClientRect();
+        onSeek(Math.max(0, from + ((event.clientX - left) / width) * WINDOW_S));
+      }}
+      className="relative mx-[5dvh] mt-[0.9dvh] block h-[3.6dvh] overflow-hidden rounded-[0.8dvh] bg-white/8"
+      style={{ width: 'calc(100% - 10dvh)' }}
+    >
       {cues.map((cue, index) => {
         if (cue.start === null) return null;
         const end = index === live ? position : (resolveCueEnd(cues, index) ?? cue.start);
@@ -38,7 +48,7 @@ export default function Timeline({
               index === live
                 ? 'bg-emerald-400/70 text-black'
                 : index === selected
-                  ? 'bg-(--app-color) text-white'
+                  ? 'bg-(--app-color) font-medium text-black'
                   : 'bg-white/30 text-white'
             }`}
             style={{ left: `${left}%`, width: `${Math.max(0.4, right - left)}%` }}
@@ -48,6 +58,6 @@ export default function Timeline({
         );
       })}
       <div className="absolute inset-y-0 left-1/2 w-[0.3dvh] -translate-x-1/2 bg-white" />
-    </div>
+    </Press>
   );
 }

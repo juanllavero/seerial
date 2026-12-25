@@ -5,11 +5,18 @@ import { AccessControlService } from '@/api/v1/shared/infrastructure/services/Ac
 import { useCases } from '@/api/v1/shared/infrastructure/adapters/di/container';
 import { ApiResponse } from '@/api/v1/shared/infrastructure/web/http/APIResponse';
 import { messages } from '@/config/messages';
-import type { LiveVersion, MusicVideo, PlayBackInfo, UpdateAlbumDTO } from '@seerial/domain';
+import type {
+  LiveVersion,
+  MusicVideo,
+  PlayBackInfo,
+  SongLyricsTiming,
+  UpdateAlbumDTO,
+} from '@seerial/domain';
 import {
   findAlbumLiveVersions,
   findAlbumMusicVideos,
 } from '@/api/v1/shared/infrastructure/services/MediaDetailsService';
+import { findAlbumLyricsTimings } from '@/api/v1/shared/infrastructure/services/lyricsTimings';
 import type { Album } from '../../../domain/Album';
 
 @Route('albums')
@@ -42,6 +49,20 @@ export class AlbumsController extends Controller {
     await AccessControlService.assertAccess(AccessControlService.requireUser(req), 'album', id);
 
     return ApiResponse.success(await findAlbumMusicVideos(id), messages.success.fetch);
+  }
+
+  /**
+   * How the lyrics of the songs of the album are synced (songs without lyrics are left out)
+   */
+  @Get('{id}/lyrics-timings')
+  @Security('cookieAuth')
+  public async getLyricsTimings(
+    @Path() id: string,
+    @Request() req: ExpressRequest,
+  ): Promise<ApiResponse<SongLyricsTiming[]>> {
+    await AccessControlService.assertAccess(AccessControlService.requireUser(req), 'album', id);
+
+    return ApiResponse.success(await findAlbumLyricsTimings(id), messages.success.fetch);
   }
 
   /**

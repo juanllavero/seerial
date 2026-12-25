@@ -157,6 +157,7 @@ export const API = {
         musicExtras: (id: string) => `/playlists/${id}/music-extras`,
         musicExtraPlaybackInfo: (id: string) => `/playlists/${id}/music-extras/playback-info`,
         musicVideos: (id: string) => `/playlists/${id}/music-videos`,
+        lyricsTimings: (id: string) => `/playlists/${id}/lyrics-timings`,
         liveVersions: (id: string) => `/playlists/${id}/live-versions`,
     },
     updates: {
@@ -234,6 +235,7 @@ export const API = {
         refreshMetadata: (id: string) => `/albums/${id}/metadata/refresh`,
         musicExtraPlaybackInfo: (id: string) => `/albums/${id}/music-extras/playback-info`,
         musicVideos: (id: string) => `/albums/${id}/music-videos`,
+        lyricsTimings: (id: string) => `/albums/${id}/lyrics-timings`,
         liveVersions: (id: string) => `/albums/${id}/live-versions`,
     },
     watchLists: {

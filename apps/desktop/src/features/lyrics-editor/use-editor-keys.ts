@@ -17,6 +17,8 @@ export type EditorKey =
   | 'pagedown'
   | 'home'
   | 'end'
+  | 'comma'
+  | 'period'
   /** A letter: `letterOf(event)` says which one */
   | 'letter'
   /** A digit: `digitOf(event)` says which one */
@@ -59,6 +61,10 @@ function toEditorKey(event: KeyboardEvent): EditorKey | null {
       return 'home';
     case 'End':
       return 'end';
+    case ',':
+      return 'comma';
+    case '.':
+      return 'period';
     case '+':
     case '=':
       return 'plus';
@@ -188,6 +194,21 @@ export function useEditorShortcuts(
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [enabled]);
+}
+
+/**
+ * Cursor over a menu: past one end it goes to the other. A key that is being held stops at the end,
+ * as in the menus of the rest of the app.
+ */
+export function stepMenuIndex(
+  index: number,
+  key: 'up' | 'down',
+  length: number,
+  isHeld: boolean,
+): number {
+  const next = index + (key === 'down' ? 1 : -1);
+  if (isHeld || length === 0) return clampIndex(next, length);
+  return (next + length) % length;
 }
 
 /** Cursor over a list: up and down move it, clamped to the ends. */

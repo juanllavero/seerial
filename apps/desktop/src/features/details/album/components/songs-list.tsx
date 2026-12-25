@@ -1,6 +1,12 @@
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
-import { API, apiClient, useGetLiveVersions, useGetMusicVideos } from '@seerial/api';
-import type { Album, LiveVersion, MusicVideo, Song } from '@seerial/domain';
+import {
+  API,
+  apiClient,
+  useGetLiveVersions,
+  useGetLyricsTimings,
+  useGetMusicVideos,
+} from '@seerial/api';
+import type { Album, LiveVersion, MusicVideo, Song, SongLyricsTiming } from '@seerial/domain';
 import { useIsAdmin } from '@seerial/hooks';
 import { useMusicStore } from '@seerial/stores';
 import { useQueryClient } from '@tanstack/react-query';
@@ -95,6 +101,14 @@ function SongsList({
   const videoBySongId = useMemo(
     () => new Map(musicVideos?.map((video) => [video.songId, video])),
     [musicVideos],
+  );
+
+  const { data: lyricsTimings } = useGetLyricsTimings<SongLyricsTiming[]>(
+    keepOrder ? { playlistId: album.id } : { albumId: album.id },
+  );
+  const lyricsBySongId = useMemo(
+    () => new Map(lyricsTimings?.map(({ songId, timing }) => [songId, timing])),
+    [lyricsTimings],
   );
 
   // Performances in concerts: extras, and chapters of the movies of the collection
@@ -267,6 +281,7 @@ function SongsList({
                   hasMusicVideo={
                     !!song.id && (videoBySongId.has(song.id) || liveBySongId.has(song.id))
                   }
+                  lyricsTiming={song.id ? lyricsBySongId.get(song.id) : undefined}
                   currentSongId={currentSong?.id}
                   focusedSongId={focusedSongId}
                   isPlaying={isPlaying}
@@ -309,6 +324,7 @@ function SongsList({
                       hasMusicVideo={
                         !!song.id && (videoBySongId.has(song.id) || liveBySongId.has(song.id))
                       }
+                      lyricsTiming={song.id ? lyricsBySongId.get(song.id) : undefined}
                       currentSongId={currentSong?.id}
                       focusedSongId={focusedSongId}
                       isPlaying={isPlaying}

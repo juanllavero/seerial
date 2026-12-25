@@ -1,3 +1,4 @@
+import type React from 'react';
 import { type ReactNode, useEffect, useRef } from 'react';
 
 /** A line of the key legend at the bottom of every screen. */
@@ -36,7 +37,7 @@ export function EditorShell({
 }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="shrink-0 px-[6dvh] pt-[4dvh] pb-[2dvh]">
+      <div className="shrink-0 px-[6dvh] pt-[3dvh] pb-[2dvh]">
         <div className="text-[3.4dvh] font-semibold">{title}</div>
         {subtitle && <div className="mt-[0.4dvh] text-[2dvh] text-white/60">{subtitle}</div>}
       </div>
@@ -82,42 +83,178 @@ export function Chip({
 export function Toast({ message }: { message: string | null }) {
   if (!message) return null;
   return (
-    <div className="pointer-events-none fixed bottom-[10dvh] left-1/2 z-10 -translate-x-1/2 rounded-full bg-white px-[3dvh] py-[1.2dvh] text-[2dvh] font-medium text-black shadow-xl">
+    <div className="pointer-events-none fixed top-[13dvh] left-1/2 z-30 -translate-x-1/2 rounded-full bg-white px-[3dvh] py-[1.2dvh] text-[2dvh] font-medium text-black shadow-xl">
       {message}
     </div>
   );
 }
 
-/** A question in the middle of the screen with a few answers, one of them chosen */
-export function ChoicePopup({
+/**
+ * Something that can be clicked with the mouse. The keyboard has its own keys for all of it, so it
+ * never takes the focus: the field being written in keeps it.
+ */
+export function Press({
+  onPress,
+  onDoublePress,
+  className = '',
+  style,
+  title,
+  children,
+}: {
+  onPress: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  onDoublePress?: () => void;
+  className?: string;
+  style?: React.CSSProperties;
+  title?: string;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      title={title}
+      className={`cursor-pointer text-left ${className}`}
+      style={style}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={onPress}
+      onDoubleClick={onDoublePress}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** A key and what it does, big enough to be read without looking for it */
+export function KeyRow({ keys, label, strong }: { keys: string; label: string; strong?: boolean }) {
+  return (
+    <div className="flex items-center gap-[1.2dvh]">
+      <kbd
+        className={`min-w-[8dvh] shrink-0 rounded-[0.8dvh] border px-[1dvh] py-[0.4dvh] text-center text-[1.8dvh] font-bold ${
+          strong ? 'border-white bg-white text-black' : 'border-white/30 bg-white/10'
+        }`}
+      >
+        {keys}
+      </kbd>
+      <div className="min-w-0 truncate text-[1.9dvh] text-white/85">{label}</div>
+    </div>
+  );
+}
+
+export interface MenuItem {
+  id: string;
+  label: string;
+  detail?: string;
+  /** The key that does the same from the editor */
+  shortcut?: string;
+  /** What +/- and the arrows change */
+  adjust?: (direction: 1 | -1) => void;
+  run?: () => void;
+}
+
+/** A list in the middle of the screen: one column, so up and down go where they look like going */
+export function MenuPopup({
   title,
   subtitle,
   items,
   index,
+  onChoose,
+  onClose,
 }: {
   title: string;
   subtitle?: string;
-  items: { id: string; label: string }[];
+  items: MenuItem[];
   index: number;
+  onChoose: (item: MenuItem, index: number) => void;
+  onClose: () => void;
+}) {
+  const selectedRef = useScrollSelected<HTMLDivElement>(index);
+  return (
+    <div className="pointer-events-auto fixed inset-0 z-20 flex items-center justify-center">
+      <Press
+        onPress={onClose}
+        className="absolute inset-0 cursor-default! bg-black/55 backdrop-blur-[0.6dvh]"
+      >
+        {null}
+      </Press>
+      <div className="relative flex max-h-[86dvh] w-[66dvh] flex-col rounded-[2.4dvh] border border-white/10 bg-neutral-900/95 p-[1.4dvh] shadow-2xl">
+        <div className="shrink-0 px-[1.6dvh] pt-[1dvh] pb-[1.2dvh]">
+          <div className="text-[2.6dvh] font-semibold">{title}</div>
+          {subtitle && <div className="truncate text-[1.7dvh] text-white/55">{subtitle}</div>}
+        </div>
+        <div className="min-h-0 overflow-y-auto">
+          {items.map((item, i) => (
+            <div key={item.id} ref={i === index ? selectedRef : undefined}>
+              <Press
+                onPress={() => onChoose(item, i)}
+                className={`mb-[0.5dvh] flex w-full items-center justify-between gap-[2dvh] rounded-[1.4dvh] px-[2dvh] py-[1dvh] ${
+                  i === index ? 'bg-white/16 ring-1 ring-white/30 ring-inset' : 'bg-white/5'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="text-[2.1dvh] font-medium">{item.label}</div>
+                  {item.detail && <div className="text-[1.5dvh] text-white/55">{item.detail}</div>}
+                </div>
+                {item.adjust ? (
+                  <kbd className="shrink-0 text-[1.6dvh] font-bold text-white/60">← →</kbd>
+                ) : (
+                  item.shortcut && (
+                    <kbd className="shrink-0 rounded-[0.8dvh] border border-white/30 bg-white/10 px-[1dvh] py-[0.2dvh] text-[1.7dvh] font-bold">
+                      {item.shortcut}
+                    </kbd>
+                  )
+                )}
+              </Press>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export interface EditorTab {
+  /** The digit that goes there */
+  number: number;
+  label: string;
+  detail?: string;
+}
+
+/** The parts of the editor, always in sight: the number of each is the key that goes there */
+export function EditorTabs({
+  tabs,
+  current,
+  onSelect,
+}: {
+  tabs: EditorTab[];
+  current: number;
+  onSelect: (number: number) => void;
 }) {
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/60 backdrop-blur-[0.6dvh]">
-      <div className="w-[62dvh] rounded-[2.4dvh] border border-white/10 bg-neutral-900/95 p-[1.4dvh] shadow-2xl">
-        <div className="px-[1.6dvh] pt-[1dvh] pb-[1.2dvh]">
-          <div className="text-[2.6dvh] font-semibold">{title}</div>
-          {subtitle && <div className="text-[1.7dvh] text-white/55">{subtitle}</div>}
-        </div>
-        {items.map((item, i) => (
-          <div
-            key={item.id}
-            className={`mb-[0.5dvh] rounded-[1.4dvh] px-[2dvh] py-[1.2dvh] text-[2.2dvh] font-medium ${
-              i === index ? 'bg-white/16 ring-1 ring-white/30 ring-inset' : 'bg-white/5'
+    <div className="flex shrink-0 items-center gap-[0.8dvh]">
+      {tabs.map((tab) => {
+        const active = tab.number === current;
+        return (
+          <Press
+            key={tab.number}
+            onPress={() => onSelect(tab.number)}
+            className={`flex items-center gap-[0.9dvh] rounded-full px-[1.6dvh] py-[0.7dvh] text-[1.8dvh]! transition-colors ${
+              active ? 'bg-white font-semibold! text-black' : 'bg-white/8 text-white/75'
             }`}
           >
-            {item.label}
-          </div>
-        ))}
-      </div>
+            <kbd
+              className={`rounded-full px-[0.8dvh] text-[1.4dvh] font-bold ${active ? 'bg-black/12' : 'bg-white/15'}`}
+            >
+              {tab.number}
+            </kbd>
+            {tab.label}
+            {tab.detail && (
+              <div className={`text-[1.5dvh] ${active ? 'text-black/55' : 'text-white/45'}`}>
+                {tab.detail}
+              </div>
+            )}
+          </Press>
+        );
+      })}
     </div>
   );
 }

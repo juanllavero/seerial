@@ -1,10 +1,11 @@
-import type { LiveVersion, MusicVideo, PlayBackInfo } from '@seerial/domain';
+import type { LiveVersion, MusicVideo, PlayBackInfo, SongLyricsTiming } from '@seerial/domain';
 import type { Request as ExpressRequest } from 'express';
 import type { MusicExtrasDTO } from '@/api/v1/collections/application/dtos/CollectionDTOs';
 import {
   findPlayListLiveVersions,
   findPlayListMusicVideos,
 } from '@/api/v1/shared/infrastructure/services/MediaDetailsService';
+import { findPlayListLyricsTimings } from '@/api/v1/shared/infrastructure/services/lyricsTimings';
 import {
   Body,
   Controller,
@@ -120,6 +121,20 @@ export class PlayListController extends Controller {
     await AccessControlService.assertAccess(AccessControlService.requireUser(req), 'playlist', id);
 
     return ApiResponse.success(await findPlayListMusicVideos(id), messages.success.fetch);
+  }
+
+  /**
+   * How the lyrics of the songs of the playlist are synced (songs without lyrics are left out)
+   */
+  @Get('{id}/lyrics-timings')
+  @Security('cookieAuth')
+  public async getLyricsTimings(
+    @Path() id: string,
+    @Request() req: ExpressRequest,
+  ): Promise<ApiResponse<SongLyricsTiming[]>> {
+    await AccessControlService.assertAccess(AccessControlService.requireUser(req), 'playlist', id);
+
+    return ApiResponse.success(await findPlayListLyricsTimings(id), messages.success.fetch);
   }
 
   /**

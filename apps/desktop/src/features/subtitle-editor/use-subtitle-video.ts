@@ -14,6 +14,7 @@ const SPEED_KEY = 'subtitle-editor-speed';
 const LATENCY_KEY = 'subtitle-editor-latency-ms';
 const POLL_MS = 60;
 const LOAD_TIMEOUT_MS = 60000;
+const SEEK_SETTLE_MS = 120;
 export const DEFAULT_LATENCY_MS = 200;
 export const MAX_LATENCY_MS = 1000;
 
@@ -64,6 +65,7 @@ export function useSubtitleVideo(target: SubtitleTarget, reapplySettings: () => 
   const [duration, setDuration] = useState(0);
   const readingRef = useRef({ position: 0, at: performance.now() });
   const playingRef = useRef(false);
+  const seekAtRef = useRef(Number.NEGATIVE_INFINITY);
   const speedRef = useRef(speed);
   const closedRef = useRef(false);
 
@@ -98,7 +100,8 @@ export function useSubtitleVideo(target: SubtitleTarget, reapplySettings: () => 
         if (!url) throw new Error('The server did not provide a stream URL for this video');
 
         const [, ready] = await Promise.all([
-          mpv.loadUrl(`${serverUrl}${url}`, null),
+          // Decoded: what goes bit for bit to a receiver cannot be slowed down
+          mpv.loadUrl(`${serverUrl}${url}`, null, true),
           mpv.waitForReady(LOAD_TIMEOUT_MS),
         ]);
         if (cancelled) return;
@@ -140,6 +143,8 @@ export function useSubtitleVideo(target: SubtitleTarget, reapplySettings: () => 
       const before = performance.now();
       invoke<number>('get_position')
         .then((position) => {
+          // Right after a jump the player still answers where it was
+          if (before < seekAtRef.current + SEEK_SETTLE_MS) return;
           // The reading belongs to the middle of the call
           readingRef.current = { position, at: (before + performance.now()) / 2 };
         })
@@ -167,6 +172,7 @@ export function useSubtitleVideo(target: SubtitleTarget, reapplySettings: () => 
   const seek = useCallback(async (to: number) => {
     const position = Math.max(0, to);
     readingRef.current = { position, at: performance.now() };
+    seekAtRef.current = performance.now();
     await invoke('set_position', { position }).catch(() => undefined);
   }, []);
 
