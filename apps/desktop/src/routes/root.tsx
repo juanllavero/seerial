@@ -1,5 +1,5 @@
 import { useServerStore } from '@seerial/stores';
-import { type JSX, useEffect } from 'react';
+import type { JSX } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { shallow } from 'zustand/shallow';
 import { hasFinishedDownloads, useDownloadsStore } from '@/features/downloads/catalog';
@@ -8,6 +8,17 @@ import { isDownloadsPath, playerVideoId } from '@/features/downloads/scope';
 import LogoIntro from '@/features/home/components/logo-intro';
 
 const PUBLIC_PATHS = ['/login', '/link'];
+
+/**
+ * Without a session only the public pages are open. An unreachable server keeps the session: the
+ * login shows the servers while the connection is tried again every few seconds (see
+ * startServerReconnection), and leaves by itself when it answers. Only a 401 (credentials revoked)
+ * closes the session.
+ */
+function sessionGate(pathname: string, hasSession: boolean, serverDown: boolean): JSX.Element {
+  const open = hasSession ? !serverDown || pathname === '/login' : PUBLIC_PATHS.includes(pathname);
+  return open ? <Outlet /> : <Navigate to="/login" replace />;
+}
 
 function Root() {
   const location = useLocation();
@@ -30,19 +41,7 @@ function Root() {
     };
   }, shallow);
 
-  const isPublic = PUBLIC_PATHS.includes(location.pathname);
   const serverDown = serverOnline === false;
-
-  // Unreachable server: drop the session and the selection so the login page shows the server
-  // list again (otherwise it would redirect straight back to /home with the dead server)
-  useEffect(() => {
-    // With downloads the session stays: they can be watched meanwhile
-    if (serverDown && user && server && loaded && !hasDownloads) {
-      const { clearAuth, setSelectedServer } = useServerStore.getState();
-      clearAuth();
-      setSelectedServer(null);
-    }
-  }, [serverDown, user, server, loaded, hasDownloads]);
 
   let routeContent: JSX.Element;
 
@@ -57,12 +56,8 @@ function Root() {
     routeContent = inDownloads || askedLogin ? <Outlet /> : <Navigate to="/downloads" replace />;
   } else if (inDownloads) {
     routeContent = <Outlet />;
-  } else if (!user || !server) {
-    routeContent = isPublic ? <Outlet /> : <Navigate to="/login" replace />;
-  } else if (serverDown) {
-    routeContent = <Navigate to="/login" replace />;
   } else {
-    routeContent = <Outlet />;
+    routeContent = sessionGate(location.pathname, !!user && !!server, serverDown);
   }
 
   return (

@@ -1,0 +1,96 @@
+/* Background of the login: slow light that drifts behind the content. Gradients and transforms only,
+   no blur filters: the webview composites them without repainting each frame. */
+
+.login-aurora {
+	position: absolute;
+	border-radius: 9999px;
+	will-change: transform;
+	pointer-events: none;
+}
+
+.login-aurora-a {
+	width: 90dvh;
+	height: 90dvh;
+	left: -20dvh;
+	top: -30dvh;
+	background: radial-gradient(circle, rgba(142, 220, 230, 0.22), transparent 62%);
+	animation: login-drift-a 26s ease-in-out infinite alternate;
+}
+
+.login-aurora-b {
+	width: 110dvh;
+	height: 110dvh;
+	right: -35dvh;
+	bottom: -45dvh;
+	background: radial-gradient(circle, rgba(45, 120, 190, 0.26), transparent 62%);
+	animation: login-drift-b 32s ease-in-out infinite alternate;
+}
+
+.login-aurora-c {
+	width: 70dvh;
+	height: 70dvh;
+	left: 40%;
+	top: 30%;
+	background: radial-gradient(circle, rgba(20, 184, 166, 0.12), transparent 65%);
+	animation: login-drift-c 22s ease-in-out infinite alternate;
+}
+
+@keyframes login-drift-a {
+	to {
+		transform: translate(18dvw, 14dvh) scale(1.15);
+	}
+}
+
+@keyframes login-drift-b {
+	to {
+		transform: translate(-20dvw, -12dvh) scale(0.9);
+	}
+}
+
+@keyframes login-drift-c {
+	to {
+		transform: translate(-16dvw, -18dvh) scale(1.25);
+	}
+}
+
+/* Horizontal rows of tiles: the focused one is scrolled to, the bar is not shown */
+.login-row {
+	scrollbar-width: none;
+}
+
+.login-row::-webkit-scrollbar {
+	display: none;
+}
+
+@keyframes login-shake {
+	10%,
+	90% {
+		transform: translateX(-0.3dvh);
+	}
+	20%,
+	80% {
+		transform: translateX(0.6dvh);
+	}
+	30%,
+	50%,
+	70% {
+		transform: translateX(-1dvh);
+	}
+	40%,
+	60% {
+		transform: translateX(1dvh);
+	}
+}
+
+.login-shake {
+	animation: login-shake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.login-aurora {
+		animation: none;
+	}
+	.login-shake {
+		animation: none;
+	}
+}

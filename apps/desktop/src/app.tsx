@@ -1,6 +1,7 @@
 import { init, setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { seerialQueryClient, setUnauthorizedHandler } from '@seerial/api';
-import { useServerStore } from '@seerial/stores';
+import { rememberServer } from '@seerial/hooks';
+import { startServerReconnection, useServerStore } from '@seerial/stores';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect } from 'react';
@@ -13,11 +14,16 @@ import { UpdatePrompt } from '@/features/updater';
 import { useFeedbackSounds } from '@/shared/hooks/use-feedback-sounds';
 import { useIdleCursor } from '@/shared/hooks/use-idle-cursor';
 import { useRealtimeUpdates } from '@/shared/hooks/use-realtime-updates';
+import { useSettingsStore } from '@/shared/stores';
 import CardTransitionLayer from '@/shared/transitions/card-transition-layer';
 import { ScreenCoverLayer } from '@/shared/transitions/screen-cover';
-import { useSettingsStore } from '@/shared/stores';
 import AppRoutes from './routes/routes';
-import { rememberCurrentAccount } from './shared/accounts/saved-accounts';
+import {
+  forgetAccount,
+  getAccountId,
+  rememberCurrentAccount,
+  restoreSessionToken,
+} from './shared/accounts/saved-accounts';
 import './shared/localization/i18n';
 import './shared/styles/react-doctor-fixes.css';
 
@@ -36,11 +42,23 @@ seerialQueryClient.setDefaultOptions({
   },
 });
 
-// Clear session and redirect to login whenever the server returns 401
+// Clear session and redirect to login whenever the server returns 401: the credentials were revoked
+// (or expired), so the saved session of that user is forgotten too and the password is asked again
 setUnauthorizedHandler(() => {
-  useServerStore.getState().clearAuth();
+  const { selectedServer: server, currentUser: user, clearAuth } = useServerStore.getState();
+  if (server && user) forgetAccount(getAccountId({ server, user }));
+  clearAuth();
   window.location.replace('/login');
 });
+
+// The session of the last run, as complete as the saved accounts can make it, before any request
+restoreSessionToken();
+const startServer = useServerStore.getState().selectedServer;
+if (startServer) rememberServer(startServer);
+
+// While the server cannot be reached it is asked again every few seconds, and the session is kept:
+// when it answers, the app goes back in by itself
+startServerReconnection();
 
 // Keeps the list of accounts of the settings up to date. Deferred: the token of a new login is
 // stored right after the user

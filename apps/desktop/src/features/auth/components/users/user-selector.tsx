@@ -1,13 +1,22 @@
+import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { API, api } from '@seerial/api';
 import type { BasicUser, PersistedServer } from '@seerial/domain';
 import { setCookie } from '@seerial/domain';
-import { ArrowLeft } from 'lucide-react';
-import { useReducer, useState } from 'react';
+import { ArrowLeftRight, KeyRound, Lock, Server, User, UserPlus } from 'lucide-react';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { Input } from '@/shared/components/ui/input';
-import UserCard from './user-card';
+import { findSavedAccount, type SavedAccount } from '@/shared/accounts/saved-accounts';
+import { extractHostname } from '../servers/server-card';
+import KeyboardForm from '../tv/keyboard-form';
+import Spinner from '../tv/spinner';
+import TvButton from '../tv/tv-button';
+import { useInitialFocus } from '../tv/use-initial-focus';
+import { useLoginBack } from '../tv/use-login-back';
+import UserAvatar from './user-avatar';
+import UserCard, { UserActionCard } from './user-card';
 
-type View = 'profiles' | 'manual' | 'addUser';
+type View = 'profiles' | 'password' | 'manual' | 'addUser';
 
 interface AuthResponse {
   token?: string;
@@ -16,72 +25,19 @@ interface AuthResponse {
 
 interface UserSelectorProps {
   server: PersistedServer;
-  users: BasicUser[];
+  /** The profiles shown by the server; `null` while they are being asked. */
+  users: BasicUser[] | null;
   onServerChange: () => void;
   onLogin: (user: BasicUser) => void;
+  /** Opens a session saved on this device, without the password. */
+  onResume: (account: SavedAccount) => void;
+  /** Under the profiles (e.g. the way to the downloads). */
+  footer?: React.ReactNode;
 }
 
-interface UserSelectorState {
-  view: View;
-  selectedUser: BasicUser | null;
-  profilePassword: string;
-  username: string;
-  password: string;
-  newUsername: string;
-  newPassword: string;
-  newUserType: string;
-  error: string;
-}
-
-type UserSelectorAction =
-  | { type: 'set-view'; value: View }
-  | { type: 'set-selected-user'; value: BasicUser | null }
-  | { type: 'set-profile-password'; value: string }
-  | { type: 'set-username'; value: string }
-  | { type: 'set-password'; value: string }
-  | { type: 'set-new-username'; value: string }
-  | { type: 'set-new-password'; value: string }
-  | { type: 'set-new-user-type'; value: string }
-  | { type: 'set-error'; value: string }
-  | { type: 'clear-error' }
-  | { type: 'reset-and-go-back'; hasProfiles: boolean };
-
-function userSelectorReducer(
-  state: UserSelectorState,
-  action: UserSelectorAction,
-): UserSelectorState {
-  switch (action.type) {
-    case 'set-view':
-      return { ...state, view: action.value };
-    case 'set-selected-user':
-      return { ...state, selectedUser: action.value };
-    case 'set-profile-password':
-      return { ...state, profilePassword: action.value };
-    case 'set-username':
-      return { ...state, username: action.value };
-    case 'set-password':
-      return { ...state, password: action.value };
-    case 'set-new-username':
-      return { ...state, newUsername: action.value };
-    case 'set-new-password':
-      return { ...state, newPassword: action.value };
-    case 'set-new-user-type':
-      return { ...state, newUserType: action.value };
-    case 'set-error':
-      return { ...state, error: action.value };
-    case 'clear-error':
-      return { ...state, error: '' };
-    case 'reset-and-go-back':
-      return {
-        ...state,
-        selectedUser: null,
-        error: '',
-        view: action.hasProfiles ? 'profiles' : 'manual',
-      };
-    default:
-      return state;
-  }
-}
+const userFocusKey = (user: BasicUser) => `login-user-${user.id}`;
+const OTHER_USER_FOCUS_KEY = 'login-user-other';
+const CREATE_USER_FOCUS_KEY = 'login-user-create';
 
 /**
  * The cookie of the token is not kept by the webview of the installed app (macOS serves the app
@@ -97,373 +53,460 @@ function keepToken(token: string | undefined) {
   }
 }
 
-function UserSelector({ server, users, onServerChange, onLogin }: UserSelectorProps) {
+/** Without an answer of the server the problem is the connection, not the password. */
+const isConnectionError = (error: unknown) => !(error as { response?: unknown } | null)?.response;
+
+function UserSelector({
+  server,
+  users,
+  onServerChange,
+  onLogin,
+  onResume,
+  footer,
+}: UserSelectorProps) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
-  const [state, dispatch] = useReducer(userSelectorReducer, {
-    view: users.length > 0 ? 'profiles' : 'manual',
-    selectedUser: null,
-    profilePassword: '',
-    username: '',
-    password: '',
-    newUsername: '',
-    newPassword: '',
-    newUserType: 'normal',
-    error: '',
-  });
+  const [view, setView] = useState<View>('profiles');
+  const [selectedUser, setSelectedUser] = useState<BasicUser | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [errorId, setErrorId] = useState(0);
 
-  const {
-    view,
-    selectedUser,
-    profilePassword,
-    username,
-    password,
-    newUsername,
-    newPassword,
-    newUserType,
-    error,
-  } = state;
-
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const showError = (msg: string) => {
-    dispatch({ type: 'set-error', value: msg });
-    setTimeout(() => dispatch({ type: 'clear-error' }), 5000);
+  const fail = (message: string) => {
+    setError(message);
+    setErrorId((id) => id + 1);
   };
 
-  const doLogin = async (loginUsername: string, loginPassword: string) => {
-    setIsSubmitting(true);
-    dispatch({ type: 'clear-error' });
+  const openView = (next: View) => {
+    setError('');
+    setView(next);
+  };
+
+  const backToProfiles = () => {
+    const from = selectedUser;
+    const fromView = view;
+    openView('profiles');
+    setSelectedUser(null);
+    // Back to the tile that was chosen
+    let target = users?.[0] ? userFocusKey(users[0]) : OTHER_USER_FOCUS_KEY;
+    if (from) target = userFocusKey(from);
+    else if (fromView === 'manual') target = OTHER_USER_FOCUS_KEY;
+    else if (fromView === 'addUser') target = CREATE_USER_FOCUS_KEY;
+    window.requestAnimationFrame(() => setFocus(target));
+  };
+
+  const finishLogin = (response: AuthResponse) => {
+    setCookie('token', response.token ?? '', 365);
+    if (response.user) onLogin(response.user);
+    keepToken(response.token);
+    navigate('/home');
+  };
+
+  const doLogin = async (username: string, password: string, wrongMessage: string) => {
+    setSubmitting(true);
+    setError('');
     try {
-      const response = await api.post<AuthResponse>(API.users.login, {
-        username: loginUsername,
-        password: loginPassword ?? '',
-      });
-      setCookie('token', response.token ?? '', 365);
-      if (response.user) {
-        onLogin(response.user);
-      }
-      keepToken(response.token);
-      navigate('/home');
-    } catch {
-      showError('Contraseña incorrecta');
+      const response = await api.post<AuthResponse>(API.users.login, { username, password });
+      finishLogin(response);
+    } catch (loginError) {
+      fail(isConnectionError(loginError) ? t('loginCannotConnect') : wrongMessage);
     } finally {
-      setIsSubmitting(false);
+      setSubmitting(false);
     }
   };
 
-  const handleProfileLogin = () => {
-    if (!selectedUser) return;
-
-    doLogin(selectedUser.username, profilePassword);
-  };
-  const handleManualLogin = () => doLogin(username, password);
-
-  const handleAddUser = async () => {
-    setIsSubmitting(true);
-    dispatch({ type: 'clear-error' });
+  const createUser = async (username: string, password: string, type: string) => {
+    setSubmitting(true);
+    setError('');
     try {
-      const response = await api.post<AuthResponse>(API.users.create, {
-        username: newUsername,
-        password: newPassword,
-        type: newUserType,
-      });
-      setCookie('token', response.token ?? '', 365);
-      if (response.user) {
-        onLogin(response.user);
-      }
-      keepToken(response.token);
-      navigate('/home');
-    } catch {
-      showError('Error al crear usuario');
+      const response = await api.post<AuthResponse>(API.users.create, { username, password, type });
+      finishLogin(response);
+    } catch (createError) {
+      fail(isConnectionError(createError) ? t('loginCannotConnect') : t('loginCreateError'));
     } finally {
-      setIsSubmitting(false);
+      setSubmitting(false);
     }
   };
 
-  const resetAndGoBack = () => {
-    // Without profiles the manual login is the first step: its way back is the list of servers
-    if (view === 'manual' && users.length === 0) {
-      onServerChange();
+  const selectProfile = (user: BasicUser) => {
+    const saved = findSavedAccount(server.url, user.id);
+    if (saved) {
+      onResume(saved);
       return;
     }
-    dispatch({ type: 'reset-and-go-back', hasProfiles: users.length > 0 });
+    setSelectedUser(user);
+    openView('password');
   };
 
-  // ── Profiles view ──────────────────────────────────────────────────────────
-  if (view === 'profiles') {
+  if (view === 'password' && selectedUser) {
     return (
-      <>
-        {/* Server info + back */}
-        <div className="mb-8 flex items-center justify-between">
-          <button
-            type="button"
-            onClick={onServerChange}
-            className="flex items-center gap-2 text-white/50 transition-colors hover:text-white"
-          >
-            <ArrowLeft size={18} />
-            <span className="text-sm">{server.name}</span>
-          </button>
-        </div>
-
-        <h1 className="mb-10 text-center text-4xl font-semibold tracking-tight text-white">
-          ¿Quién eres?
-        </h1>
-
-        {/* User grid */}
-        <div className="mb-8 flex flex-wrap justify-center gap-8">
-          {users.map((user) => (
-            <UserCard
-              key={user.id}
-              user={user}
-              isSelected={selectedUser?.id === user.id}
-              onSelect={(u) => {
-                dispatch({ type: 'set-selected-user', value: u === selectedUser ? null : u });
-                dispatch({ type: 'set-profile-password', value: '' });
-                dispatch({ type: 'clear-error' });
-              }}
-            />
-          ))}
-        </div>
-
-        {/* Password input for selected user */}
-        {selectedUser && (
-          <div className="animate-in fade-in mx-auto mb-8 max-w-md duration-300">
-            <Input
-              type="password"
-              value={profilePassword}
-              onChange={(e) => dispatch({ type: 'set-profile-password', value: e.target.value })}
-              onKeyUp={(e) => e.key === 'Enter' && handleProfileLogin()}
-              disabled={isSubmitting}
-              placeholder={`Contraseña para ${selectedUser.username}`}
-              className="mb-4 w-full rounded-md bg-stone-900 px-5 py-7"
-            />
-            {error && (
-              <p className="mb-3 animate-pulse text-sm font-medium text-red-400">{error}</p>
-            )}
-            <PrimaryButton onClick={handleProfileLogin} isLoading={isSubmitting}>
-              Iniciar Sesión
-            </PrimaryButton>
-          </div>
-        )}
-
-        {/* Secondary actions */}
-        <div className="mx-auto flex max-w-md flex-col gap-3">
-          <SecondaryButton
-            onClick={() => {
-              dispatch({ type: 'set-view', value: 'manual' });
-              dispatch({ type: 'set-selected-user', value: null });
-              dispatch({ type: 'clear-error' });
-            }}
-          >
-            Acceder manualmente
-          </SecondaryButton>
-          {/* Only the very first user can be created from the login screen; afterwards an administrator manages users */}
-          {users.length === 0 && (
-            <SecondaryButton
-              onClick={() => {
-                dispatch({ type: 'set-view', value: 'addUser' });
-                dispatch({ type: 'clear-error' });
-              }}
-            >
-              Añadir usuario
-            </SecondaryButton>
-          )}
-        </div>
-      </>
+      <PasswordView
+        server={server}
+        user={selectedUser}
+        submitting={submitting}
+        error={error}
+        errorId={errorId}
+        onSubmit={(password) =>
+          void doLogin(selectedUser.username, password, t('loginWrongPassword'))
+        }
+        onBack={backToProfiles}
+      />
     );
   }
 
-  // ── Manual login view ──────────────────────────────────────────────────────
   if (view === 'manual') {
     return (
-      <>
-        <BackButton onClick={resetAndGoBack} />
-        <h1 className="mb-10 text-center text-4xl font-semibold tracking-tight text-white">
-          Acceder manualmente
-        </h1>
-        <div className="mx-auto max-w-md space-y-5">
-          <FieldInput
-            label="Usuario"
-            value={username}
-            onChange={(value) => dispatch({ type: 'set-username', value })}
-            placeholder="Introduce tu usuario"
-          />
-          <FieldInput
-            label="Contraseña"
-            type="password"
-            value={password}
-            onChange={(value) => dispatch({ type: 'set-password', value })}
-            onEnter={handleManualLogin}
-            placeholder="Introduce tu contraseña"
-          />
-          {error && <ErrorText>{error}</ErrorText>}
-          <PrimaryButton
-            onClick={handleManualLogin}
-            isLoading={isSubmitting}
-            disabled={!username.trim()}
-          >
-            Acceder
-          </PrimaryButton>
-          {/* Only the very first user can be created from the login screen; afterwards an administrator manages users */}
-          {users.length === 0 && (
-            <SecondaryButton
-              onClick={() => {
-                dispatch({ type: 'set-view', value: 'addUser' });
-                dispatch({ type: 'clear-error' });
-              }}
-            >
-              Añadir usuario
-            </SecondaryButton>
-          )}
-        </div>
-      </>
+      <ManualView
+        submitting={submitting}
+        error={error}
+        errorId={errorId}
+        onSubmit={(username, password) =>
+          void doLogin(username, password, t('loginWrongCredentials'))
+        }
+        onBack={users && users.length === 0 ? onServerChange : backToProfiles}
+      />
     );
   }
 
-  // ── Add user view ──────────────────────────────────────────────────────────
-  return (
-    <>
-      <BackButton onClick={resetAndGoBack} />
-      <h1 className="mb-10 text-center text-4xl font-semibold tracking-tight text-white">
-        Añadir usuario
-      </h1>
-      <div className="mx-auto max-w-md space-y-5">
-        <FieldInput
-          label="Usuario"
-          value={newUsername}
-          onChange={(value) => dispatch({ type: 'set-new-username', value })}
-          placeholder="Nombre de usuario"
-        />
-        <FieldInput
-          label="Contraseña"
-          type="password"
-          value={newPassword}
-          onChange={(value) => dispatch({ type: 'set-new-password', value })}
-          placeholder="Contraseña"
-        />
-        <div>
-          <label htmlFor="userType" className="mb-2 block text-sm font-medium text-white/70">
-            Tipo de usuario
-          </label>
-          <select
-            id="userType"
-            value={newUserType}
-            onChange={(e) => dispatch({ type: 'set-new-user-type', value: e.target.value })}
-            disabled={isSubmitting}
-            className="w-full rounded-md bg-stone-900 p-4 text-white focus:outline-none disabled:opacity-50"
-          >
-            <option value="normal">Usuario Regular</option>
-            <option value="admin">Administrador</option>
-          </select>
-        </div>
-        {error && <ErrorText>{error}</ErrorText>}
-        <PrimaryButton
-          onClick={handleAddUser}
-          isLoading={isSubmitting}
-          disabled={!newUsername.trim() || (newUserType === 'admin' && !newPassword.trim())}
-        >
-          Añadir
-        </PrimaryButton>
-      </div>
-    </>
-  );
-}
-
-// ── Small sub-components ───────────────────────────────────────────────────
-
-function BackButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="mb-8 flex items-center gap-2 text-white/50 transition-colors hover:text-white focus:outline-none"
-    >
-      <ArrowLeft size={20} />
-      <span>Volver</span>
-    </button>
-  );
-}
-
-function PrimaryButton({
-  onClick,
-  isLoading,
-  disabled,
-  children,
-}: {
-  onClick: () => void;
-  isLoading?: boolean;
-  disabled?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={isLoading || disabled}
-      className="bg-app-color hover:bg-app-color/90 focus:ring-app-color flex w-full items-center justify-center rounded-xl py-4 text-lg font-semibold text-black shadow-lg transition-all focus:ring-4 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-    >
-      {isLoading ? (
-        <div className="size-6 animate-spin rounded-full border-4 border-black/20 border-t-black" />
-      ) : (
-        children
-      )}
-    </button>
-  );
-}
-
-function SecondaryButton({
-  onClick,
-  children,
-}: {
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="focus:ring-app-color flex w-full items-center justify-center rounded-xl bg-white py-4 text-lg font-semibold text-black shadow transition-all hover:opacity-90 focus:ring-4 focus:outline-none"
-    >
-      {children}
-    </button>
-  );
-}
-
-function FieldInput({
-  label,
-  value,
-  onChange,
-  onEnter,
-  placeholder,
-  type = 'text',
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  onEnter?: () => void;
-  placeholder?: string;
-  type?: string;
-}) {
-  return (
-    <div>
-      <label htmlFor={label} className="mb-2 block text-sm font-medium text-white/70">
-        {label}
-      </label>
-      <Input
-        id={label}
-        type={type}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyUp={(e) => e.key === 'Enter' && onEnter?.()}
-        placeholder={placeholder}
-        className="w-full rounded-md bg-stone-900 px-5 py-7"
+  if (view === 'addUser') {
+    return (
+      <CreateUserView
+        submitting={submitting}
+        error={error}
+        errorId={errorId}
+        onSubmit={(username, password, type) => void createUser(username, password, type)}
+        onBack={backToProfiles}
       />
+    );
+  }
+
+  return (
+    <ProfilesView
+      server={server}
+      users={users}
+      footer={footer}
+      onSelect={selectProfile}
+      onOtherUser={() => openView('manual')}
+      onCreateUser={() => openView('addUser')}
+      onServerChange={onServerChange}
+    />
+  );
+}
+
+// ── Profiles ────────────────────────────────────────────────────────────────
+
+function ServerChip({ server }: { server: PersistedServer }) {
+  const { t } = useTranslation();
+  const name = server.name === server.url ? extractHostname(server.url) : server.name;
+  return (
+    <div className="flex items-center gap-[1.2dvh] rounded-full bg-white/[0.06] py-[0.8dvh] pr-[2dvh] pl-[1dvh] ring-1 ring-white/10">
+      <div className="flex size-[3.6dvh] items-center justify-center rounded-full bg-app-color/20 text-app-color">
+        <Server size="1.9dvh" />
+      </div>
+      <div className="text-[1.8dvh] text-white/60">
+        {t('loginConnectedTo')} <b className="font-semibold text-white">{name}</b>
+      </div>
     </div>
   );
 }
 
-function ErrorText({ children }: { children: React.ReactNode }) {
-  return <p className="animate-pulse text-sm font-medium text-red-400">{children}</p>;
+function ProfilesView({
+  server,
+  users,
+  footer,
+  onSelect,
+  onOtherUser,
+  onCreateUser,
+  onServerChange,
+}: {
+  server: PersistedServer;
+  users: BasicUser[] | null;
+  footer?: React.ReactNode;
+  onSelect: (user: BasicUser) => void;
+  onOtherUser: () => void;
+  onCreateUser: () => void;
+  onServerChange: () => void;
+}) {
+  const { t } = useTranslation();
+  useLoginBack(onServerChange);
+
+  if (users === null) {
+    return (
+      <div className="flex flex-col items-center gap-[2dvh] text-[2.2dvh] text-white/60">
+        <Spinner size="4dvh" />
+        <div>{t('loginLoadingProfiles')}</div>
+      </div>
+    );
+  }
+
+  return (
+    <ProfilesRow
+      server={server}
+      users={users}
+      footer={footer}
+      onSelect={onSelect}
+      onOtherUser={onOtherUser}
+      onCreateUser={onCreateUser}
+      onServerChange={onServerChange}
+      title={t('loginWhoIsWatching')}
+    />
+  );
+}
+
+function ProfilesRow({
+  server,
+  users,
+  footer,
+  title,
+  onSelect,
+  onOtherUser,
+  onCreateUser,
+  onServerChange,
+}: {
+  server: PersistedServer;
+  users: BasicUser[];
+  footer?: React.ReactNode;
+  title: string;
+  onSelect: (user: BasicUser) => void;
+  onOtherUser: () => void;
+  onCreateUser: () => void;
+  onServerChange: () => void;
+}) {
+  const { t } = useTranslation();
+  // Only the very first user can be created from the login screen; afterwards an administrator
+  // manages users
+  const canCreate = users.length === 0;
+  useInitialFocus(users[0] ? userFocusKey(users[0]) : OTHER_USER_FOCUS_KEY);
+
+  return (
+    <div className="flex w-full flex-col items-center">
+      <ServerChip server={server} />
+      <div className="mt-[3dvh] text-center text-[5.6dvh] leading-tight font-bold tracking-tight text-white">
+        {users.length > 0 ? title : t('loginNoProfilesTitle')}
+      </div>
+      {users.length === 0 && (
+        <div className="mt-[1.2dvh] text-center text-[2dvh] text-white/50">
+          {t('loginNoProfilesHint')}
+        </div>
+      )}
+
+      <div className="login-row -mx-[5dvw] flex w-dvw justify-center-safe gap-[4.4dvh] overflow-x-auto px-[8dvw] py-[6dvh]">
+        {users.map((user) => (
+          <UserCard
+            key={user.id}
+            focusKey={userFocusKey(user)}
+            user={user}
+            serverUrl={server.url}
+            hasSavedSession={!!findSavedAccount(server.url, user.id)}
+            onSelect={onSelect}
+          />
+        ))}
+        <UserActionCard
+          focusKey={OTHER_USER_FOCUS_KEY}
+          label={t('loginOtherUser')}
+          icon={<User size="7dvh" />}
+          onSelect={onOtherUser}
+        />
+        {canCreate && (
+          <UserActionCard
+            focusKey={CREATE_USER_FOCUS_KEY}
+            label={t('loginCreateUser')}
+            icon={<UserPlus size="7dvh" />}
+            onSelect={onCreateUser}
+          />
+        )}
+      </div>
+
+      <div className="flex items-center gap-[1.6dvh]">
+        <TvButton
+          focusKey="login-change-server"
+          variant="ghost"
+          label={t('loginChangeServer')}
+          icon={<ArrowLeftRight size="2.4dvh" className="shrink-0" />}
+          onPress={onServerChange}
+        />
+      </div>
+      {footer}
+    </div>
+  );
+}
+
+// ── Forms ───────────────────────────────────────────────────────────────────
+
+interface FormViewProps {
+  submitting: boolean;
+  error: string;
+  errorId: number;
+  onBack: () => void;
+}
+
+function FormTitle({ title, subtitle }: { title: string; subtitle: string }) {
+  return (
+    <div>
+      <div className="text-[4.6dvh] leading-tight font-bold tracking-tight text-white">{title}</div>
+      <div className="mt-[1dvh] text-[2dvh] text-white/55">{subtitle}</div>
+    </div>
+  );
+}
+
+function PasswordView({
+  server,
+  user,
+  submitting,
+  error,
+  errorId,
+  onSubmit,
+  onBack,
+}: FormViewProps & {
+  server: PersistedServer;
+  user: BasicUser;
+  onSubmit: (password: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [password, setPassword] = useState('');
+  useLoginBack(submitting ? undefined : onBack);
+
+  return (
+    <KeyboardForm
+      id="login-password"
+      header={
+        <div className="flex items-center gap-[2.6dvh]">
+          <UserAvatar
+            user={user}
+            serverUrl={server.url}
+            className="size-[13dvh] text-[5.6dvh] shadow-[0_1.5dvh_4dvh_rgba(0,0,0,0.45)]"
+          />
+          <FormTitle title={user.username} subtitle={t('loginEnterPassword')} />
+        </div>
+      }
+      fields={[
+        {
+          id: 'password',
+          label: t('loginPassword'),
+          value: password,
+          onChange: setPassword,
+          type: 'password',
+          icon: <Lock size="2.6dvh" />,
+        },
+      ]}
+      submitLabel={t('loginSignIn')}
+      submitting={submitting}
+      error={error}
+      errorId={errorId}
+      onSubmit={() => onSubmit(password)}
+      onBack={onBack}
+    />
+  );
+}
+
+function ManualView({
+  submitting,
+  error,
+  errorId,
+  onSubmit,
+  onBack,
+}: FormViewProps & { onSubmit: (username: string, password: string) => void }) {
+  const { t } = useTranslation();
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  useLoginBack(submitting ? undefined : onBack);
+
+  return (
+    <KeyboardForm
+      id="login-manual"
+      header={<FormTitle title={t('loginManualTitle')} subtitle={t('loginManualHint')} />}
+      fields={[
+        {
+          id: 'username',
+          label: t('loginUsername'),
+          value: username,
+          onChange: setUsername,
+          icon: <User size="2.6dvh" />,
+        },
+        {
+          id: 'password',
+          label: t('loginPassword'),
+          value: password,
+          onChange: setPassword,
+          type: 'password',
+          icon: <Lock size="2.6dvh" />,
+        },
+      ]}
+      submitLabel={t('loginSignIn')}
+      canSubmit={!!username.trim()}
+      submitting={submitting}
+      error={error}
+      errorId={errorId}
+      onSubmit={() => onSubmit(username.trim(), password)}
+      onBack={onBack}
+    />
+  );
+}
+
+function CreateUserView({
+  submitting,
+  error,
+  errorId,
+  onSubmit,
+  onBack,
+}: FormViewProps & { onSubmit: (username: string, password: string, type: string) => void }) {
+  const { t } = useTranslation();
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [type, setType] = useState<'normal' | 'admin'>('admin');
+  useLoginBack(submitting ? undefined : onBack);
+
+  return (
+    <KeyboardForm
+      id="login-create"
+      header={<FormTitle title={t('loginCreateUserTitle')} subtitle={t('loginCreateUserHint')} />}
+      fields={[
+        {
+          id: 'username',
+          label: t('loginUsername'),
+          value: username,
+          onChange: setUsername,
+          icon: <User size="2.6dvh" />,
+        },
+        {
+          id: 'password',
+          label: t('loginPassword'),
+          value: password,
+          onChange: setPassword,
+          type: 'password',
+          icon: <KeyRound size="2.6dvh" />,
+        },
+      ]}
+      extra={
+        <div className="flex flex-col gap-[1.2dvh]">
+          <div className="pl-[0.4dvh] text-[1.7dvh] font-medium tracking-wide text-white/45 uppercase">
+            {t('loginUserType')}
+          </div>
+          <div className="flex gap-[1.2dvh]">
+            <TvButton
+              focusKey="login-create-type-admin"
+              label={t('loginUserTypeAdmin')}
+              selected={type === 'admin'}
+              onPress={() => setType('admin')}
+            />
+            <TvButton
+              focusKey="login-create-type-normal"
+              label={t('loginUserTypeNormal')}
+              selected={type === 'normal'}
+              onPress={() => setType('normal')}
+            />
+          </div>
+        </div>
+      }
+      submitLabel={t('loginCreate')}
+      canSubmit={!!username.trim() && (type !== 'admin' || !!password.trim())}
+      submitting={submitting}
+      error={error}
+      errorId={errorId}
+      onSubmit={() => onSubmit(username.trim(), password, type)}
+      onBack={onBack}
+    />
+  );
 }
 
 export default UserSelector;

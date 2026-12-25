@@ -65,6 +65,8 @@ export const en = {
     watchListShows: 'My List: Shows',
     watchListMovies: 'My List: Movies',
     serverError: 'The server is unavailable',
+    serverReconnectIn: 'Retrying in {{seconds}} s… You will be signed back in automatically.',
+    serverReconnecting: 'Retrying…',
     serverErrorMessage: 'Seerial Server is not running on localhost (http://localhost:34200).',
     retryConnection: 'Retry connection',
     apiKey: 'Access token',

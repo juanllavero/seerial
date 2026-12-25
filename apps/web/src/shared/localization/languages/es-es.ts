@@ -65,6 +65,8 @@ export const es = {
     watchListShows: 'Mi Lista: Series',
     watchListMovies: 'Mi Lista: Películas',
     serverError: 'El servidor no está disponible',
+    serverReconnectIn: 'Reintentando en {{seconds}} s… Volverás a entrar automáticamente.',
+    serverReconnecting: 'Reintentando…',
     serverErrorMessage:
       'Seerial Server no está ejecutándose en localhost (http://localhost:34200).',
     retryConnection: 'Reintentar conexión',
