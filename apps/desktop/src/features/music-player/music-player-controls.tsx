@@ -177,170 +177,178 @@ function MusicPlayerControlsContent({
   }, []);
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-[3.5vh] z-30 flex justify-center px-[4vh]">
-      <div className="pointer-events-auto w-full max-w-[160dvh]">
-        <div className="flex w-full justify-between pb-4">
-          {!!isLoading && (
-            <div className="mb-[2vh] flex h-[7dvh] translate-y-[2.5dvh] justify-center">
-              <Loading />
-            </div>
-          )}
+    <>
+      {/* In the middle of the screen, over everything, and it stays while the controls hide */}
+      {!!isLoading && (
+        <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center">
+          <Loading />
         </div>
+      )}
+      <div className="pointer-events-none absolute inset-x-0 bottom-[3.5vh] z-30 flex justify-center px-[4vh]">
+        <div className="pointer-events-auto w-full max-w-[160dvh]">
+          <div className="flex w-full justify-between pb-4" />
 
-        {/* Only the controls hide: the loader stays visible */}
-        <FlexBox
-          direction="column"
-          gap={2}
-          align="center"
-          width="100%"
-          className={`transition-opacity duration-300 linear ${
-            arePlayerControlsVisible ? 'opacity-100' : 'opacity-0'
-          }`}
-        >
-          <TimelineSlider
-            position={currentTime}
-            setPosition={setCurrentTime}
-            duration={playerDuration}
-            setDuration={setDuration}
-            onFocusChange={handleTimelineFocusChange}
-            togglePlayPause={togglePlayPause}
-            playbackControls={{
-              getPosition: getActivePlaybackPosition,
-              getDuration: getActivePlaybackDuration,
-              setPosition: setActivePlaybackPosition,
-            }}
-          />
+          {/* Only the controls hide: the loader stays visible */}
+          <FlexBox
+            direction="column"
+            gap={2}
+            align="center"
+            width="100%"
+            className={`transition-opacity duration-300 linear ${
+              arePlayerControlsVisible ? 'opacity-100' : 'opacity-0'
+            }`}
+          >
+            <TimelineSlider
+              position={currentTime}
+              setPosition={setCurrentTime}
+              duration={playerDuration}
+              setDuration={setDuration}
+              onFocusChange={handleTimelineFocusChange}
+              togglePlayPause={togglePlayPause}
+              playbackControls={{
+                getPosition: getActivePlaybackPosition,
+                getDuration: getActivePlaybackDuration,
+                setPosition: setActivePlaybackPosition,
+              }}
+            />
 
-          <AnimatePresence initial={false}>
-            <QueueMenu isOpen={isQueueMenuOpen} onClose={setIsQueueMenuOpen} />
-          </AnimatePresence>
+            <AnimatePresence initial={false}>
+              <QueueMenu isOpen={isQueueMenuOpen} onClose={setIsQueueMenuOpen} />
+            </AnimatePresence>
 
-          <FlexBox gap={1} width={'100%'} justify="space-between" align="center" className="pt-4">
-            <div className="flex gap-2">
-              <NavigationButton
-                customKey={NavigationFocusKeys.player.rewindButton}
-                hideText
-                onClick={handlePlayPrevious}
-              >
-                <SkipBack fill="currentColor" size={'2vh'} />
-              </NavigationButton>
-              {currentSong && songQueue.length > songQueue.indexOf(currentSong) + 1 && (
+            <FlexBox gap={1} width={'100%'} justify="space-between" align="center" className="pt-4">
+              <div className="flex gap-2">
                 <NavigationButton
-                  customKey={NavigationFocusKeys.player.forwardButton}
+                  variant="ghost"
+                  customKey={NavigationFocusKeys.player.rewindButton}
                   hideText
-                  onClick={handlePlayNextSong}
+                  onClick={handlePlayPrevious}
                 >
-                  <SkipForward fill="currentColor" size={'2vh'} />
+                  <SkipBack fill="currentColor" size={'2vh'} />
                 </NavigationButton>
-              )}
-            </div>
-
-            <div className="flex gap-2">
-              {!!isAtmosAvailable && (
-                <NavigationButton
-                  customKey={NavigationFocusKeys.player.atmosButton}
-                  title={isAtmosActive ? t('dolbyAtmosOn') : t('dolbyAtmosOff')}
-                  hideText
-                  selected={isAtmosActive}
-                  disabled={isLoading}
-                  onClick={() => {
-                    void toggleAtmos();
-                  }}
-                >
-                  <DolbyAtmosLogoIcon className="size-[2.2dvh]" />
-                </NavigationButton>
-              )}
-
-              {!isLyricsButtonDisabled && (
-                <NavigationButton
-                  customKey={NavigationFocusKeys.player.lyricsButton}
-                  title={t('lyrics')}
-                  hideText
-                  onClick={() => {
-                    if (showLyrics) {
-                      setIsLyricsOptionsOpen(false);
-                    }
-
-                    setShowLyrics(!showLyrics);
-                  }}
-                >
-                  <MicVocal
-                    stroke={showLyrics ? 'var(--app-color)' : 'currentColor'}
-                    size={'2dvh'}
-                  />
-                </NavigationButton>
-              )}
-              {!isLyricsOptionsButtonDisabled && (
-                <div className="relative">
+                {currentSong && songQueue.length > songQueue.indexOf(currentSong) + 1 && (
                   <NavigationButton
-                    customKey={NavigationFocusKeys.player.lyricsOptionsButton}
-                    title={t('lyricsOptions')}
+                    variant="ghost"
+                    customKey={NavigationFocusKeys.player.forwardButton}
                     hideText
-                    selected={isLyricsOptionsOpen}
+                    onClick={handlePlayNextSong}
+                  >
+                    <SkipForward fill="currentColor" size={'2vh'} />
+                  </NavigationButton>
+                )}
+              </div>
+
+              <div className="flex gap-2">
+                {!!isAtmosAvailable && (
+                  <NavigationButton
+                    variant="ghost"
+                    customKey={NavigationFocusKeys.player.atmosButton}
+                    title={isAtmosActive ? t('dolbyAtmosOn') : t('dolbyAtmosOff')}
+                    hideText
+                    selected={isAtmosActive}
+                    disabled={isLoading}
                     onClick={() => {
-                      setIsLyricsOptionsOpen((currentValue) => !currentValue);
+                      void toggleAtmos();
                     }}
                   >
-                    <Languages size={'2dvh'} />
+                    <DolbyAtmosLogoIcon className="size-[2.2dvh]" />
                   </NavigationButton>
+                )}
 
-                  <AnimatePresence initial={false}>
-                    {isLyricsOptionsOpen && (
-                      <m.div
-                        key="lyrics-options-menu"
-                        ref={lyricsMenuRef}
-                        style={{ marginLeft: lyricsMenuShift }}
-                        initial={{ opacity: 0, y: 16 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: 16 }}
-                        transition={{ duration: 0.18, ease: 'easeOut' }}
-                        className="absolute bottom-[calc(100%+1.4vh)] left-1/2 z-40 -translate-x-1/2"
-                      >
-                        <LyricsOptionsMenu
-                          open={isLyricsOptionsOpen}
-                          triggerFocusKey={NavigationFocusKeys.player.lyricsOptionsButton}
-                          pronunciationOption={{
-                            label: t('lyricsPronunciation'),
-                            available: hasPronunciation,
-                            selected: showPronunciation,
-                          }}
-                          translationOption={{
-                            label: t('lyricsTranslation'),
-                            available: hasTranslation,
-                            selected: showTranslation,
-                          }}
-                          onTogglePronunciation={() => {
-                            setShowPronunciation((currentValue) => !currentValue);
-                          }}
-                          onToggleTranslation={() => {
-                            setShowTranslation(!showTranslation);
-                          }}
-                          editOption={
-                            isAdmin
-                              ? { label: t('leEditLyrics'), onSelect: openLyricsEditor }
-                              : undefined
-                          }
-                          onClose={() => closeLyricsOptions()}
-                        />
-                      </m.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-              )}
+                {!isLyricsButtonDisabled && (
+                  <NavigationButton
+                    variant="ghost"
+                    customKey={NavigationFocusKeys.player.lyricsButton}
+                    title={t('lyrics')}
+                    hideText
+                    onClick={() => {
+                      if (showLyrics) {
+                        setIsLyricsOptionsOpen(false);
+                      }
 
-              <NavigationButton
-                customKey={NavigationFocusKeys.player.openQueueButton}
-                hideText
-                selected={isQueueMenuOpen}
-                onClick={() => setIsQueueMenuOpen(true)}
-              >
-                <List size={'2dvh'} />
-              </NavigationButton>
-            </div>
+                      setShowLyrics(!showLyrics);
+                    }}
+                  >
+                    <MicVocal
+                      stroke={showLyrics ? 'var(--app-color)' : 'currentColor'}
+                      size={'2dvh'}
+                    />
+                  </NavigationButton>
+                )}
+                {!isLyricsOptionsButtonDisabled && (
+                  <div className="relative">
+                    <NavigationButton
+                      variant="ghost"
+                      customKey={NavigationFocusKeys.player.lyricsOptionsButton}
+                      title={t('lyricsOptions')}
+                      hideText
+                      selected={isLyricsOptionsOpen}
+                      onClick={() => {
+                        setIsLyricsOptionsOpen((currentValue) => !currentValue);
+                      }}
+                    >
+                      <Languages size={'2dvh'} />
+                    </NavigationButton>
+
+                    <AnimatePresence initial={false}>
+                      {isLyricsOptionsOpen && (
+                        <m.div
+                          key="lyrics-options-menu"
+                          ref={lyricsMenuRef}
+                          style={{ marginLeft: lyricsMenuShift }}
+                          initial={{ opacity: 0, y: 16 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: 16 }}
+                          transition={{ duration: 0.18, ease: 'easeOut' }}
+                          className="absolute bottom-[calc(100%+1.4vh)] left-1/2 z-40 -translate-x-1/2"
+                        >
+                          <LyricsOptionsMenu
+                            open={isLyricsOptionsOpen}
+                            triggerFocusKey={NavigationFocusKeys.player.lyricsOptionsButton}
+                            pronunciationOption={{
+                              label: t('lyricsPronunciation'),
+                              available: hasPronunciation,
+                              selected: showPronunciation,
+                            }}
+                            translationOption={{
+                              label: t('lyricsTranslation'),
+                              available: hasTranslation,
+                              selected: showTranslation,
+                            }}
+                            onTogglePronunciation={() => {
+                              setShowPronunciation((currentValue) => !currentValue);
+                            }}
+                            onToggleTranslation={() => {
+                              setShowTranslation(!showTranslation);
+                            }}
+                            editOption={
+                              isAdmin
+                                ? { label: t('leEditLyrics'), onSelect: openLyricsEditor }
+                                : undefined
+                            }
+                            onClose={() => closeLyricsOptions()}
+                          />
+                        </m.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                )}
+
+                <NavigationButton
+                  variant="ghost"
+                  customKey={NavigationFocusKeys.player.openQueueButton}
+                  hideText
+                  selected={isQueueMenuOpen}
+                  onClick={() => setIsQueueMenuOpen(true)}
+                >
+                  <List size={'2dvh'} />
+                </NavigationButton>
+              </div>
+            </FlexBox>
           </FlexBox>
-        </FlexBox>
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 

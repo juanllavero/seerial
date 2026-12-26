@@ -1,5 +1,10 @@
 import { getSignedSongStreamUrl } from '@seerial/api';
-import { getSongMatchGainDb, getSongPlaybackFilePath, RepeateMode, type Song } from '@seerial/domain';
+import {
+  getSongMatchGainDb,
+  getSongPlaybackFilePath,
+  RepeateMode,
+  type Song,
+} from '@seerial/domain';
 import { type NextSong, useMusicStore, useServerStore } from '@seerial/stores';
 import { invoke } from '@tauri-apps/api/core';
 import { useCallback, useEffect, useRef } from 'react';
@@ -282,8 +287,13 @@ export function useMusicPlayerMpv(): UseMusicPlayerMpvResult {
 
   /** The next song, the same one while nothing it depends on changes (shuffle picks at random) */
   const pickNextSong = useCallback((): NextSong | null => {
-    const { currentSong: song, songQueue, repeateMode, isShuffling, peekNext } =
-      useMusicStore.getState();
+    const {
+      currentSong: song,
+      songQueue,
+      repeateMode,
+      isShuffling,
+      peekNext,
+    } = useMusicStore.getState();
     const from = [song, songQueue, repeateMode, isShuffling];
     if (!pickedRef.current?.from.every((value, i) => value === from[i])) {
       pickedRef.current = { from, next: peekNext() };

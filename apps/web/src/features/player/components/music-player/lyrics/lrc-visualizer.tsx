@@ -185,6 +185,14 @@ interface SegmentPlan {
 }
 
 /**
+ * Width of the soft edge of the fill (em): the white fades into the grey instead of a sharp line.
+ * It is centred on where the fill is, so a letter is half white just when its time comes.
+ */
+const FILL_FEATHER_EM = 0.5;
+const FILL_FEATHER_END_MS = 60;
+const FILL_MASK = `linear-gradient(to right, #000 calc(100% - ${FILL_FEATHER_EM}em), transparent)`;
+
+/**
  * How a synchronized piece of a line is drawn: filled (white, from left to right) and, for the original
  * lyrics, risen (from below into its place, slower than the fill). When each thing happens is shared
  * with the other clients (`getSegmentTiming`); here it becomes CSS.
@@ -207,15 +215,26 @@ function planSegment(
   );
 
   const color = isOriginal ? '' : `color: ${SECONDARY_TEXT_COLOR};`;
-  const fill = (width: string, transition = 'none') =>
-    `${color} transition: ${transition}; width: ${width};`;
+  // The soft edge goes beyond the fill (half of it) while it runs, and all of it at the end, so the
+  // last letter is all white
+  const fill = (width: string, transition = 'none') => {
+    const room = width === '100%' ? `${FILL_FEATHER_EM}em` : `${FILL_FEATHER_EM / 2}em`;
+    return `${color} transition: ${transition}; width: ${width}; padding-right: ${room}; mask-image: ${FILL_MASK}; -webkit-mask-image: ${FILL_MASK};`;
+  };
   const rise = (offsetVh: number, transition = 'none') =>
     `transform: translateY(calc(${offsetVh} * var(--lu))); transition: ${transition}; will-change: transform;`;
 
   const done: SegmentCss = { fill: fill('100%'), rise: null };
-  const idle: SegmentCss = { fill: fill('0%'), rise: rise(RISE_OFFSET_UNITS) };
+  // Hidden until it starts: the soft edge alone would already tint its first letter
+  const idle: SegmentCss = {
+    fill: `${fill('0%')} visibility: hidden;`,
+    rise: rise(RISE_OFFSET_UNITS),
+  };
   const animateTo = (fillRemainingMs: number, riseRemainingMs: number): SegmentCss => ({
-    fill: fill('100%', `width ${fillRemainingMs}ms linear`),
+    fill: fill(
+      '100%',
+      `width ${fillRemainingMs}ms linear, padding-right ${FILL_FEATHER_END_MS}ms linear ${fillRemainingMs}ms`,
+    ),
     rise: rise(0, `transform ${riseRemainingMs}ms ease-out`),
   });
 
@@ -385,7 +404,7 @@ const EnhancedSegment = memo(function EnhancedSegment({
       {/* 2. Fill layer — width driven imperatively via ref */}
       <span
         ref={fillRef}
-        className={`absolute left-0 overflow-hidden whitespace-pre text-white will-change-[width] ${emphasized ? '-inset-y-[0.25em] py-[0.25em]' : 'inset-y-0'}`}
+        className={`absolute left-0 box-content overflow-hidden whitespace-pre text-white will-change-[width] ${emphasized ? '-inset-y-[0.25em] py-[0.25em]' : 'inset-y-0'}`}
         style={{ width: '0%', color: isOriginal ? undefined : SECONDARY_TEXT_COLOR }}
       >
         {content}

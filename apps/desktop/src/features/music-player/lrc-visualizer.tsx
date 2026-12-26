@@ -193,6 +193,12 @@ interface SegmentPlan {
 const FILL_ROOM_CLASS = '-left-[0.2em] box-content! pl-[0.2em]';
 const FILL_ROOM_END = '0.2em';
 const FILL_ROOM_END_MS = 60;
+/**
+ * Width of the soft edge of the fill (em): the white fades into the grey instead of a sharp line.
+ * It is centred on where the fill is, so a letter is half white just when its time comes.
+ */
+const FILL_FEATHER_EM = 0.5;
+const FILL_MASK = `linear-gradient(to right, #000 calc(100% - ${FILL_FEATHER_EM}em), transparent)`;
 
 /**
  * How a synchronized piece of a line is drawn: filled (white, from left to right) and, for the original
@@ -217,10 +223,16 @@ function planSegment(
   );
 
   const color = isOriginal ? '' : `color: ${SECONDARY_TEXT_COLOR};`;
-  // Hidden until it starts, as the room at its left would already show. The one at its right only
-  // opens at the end: before, it would show the next letter early
-  const fill = (width: string, transition = 'none') =>
-    `${color} transition: ${transition}; width: ${width}; padding-right: ${width === '100%' ? FILL_ROOM_END : '0'};`;
+  // Hidden until it starts, as the room at its left would already show
+  // The soft edge goes beyond the fill (half of it) while it runs; at the end the whole of it goes past
+  // the room at the right, so the last letter is all white
+  const fill = (width: string, transition = 'none') => {
+    const room =
+      width === '100%'
+        ? `calc(${FILL_ROOM_END} + ${FILL_FEATHER_EM}em)`
+        : `${FILL_FEATHER_EM / 2}em`;
+    return `${color} transition: ${transition}; width: ${width}; padding-right: ${room}; mask-image: ${FILL_MASK}; -webkit-mask-image: ${FILL_MASK};`;
+  };
   const rise = (offsetVh: number, transition = 'none') =>
     `transform: translateY(${offsetVh}vh); transition: ${transition}; will-change: transform;`;
 

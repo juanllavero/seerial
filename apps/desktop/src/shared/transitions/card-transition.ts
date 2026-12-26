@@ -46,6 +46,11 @@ export const CARD_TRANSITION = {
   waitForTargetMs: 1400,
   /** The content of a page goes out before the poster goes back to its card. */
   leaveMs: 220,
+  /**
+   * Opening a cover: the page with the card fades out around the poster, which leaves at once (a
+   * copy of the page, since the next one is already under it).
+   */
+  pageFadeOutMs: 300,
 } as const;
 
 export type CardKind = 'cover' | 'backdrop';
@@ -263,7 +268,12 @@ export function openFromCard(
   origins.set(origin.itemKey, origin);
   lastCardWidth = origin.box.width;
 
-  start({ phase: 'opening', origin, returnFrom: null, coverHidden: kind === 'cover' });
+  start({
+    phase: 'opening',
+    origin,
+    returnFrom: null,
+    coverHidden: kind === 'cover',
+  });
 
   // A cover (album, playlist) travels from its card to the page, which is there from the start. For
   // the rest (movies, series, collections) the card grows over the list, and the page is opened
@@ -272,8 +282,73 @@ export function openFromCard(
     markEntering(kind === 'cover' ? COVER_RISE_MS : SECTIONS_RISE_MS);
     go();
   };
-  if (kind === 'cover') openPage();
-  else setTimeout(openPage, CARD_TRANSITION.openPageAtMs);
+  if (kind === 'cover') {
+    // The list does not go in one frame: a copy of it fades out over the page that comes
+    fadeOutPageSnapshot(focusKey);
+    openPage();
+  } else setTimeout(openPage, CARD_TRANSITION.openPageAtMs);
+}
+
+/**
+ * A still copy of the page on screen (and of its bar), over the next one, that fades out: the page
+ * is changed at once, so the poster can leave at once, but the list does not vanish in one frame.
+ * Only a picture: nothing in it can be focused, found or clicked.
+ */
+function fadeOutPageSnapshot(cardFocusKey: string): void {
+  const sources = document.querySelectorAll<HTMLElement>('[data-page-snapshot]');
+  for (const source of sources) {
+    const box = source.getBoundingClientRect();
+    if (box.width === 0 || box.height === 0) continue;
+
+    const copy = source.cloneNode(true) as HTMLElement;
+    copy.removeAttribute('data-page-snapshot');
+    // The picture of the card that opens is the poster now, which leaves it: it is not left behind
+    const card = copy.querySelector(`[data-focus-key="${CSS.escape(cardFocusKey)}"]`);
+    const poster = card?.querySelector<HTMLElement>('img');
+    if (poster) poster.style.visibility = 'hidden';
+    // Whatever looks for the page (a card, the cover, a focus key) must find the real one
+    for (const element of copy.querySelectorAll('[data-focus-key], [data-shared-cover], [id]')) {
+      element.removeAttribute('data-focus-key');
+      element.removeAttribute('data-shared-cover');
+      element.removeAttribute('id');
+    }
+
+    Object.assign(copy.style, {
+      position: 'fixed',
+      left: `${box.left}px`,
+      top: `${box.top}px`,
+      width: `${box.width}px`,
+      height: `${box.height}px`,
+      margin: '0',
+      zIndex: '9997',
+      pointerEvents: 'none',
+      willChange: 'opacity',
+    });
+    copy.setAttribute('aria-hidden', 'true');
+    copy.inert = true;
+    document.body.appendChild(copy);
+
+    // The copies start at the top of their scroll: as the page had them
+    const scrolled = source.querySelectorAll<HTMLElement>('*');
+    const copied = copy.querySelectorAll<HTMLElement>('*');
+    scrolled.forEach((element, index) => {
+      const target = copied[index];
+      if (target && (element.scrollTop || element.scrollLeft)) {
+        target.scrollTop = element.scrollTop;
+        target.scrollLeft = element.scrollLeft;
+      }
+    });
+    // After the scroll (it goes element by element): a copied video would start again, and its
+    // first frame would show instead of where it was
+    for (const media of copy.querySelectorAll('video, audio, iframe')) media.remove();
+
+    const animation = copy.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: CARD_TRANSITION.pageFadeOutMs,
+      easing: 'cubic-bezier(0.4, 0, 0.6, 1)',
+      fill: 'forwards',
+    });
+    void animation.finished.catch(() => undefined).finally(() => copy.remove());
+  }
 }
 
 /** Width of the last card that opened a page: what a cover is compared with to scale its corners. */
