@@ -155,6 +155,12 @@ function backdropUrl(itemKey: string, backgroundSrc: string | undefined): string
   return getImageSrc(backgroundSrc || undefined, { tmdbSize });
 }
 
+/** The picture of the card that opened this page, already on screen: it stands in for its cover. */
+export function cardImageOf(pathname: string): string | undefined {
+  const itemKey = itemKeyFromPath(pathname);
+  return itemKey ? origins.get(itemKey)?.imageSrc : undefined;
+}
+
 /** The background that each page has on screen, which may not be the one its card knew about. */
 const pageBackdrops = new Map<string, string | undefined>();
 
@@ -289,6 +295,38 @@ export function openFromCard(
   } else setTimeout(openPage, CARD_TRANSITION.openPageAtMs);
 }
 
+/** The elements of the copy whose original is scrolled, and how much. Before anything is removed. */
+function scrolledCopies(source: HTMLElement, copy: HTMLElement) {
+  const copied = copy.querySelectorAll<HTMLElement>('*');
+  const scrolled: { element: HTMLElement; top: number; left: number }[] = [];
+  source.querySelectorAll<HTMLElement>('*').forEach((original, index) => {
+    const element = copied[index];
+    const { scrollTop: top, scrollLeft: left } = original;
+    if (element && (top || left)) scrolled.push({ element, top, left });
+  });
+  return scrolled;
+}
+
+/**
+ * A library has all its cards in the page, and only a few rows are on screen: the others keep their
+ * place in the copy, but not their content (hundreds of images to lay out as the poster leaves).
+ */
+function emptyCardsOutOfSight(source: HTMLElement, copy: HTMLElement): void {
+  const copied = copy.querySelectorAll<HTMLElement>('[data-focus-key]');
+  const emptied: { card: HTMLElement; height: number }[] = [];
+  source.querySelectorAll<HTMLElement>('[data-focus-key]').forEach((original, index) => {
+    const card = copied[index];
+    const { left, top, right, bottom } = original.getBoundingClientRect();
+    const isInSight =
+      bottom > 0 && right > 0 && top < window.innerHeight && left < window.innerWidth;
+    if (card && !isInSight) emptied.push({ card, height: original.offsetHeight });
+  });
+  for (const { card, height } of emptied) {
+    card.replaceChildren();
+    card.style.height = `${height}px`;
+  }
+}
+
 /**
  * A still copy of the page on screen (and of its bar), over the next one, that fades out: the page
  * is changed at once, so the poster can leave at once, but the list does not vanish in one frame.
@@ -306,6 +344,14 @@ function fadeOutPageSnapshot(cardFocusKey: string): void {
     const card = copy.querySelector(`[data-focus-key="${CSS.escape(cardFocusKey)}"]`);
     const poster = card?.querySelector<HTMLElement>('img');
     if (poster) poster.style.visibility = 'hidden';
+
+    // What is read of the page is read before the copy is in the document: one layout, not many
+    const scrolled = scrolledCopies(source, copy);
+    emptyCardsOutOfSight(source, copy);
+    // The entrance animations would start again in the copy, with everything in it invisible
+    for (const element of copy.querySelectorAll('.rise, .leave')) {
+      element.classList.remove('rise', 'leave');
+    }
     // Whatever looks for the page (a card, the cover, a focus key) must find the real one
     for (const element of copy.querySelectorAll('[data-focus-key], [data-shared-cover], [id]')) {
       element.removeAttribute('data-focus-key');
@@ -326,21 +372,17 @@ function fadeOutPageSnapshot(cardFocusKey: string): void {
     });
     copy.setAttribute('aria-hidden', 'true');
     copy.inert = true;
-    document.body.appendChild(copy);
+    // A copied video would start again, and its first frame would show instead of where it was
+    for (const media of copy.querySelectorAll('video, audio, iframe')) media.remove();
+    // Inside the root, which is a stacking context of its own (global.css): out of it the copy would
+    // be over everything in the app, and the poster would be seen through it as it fades
+    (document.getElementById('root') ?? document.body).appendChild(copy);
 
     // The copies start at the top of their scroll: as the page had them
-    const scrolled = source.querySelectorAll<HTMLElement>('*');
-    const copied = copy.querySelectorAll<HTMLElement>('*');
-    scrolled.forEach((element, index) => {
-      const target = copied[index];
-      if (target && (element.scrollTop || element.scrollLeft)) {
-        target.scrollTop = element.scrollTop;
-        target.scrollLeft = element.scrollLeft;
-      }
-    });
-    // After the scroll (it goes element by element): a copied video would start again, and its
-    // first frame would show instead of where it was
-    for (const media of copy.querySelectorAll('video, audio, iframe')) media.remove();
+    for (const { element, top, left } of scrolled) {
+      element.scrollTop = top;
+      element.scrollLeft = left;
+    }
 
     const animation = copy.animate([{ opacity: 1 }, { opacity: 0 }], {
       duration: CARD_TRANSITION.pageFadeOutMs,
@@ -379,6 +421,10 @@ export function tryCardReturn(navigateBack: () => void): boolean {
   const cover = origin.kind === 'cover' ? document.querySelector('[data-shared-cover]') : null;
   origins.delete(itemKey);
 
+  // Going back soon after opening it: the page that comes back is not entering from a card, and
+  // must not bring its content in as if it were
+  clearTimeout(enteringTimer);
+
   const backdropSrc = pageBackdrops.has(itemKey)
     ? backdropUrl(itemKey, pageBackdrops.get(itemKey))
     : origin.backdropSrc;
@@ -389,6 +435,7 @@ export function tryCardReturn(navigateBack: () => void): boolean {
     // A cover leaves from where it is; a poster that was the background comes from the whole screen
     returnFrom: cover ? boxOf(cover) : null,
     coverHidden: !!cover,
+    entering: false,
   });
 
   if (cover) {

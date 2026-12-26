@@ -12,8 +12,6 @@ interface TransitionRevealProps {
   collapsedMargin?: string;
 }
 
-const { ease } = HOME_TRANSITION;
-
 /**
  * Content that only one of the modes of the scene has: collapsed (no height, transparent) in the
  * other one, and opened or closed with a movement when the mode changes. Content that is there from
@@ -50,6 +48,8 @@ export function TransitionReveal({
   }, [target]);
 
   const isAnimated = !!scene && !(isOpen && settled && target);
+  // The same curve as the block it is in, which moves at the same time (useBottomShift)
+  const ease = scene?.mode === 'home' ? HOME_TRANSITION.returnEase : HOME_TRANSITION.ease;
   const timing = `${HOME_TRANSITION.infoMs}ms ${ease}`;
 
   // Same elements in both cases: the content never remounts when it settles

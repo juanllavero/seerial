@@ -4,7 +4,13 @@
  */
 export const HOME_TRANSITION = {
   ease: 'cubic-bezier(0.22, 1, 0.36, 1)',
-  /** Header and list leaving the home, or coming back. */
+  /**
+   * The info going back up to its place in the home, and the list that comes in below it: it starts
+   * from rest. With `ease`, which starts at full speed, the long way up of a movie was seen as a
+   * jump. The two share curve and duration (`infoMs`), so the list never catches up with the info.
+   */
+  returnEase: 'cubic-bezier(0.4, 0, 0.2, 1)',
+  /** Header and list leaving the home, and the header coming back. */
   leaveMs: 450,
   /** Info moving to its place and filling in. */
   infoMs: 800,
@@ -29,7 +35,7 @@ export const HOME_TRANSITION = {
   totalMs: 950,
   /**
    * Input is given back before everything has finished (the visuals do not depend on it):
-   * towards the details once the list is out, back home as soon as the list is back, so the
+   * towards the details once the list is out, back home once the list is nearly in place, so the
    * focused card can be changed while the rest settles.
    */
   unlockToDetailsMs: 700,
