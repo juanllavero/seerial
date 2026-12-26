@@ -29,6 +29,7 @@ const MobileMusicPlayer = () => {
   const playerRef = useRef<HTMLInputElement | null>(null);
   const controlsRef = useRef<HTMLDivElement | null>(null);
   const startY = useRef(0);
+  const didDrag = useRef(false);
 
   const [expandedCoverStyles, setExpandedCoverStyles] = useState({
     size: 56,
@@ -66,15 +67,14 @@ const MobileMusicPlayer = () => {
 
   const handleTouchStart = (e: React.TouchEvent) => {
     const touch = e.touches[0];
-    const DRAG_HANDLE_AREA_HEIGHT = 100;
 
-    // Prevent dragging outside the top when lyrics are shown
-    if (showLyrics && isExpanded) {
-      if (touch.clientY > DRAG_HANDLE_AREA_HEIGHT) {
-        return;
-      }
+    // Interactive controls (sliders, buttons) keep their own gestures. Lyrics are not excluded:
+    // a drag over them minimizes the player, while a plain tap still seeks (see click capture).
+    if (isExpanded && (e.target as HTMLElement).closest('button, input, [role="slider"]')) {
+      return;
     }
 
+    didDrag.current = false;
     setDragStart(touch.clientY);
     setIsDragging(true);
     startY.current = touch.clientY;
@@ -86,6 +86,12 @@ const MobileMusicPlayer = () => {
     const touch = e.touches[0];
     const deltaY = isExpanded ? touch.clientY - dragStart : dragStart - touch.clientY;
     const maxDrag = window.innerHeight * 0.8;
+
+    // Only downward drags minimize; upward movement on the expanded player is ignored.
+    if (deltaY <= 0) {
+      setDragOffset(0);
+      return;
+    }
 
     // Stop dragging if touch goes outside the viewport.
     if (touch.clientY < 0 || touch.clientY > window.innerHeight + 50) {
@@ -106,6 +112,8 @@ const MobileMusicPlayer = () => {
 
   const handleTouchEnd = () => {
     if (!isDragging || dragOffset === null) return;
+    // A real drag must not also trigger a tap (e.g. seeking to a lyric line)
+    didDrag.current = Math.abs(dragOffset) > 10;
     const maxDrag = window.innerHeight * 0.8;
     const absDragOffset = Math.abs(dragOffset);
 
@@ -277,6 +285,13 @@ const MobileMusicPlayer = () => {
         }}
         onTouchStart={handleTouchStart}
         onMouseDown={handleMouseDown}
+        onClickCapture={(e) => {
+          if (didDrag.current) {
+            didDrag.current = false;
+            e.stopPropagation();
+            e.preventDefault();
+          }
+        }}
       >
         {/* Background */}
         {(isExpanded || expandProgress > 0) && (

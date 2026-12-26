@@ -20,14 +20,29 @@ function loadSavedServers(): PersistedServer[] {
 
 function persistServer(server: PersistedServer) {
   const saved = loadSavedServers()
-  if (!saved.find((s) => s.url === server.url)) {
-    localStorage.setItem(SAVED_SERVERS_KEY, JSON.stringify([...saved, server]))
+  const index = saved.findIndex((s) => s.url === server.url)
+  if (index === -1) saved.push(server)
+  else if (saved[index].id === server.id && saved[index].name === server.name) return
+  else saved[index] = { ...saved[index], ...server }
+  localStorage.setItem(SAVED_SERVERS_KEY, JSON.stringify(saved))
+}
+
+/**
+ * Keeps a server in the list shown on the next visits, also when the network search found it:
+ * if it ever stops answering it still shows up (as offline) instead of disappearing.
+ */
+export const rememberServer = (server: PersistedServer): void => {
+  try {
+    persistServer({ name: server.name, url: server.url, ...(server.id ? { id: server.id } : {}) })
+  } catch {
+    /* ignore */
   }
 }
 
 // Probing
 
 interface ProbeResult {
+  id?: string
   name: string
   users: BasicUser[]
 }
@@ -48,6 +63,7 @@ async function probeServer(url: string, timeout = PROBE_TIMEOUT): Promise<ProbeR
     ])
 
     return {
+      id: typeof data?.data?.id === 'string' ? data.data.id : undefined,
       name: data?.data?.name ?? url,
       users: (data?.data?.users as BasicUser[]) ?? [],
     }
@@ -155,6 +171,50 @@ async function detectPrivateIpv4(): Promise<string | null> {
 
 /** Milliseconds between two searches of the local network */
 const NETWORK_SCAN_INTERVAL = 20000
+/** Milliseconds between two attempts to reach a server that did not answer */
+const OFFLINE_RETRY_INTERVAL = 5000
+
+/** See `DiscoveredServer.priority`: the network search gives its order from 0 upwards. */
+const LOCAL_PRIORITY = -1
+const SAVED_PRIORITY = 1000
+
+/** Whether two entries are the same server, maybe at different addresses. */
+export function isSameServer(a: DiscoveredServer, b: { id?: string; name: string; url: string }): boolean {
+  if (a.id && b.id) return a.id === b.id
+  // Servers saved before their identifier was known: by name, unless it is only the address
+  return a.name === b.name && a.name !== a.url && b.name !== b.url
+}
+
+/**
+ * One entry per server: when the same one answers at several addresses, the preferred one stays;
+ * an address that does not answer is hidden while the server is reachable at another.
+ */
+export function dedupeServers(servers: DiscoveredServer[]): DiscoveredServer[] {
+  const best = new Map<string, DiscoveredServer>()
+  for (const server of servers) {
+    if (server.status !== 'online' || !server.id) continue
+    const current = best.get(server.id)
+    if (!current || (server.priority ?? SAVED_PRIORITY) < (current.priority ?? SAVED_PRIORITY)) {
+      best.set(server.id, server)
+    }
+  }
+  const reachable = [...best.values()]
+  return servers.filter((server) => {
+    if (server.status === 'online' && server.id) return best.get(server.id) === server
+    return !reachable.some((other) => other !== server && isSameServer(other, server))
+  })
+}
+
+/** The best address at which a server known by its id (or name) answers now, if any. */
+export function findServerElsewhere(
+  servers: DiscoveredServer[],
+  server: PersistedServer,
+): DiscoveredServer | undefined {
+  return dedupeServers(servers).find(
+    (candidate) =>
+      candidate.status === 'online' && candidate.url !== server.url && isSameServer(candidate, server),
+  )
+}
 
 /**
  * `scanNetwork` (only available to clients that can open sockets, like the desktop app) returns
@@ -190,6 +250,7 @@ export function useServerDiscovery(scanNetwork?: (port: number) => Promise<strin
           key: canonicalUrl,
           url: canonicalUrl,
           status: 'online',
+          id: result.id,
           name: result.name,
           users: result.users,
         })
@@ -202,23 +263,38 @@ export function useServerDiscovery(scanNetwork?: (port: number) => Promise<strin
 
   // Run auto-discovery + load saved servers on mount
   useEffect(() => {
-    const urlSet = new Set<string>()
-    getAutoDiscoveryCandidates().forEach((u) => {
-      urlSet.add(u)
-    })
-    loadSavedServers().forEach((s) => {
-      urlSet.add(s.url)
-    })
+    const candidates = new Map<string, DiscoveredServer>()
+    for (const url of getAutoDiscoveryCandidates()) {
+      candidates.set(url, {
+        key: url,
+        name: url,
+        url,
+        status: 'checking',
+        users: [],
+        priority: LOCAL_PRIORITY,
+      })
+    }
+    for (const saved of loadSavedServers()) {
+      if (candidates.has(saved.url)) continue
+      // The saved name and id: an address that no longer answers is still recognised as that
+      // server when it is found at another one
+      candidates.set(saved.url, {
+        key: saved.url,
+        name: saved.name || saved.url,
+        url: saved.url,
+        status: 'checking',
+        users: [],
+        id: saved.id,
+        priority: SAVED_PRIORITY,
+      })
+    }
 
-    const initial: DiscoveredServer[] = [...urlSet].map((url) => ({
-      key: url,
-      name: url,
-      url,
-      status: 'checking',
-      users: [],
-    }))
-
-    setServers(initial)
+    const initial = [...candidates.values()]
+    // Run again when the address of this computer is known: what was found meanwhile stays
+    setServers((prev) => [
+      ...prev,
+      ...initial.filter((s) => !prev.some((p) => p.url === s.url || p.key === s.key)),
+    ])
     initial.forEach((s) => {
       void probeAndUpdate(s.url)
     })
@@ -237,7 +313,7 @@ export function useServerDiscovery(scanNetwork?: (port: number) => Promise<strin
       const addresses = (await scanRef.current?.(DEFAULT_PORT).catch(() => [])) ?? []
 
       await Promise.all(
-        addresses.map(async (address) => {
+        addresses.map(async (address, priority) => {
           const url = normalizeUrl(address, DEFAULT_PORT)
           // A host that is not a server is not asked again for a while
           if ((notServers.get(url) ?? 0) > Date.now()) return
@@ -255,6 +331,8 @@ export function useServerDiscovery(scanNetwork?: (port: number) => Promise<strin
               url,
               status: 'online',
               users: result.users,
+              id: result.id,
+              priority,
             }
             const known = prev.some((s: DiscoveredServer) => s.url === url)
             return known
@@ -273,6 +351,32 @@ export function useServerDiscovery(scanNetwork?: (port: number) => Promise<strin
     }
   }, [canScan])
 
+  // The servers that did not answer are asked again every few seconds, so one that comes back
+  // shows up as available without leaving the screen
+  const serversRef = useRef(servers)
+  serversRef.current = servers
+  useEffect(() => {
+    let cancelled = false
+    const interval = window.setInterval(() => {
+      for (const server of serversRef.current) {
+        if (server.status !== 'offline') continue
+        void probeServer(server.url, 3000).then((result) => {
+          if (cancelled || !result) return
+          patch(server.key, {
+            status: 'online',
+            id: result.id,
+            name: result.name,
+            users: result.users,
+          })
+        })
+      }
+    }, OFFLINE_RETRY_INTERVAL)
+    return () => {
+      cancelled = true
+      window.clearInterval(interval)
+    }
+  }, [patch])
+
   /**
    * Manually add a server by host + port.
    * Returns true if the server responded successfully.
@@ -290,11 +394,12 @@ export function useServerDiscovery(scanNetwork?: (port: number) => Promise<strin
 
       if (result) {
         const canonicalUrl = toCanonicalServerUrl(url, privateIp)
-        persistServer({ name: result.name, url: canonicalUrl })
+        persistServer({ name: result.name, url: canonicalUrl, ...(result.id ? { id: result.id } : {}) })
         patch(url, {
           key: canonicalUrl,
           url: canonicalUrl,
           status: 'online',
+          id: result.id,
           name: result.name,
           users: result.users,
         })
@@ -307,5 +412,5 @@ export function useServerDiscovery(scanNetwork?: (port: number) => Promise<strin
     [patch, privateIp],
   )
 
-  return { servers, addServer }
+  return { servers: dedupeServers(servers), addServer }
 }

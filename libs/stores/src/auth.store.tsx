@@ -61,7 +61,17 @@ interface AuthState {
   // ── Initialization ────────────────────────────────────────────────────────
   initializeStatusChecks: () => Promise<void>;
   gettingServerStatus: boolean;
+  /**
+   * Asks the selected server again without showing a loading state. Used by the reconnection
+   * loop: the screens keep what they show until the answer changes.
+   */
+  recheckServer: () => Promise<boolean>;
+  /** When the next automatic attempt to reach the server is made (ms since epoch), or null. */
+  nextReconnectAt: number | null;
 }
+
+/** An unreachable host can take more than a minute to fail: the check gives up before. */
+const CHECK_TIMEOUT_MS = 5000;
 
 /** What the server answers about itself and its TMDB token */
 async function checkServer(url: string, hasSession: boolean): Promise<Partial<AuthState>> {
@@ -76,7 +86,7 @@ async function checkServer(url: string, hasSession: boolean): Promise<Partial<Au
     // (it already points at the selected server); a bare client is enough to know it is up.
     const client = hasSession ? apiClient : createServerClient(url);
     // Try to reach the /servers endpoint for a quick check
-    const response = await client.get('/servers');
+    const response = await client.get('/servers', { timeout: CHECK_TIMEOUT_MS });
     return { ...reachable, apiKeyStatus: response.data?.data?.status === 'VALID_API_KEY' };
   } catch (error) {
     // Any HTTP answer (e.g. 401 before logging in) means the server is reachable
@@ -111,6 +121,7 @@ export const useServerStore = createWithEqualityFn<AuthState>((set) => ({
   apiKeyStatus: false,
   gettingApiKeyStatus: false,
   gettingServerStatus: false,
+  nextReconnectAt: null,
 
   setSelectedServer: (server) => {
     if (server) {
@@ -188,6 +199,82 @@ export const useServerStore = createWithEqualityFn<AuthState>((set) => ({
     // Check server status if a server is persisted
     if (state.selectedServer) {
       set(await checkServer(state.selectedServer.url, !!state.currentUser));
+    } else {
+      set({ gettingServerStatus: false });
     }
   },
+
+  recheckServer: async () => {
+    const { selectedServer, currentUser } = useServerStore.getState();
+    if (!selectedServer) return false;
+    const result = await checkServer(selectedServer.url, !!currentUser);
+    // Another server was chosen meanwhile: this answer is not about it
+    if (useServerStore.getState().selectedServer?.url !== selectedServer.url) return false;
+    const { gettingServerStatus: _, ...rest } = result;
+    set(rest);
+    return result.serverOnline === true;
+  },
 }));
+
+// ============================================================================
+// Reconnection
+// ============================================================================
+
+export const RECONNECT_INTERVAL_MS = 5000;
+
+let reconnectionStarted = false;
+
+/**
+ * While the selected server cannot be reached, asks it again every few seconds. The session is
+ * kept, so when it answers the app goes on by itself and the data on screen is fetched again.
+ * Call it once at startup.
+ */
+export function startServerReconnection(intervalMs = RECONNECT_INTERVAL_MS): void {
+  if (reconnectionStarted) return;
+  reconnectionStarted = true;
+
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let checking = false;
+
+  const stop = () => {
+    if (timer) clearTimeout(timer);
+    timer = null;
+    if (useServerStore.getState().nextReconnectAt !== null) {
+      useServerStore.setState({ nextReconnectAt: null });
+    }
+  };
+
+  const schedule = () => {
+    if (timer) clearTimeout(timer);
+    // The timer goes first: the state change below runs `sync`, which must find it
+    timer = setTimeout(() => {
+      timer = null;
+      checking = true;
+      void useServerStore
+        .getState()
+        .recheckServer()
+        .finally(() => {
+          checking = false;
+          const { serverOnline, selectedServer } = useServerStore.getState();
+          if (serverOnline === false && selectedServer) schedule();
+          else stop();
+        });
+    }, intervalMs);
+    useServerStore.setState({ nextReconnectAt: Date.now() + intervalMs });
+  };
+
+  const sync = (state: AuthState) => {
+    const down = state.serverOnline === false && !!state.selectedServer;
+    if (!down) stop();
+    else if (!timer && !checking) schedule();
+  };
+
+  useServerStore.subscribe((state, previous) => {
+    sync(state);
+    // Back after being unreachable: what failed meanwhile is asked again
+    if (state.serverOnline === true && previous.serverOnline === false) {
+      void seerialQueryClient.invalidateQueries();
+    }
+  });
+  sync(useServerStore.getState());
+}

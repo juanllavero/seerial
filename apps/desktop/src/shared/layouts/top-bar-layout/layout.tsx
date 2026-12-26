@@ -188,6 +188,8 @@ const TopBarLayout = () => {
         <GradientBackground imageSrc={gradientImageSrc} index={0} />
         {isTopBarMounted && (
           <div
+            // Copied, as it looks, to fade it out while a cover opens (fadeOutPageSnapshot)
+            data-page-snapshot
             style={{
               // The scene is laid out over the whole screen and the bar goes over it
               ...(isSceneOnScreen
@@ -211,6 +213,7 @@ const TopBarLayout = () => {
           {isPageVisible && (
             <m.div
               key={motionKey}
+              data-page-snapshot
               className="w-full flex-1 min-h-0"
               variants={pageVariants}
               custom={isCardTransition}

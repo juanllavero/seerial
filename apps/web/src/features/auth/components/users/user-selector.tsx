@@ -1,13 +1,15 @@
 import { API, api } from '@seerial/api';
 import { type BasicUser, type PersistedServer, setCookie } from '@seerial/domain';
-import { t } from 'i18next';
-import { ArrowLeft } from 'lucide-react';
+import { KeyRound, Lock, Server, User, UserPlus } from 'lucide-react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { Input } from '@/shared/ui/input';
-import UserCard from './user-card';
+import LoginButton from '../ui/login-button';
+import LoginForm from '../ui/login-form';
+import UserAvatar from './user-avatar';
+import UserCard, { UserActionCard } from './user-card';
 
-type View = 'profiles' | 'manual' | 'addUser';
+type View = 'profiles' | 'password' | 'manual' | 'addUser';
 
 interface AuthResponse {
   token?: string;
@@ -17,10 +19,8 @@ interface AuthResponse {
 interface UserSelectorProps {
   server: PersistedServer;
   users: BasicUser[];
-  onServerChange?: () => void;
   onLogin: (user: BasicUser) => void;
 }
-
 
 /**
  * Fallback for when the browser drops the cookie: the client sends this token as a Bearer instead.
@@ -35,360 +35,317 @@ function keepToken(token: string | undefined) {
   }
 }
 
-function UserSelector({ server, users, onServerChange, onLogin }: UserSelectorProps) {
+/** Without an answer of the server the problem is the connection, not the password. */
+const isConnectionError = (error: unknown) => !(error as { response?: unknown } | null)?.response;
+
+function UserSelector({ server, users, onLogin }: UserSelectorProps) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [view, setView] = useState<View>(users.length > 0 ? 'profiles' : 'manual');
-
   const [selectedUser, setSelectedUser] = useState<BasicUser | null>(null);
-  const [profilePassword, setProfilePassword] = useState('');
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [newUsername, setNewUsername] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [newUserType, setNewUserType] = useState('normal');
-
-  const [isLoading, setIsLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [errorId, setErrorId] = useState(0);
 
-  const showError = (msg: string) => {
-    setError(msg);
-    setTimeout(() => setError(''), 5000);
+  const fail = (message: string) => {
+    setError(message);
+    setErrorId((id) => id + 1);
   };
 
-  const doLogin = async (loginUsername: string, loginPassword: string) => {
-    setIsLoading(true);
+  const openView = (next: View) => {
+    setError('');
+    setView(next);
+  };
+
+  // Without profiles the manual login is the first step and has no way back
+  const backToProfiles =
+    users.length > 0
+      ? () => {
+          setSelectedUser(null);
+          openView('profiles');
+        }
+      : undefined;
+
+  const finishLogin = (response: AuthResponse) => {
+    setCookie('token', response.token ?? '', 365);
+    if (response.user) onLogin(response.user);
+    keepToken(response.token);
+    navigate('/home');
+  };
+
+  const doLogin = async (username: string, password: string, wrongMessage: string) => {
+    setSubmitting(true);
     setError('');
     try {
-      const response = await api.post<AuthResponse>(API.users.login, {
-        username: loginUsername,
-        password: loginPassword ?? '',
-      });
-      setCookie('token', response.token ?? '', 365);
-      if (response.user) {
-        onLogin(response.user);
-      }
-      keepToken(response.token);
-      navigate('/home');
-    } catch {
-      showError(t('wrongPassword'));
+      const response = await api.post<AuthResponse>(API.users.login, { username, password });
+      finishLogin(response);
+    } catch (loginError) {
+      fail(isConnectionError(loginError) ? t('loginCannotConnect') : wrongMessage);
     } finally {
-      setIsLoading(false);
+      setSubmitting(false);
     }
   };
 
-  const handleProfileLogin = () => {
-    if (!selectedUser) return;
-
-    doLogin(selectedUser.username, profilePassword);
-  };
-  const handleManualLogin = () => doLogin(username, password);
-
-  const handleAddUser = async () => {
-    setIsLoading(true);
+  const createUser = async (username: string, password: string, type: string) => {
+    setSubmitting(true);
     setError('');
     try {
-      const response = await api.post<AuthResponse>(API.users.create, {
-        username: newUsername,
-        password: newPassword,
-        type: newUserType,
-      });
-      setCookie('token', response.token ?? '', 365);
-      if (response.user) {
-        onLogin(response.user);
-      }
-      keepToken(response.token);
-      navigate('/home');
-    } catch {
-      showError(t('createUserError'));
+      const response = await api.post<AuthResponse>(API.users.create, { username, password, type });
+      finishLogin(response);
+    } catch (createError) {
+      fail(isConnectionError(createError) ? t('loginCannotConnect') : t('loginCreateError'));
     } finally {
-      setIsLoading(false);
+      setSubmitting(false);
     }
   };
 
-  const resetAndGoBack = () => {
-    setSelectedUser(null);
-    setError('');
-    setView(users.length > 0 ? 'profiles' : 'manual');
-  };
+  const formProps = { submitting, error, errorId };
 
-  // ── Profiles view ──────────────────────────────────────────────────────────
-  if (view === 'profiles') {
+  if (view === 'password' && selectedUser) {
     return (
-      <>
-        {/* Server info + back */}
-        {onServerChange && (
-          <div className="mb-8 flex items-center justify-between">
-            <button
-              type="button"
-              onClick={onServerChange}
-              className="flex items-center gap-2 text-white/50 transition-colors hover:text-white"
-            >
-              <ArrowLeft size={18} />
-              <span className="text-sm">{server.name}</span>
-            </button>
-          </div>
-        )}
-
-        <h1 className="mb-10 text-center text-4xl font-bold tracking-tight text-white">
-          {t('whoAreYou')}
-        </h1>
-
-        {/* User grid */}
-        <div className="mb-8 flex flex-wrap justify-center gap-8">
-          {users.map((user) => (
-            <UserCard
-              key={user.id}
-              user={user}
-              isSelected={selectedUser?.id === user.id}
-              onSelect={(u) => {
-                setSelectedUser(u === selectedUser ? null : u);
-                setProfilePassword('');
-                setError('');
-              }}
-            />
-          ))}
-        </div>
-
-        {/* Password input for selected user */}
-        {selectedUser && (
-          <div className="animate-in fade-in mx-auto mb-8 max-w-md duration-300">
-            <Input
-              type="password"
-              value={profilePassword}
-              onChange={(e) => setProfilePassword(e.target.value)}
-              onKeyUp={(e) => e.key === 'Enter' && handleProfileLogin()}
-              disabled={isLoading}
-              placeholder={t('passwordFor', { name: selectedUser.username })}
-              className="mb-4 w-full rounded-md bg-black px-5 py-7"
-              autoFocus
-            />
-            {error && (
-              <p className="mb-3 animate-pulse text-sm font-medium text-red-400">{error}</p>
-            )}
-            <PrimaryButton onClick={handleProfileLogin} isLoading={isLoading}>
-              {t('logIn')}
-            </PrimaryButton>
-          </div>
-        )}
-
-        {/* Secondary actions */}
-        <div className="mx-auto flex max-w-md flex-col gap-3">
-          <SecondaryButton
-            onClick={() => {
-              setView('manual');
-              setSelectedUser(null);
-              setError('');
-            }}
-          >
-            {t('manualLogin')}
-          </SecondaryButton>
-          {/* Only the very first user can be created from the login screen; afterwards an administrator manages users */}
-          {users.length === 0 && (
-            <SecondaryButton
-              onClick={() => {
-                setView('addUser');
-                setError('');
-              }}
-            >
-              {t('adminUsersAdd')}
-            </SecondaryButton>
-          )}
-        </div>
-      </>
+      <PasswordView
+        {...formProps}
+        server={server}
+        user={selectedUser}
+        onSubmit={(password) =>
+          void doLogin(selectedUser.username, password, t('loginWrongPassword'))
+        }
+        onBack={backToProfiles}
+      />
     );
   }
 
-  // ── Manual login view ──────────────────────────────────────────────────────
   if (view === 'manual') {
     return (
-      <>
-        <BackButton onClick={resetAndGoBack} />
-        <h1 className="mb-10 text-center text-4xl font-bold tracking-tight text-white">
-          {t('manualLogin')}
-        </h1>
-        <div className="mx-auto max-w-md space-y-5">
-          <FieldInput
-            label={t('adminUsersUsername')}
-            value={username}
-            onChange={setUsername}
-            placeholder={t('enterUsername')}
+      <div className="flex w-full flex-col items-center gap-10">
+        <ManualView
+          {...formProps}
+          onSubmit={(username, password) =>
+            void doLogin(username, password, t('loginWrongCredentials'))
+          }
+          onBack={backToProfiles}
+        />
+        {/* Only the very first user can be created from the login screen; afterwards an
+            administrator manages users */}
+        {users.length === 0 && (
+          <LoginButton
+            variant="ghost"
+            label={t('loginCreateUser')}
+            icon={<UserPlus size={18} className="shrink-0" />}
+            onClick={() => openView('addUser')}
           />
-          <FieldInput
-            label={t('adminUsersPassword')}
-            type="password"
-            value={password}
-            onChange={setPassword}
-            onEnter={handleManualLogin}
-            placeholder={t('enterPassword')}
-          />
-          {error && <ErrorText>{error}</ErrorText>}
-          <PrimaryButton
-            onClick={handleManualLogin}
-            isLoading={isLoading}
-            disabled={!username.trim()}
-          >
-            {t('enter')}
-          </PrimaryButton>
-          {/* Only the very first user can be created from the login screen; afterwards an administrator manages users */}
-          {users.length === 0 && (
-            <SecondaryButton
-              onClick={() => {
-                setView('addUser');
-                setError('');
-              }}
-            >
-              {t('adminUsersAdd')}
-            </SecondaryButton>
-          )}
-        </div>
-      </>
+        )}
+      </div>
     );
   }
 
-  // ── Add user view ──────────────────────────────────────────────────────────
-  return (
-    <>
-      <BackButton onClick={resetAndGoBack} />
-      <h1 className="mb-10 text-center text-4xl font-bold tracking-tight text-white">
-        {t('adminUsersAdd')}
-      </h1>
-      <div className="mx-auto max-w-md space-y-5">
-        <FieldInput
-          label={t('adminUsersUsername')}
-          value={newUsername}
-          onChange={setNewUsername}
-          placeholder={t('adminUsersUsername')}
-        />
-        <FieldInput
-          label={t('adminUsersPassword')}
-          type="password"
-          value={newPassword}
-          onChange={setNewPassword}
-          placeholder={t('adminUsersPassword')}
-        />
-        <div>
-          <label htmlFor="userType" className="mb-2 block text-sm font-medium text-white/70">
-            {t('adminUsersRole')}
-          </label>
-          <select
-            id="userType"
-            value={newUserType}
-            onChange={(e) => setNewUserType(e.target.value)}
-            disabled={isLoading}
-            className="w-full rounded-md bg-black p-4 text-white focus:outline-none disabled:opacity-50"
-          >
-            <option value="normal">{t('adminUsersRoleNormal')}</option>
-            <option value="admin">{t('adminUsersRoleAdmin')}</option>
-          </select>
-        </div>
-        {error && <ErrorText>{error}</ErrorText>}
-        <PrimaryButton
-          onClick={handleAddUser}
-          isLoading={isLoading}
-          disabled={!newUsername.trim() || (newUserType === 'admin' && !newPassword.trim())}
-        >
-          {t('addButton')}
-        </PrimaryButton>
-      </div>
-    </>
-  );
-}
-
-// ── Small sub-components ───────────────────────────────────────────────────
-
-function BackButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="mb-8 flex items-center gap-2 text-white/50 transition-colors hover:text-white focus:outline-none"
-    >
-      <ArrowLeft size={20} />
-      <span>{t('backButton')}</span>
-    </button>
-  );
-}
-
-function PrimaryButton({
-  onClick,
-  isLoading,
-  disabled,
-  children,
-}: {
-  onClick: () => void;
-  isLoading?: boolean;
-  disabled?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={isLoading || disabled}
-      className="bg-app-color hover:bg-app-color/90 focus:ring-app-color flex w-full items-center justify-center rounded-xl py-4 text-lg font-semibold text-black shadow-lg transition-all focus:ring-4 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-    >
-      {isLoading ? (
-        <div className="h-6 w-6 animate-spin rounded-full border-4 border-black/20 border-t-black" />
-      ) : (
-        children
-      )}
-    </button>
-  );
-}
-
-function SecondaryButton({
-  onClick,
-  children,
-}: {
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="focus:ring-app-color flex w-full items-center justify-center rounded-xl bg-white py-4 text-lg font-semibold text-black shadow transition-all hover:opacity-90 focus:ring-4 focus:outline-none"
-    >
-      {children}
-    </button>
-  );
-}
-
-function FieldInput({
-  label,
-  value,
-  onChange,
-  onEnter,
-  placeholder,
-  type = 'text',
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  onEnter?: () => void;
-  placeholder?: string;
-  type?: string;
-}) {
-  return (
-    <div>
-      <label htmlFor={label} className="mb-2 block text-sm font-medium text-white/70">
-        {label}
-      </label>
-      <Input
-        id={label}
-        type={type}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyUp={(e) => e.key === 'Enter' && onEnter?.()}
-        placeholder={placeholder}
-        className="w-full rounded-md bg-black px-5 py-7"
+  if (view === 'addUser') {
+    return (
+      <CreateUserView
+        {...formProps}
+        onSubmit={(username, password, type) => void createUser(username, password, type)}
+        onBack={() => openView(users.length > 0 ? 'profiles' : 'manual')}
       />
+    );
+  }
+
+  return (
+    <div className="flex w-full flex-col items-center">
+      <ServerChip server={server} />
+      <h1 className="mt-6 text-center text-4xl font-bold tracking-tight text-white sm:text-5xl">
+        {t('loginWhoIsWatching')}
+      </h1>
+      <div className="mt-12 flex max-w-5xl flex-wrap justify-center gap-x-8 gap-y-10">
+        {users.map((user) => (
+          <UserCard
+            key={user.id}
+            user={user}
+            serverUrl={server.url}
+            onSelect={(chosen) => {
+              setSelectedUser(chosen);
+              openView('password');
+            }}
+          />
+        ))}
+        <UserActionCard
+          label={t('loginOtherUser')}
+          icon={<User size={56} />}
+          onSelect={() => openView('manual')}
+        />
+      </div>
     </div>
   );
 }
 
-function ErrorText({ children }: { children: React.ReactNode }) {
-  return <p className="animate-pulse text-sm font-medium text-red-400">{children}</p>;
+// ── Pieces ──────────────────────────────────────────────────────────────────
+
+function ServerChip({ server }: { server: PersistedServer }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex items-center gap-2 rounded-full bg-white/[0.06] py-1.5 pr-4 pl-1.5 ring-1 ring-white/10">
+      <div className="flex size-7 items-center justify-center rounded-full bg-app-color/20 text-app-color">
+        <Server size={15} />
+      </div>
+      <div className="text-sm text-white/60">
+        {t('loginConnectedTo')} <b className="font-semibold text-white">{server.name}</b>
+      </div>
+    </div>
+  );
+}
+
+function FormTitle({ title, subtitle }: { title: string; subtitle: string }) {
+  return (
+    <div>
+      <h1 className="text-4xl leading-tight font-bold tracking-tight text-white">{title}</h1>
+      <div className="mt-2 text-base text-white/55">{subtitle}</div>
+    </div>
+  );
+}
+
+interface FormViewProps {
+  submitting: boolean;
+  error: string;
+  errorId: number;
+  onBack?: () => void;
+}
+
+function PasswordView({
+  server,
+  user,
+  onSubmit,
+  ...rest
+}: FormViewProps & {
+  server: PersistedServer;
+  user: BasicUser;
+  onSubmit: (password: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [password, setPassword] = useState('');
+
+  return (
+    <LoginForm
+      {...rest}
+      header={
+        <div className="flex items-center gap-5">
+          <UserAvatar
+            user={user}
+            serverUrl={server.url}
+            className="size-24 text-4xl shadow-[0_12px_32px_rgba(0,0,0,0.45)]"
+          />
+          <FormTitle title={user.username} subtitle={t('loginEnterPassword')} />
+        </div>
+      }
+      fields={[
+        {
+          id: 'password',
+          label: t('loginPassword'),
+          value: password,
+          onChange: setPassword,
+          type: 'password',
+          autoComplete: 'current-password',
+          icon: <Lock size={20} />,
+        },
+      ]}
+      submitLabel={t('loginSignIn')}
+      onSubmit={() => onSubmit(password)}
+    />
+  );
+}
+
+function ManualView({
+  onSubmit,
+  ...rest
+}: FormViewProps & { onSubmit: (username: string, password: string) => void }) {
+  const { t } = useTranslation();
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+
+  return (
+    <LoginForm
+      {...rest}
+      header={<FormTitle title={t('loginManualTitle')} subtitle={t('loginManualHint')} />}
+      fields={[
+        {
+          id: 'username',
+          label: t('loginUsername'),
+          value: username,
+          onChange: setUsername,
+          autoComplete: 'username',
+          icon: <User size={20} />,
+        },
+        {
+          id: 'password',
+          label: t('loginPassword'),
+          value: password,
+          onChange: setPassword,
+          type: 'password',
+          autoComplete: 'current-password',
+          icon: <Lock size={20} />,
+        },
+      ]}
+      submitLabel={t('loginSignIn')}
+      canSubmit={!!username.trim()}
+      onSubmit={() => onSubmit(username.trim(), password)}
+    />
+  );
+}
+
+function CreateUserView({
+  onSubmit,
+  ...rest
+}: FormViewProps & { onSubmit: (username: string, password: string, type: string) => void }) {
+  const { t } = useTranslation();
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [type, setType] = useState<'normal' | 'admin'>('admin');
+
+  return (
+    <LoginForm
+      {...rest}
+      header={<FormTitle title={t('loginCreateUserTitle')} subtitle={t('loginCreateUserHint')} />}
+      fields={[
+        {
+          id: 'username',
+          label: t('loginUsername'),
+          value: username,
+          onChange: setUsername,
+          autoComplete: 'username',
+          icon: <User size={20} />,
+        },
+        {
+          id: 'password',
+          label: t('loginPassword'),
+          value: password,
+          onChange: setPassword,
+          type: 'password',
+          autoComplete: 'new-password',
+          icon: <KeyRound size={20} />,
+        },
+      ]}
+      extra={
+        <div className="flex flex-col gap-2">
+          <div className="pl-1 text-xs font-medium tracking-wider text-white/55 uppercase">
+            {t('loginUserType')}
+          </div>
+          <div className="flex gap-2">
+            <LoginButton
+              label={t('loginUserTypeAdmin')}
+              selected={type === 'admin'}
+              onClick={() => setType('admin')}
+            />
+            <LoginButton
+              label={t('loginUserTypeNormal')}
+              selected={type === 'normal'}
+              onClick={() => setType('normal')}
+            />
+          </div>
+        </div>
+      }
+      submitLabel={t('loginCreate')}
+      canSubmit={!!username.trim() && (type !== 'admin' || !!password.trim())}
+      onSubmit={() => onSubmit(username.trim(), password, type)}
+    />
+  );
 }
 
 export default UserSelector;

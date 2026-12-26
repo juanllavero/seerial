@@ -304,6 +304,10 @@ function CardTransitionLayer() {
     };
 
     const openCover = async () => {
+      // Lifted over its card at once: the list fades out around it while the page comes
+      setBox(layer, origin.box);
+      layer.style.borderRadius = `${origin.radius}px`;
+      centerImage(image, origin.box, pictureSize(origin.box, origin.box, origin.imageAspect));
       // The page has to be there, and still: its cover is where the poster goes
       const target = await waitForSettledBox(
         () => boxOf(document.querySelector('[data-shared-cover]')),

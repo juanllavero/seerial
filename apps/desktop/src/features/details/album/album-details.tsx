@@ -6,7 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Ellipsis, PlayIcon, Shuffle } from 'lucide-react';
 import { memo, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { shallow } from 'zustand/shallow';
 import { DetailsWithRelatedContent, useRelatedContent } from '@/features/details';
 import { albumActions } from '@/features/downloads/actions';
@@ -24,6 +24,7 @@ import { useCoverRadius } from '@/shared/hooks/use-cover-radius';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
 import { useSettingsStore } from '@/shared/stores';
 import {
+  cardImageOf,
   useCardEntering,
   useCardLeaving,
   useCoverHidden,
@@ -207,6 +208,7 @@ function AlbumDetailsContent({
 }: AlbumDetailsContentProps) {
   const { navigateToRelated, hasRelatedContent } = useRelatedContent();
   const isCoverHidden = useCoverHidden();
+  const { pathname } = useLocation();
   const isEntering = useCardEntering();
   const isLeaving = useCardLeaving();
   const riseBaseMs = useRiseBase();
@@ -273,6 +275,9 @@ function AlbumDetailsContent({
               className="rounded-[inherit]"
               width="60vh"
               height="60vh"
+              // The cover may still be loading when the poster lands: the picture of the card stays
+              standInSrc={cardImageOf(pathname)}
+              eager
             />
             {videoBlobUrl && (
               <video

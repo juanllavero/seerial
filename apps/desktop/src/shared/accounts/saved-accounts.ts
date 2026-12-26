@@ -28,6 +28,26 @@ function setSavedAccounts(accounts: SavedAccount[]): void {
   if (value !== localStorage.getItem(ACCOUNTS_KEY)) localStorage.setItem(ACCOUNTS_KEY, value);
 }
 
+/**
+ * The token of the session is kept on its own key, which a login interrupted halfway (or an older
+ * version) may have left empty while the server and user are there. The saved account of that
+ * same server and user still has it: without it the app would ask for the password again.
+ */
+export function restoreSessionToken(): void {
+  const { selectedServer: server, currentUser: user } = useServerStore.getState();
+  if (!server || !user || localStorage.getItem(TOKEN_KEY)) return;
+  const id = getAccountId({ server, user });
+  const saved = getSavedAccounts().find((account) => getAccountId(account) === id);
+  if (saved?.token) localStorage.setItem(TOKEN_KEY, saved.token);
+}
+
+/** The saved session of a server, to resume it without asking for the password. */
+export function findSavedAccount(serverUrl: string, userId: string): SavedAccount | undefined {
+  return getSavedAccounts().find(
+    (account) => account.server.url === serverUrl && account.user.id === userId,
+  );
+}
+
 export function rememberCurrentAccount(): void {
   const { selectedServer: server, currentUser: user } = useServerStore.getState();
   const token = localStorage.getItem(TOKEN_KEY);

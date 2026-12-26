@@ -17,6 +17,8 @@ interface NavigationScrollViewProps {
   isRestoringFocus?: boolean;
   isFocusBoundary?: boolean;
   focusBoundaryDirections?: ('left' | 'right' | 'up' | 'down')[];
+  /** `false` keeps the arrow navigation from entering the list (e.g. off-screen content). */
+  focusable?: boolean;
 }
 
 const NavigationScrollView = ({
@@ -31,6 +33,7 @@ const NavigationScrollView = ({
   isRestoringFocus = true,
   isFocusBoundary = false,
   focusBoundaryDirections,
+  focusable = true,
 }: NavigationScrollViewProps) => {
   const { ref, focusKey } = useFocusable({
     trackChildren: true,
@@ -39,6 +42,7 @@ const NavigationScrollView = ({
     preferredChildFocusKey,
     isFocusBoundary,
     focusBoundaryDirections,
+    focusable,
   });
 
   const containerRef = useRef<HTMLDivElement | null>(null);

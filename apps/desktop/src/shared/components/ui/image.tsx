@@ -22,6 +22,11 @@ interface ImageProps {
   transparent?: boolean;
   /** Placeholder while loading. Disable it for images with transparency, where it shows through. */
   showSkeleton?: boolean;
+  /**
+   * The same picture from another address, already loaded (the one of the card that opened the page):
+   * it is shown, instead of the placeholder, until this one is there to cover it.
+   */
+  standInSrc?: string;
   /** Requests the image right away, without waiting for it to be on screen. */
   eager?: boolean;
   style?: React.CSSProperties;
@@ -41,6 +46,7 @@ const Image: React.FC<ImageProps> = ({
   tmdbSize = 'original',
   transparent = false,
   showSkeleton = true,
+  standInSrc,
   eager = false,
   className = '',
 }) => {
@@ -87,7 +93,18 @@ const Image: React.FC<ImageProps> = ({
         aspectRatio,
       }}
     >
-      {showSkeleton && isLoading && (
+      {standInSrc && (
+        <img
+          src={standInSrc}
+          alt=""
+          aria-hidden
+          decoding="sync"
+          className={`absolute inset-0 h-full w-full object-${objectFit}`}
+          style={style}
+        />
+      )}
+
+      {showSkeleton && isLoading && !standInSrc && (
         <div className="appear-delayed absolute inset-0 rounded-[inherit]">
           <Skeleton className="h-full w-full rounded-[inherit]" />
         </div>
@@ -103,13 +120,13 @@ const Image: React.FC<ImageProps> = ({
             setLoadedSrc(imageSrc);
           }}
           onError={() => setFailedSources((failed) => [...failed, imageSrc])}
-          className={`h-full w-full object-${objectFit} ${wasLoaded ? '' : 'transition-opacity duration-300'} ${isLoading ? 'opacity-0' : 'opacity-100'}`}
+          className={`${standInSrc ? 'relative ' : ''}h-full w-full object-${objectFit} ${wasLoaded ? '' : 'transition-opacity duration-300'} ${isLoading ? 'opacity-0' : 'opacity-100'}`}
           style={style}
         />
       )}
 
       {/* Fallback when every image fails */}
-      {hasError && (
+      {hasError && !standInSrc && (
         <div className="absolute inset-0 flex items-center justify-center bg-gray-700 text-gray-200">
           {/** biome-ignore lint/a11y/noSvgWithoutTitle: <This is just a fallback> */}
           <svg className="size-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">

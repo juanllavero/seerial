@@ -59,6 +59,16 @@ function ContinueWatchingContent({
   );
   const [previousFocusKey, setPreviousFocusKey] = useState<string | undefined>(undefined);
 
+  // Stays mounted under the details: a list refreshed meanwhile (something was marked as watched)
+  // is mounted again there, out of sight, so that it scrolls to where its selected card is now
+  const [rendered, setRendered] = useState({ list: continueWatching, version: 0 });
+  if (rendered.list !== continueWatching) {
+    setRendered({
+      list: continueWatching,
+      version: hidden ? rendered.version + 1 : rendered.version,
+    });
+  }
+
   const selectedIndex = Math.max(
     0,
     continueWatching.findIndex((element) => element.id === selectedElement?.id),
@@ -150,13 +160,16 @@ function ContinueWatchingContent({
           gap: '1rem',
           opacity: hidden ? 0 : 1,
           transform: hidden ? 'translateY(60dvh)' : 'none',
-          // Both ways: it leaves going to the details and comes back with the home
-          transition: `transform ${HOME_TRANSITION.leaveMs}ms cubic-bezier(0.4, 0, 0.2, 1), opacity ${HOME_TRANSITION.leaveMs}ms ease-out`,
+          // It leaves quickly going to the details, and comes back at the pace of the info above it
+          transition: `transform ${hidden ? HOME_TRANSITION.leaveMs : HOME_TRANSITION.infoMs}ms ${HOME_TRANSITION.returnEase}, opacity ${HOME_TRANSITION.leaveMs}ms ease-out`,
         }}
       >
         <ListTitle className="mt-5">{t('continueWatching')}</ListTitle>
 
         <NavigationScrollView
+          key={rendered.version}
+          // Under the details the arrows must not reach its cards
+          focusable={!hidden}
           className="gap-(--card-gap) pb-10 z-10 w-full"
           direction="horizontal"
           scrollMode="center"

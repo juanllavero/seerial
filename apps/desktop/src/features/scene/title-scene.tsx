@@ -180,14 +180,20 @@ function useDebounced<T>(value: T, ms: number, bypass: boolean): T {
  * (the list of the home, the episodes, the edge of the screen). Its bottom padding changes at once,
  * and the block is moved back to where it was and then released, with a transform: the compositor
  * does it (a padding animated at every frame was laying the whole block out again).
+ *
+ * With `isGoingHome` it starts from rest (`returnEase`), and waits in place for the frame in which
+ * the content of the block starts to collapse (TransitionReveal): the two pull in opposite
+ * directions, and one starting before the other is seen as a jump.
  */
 function useBottomShift(
   ref: React.RefObject<HTMLElement | null>,
   bottomPx: number,
   isMoving: boolean,
+  isGoingHome: boolean,
 ) {
-  // Where it rested before the movement
+  // Where it is seen before the movement: where it rested, or where the last movement was cut
   const restedRef = useRef(bottomPx);
+  const movementRef = useRef<Animation | null>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `ref` is a ref
   useLayoutEffect(() => {
@@ -197,14 +203,37 @@ function useBottomShift(
     }
     const element = ref.current;
     const shift = bottomPx - restedRef.current;
-    if (!element || Math.abs(shift) < 1) return;
+    if (!element || Math.abs(shift) < 1) {
+      restedRef.current = bottomPx;
+      return;
+    }
 
     const movement = element.animate(
       [{ transform: `translateY(${shift}px)` }, { transform: 'translateY(0px)' }],
-      { duration: HOME_TRANSITION.infoMs, easing: HOME_TRANSITION.ease },
+      {
+        duration: HOME_TRANSITION.infoMs,
+        easing: isGoingHome ? HOME_TRANSITION.returnEase : HOME_TRANSITION.ease,
+      },
     );
-    return () => movement.cancel();
-  }, [bottomPx, isMoving]);
+    if (isGoingHome) movement.pause();
+    movementRef.current = movement;
+    return () => {
+      // Cut halfway (going back right after coming in): the next one goes on from where this one is.
+      // There is no progress once it has finished
+      const progress = movement.effect?.getComputedTiming().progress ?? 1;
+      restedRef.current = bottomPx - shift * (1 - progress);
+      movement.cancel();
+      movementRef.current = null;
+    };
+  }, [bottomPx, isMoving, isGoingHome]);
+
+  // An effect and a frame, exactly as TransitionReveal does
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each movement created above is released
+  useEffect(() => {
+    if (!isMoving || !isGoingHome) return;
+    const frame = window.requestAnimationFrame(() => movementRef.current?.play());
+    return () => window.cancelAnimationFrame(frame);
+  }, [bottomPx, isMoving, isGoingHome]);
 }
 
 /** Keeps the height of an element that is placed at the bottom of the scene. */
@@ -348,7 +377,7 @@ function SceneInfo({
 }: SceneInfoProps) {
   const { t } = useTranslation();
   const wrapperRef = useRef<HTMLDivElement>(null);
-  useBottomShift(wrapperRef, infoBottomPx, transitioning);
+  useBottomShift(wrapperRef, infoBottomPx, transitioning, mode === 'home');
   // Deferred: the focus and the scroll of the cards do not wait for this to render, and the
   // renders of the cards that were passed by are dropped when the next one arrives
   const element = useDeferredValue(useHomeSelection((state) => state.element));
@@ -456,11 +485,12 @@ function TitleScene() {
     setTransitioning(true);
     setInputBlocked(true);
   }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a change of mode halfway starts the time again
   useEffect(() => {
     if (!transitioning) return;
     const timer = setTimeout(() => setTransitioning(false), HOME_TRANSITION.totalMs);
     return () => clearTimeout(timer);
-  }, [transitioning]);
+  }, [transitioning, mode]);
   useEffect(() => {
     setInputLocked('title-scene', inputBlocked);
     if (!inputBlocked) return;
@@ -534,8 +564,10 @@ function TitleScene() {
     }
   }, [held.kind, held.id, backgroundSrc, isLoading]);
 
-  // The list of the home waits (hidden) while the details are on screen, and comes back before it
-  const isListMounted = mode === 'home' || transitioning;
+  // Once shown, the list of the home stays mounted (hidden) while the details are on screen:
+  // mounting all its cards when going back took the first frames of the movement
+  const isListMounted = wasInHomeRef.current;
+  const isListAway = mode === 'details' && !transitioning;
   const [isListShown, setIsListShown] = useState(mode === 'home' && !transitioning);
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => setIsListShown(mode === 'home'));
@@ -742,7 +774,11 @@ function TitleScene() {
         </Page>
 
         {isListMounted && home.continueWatching && (
-          <div ref={listRef} className="absolute bottom-0 left-0 z-10 w-full">
+          <div
+            ref={listRef}
+            className="absolute bottom-0 left-0 z-10 w-full"
+            style={{ visibility: isListAway ? 'hidden' : undefined }}
+          >
             <ContinueWatchingContent
               continueWatching={home.continueWatching}
               hidden={!isListShown}
