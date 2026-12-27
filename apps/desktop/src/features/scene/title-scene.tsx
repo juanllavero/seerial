@@ -433,7 +433,7 @@ function SceneInfo({
     <SceneContext.Provider value={sceneState}>
       <div
         ref={wrapperRef}
-        className={rises ? 'rise' : undefined}
+        className={`description-host ${rises ? 'rise' : ''}`}
         style={{
           width: '100%',
           paddingBottom: infoBottomPx,
@@ -747,7 +747,7 @@ function TitleScene() {
                   active={mode === 'details'}
                   audioLocalIds={playbackIds}
                   videoLocalIds={playbackIds}
-                  wideVideoScreenFraction={isSeries ? undefined : 2.5 / 3}
+                  isVideoFullScreen={!isSeries}
                   onVideoVisibilityChange={setBackgroundVideoVisible}
                 />
               )}

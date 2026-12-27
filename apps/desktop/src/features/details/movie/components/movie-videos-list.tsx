@@ -33,6 +33,7 @@ function MovieVideosList({
       direction="horizontal"
       scrollMode="center"
       focusedElementId={selectedVideoId}
+      preferredChildFocusKey={selectedVideoId}
       isRestoringFocus={isRestoringFocus}
     >
       {videos.map((video, index) => (

@@ -30,6 +30,9 @@ function SeasonSelector({ seasons, selectedSeasonId, onSelectSeason }: SeasonSel
     if (list && Math.abs(event.deltaY) > Math.abs(event.deltaX)) list.scrollLeft += event.deltaY;
   };
 
+  // Nothing to choose: the episodes go down to (almost) the edge of the screen
+  if (seasons.length === 1) return <div className="h-[1dvh] shrink-0" />;
+
   return (
     <div className="z-10 h-[7dvh] w-full min-w-0 shrink-0 py-[1dvh]" onWheel={handleWheel}>
       {seasons.length > 1 && (
