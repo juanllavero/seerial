@@ -28,6 +28,7 @@ import { useSeriesDetailsFocusStore } from '@/features/details/series/stores/ser
 import { goToPlayer } from '@/shared/transitions/screen-cover';
 import { formatAudioSummary, formatSubtitleSummary } from '@/shared/utils/track-labels';
 import { getWatchProgress } from '@/shared/utils/watch-progress';
+import { useEntryEpisode } from './use-entry-episode';
 
 function getInitialSeason(
   series: Series | undefined,
@@ -232,12 +233,21 @@ interface SeriesModelOptions {
  */
 export function useSeriesModel(
   seriesId: string | undefined,
-  { details, numberOfItems, currentSeasonNumber, focusedEpisodeId }: SeriesModelOptions,
+  {
+    details,
+    numberOfItems,
+    currentSeasonNumber,
+    focusedEpisodeId: requestedEpisodeId,
+  }: SeriesModelOptions,
 ) {
   const { data: series, isLoading } = useGetSeries<Series>(seriesId ?? '', {
     enabled: !!seriesId,
     params: { include: 'all' },
   });
+  const { episodeId: focusedEpisodeId, isReady: isEntryReady } = useEntryEpisode(
+    seriesId,
+    requestedEpisodeId,
+  );
 
   const { i18n } = useTranslation();
   const navigate = useNavigate();
@@ -297,14 +307,15 @@ export function useSeriesModel(
   }, [selectedEpisode, resolvedVideoData, updateMediaInfo]);
 
   useEffect(() => {
+    // Nothing is selected until the episode to open on is known: the focus would jump to it later
     const seasonToSelect = resolveSeasonToSelect(
-      series,
+      isEntryReady ? series : undefined,
       navigationKey,
       currentSeasonNumber,
       focusedEpisodeId,
     );
     dispatchSelection({ type: 'set-season', season: seasonToSelect });
-  }, [series, currentSeasonNumber, focusedEpisodeId, navigationKey]);
+  }, [series, isEntryReady, currentSeasonNumber, focusedEpisodeId, navigationKey]);
 
   useEffect(() => {
     const store = useSeriesDetailsFocusStore.getState();
@@ -319,6 +330,12 @@ export function useSeriesModel(
       store.setLastFocusedEpisodeForSeason(selectedSeason?.id ?? '', focusedEpisodeId);
       store.markEpisodeNavigationApplied(navigationKey);
     }
+    // Opened on no episode in particular: one started later must not take the focus on coming back
+    // (the season may still be the one of the series that was on screen before)
+    const isSeasonOfSeries = !!seriesId && selectedSeason?.seriesId === seriesId;
+    if (!isApplied && isEntryReady && !focusedEpisodeId && isSeasonOfSeries) {
+      store.markEpisodeNavigationApplied(navigationKey);
+    }
     const seasonId = selectedSeason?.id ?? null;
     const seasonChanged = prevSelectedSeasonIdRef.current !== seasonId;
     prevSelectedSeasonIdRef.current = seasonId;
@@ -327,7 +344,14 @@ export function useSeriesModel(
       selectedEpisode: nextState.selectedEpisode,
       isRestoringEpisodeFocus: seasonChanged ? nextState.isRestoringEpisodeFocus : false,
     });
-  }, [selectedSeason, getLastFocusedEpisodeForSeason, focusedEpisodeId, navigationKey]);
+  }, [
+    seriesId,
+    selectedSeason,
+    getLastFocusedEpisodeForSeason,
+    isEntryReady,
+    focusedEpisodeId,
+    navigationKey,
+  ]);
 
   const handleSelectEpisode = useCallback(
     (episode: Episode) => {

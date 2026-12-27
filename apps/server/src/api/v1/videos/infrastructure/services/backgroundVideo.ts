@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileSystemService } from '@/api/v1/shared/infrastructure/adapters/di/container';
+import { parseIntegratedLoudness } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/loudness';
 import {
   executeFfmpeg,
   executeFfprobe,
@@ -10,10 +11,10 @@ import {
 import logger from '@/utils/logger';
 
 /**
- * Background videos are played by a web view, with whatever file the user chose. Two things are
+ * Background videos are played by a web view, with whatever file the user chose. Three things are
  * solved here, without touching that file: what the web view cannot play (.m2ts, .mkv, AV1...) is
- * turned into a copy, and black side bars written into the picture (a 4:3 video saved as 16:9) are
- * reported so the player leaves them out.
+ * turned into a copy, black side bars written into the picture (a 4:3 video saved as 16:9) are
+ * reported so the player leaves them out, and so is the gain that makes them all sound as loud.
  */
 
 const backgroundVideoLogger = logger.child({ category: 'Background Video' });
@@ -28,11 +29,25 @@ const COPYABLE_CODECS = ['h264', 'hevc', 'vp9'];
 const CONVERTED_CODECS = ['av1'];
 /** Height of a converted copy at most: more is of no use for a background, and slow to encode */
 const MAX_CONVERTED_HEIGHT = 1080;
+/**
+ * Loudness every background video is brought to, close to that of the theme songs: the sound of
+ * clips goes from -15 to -28 LUFS, and that of songs is usually between -7 and -18.
+ */
+const TARGET_LUFS = -14;
+/**
+ * dB the gain may take the highest peak above full scale. The player always turns background sound
+ * down by more than this (its highest level is 90 of 100, -2.7 dB), so it is never clipped.
+ */
+const PEAK_MARGIN_DB = 2.5;
+const MAX_GAIN_DB = 20;
+const ANALYSIS_TIMEOUT_MS = 30000;
 
 export interface BackgroundVideo {
   path: string;
   /** Width / height of the picture between the side bars, only when it has them */
   aspect?: number;
+  /** dB that bring its sound to the common loudness. Without it, it could not be measured */
+  gainDb?: number;
 }
 
 interface VideoStream {
@@ -63,6 +78,44 @@ export function pillarboxAspect(
   if (left < width * 0.02 || Math.abs(left - right) > width * 0.01) return undefined;
 
   return (contentWidth * sampleAspect) / height;
+}
+
+/** Gain for the summary of ebur128 (with its true peak), without letting the peaks clip */
+export function backgroundGainDb(log: string): number | undefined {
+  const lufs = parseIntegratedLoudness(log);
+  // -70 is what the filter reports for silence
+  if (lufs === null || lufs <= -70) return undefined;
+
+  const gain = Math.min(TARGET_LUFS - lufs, MAX_GAIN_DB);
+  const peak = /Peak:\s*(-?\d+(?:\.\d+)?)\s*dBFS/.exec(log.slice(log.lastIndexOf('True peak')));
+  return peak ? Math.min(gain, PEAK_MARGIN_DB - Number(peak[1])) : gain;
+}
+
+async function measureGainDb(file: string): Promise<number | undefined> {
+  try {
+    const log = await readFfmpegLog(
+      [
+        '-hide_banner',
+        '-nostdin',
+        '-nostats',
+        '-vn',
+        '-i',
+        file,
+        '-map',
+        '0:a:0',
+        '-af',
+        'ebur128=peak=true:framelog=quiet',
+        '-f',
+        'null',
+        '-',
+      ],
+      ANALYSIS_TIMEOUT_MS,
+    );
+    return backgroundGainDb(log);
+  } catch (error) {
+    backgroundVideoLogger.warn(error, `Could not measure the loudness of ${file}`);
+    return undefined;
+  }
 }
 
 async function repackage(file: string, stream: VideoStream, version: string): Promise<string> {
@@ -128,6 +181,9 @@ async function prepare(file: string, version: string): Promise<BackgroundVideo> 
       ? file
       : await repackage(file, stream, version);
 
+  const hasAudio = (probe.streams as VideoStream[]).some((s) => s.codec_type === 'audio');
+  const gainMeasurement = hasAudio ? measureGainDb(playable) : undefined;
+
   // Keyframes are enough to find the bars, and take a fraction of the time
   const log = await readFfmpegLog(
     [
@@ -145,7 +201,7 @@ async function prepare(file: string, version: string): Promise<BackgroundVideo> 
       'null',
       '-',
     ],
-    30000,
+    ANALYSIS_TIMEOUT_MS,
   );
 
   const [numerator, denominator] = (stream.sample_aspect_ratio ?? '').split(':').map(Number);
@@ -156,7 +212,7 @@ async function prepare(file: string, version: string): Promise<BackgroundVideo> 
     numerator && denominator ? numerator / denominator : 1,
   );
 
-  return { path: playable, aspect };
+  return { path: playable, aspect, gainDb: await gainMeasurement };
 }
 
 /** What has to be streamed for a background video. The file itself when it cannot be analysed */

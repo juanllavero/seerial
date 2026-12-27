@@ -6,9 +6,11 @@ import { useAppSettingsMpv } from '@/features/video-player/hooks/use-app-setting
 import { useSettingsStore } from '@/shared/stores';
 import { getSignedUrlFileIdentity } from '@/shared/utils/signed-url-identity';
 import {
+  addGainToMpvVolume,
   enqueueMpvCommand,
   fadeOutAndStopMpv,
   getBackgroundPlaybackVolume,
+  getThemeVideoGainDb,
   waitForMediaReady,
 } from './details-background-mpv';
 
@@ -48,6 +50,8 @@ function DetailsBackgroundAudioPlayer({
   const originalVolumeRef = useRef<number>(100);
   const currentSongIdentityRef = useRef<string | null>(null);
   const hasActivePlaybackRef = useRef(false);
+  /** Evens out the loudness of the theme videos. Songs play as they are */
+  const gainDbRef = useRef(0);
 
   const targetVolume = useMemo(
     () => getBackgroundPlaybackVolume(themeMusicVolume),
@@ -112,7 +116,9 @@ function DetailsBackgroundAudioPlayer({
           currentSongIdentityRef.current === nextSongIdentity;
 
         if (canReuseCurrentPlayback) {
-          await invoke('set_volume', { volume: targetVolume });
+          await invoke('set_volume', {
+            volume: addGainToMpvVolume(targetVolume, gainDbRef.current),
+          });
           return;
         }
 
@@ -120,9 +126,10 @@ function DetailsBackgroundAudioPlayer({
           throw new Error('Background audio is not available');
         }
 
+        gainDbRef.current = source === 'themeVideo' ? getThemeVideoGainDb(signedUrl) : 0;
         await invoke('embed_mpv');
         await Promise.all([
-          invoke('set_volume', { volume: targetVolume }),
+          invoke('set_volume', { volume: addGainToMpvVolume(targetVolume, gainDbRef.current) }),
           invoke('load_url', {
             url: `${serverUrl}${signedUrl}`,
             audioOnly: source === 'themeVideo',
@@ -189,7 +196,7 @@ function DetailsBackgroundAudioPlayer({
     }
 
     void enqueueMpvCommand(async () => {
-      await invoke('set_volume', { volume: targetVolume });
+      await invoke('set_volume', { volume: addGainToMpvVolume(targetVolume, gainDbRef.current) });
     });
   }, [localId, serverUrl, targetVolume]);
 

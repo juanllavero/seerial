@@ -61,6 +61,23 @@ export function getBackgroundPlaybackVolume(volume: ThemeMusicVolume): number {
   }
 }
 
+/** For theme videos the server has not measured: they are usually mixed quieter than songs. */
+const DEFAULT_THEME_VIDEO_GAIN_DB = 4;
+/** `volume-max` of mpv */
+const MAX_MPV_VOLUME = 130;
+
+/** The gain the server gives in the URL of a theme video so that all of them sound as loud. */
+export function getThemeVideoGainDb(signedUrl: string): number {
+  const gain = new URL(signedUrl, 'http://localhost').searchParams.get('gain');
+  const gainDb = gain ? Number(gain) : Number.NaN;
+  return Number.isFinite(gainDb) ? gainDb : DEFAULT_THEME_VIDEO_GAIN_DB;
+}
+
+/** Adds dB to an mpv volume, which is cubic: dB = 60 * log10(volume / 100). */
+export function addGainToMpvVolume(volume: number, gainDb: number): number {
+  return Math.min(MAX_MPV_VOLUME, volume * 10 ** (gainDb / 60));
+}
+
 export async function waitForMediaReady(
   timeoutMs: number,
   isCancelled: () => boolean,
