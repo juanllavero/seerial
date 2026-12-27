@@ -1,4 +1,4 @@
-type LockOwner = 'card-transition' | 'screen-cover' | 'title-scene';
+type LockOwner = 'card-transition' | 'details-description' | 'screen-cover' | 'title-scene';
 
 /**
  * While someone holds it, no key reaches the app: nothing can be focused, selected or gone back

@@ -533,13 +533,51 @@ html.cursor-idle * {
 }
 
 .rise {
-  animation: page-rise 420ms cubic-bezier(0.22, 1, 0.36, 1) var(--rise-delay, 0ms) both;
+  animation: page-rise 420ms cubic-bezier(0.22, 1, 0.36, 1) var(--rise-delay, 0ms) backwards;
+}
+
+/* An animated transform, even at its end, makes the element the reference of what is inside with an
+   absolute position: the full description started where the info does, instead of at the top */
+.rise:has([data-details-description]) {
+  animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .rise {
     animation: none;
   }
+}
+
+/* The full description of a title (details-info.tsx) and what it takes the place of: the info, and
+   what comes after its page (the episodes), when the info is in a `description-host`. While one fades
+   in, the other fades out. The time is --description-fade, and DESCRIPTION_FADE_MS in that file. */
+@keyframes description-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes description-out {
+  to {
+    opacity: 0;
+  }
+}
+
+[data-details-description='open'],
+:has(> [data-details-description='closing']) > [data-details-info],
+:has(> .description-host > [data-details-description='closing']) ~ * {
+  animation: description-in var(--description-fade, 220ms) ease both;
+}
+
+[data-details-description='closing'],
+:has(> [data-details-description='open']) > [data-details-info],
+:has(> .description-host > [data-details-description='open']) ~ * {
+  animation: description-out var(--description-fade, 220ms) ease both;
+}
+
+/* Over the episodes, which are above the info */
+.description-host:has([data-details-description]) {
+  z-index: 100;
 }
 
 /* The content of a page going out, towards its card (the other way of `rise`) */

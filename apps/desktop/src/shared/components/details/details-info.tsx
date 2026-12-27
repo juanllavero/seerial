@@ -5,7 +5,9 @@ import { NavigationScrollView } from '@/shared/components/navigation';
 import FlexBox from '@/shared/components/ui/flex-box';
 import Image from '@/shared/components/ui/image';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
+import { useLingering } from '@/shared/hooks/use-lingering';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
+import { setInputLocked } from '@/shared/transitions/input-lock';
 import { useScene } from '@/shared/transitions/scene-context';
 import { TransitionReveal } from '@/shared/transitions/scene-reveal';
 import ListTitle from '../text/list-title';
@@ -19,6 +21,9 @@ import DetailsHeader from './details-header';
 import type { DetailsInfoProps } from './details-info.types';
 import DetailsSummary from './details-summary';
 import DetailsTechnicalInfo from './details-technical-info';
+
+/** The same as `--description-fade` in global.css */
+const DESCRIPTION_FADE_MS = 220;
 
 function buildCastFocusKey(name: string, character: string, profileImage: string): string {
   const rawKey = `${name}-${character}-${profileImage}`;
@@ -67,6 +72,10 @@ function DetailsInfo({
   const { t } = useTranslation();
   const scene = useScene();
   const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
+  // The description fades over the info, which stays under it meanwhile
+  const isDescriptionMounted = useLingering(isDescriptionExpanded, DESCRIPTION_FADE_MS);
+  const isInfoMounted = useLingering(!isDescriptionExpanded, DESCRIPTION_FADE_MS);
+  const isDescriptionOpening = isDescriptionExpanded && isInfoMounted;
   const [focusedCastId, setFocusedCastId] = useState<string | undefined>();
   // The same person may come twice with the same character: React and focus keys must be unique
   const castMembers = useMemo(
@@ -99,7 +108,6 @@ function DetailsInfo({
 
   const closeExpandedDescription = useCallback(() => {
     setIsDescriptionExpanded(false);
-    onDescriptionExpandedChange?.(false);
 
     const focusKey = openedFromMenuRef.current
       ? NavigationFocusKeys.details.playButton
@@ -108,7 +116,7 @@ function DetailsInfo({
     requestAnimationFrame(() => {
       setFocus(focusKey);
     });
-  }, [onDescriptionExpandedChange]);
+  }, []);
 
   const openExpandedDescription = useCallback(() => {
     if (!descriptionText) {
@@ -116,16 +124,26 @@ function DetailsInfo({
     }
 
     setIsDescriptionExpanded(true);
-    onDescriptionExpandedChange?.(true);
-  }, [descriptionText, onDescriptionExpandedChange]);
+  }, [descriptionText]);
+
+  // What the page has around the info (the episodes) leaves and comes back with it
+  useEffect(() => {
+    onDescriptionExpandedChange?.(!isInfoMounted);
+  }, [isInfoMounted, onDescriptionExpandedChange]);
+
+  // What is still under the description must not take the focus
+  useEffect(() => {
+    if (!isDescriptionOpening) return;
+    setInputLocked('details-description', true);
+    return () => setInputLocked('details-description', false);
+  }, [isDescriptionOpening]);
 
   // Requested from the options menu: it also works for content without description
   useEffect(() => {
     if (moreInfoRequest === 0) return;
     openedFromMenuRef.current = true;
     setIsDescriptionExpanded(true);
-    onDescriptionExpandedChange?.(true);
-  }, [moreInfoRequest, onDescriptionExpandedChange]);
+  }, [moreInfoRequest]);
 
   useKeyboardBack({
     enabled: enableKeyboardBack,
@@ -166,141 +184,143 @@ function DetailsInfo({
     // Remove prop callback call from effect
   }, [isDescriptionExpanded, firstCastFocusKey]);
 
-  if (isDescriptionExpanded) {
-    return (
-      <FlexBox
-        direction="column"
-        justify="space-between"
-        width="100dvw"
-        height="100dvh"
-        padding="4dvh 0 0 0"
-        className="absolute z-100 top-0 bg-black/80"
-      >
-        <FlexBox align="start" height={'100%'} gap={5} padding="0 5dvh">
-          <FlexBox
-            className="shrink-0 overflow-hidden rounded-xl bg-black/35"
-            css={{
-              height: isExpandedImageLandscape ? '44dvh' : '58dvh',
-              width: 'auto',
-              aspectRatio: isExpandedImageLandscape ? '16 / 9' : '3 / 4',
-            }}
-          >
-            <Image
-              url={expandedImageSrc}
-              fallbackSrc="/img/fileNotFound.jpg"
-              alt={fullTitle}
-              width="100%"
-              height="100%"
-              objectFit="cover"
-            />
-          </FlexBox>
+  return (
+    <>
+      {isInfoMounted && (
+        <FlexBox
+          data-details-info
+          direction="column"
+          justify="end"
+          width={'100%'}
+          className="z-50"
+          padding="0 4rem"
+        >
+          <DetailsHeader details={details} subtitle={subtitle} logoHeight={logoHeight} />
+          <DetailsSummary
+            details={details}
+            infoItems={infoItems}
+            durationInfo={durationInfo}
+            timeWatchedInfo={timeWatchedInfo}
+            mediaFormatBadges={mediaFormatBadges}
+            downloadKeys={downloadKeys}
+            customDescription={customDescription}
+            // Going back to the home the description is plain text from the first moment
+            clickableDescription={!!onDescriptionClick || (!hideButtons && scene?.mode !== 'home')}
+            onDescriptionClick={onDescriptionClick ?? openExpandedDescription}
+            descriptionMaxWidth={descriptionMaxWidth}
+          />
 
-          <FlexBox direction="column" gap={1.2} css={{ minWidth: 0, flex: 1 }}>
-            {!!fullTitle && <Subtitle className="line-clamp-2">{fullTitle}</Subtitle>}
-            <Tertiary
-              className="overflow-y-auto pr-2"
-              style={{
-                color: 'var(--text-secondary)',
-                maxHeight: video?.mediaInfo ? '20dvh' : '40dvh',
+          {!hideButtons && (
+            <TransitionReveal fullWidth>
+              <FlexBox
+                className="flex-row"
+                width={'100%'}
+                justify="space-between"
+                align="center"
+                css={{
+                  paddingTop: 50,
+                  gap: 10,
+                }}
+              >
+                <DetailsActionButtons
+                  handlePlay={handlePlay}
+                  handlePlayFromStart={handlePlayFromStart}
+                  handleMoreOptions={handleMoreOptions}
+                  handleMarkWatched={handleMarkWatched}
+                  handleToggleHideThumbnails={handleToggleHideThumbnails}
+                  timeWatchedInfo={timeWatchedInfo}
+                  isWatched={isWatched}
+                  hideUnwatchedThumbnails={hideUnwatchedThumbnails}
+                  opensRelatedOnDown={opensRelatedOnDown}
+                />
+                <DetailsTechnicalInfo
+                  videoInfo={videoInfo}
+                  audioInfo={audioInfo}
+                  subtitleInfo={subtitleInfo}
+                />
+              </FlexBox>
+            </TransitionReveal>
+          )}
+        </FlexBox>
+      )}
+      {isDescriptionMounted && (
+        <FlexBox
+          direction="column"
+          justify="space-between"
+          width="100dvw"
+          height="100dvh"
+          padding="4dvh 0 0 0"
+          className={`absolute z-100 top-0 bg-black/80 ${isDescriptionExpanded ? '' : 'pointer-events-none'}`}
+          data-details-description={isDescriptionExpanded ? 'open' : 'closing'}
+        >
+          <FlexBox align="start" height={'100%'} gap={5} padding="0 5dvh">
+            <FlexBox
+              className="shrink-0 overflow-hidden rounded-xl bg-black/35"
+              css={{
+                height: isExpandedImageLandscape ? '44dvh' : '58dvh',
+                width: 'auto',
+                aspectRatio: isExpandedImageLandscape ? '16 / 9' : '3 / 4',
               }}
             >
-              {descriptionText}
-            </Tertiary>
-            {credits && <DetailsCredits credits={credits} />}
-            {video && <DetailsFileInfo video={video} />}
+              <Image
+                url={expandedImageSrc}
+                fallbackSrc="/img/fileNotFound.jpg"
+                alt={fullTitle}
+                width="100%"
+                height="100%"
+                objectFit="cover"
+              />
+            </FlexBox>
+
+            <FlexBox direction="column" gap={1.2} css={{ minWidth: 0, flex: 1 }}>
+              {!!fullTitle && <Subtitle className="line-clamp-2">{fullTitle}</Subtitle>}
+              <Tertiary
+                className="overflow-y-auto pr-2"
+                style={{
+                  color: 'var(--text-secondary)',
+                  maxHeight: video?.mediaInfo ? '20dvh' : '40dvh',
+                }}
+              >
+                {descriptionText}
+              </Tertiary>
+              {credits && <DetailsCredits credits={credits} />}
+              {video && <DetailsFileInfo video={video} />}
+            </FlexBox>
           </FlexBox>
+
+          {castMembers.length > 0 && (
+            <FlexBox direction="column" gap={1.2} width="100%" height={'35dvh'}>
+              <ListTitle style={{ color: 'var(--text-primary)' }}>{t('cast')}</ListTitle>
+              <NavigationScrollView
+                direction="horizontal"
+                className="w-full gap-4 pb-[2dvh]"
+                scrollMode="center"
+                focusedElementId={focusedCastId}
+                isRestoringFocus={false}
+              >
+                {castMembers.map((person) => {
+                  const focusKey = buildCastFocusKey(
+                    person.name,
+                    person.character,
+                    person.profileImage,
+                  );
+
+                  return (
+                    <DetailsCastCard
+                      key={focusKey}
+                      person={person}
+                      focusKey={focusKey}
+                      onFocused={setFocusedCastId}
+                      isSelected={focusedCastId === focusKey}
+                    />
+                  );
+                })}
+              </NavigationScrollView>
+            </FlexBox>
+          )}
         </FlexBox>
-
-        {castMembers.length > 0 && (
-          <FlexBox direction="column" gap={1.2} width="100%" height={'35dvh'}>
-            <ListTitle style={{ color: 'var(--text-primary)' }}>{t('cast')}</ListTitle>
-            <NavigationScrollView
-              direction="horizontal"
-              className="w-full gap-4 pb-[2dvh]"
-              scrollMode="center"
-              focusedElementId={focusedCastId}
-              isRestoringFocus={false}
-            >
-              {castMembers.map((person) => {
-                const focusKey = buildCastFocusKey(
-                  person.name,
-                  person.character,
-                  person.profileImage,
-                );
-
-                return (
-                  <DetailsCastCard
-                    key={focusKey}
-                    person={person}
-                    focusKey={focusKey}
-                    onFocused={setFocusedCastId}
-                    isSelected={focusedCastId === focusKey}
-                  />
-                );
-              })}
-            </NavigationScrollView>
-          </FlexBox>
-        )}
-      </FlexBox>
-    );
-  }
-
-  return (
-    <FlexBox
-      data-details-info
-      direction="column"
-      justify="end"
-      width={'100%'}
-      className="z-50"
-      padding="0 4rem"
-    >
-      <DetailsHeader details={details} subtitle={subtitle} logoHeight={logoHeight} />
-      <DetailsSummary
-        details={details}
-        infoItems={infoItems}
-        durationInfo={durationInfo}
-        timeWatchedInfo={timeWatchedInfo}
-        mediaFormatBadges={mediaFormatBadges}
-        downloadKeys={downloadKeys}
-        customDescription={customDescription}
-        // Going back to the home the description is plain text from the first moment
-        clickableDescription={!!onDescriptionClick || (!hideButtons && scene?.mode !== 'home')}
-        onDescriptionClick={onDescriptionClick ?? openExpandedDescription}
-        descriptionMaxWidth={descriptionMaxWidth}
-      />
-
-      {!hideButtons && (
-        <TransitionReveal fullWidth>
-          <FlexBox
-            className="flex-row"
-            width={'100%'}
-            justify="space-between"
-            align="center"
-            css={{
-              paddingTop: 50,
-              gap: 10,
-            }}
-          >
-            <DetailsActionButtons
-              handlePlay={handlePlay}
-              handlePlayFromStart={handlePlayFromStart}
-              handleMoreOptions={handleMoreOptions}
-              handleMarkWatched={handleMarkWatched}
-              handleToggleHideThumbnails={handleToggleHideThumbnails}
-              timeWatchedInfo={timeWatchedInfo}
-              isWatched={isWatched}
-              hideUnwatchedThumbnails={hideUnwatchedThumbnails}
-              opensRelatedOnDown={opensRelatedOnDown}
-            />
-            <DetailsTechnicalInfo
-              videoInfo={videoInfo}
-              audioInfo={audioInfo}
-              subtitleInfo={subtitleInfo}
-            />
-          </FlexBox>
-        </TransitionReveal>
       )}
-    </FlexBox>
+    </>
   );
 }
 

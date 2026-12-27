@@ -1,63 +1,54 @@
 import { getSignedVideoStreamUrlPassthrough } from '@seerial/api';
 import { useServerStore } from '@seerial/stores';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import DetailsBackgroundAudioPlayer from './details-background-audio-player';
 import { getSignedUrlFileIdentity } from '@/shared/utils/signed-url-identity';
+import DetailsBackgroundAudioPlayer from './details-background-audio-player';
+import DetailsVideoAmbient from './details-video-ambient';
+import { edgeFadeMask } from './edge-fade-mask';
 import './details-background-video-player.css';
 
 const VIDEO_REVEAL_DELAY_MS = 1250;
+const VIDEO_FADE_OUT_MS = 900;
 
 /** From this ratio on a video is wide: 16:9 (with some margin for odd encodes) and ultrawide. */
 const MIN_WIDE_ASPECT_RATIO = 1.7;
 
-/** The fade starts a bit inside the video, so its edge is never drawn, and ends here (in %). */
-const FADE_START = 2;
-const FADE_END = 60;
-const FADE_STEPS = 24;
+/** Part of the screen width a wide video takes when it does not fill it. */
+const WIDE_VIDEO_WIDTH_VW = (2.1 / 3) * 100;
 
 /**
- * Wide videos sit in the top right corner and melt into the background colour on their left and
- * bottom edges. Many stops along an S curve: with a few of them, each change of slope shows as a line.
+ * The same short fade on the four edges (in % of the video), so a symmetrical picture (the frame of
+ * a menu, for example) stays so. They melt into the ambient light behind, which has their colours.
  */
-const fadeFrom = (side: 'left' | 'bottom') => {
-  const stops = Array.from({ length: FADE_STEPS + 1 }, (_, step) => {
-    const progress = step / FADE_STEPS;
-    const alpha = progress * progress * (3 - 2 * progress);
-    const position = FADE_START + (FADE_END - FADE_START) * progress;
-    return `rgb(0 0 0 / ${(alpha * 100).toFixed(2)}%) ${position.toFixed(2)}%`;
-  });
-  return `linear-gradient(to ${side === 'left' ? 'right' : 'top'}, ${stops.join(', ')})`;
-};
+const VIDEO_FADE: React.CSSProperties = edgeFadeMask(7, 6);
 
-const WIDE_VIDEO_STYLE: React.CSSProperties = {
-  maskImage: `${fadeFrom('left')}, ${fadeFrom('bottom')}`,
-  maskComposite: 'intersect',
-  WebkitMaskImage: `${fadeFrom('left')}, ${fadeFrom('bottom')}`,
-  WebkitMaskComposite: 'source-in',
-};
-
-/** Other videos (4:3 and the like) take the whole height of the screen. */
-const TALL_VIDEO_MASK = 'radial-gradient(circle at 80% 50%, black 10%, transparent 90%)';
-const TALL_VIDEO_STYLE: React.CSSProperties = {
-  height: '100vh',
-  maskImage: TALL_VIDEO_MASK,
-  WebkitMaskImage: TALL_VIDEO_MASK,
-};
+/** Size of the video on the page: whole in a part of it, or covering it. */
+function getVideoStyle(aspectRatio: number, isFullScreen: boolean): React.CSSProperties {
+  if (isFullScreen) return { aspectRatio, width: `max(100vw, ${aspectRatio * 100}vh)` };
+  // Other videos (4:3 and the like) take the whole height of the screen
+  return aspectRatio >= MIN_WIDE_ASPECT_RATIO
+    ? { aspectRatio, width: `${WIDE_VIDEO_WIDTH_VW}vw` }
+    : { aspectRatio, height: '100vh' };
+}
 
 interface DetailsBackgroundVideoPlayerProps {
   localId: string;
   onEnded?: () => void;
+  /** It fades out, stopped at its last frame, and its sound is over. */
+  hasEnded?: boolean;
   onUnavailable?: () => void;
   onVisibilityChange?: (isVisible: boolean) => void;
-  wideScreenFraction?: number;
+  /** Covers the screen (what does not fit is cut), with no fade nor ambient light. */
+  isFullScreen?: boolean;
 }
 
 function DetailsBackgroundVideoPlayer({
   localId,
   onEnded,
+  hasEnded = false,
   onUnavailable,
   onVisibilityChange,
-  wideScreenFraction = 2.2 / 3,
+  isFullScreen = false,
 }: DetailsBackgroundVideoPlayerProps) {
   const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
   const [videoSrc, setVideoSrc] = useState<string | null>(null);
@@ -140,9 +131,10 @@ function DetailsBackgroundVideoPlayer({
   }, [clearRevealTimer, onVisibilityChange]);
 
   const handleEnded = useCallback(() => {
+    clearRevealTimer();
     onVisibilityChange?.(false);
     onEnded?.();
-  }, [onEnded, onVisibilityChange]);
+  }, [clearRevealTimer, onEnded, onVisibilityChange]);
 
   const handleError = useCallback(() => {
     onVisibilityChange?.(false);
@@ -150,22 +142,26 @@ function DetailsBackgroundVideoPlayer({
   }, [onUnavailable, onVisibilityChange]);
 
   const aspectRatio = pictureAspectRatio ?? fileAspectRatio;
-  const isWide = (aspectRatio ?? 0) >= MIN_WIDE_ASPECT_RATIO;
+  const videoStyle = getVideoStyle(aspectRatio ?? 1, isFullScreen);
 
   if (!videoSrc) return null;
 
   return (
-    <>
+    <div
+      style={{
+        opacity: hasEnded ? 0 : 1,
+        transition: `opacity ${VIDEO_FADE_OUT_MS}ms ease-in-out`,
+      }}
+    >
+      {aspectRatio && !isFullScreen && (
+        <DetailsVideoAmbient videoRef={videoRef} boxStyle={videoStyle} />
+      )}
       <div
-        className="fixed top-0 right-0 z-0 pointer-events-none"
-        style={{
-          ...(isWide
-            ? { ...WIDE_VIDEO_STYLE, width: `${wideScreenFraction * 100}vw` }
-            : TALL_VIDEO_STYLE),
-          aspectRatio,
-          // Placed once its shape is known, so it never jumps from one layout to the other
-          visibility: aspectRatio ? 'visible' : 'hidden',
-        }}
+        className={`fixed top-0 right-0 z-0 pointer-events-none ${
+          isFullScreen ? 'bottom-0 left-0 flex items-center justify-center overflow-hidden' : ''
+        }`}
+        // Placed once its shape is known, so it never jumps from one layout to the other
+        style={{ visibility: aspectRatio ? 'visible' : 'hidden' }}
       >
         {/** biome-ignore lint/a11y/useMediaCaption: background decorative video, no captions needed */}
         <video
@@ -175,7 +171,8 @@ function DetailsBackgroundVideoPlayer({
           // The sound goes through mpv (see below)
           muted
           playsInline
-          className="h-full w-full object-cover"
+          className="max-w-none shrink-0 object-cover"
+          style={isFullScreen ? videoStyle : { ...videoStyle, ...VIDEO_FADE }}
           onLoadedMetadata={handleLoadedMetadata}
           onCanPlay={handleCanPlay}
           onEnded={handleEnded}
@@ -183,10 +180,10 @@ function DetailsBackgroundVideoPlayer({
         />
       </div>
       {/* Sound: the webview cannot output it while mpv holds the device in exclusive mode */}
-      <DetailsBackgroundAudioPlayer localId={localId} source="themeVideo" />
+      {!hasEnded && <DetailsBackgroundAudioPlayer localId={localId} source="themeVideo" />}
       {/* Fine grain over the picture and its fade: it hides the colour steps of dark gradients */}
       {aspectRatio && <div className="video-grain fixed inset-0 z-0 pointer-events-none" />}
-    </>
+    </div>
   );
 }
 

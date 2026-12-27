@@ -444,6 +444,8 @@ export class VideoStreamingController extends Controller {
     const params = new URLSearchParams({ token });
     // Picture without the side bars of the file, for the player to crop them
     if (background?.aspect) params.set('aspect', background.aspect.toFixed(4));
+    // What evens out its loudness, for the player to apply it
+    if (background?.gainDb !== undefined) params.set('gain', background.gainDb.toFixed(1));
     const url = `/video-streaming/passthrough?${params.toString()}`;
 
     return ApiResponse.success(url, messages.success.fetch);

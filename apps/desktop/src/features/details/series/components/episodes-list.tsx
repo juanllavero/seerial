@@ -36,6 +36,10 @@ function EpisodesList({
 }: EpisodesListProps) {
   const { navigateToRelated, hasRelatedContent } = useRelatedContent();
   const [isAnyEpisodeFocused, setIsAnyEpisodeFocused] = useState(false);
+  // Mounted again (the full description closed): it is already on its episode, with no movement,
+  // until the user goes into the list
+  const [startId, setStartId] = useState(selectedEpisode?.id);
+  const isAtStart = !!startId && selectedEpisode?.id === startId;
   const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sortedEpisodes = useMemo(() => {
     if (!selectedSeason) {
@@ -63,7 +67,9 @@ function EpisodesList({
       direction="horizontal"
       scrollMode="center"
       focusedElementId={selectedEpisode?.id}
-      isRestoringFocus={isRestoringFocus}
+      // Coming from above, the focus goes to the current episode instead of the first one
+      preferredChildFocusKey={selectedEpisode?.id}
+      isRestoringFocus={isRestoringFocus || isAtStart}
     >
       {sortedEpisodes.map((episode) => (
         <VideoCard
@@ -77,6 +83,7 @@ function EpisodesList({
           onFocus={() => {
             if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
             setIsAnyEpisodeFocused(true);
+            setStartId(undefined);
             selectEpisode(episode);
           }}
           onBlur={() => {
