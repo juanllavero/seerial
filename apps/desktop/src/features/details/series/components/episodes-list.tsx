@@ -2,7 +2,6 @@ import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import type { Episode, Season } from '@seerial/domain';
 import { t } from 'i18next';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useRelatedContent } from '@/features/details';
 import VideoCard from '@/shared/components/details/video-card';
 import VideoRowSkeleton, {
   MAX_SKELETON_COUNT,
@@ -17,10 +16,9 @@ interface EpisodesListProps {
   isRestoringFocus?: boolean;
   isLoading?: boolean;
   skeletonCount?: number;
-  hideUnwatchedThumbnails?: boolean;
-  seasonBackgroundSrc?: string;
-  /** There are no seasons under the episodes: going down from them opens the related content. */
-  opensRelatedOnDown?: boolean;
+  hideThumbnails?: boolean;
+  /** The seasons are over the episodes: going up from them goes to the selected one. */
+  hasSeasonList?: boolean;
 }
 
 function EpisodesList({
@@ -30,11 +28,9 @@ function EpisodesList({
   isRestoringFocus = true,
   isLoading = false,
   skeletonCount = MAX_SKELETON_COUNT,
-  hideUnwatchedThumbnails = false,
-  seasonBackgroundSrc,
-  opensRelatedOnDown = false,
+  hideThumbnails = false,
+  hasSeasonList = false,
 }: EpisodesListProps) {
-  const { navigateToRelated, hasRelatedContent } = useRelatedContent();
   const [isAnyEpisodeFocused, setIsAnyEpisodeFocused] = useState(false);
   // Mounted again (the full description closed): it is already on its episode, with no movement,
   // until the user goes into the list
@@ -58,18 +54,19 @@ function EpisodesList({
   }, [selectedEpisode?.id, isRestoringFocus]);
 
   if (isLoading) {
-    return <VideoRowSkeleton count={skeletonCount} />;
+    return <VideoRowSkeleton count={skeletonCount} compact={hideThumbnails} />;
   }
 
   return (
     <NavigationScrollView
-      className="gap-5 pt-5 z-10 w-full"
+      className="gap-5 z-10 w-full"
       direction="horizontal"
       scrollMode="center"
       focusedElementId={selectedEpisode?.id}
       // Coming from above, the focus goes to the current episode instead of the first one
       preferredChildFocusKey={selectedEpisode?.id}
       isRestoringFocus={isRestoringFocus || isAtStart}
+      layoutKey={hideThumbnails ? 'numbers' : 'thumbnails'}
     >
       {sortedEpisodes.map((episode) => (
         <VideoCard
@@ -78,8 +75,7 @@ function EpisodesList({
           focusId={episode.id}
           outOfFocus={!isAnyEpisodeFocused && selectedEpisode?.id !== episode.id}
           topInfo={`${t('episodeLetter')}${episode.episodeNumber}`}
-          hideUnwatchedThumbnail={hideUnwatchedThumbnails}
-          thumbnailFallbackSrc={seasonBackgroundSrc}
+          numberInsteadOfThumbnail={hideThumbnails ? episode.episodeNumber : undefined}
           onFocus={() => {
             if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
             setIsAnyEpisodeFocused(true);
@@ -90,12 +86,12 @@ function EpisodesList({
             blurTimerRef.current = setTimeout(() => setIsAnyEpisodeFocused(false), 50);
           }}
           onArrowPress={(direction) => {
-            if (direction === 'up') {
-              setFocus(NavigationFocusKeys.details.playButton);
+            if (direction === 'up' && hasSeasonList && selectedSeason) {
+              setFocus(selectedSeason.id);
               return false;
             }
-            if (direction === 'down' && opensRelatedOnDown && hasRelatedContent) {
-              navigateToRelated();
+            if (direction === 'down') {
+              setFocus(NavigationFocusKeys.details.playButton);
               return false;
             }
             return true;

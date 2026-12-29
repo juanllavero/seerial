@@ -15,6 +15,8 @@ interface NavigationScrollViewProps {
   /** Child that gets the focus every time it enters the list, instead of the last focused one. */
   preferredChildFocusKey?: string;
   isRestoringFocus?: boolean;
+  /** Changes when the children change size, to scroll to the focused one again. */
+  layoutKey?: string;
   isFocusBoundary?: boolean;
   focusBoundaryDirections?: ('left' | 'right' | 'up' | 'down')[];
   /** `false` keeps the arrow navigation from entering the list (e.g. off-screen content). */
@@ -31,6 +33,7 @@ const NavigationScrollView = ({
   focusedElementId,
   preferredChildFocusKey,
   isRestoringFocus = true,
+  layoutKey,
   isFocusBoundary = false,
   focusBoundaryDirections,
   focusable = true,
@@ -53,6 +56,7 @@ const NavigationScrollView = ({
     focusedElementId,
     containerRef,
     isRestoringFocus,
+    layoutKey,
   });
 
   return (

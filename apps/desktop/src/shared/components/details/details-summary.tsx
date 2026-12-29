@@ -1,15 +1,14 @@
 import type { DetailsData, MediaFormatBadge } from '@seerial/domain';
-import { useCallback, useState } from 'react';
+import { Fragment, useCallback, useState } from 'react';
 import DownloadBadge from '@/features/downloads/components/download-badge';
 import { NavigationButton } from '@/shared/components/navigation';
 import FlexBox from '@/shared/components/ui/flex-box';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
 import { useScene } from '@/shared/transitions/scene-context';
-import { TransitionReveal } from '@/shared/transitions/scene-reveal';
 import Tertiary from '../text/tertiary';
 import DetailsRating from './details-rating';
 import DetailsWatchProgressBadge from './details-watch-progress-badge';
-import MediaFormatLogos from './media-format-logos';
+import MediaFormatBadges from './media-format-badges';
 
 interface DetailsSummaryProps {
   details: DetailsData | undefined;
@@ -45,19 +44,34 @@ function DetailsSummary({
     durationInfo !== undefined && timeWatchedInfo !== undefined && durationInfo > 0;
 
   const descriptionText = customDescription || details?.description;
-  const hasRating = (!!details?.imdbScore && details.imdbScore !== -1) || !!details?.score;
+  // The home has no rating: going back to it, it leaves at once, as the format badges do
+  const hasRating =
+    scene?.mode !== 'home' &&
+    ((!!details?.imdbScore && details.imdbScore !== -1) || !!details?.score);
+
+  // What is separated by dots. The formats close the list
+  const entries = [...new Set(infoItems?.filter(Boolean))].map((item) => ({
+    key: `info-item-${item}`,
+    node: (<Tertiary>{item}</Tertiary>) as React.ReactNode,
+  }));
+  if (hasRating) entries.push({ key: 'rating', node: <DetailsRating details={details} /> });
+  if (mediaFormatBadges && mediaFormatBadges.length > 0) {
+    entries.push({
+      key: 'formats',
+      node: <MediaFormatBadges badges={mediaFormatBadges} className="py-[0.4dvh]" />,
+    });
+  }
 
   return (
     <FlexBox gap={0.6} direction="column">
-      {infoItems && infoItems.length > 0 ? (
+      {entries.length > 0 ? (
         <FlexBox gap={1.5} align="center">
-          {[...new Set(infoItems.filter(Boolean))].map((item) => (
-            <Tertiary key={`info-item-${item}`}>{item}</Tertiary>
+          {entries.map(({ key, node }, index) => (
+            <Fragment key={key}>
+              {index > 0 && <Tertiary aria-hidden="true">·</Tertiary>}
+              {node}
+            </Fragment>
           ))}
-
-          {!!mediaFormatBadges && mediaFormatBadges.length > 0 && (
-            <MediaFormatLogos badges={mediaFormatBadges} className="py-[0.4dvh]" />
-          )}
 
           {hasWatchProgress && (
             <DetailsWatchProgressBadge
@@ -70,13 +84,6 @@ function DetailsSummary({
         </FlexBox>
       ) : null}
 
-      {hasRating ? (
-        // The gap of the column goes with it while it is collapsed
-        <TransitionReveal collapsedMargin="-0.6rem">
-          <DetailsRating details={details} />
-        </TransitionReveal>
-      ) : null}
-
       {/* Its line stays too: a title may come without genres */}
       {(details?.genres || scene) && (
         <Tertiary className="text-[1.7vh]!" style={{ color: 'var(--text-secondary)' }}>
@@ -87,9 +94,10 @@ function DetailsSummary({
       {/* In the home and its details the space stays without a description: nothing moves */}
       {(descriptionText || scene) && (
         <FlexBox
+          className="mb-5!"
           css={{
             maxWidth: descriptionMaxWidth,
-            height: '9dvh',
+            height: '10dvh',
             paddingTop: 3,
             paddingLeft: 5,
           }}

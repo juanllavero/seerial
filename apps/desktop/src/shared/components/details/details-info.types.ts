@@ -7,8 +7,10 @@ export interface DetailsCredit {
 
 interface DetailsInfoDisplayOptions {
   isWatched?: boolean;
-  hideUnwatchedThumbnails?: boolean;
+  hideThumbnails?: boolean;
   hideButtons?: boolean;
+  /** The page puts the row of buttons and tracks somewhere else. */
+  hideActionRow?: boolean;
   logoHeight?: string;
   descriptionMaxWidth?: string;
   /** Nothing is below the action buttons: going down from them opens the related content. */
@@ -35,7 +37,7 @@ export interface DetailsInfoProps {
   videoInfo?: string;
   /** Downloads of what is shown: their icon goes in the info row */
   downloadKeys?: string[];
-  /** Format logos (HDR, DTS-HD, Dolby Atmos) shown in the info row under the title. */
+  /** Format badges (HDR, DTS-HD, Dolby Atmos) shown in the info row under the title. */
   mediaFormatBadges?: MediaFormatBadge[];
   audioInfo?: string;
   subtitleInfo?: string;

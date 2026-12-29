@@ -22,8 +22,8 @@ interface VideoCardProps {
   focusId?: string;
   outOfFocus?: boolean;
   topInfo?: string;
-  hideUnwatchedThumbnail?: boolean;
-  thumbnailFallbackSrc?: string;
+  /** Shown instead of the thumbnail, with the watch state under it. */
+  numberInsteadOfThumbnail?: number;
   onFocus?: () => void;
   onBlur?: () => void;
   onArrowPress?: (direction: string) => boolean | undefined;
@@ -34,8 +34,7 @@ function VideoCard({
   focusId,
   outOfFocus,
   topInfo,
-  hideUnwatchedThumbnail,
-  thumbnailFallbackSrc,
+  numberInsteadOfThumbnail,
   onFocus,
   onBlur,
   onArrowPress,
@@ -70,36 +69,60 @@ function VideoCard({
 
   const progress = getWatchProgress(video, currentUser?.id);
 
-  const imageSrc = hideUnwatchedThumbnail && !isVideoWatched ? thumbnailFallbackSrc : video.imgSrc;
+  const showNumber = numberInsteadOfThumbnail !== undefined;
 
   return (
     <div
       ref={ref}
       data-focus-key={focusId}
-      className={`relative shrink-0 overflow-hidden p-0 ${outOfFocus ? 'opacity-50' : ''}
-      ${cardRoundness} transition-all duration-350 ${focused ? 'transform scale-100' : 'scale-95'}`}
+      className={`relative shrink-0 overflow-hidden p-0 ${outOfFocus ? 'opacity-30' : ''}
+      ${cardRoundness} transition-[opacity,scale,transform] duration-350 ${focused ? 'transform scale-100' : 'scale-95'}`}
       style={{
-        height: '22vh',
+        height: showNumber ? '11vh' : '22vh',
+        aspectRatio: showNumber ? '1' : '16/9',
       }}
     >
-      <Image
-        url={imageSrc}
-        height="100%"
-        width="100%"
-        className={`h-full w-full rounded-[inherit] ${imageClass}`}
-        aspectRatio="16/9"
-        tmdbSize="w500"
-      />
-      {!!progress && (
-        <WatchProgressBar duration={progress.duration} timeWatched={progress.timeWatched} showAny />
-      )}
-      {topInfo && (
-        <div
-          className={`flex items-center gap-2 bg-black/70 px-[0.9dvh] py-[0.5dvh] text-sm ${badgeClass}`}
-        >
-          {isVideoWatched && <Check strokeWidth={3} size={24} />}
-          <Tertiary>{topInfo}</Tertiary>
+      {showNumber ? (
+        <div className="flex aspect-square h-full flex-col items-center justify-center gap-[0.5dvh] rounded-[inherit] bg-stone-900/80">
+          <span className="text-[3.5dvh] font-bold leading-none">{numberInsteadOfThumbnail}</span>
+          {/* Same height with or without state, so the numbers stay aligned */}
+          <div className="relative flex h-8 w-full items-center justify-center">
+            {isVideoWatched && <Check strokeWidth={3} size={24} />}
+            {!!progress && (
+              <WatchProgressBar
+                duration={progress.duration}
+                timeWatched={progress.timeWatched}
+                showAny
+              />
+            )}
+          </div>
         </div>
+      ) : (
+        <>
+          <Image
+            url={video.imgSrc}
+            height="100%"
+            width="100%"
+            className={`h-full w-full rounded-[inherit] ${imageClass}`}
+            aspectRatio="16/9"
+            tmdbSize="w500"
+          />
+          {!!progress && (
+            <WatchProgressBar
+              duration={progress.duration}
+              timeWatched={progress.timeWatched}
+              showAny
+            />
+          )}
+          {topInfo && (
+            <div
+              className={`flex items-center gap-2 bg-black/70 px-[0.9dvh] py-[0.5dvh] text-sm ${badgeClass}`}
+            >
+              {isVideoWatched && <Check strokeWidth={3} size={24} />}
+              <Tertiary>{topInfo}</Tertiary>
+            </div>
+          )}
+        </>
       )}
       <CardOutline focused={focused} />
     </div>

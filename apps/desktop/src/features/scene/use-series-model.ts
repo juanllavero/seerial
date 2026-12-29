@@ -271,7 +271,7 @@ export function useSeriesModel(
   const [moreInfoRequest, setMoreInfoRequest] = useState(0);
   const prevSelectedSeasonIdRef = useRef<string | null>(null);
   const isMarkingWatchedRef = useRef(false);
-  const [hideUnwatchedThumbnails, setHideUnwatchedThumbnails] = useLocalStorage<boolean>(
+  const [hideThumbnails, setHideThumbnails] = useLocalStorage<boolean>(
     `hide-thumbnails-${series?.id ?? ''}`,
     false,
   );
@@ -459,8 +459,8 @@ export function useSeriesModel(
   );
 
   const handleToggleHideThumbnails = useCallback(() => {
-    setHideUnwatchedThumbnails((prev) => !prev);
-  }, [setHideUnwatchedThumbnails]);
+    setHideThumbnails((prev) => !prev);
+  }, [setHideThumbnails]);
 
   const episodeProgress = getWatchProgress(selectedEpisode?.video, currentUser?.id);
 
@@ -484,7 +484,7 @@ export function useSeriesModel(
     markSeriesWatched,
     refreshAfterMarking,
     isWatched,
-    hideUnwatchedThumbnails,
+    hideThumbnails,
     infoItems: detailsInfoItems,
     episodeForTrackInfo,
     episodeAudioInfo,

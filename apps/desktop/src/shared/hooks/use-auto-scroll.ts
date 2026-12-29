@@ -14,6 +14,8 @@ interface UseAutoScrollProps {
   focusedElementId?: string;
   containerRef: React.RefObject<HTMLDivElement | null>;
   isRestoringFocus?: boolean;
+  /** Changes when the items change size, so the position has to be calculated again. */
+  layoutKey?: string;
   debug?: boolean;
 }
 
@@ -262,10 +264,13 @@ export function useAutoScroll({
   focusedElementId,
   containerRef,
   isRestoringFocus = true,
+  layoutKey,
   debug = false,
 }: UseAutoScrollProps) {
   const lastFocusedIdRef = useRef<string | undefined>(undefined);
   const lastIsRestoringFocusRef = useRef<boolean | undefined>(undefined);
+
+  const lastLayoutKeyRef = useRef(layoutKey);
 
   const scrollToFocused = (currentFocusedElementId: string, restoring: boolean): boolean => {
     const container = containerRef.current;
@@ -312,6 +317,20 @@ export function useAutoScroll({
     }
     scrollToFocused(focusedElementId, true);
   });
+
+  // The items changed size: from the start and with no movement, as when the screen opens
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a change of size runs this
+  useLayoutEffect(() => {
+    if (lastLayoutKeyRef.current === layoutKey) return;
+    lastLayoutKeyRef.current = layoutKey;
+
+    const container = containerRef.current;
+    if (!container || !focusedElementId) return;
+
+    applyContainerScroll(container, scrollAxis, 0, 0, true);
+    scrollToFocused(focusedElementId, true);
+    lastIsRestoringFocusRef.current = isRestoringFocus;
+  }, [layoutKey]);
 
   useEffect(() => {
     if (

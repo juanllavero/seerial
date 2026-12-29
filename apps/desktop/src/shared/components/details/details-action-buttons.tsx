@@ -14,7 +14,7 @@ interface DetailsActionButtonsProps {
   handleToggleHideThumbnails?: () => void;
   timeWatchedInfo?: number;
   isWatched?: boolean;
-  hideUnwatchedThumbnails?: boolean;
+  hideThumbnails?: boolean;
   /** Nothing is below the buttons: going down from them opens the related content. */
   opensRelatedOnDown?: boolean;
 }
@@ -27,7 +27,7 @@ function DetailsActionButtons({
   handleToggleHideThumbnails,
   timeWatchedInfo,
   isWatched,
-  hideUnwatchedThumbnails,
+  hideThumbnails,
   opensRelatedOnDown = false,
 }: DetailsActionButtonsProps) {
   const { t } = useTranslation();
@@ -78,9 +78,9 @@ function DetailsActionButtons({
         <NavigationButton
           onArrowPress={handleArrow}
           customKey={NavigationFocusKeys.details.hideThumbnailsButton}
-          text={hideUnwatchedThumbnails ? t('showCovers') : t('hideCovers')}
+          text={hideThumbnails ? t('showCovers') : t('hideCovers')}
           icon={
-            hideUnwatchedThumbnails ? (
+            hideThumbnails ? (
               <EyeOff size={'3dvh'} stroke="currentColor" />
             ) : (
               <Eye size={'3dvh'} stroke="currentColor" />
