@@ -734,10 +734,16 @@ function TitleScene() {
     };
   }
 
+  const isBackgroundVideoVisible = isSeries
+    ? seriesModel.isBackgroundVideoVisible
+    : movieModel.isBackgroundVideoVisible;
+
   // Under the list of episodes or videos, at the height where the buttons of a movie rest
   const actionRow = (
     <>
-      <div className="w-full px-16 pt-3">
+      <div
+        className={`action-row-host w-full px-16 pt-3 ${mode === 'details' && isBackgroundVideoVisible ? 'over-video' : ''}`}
+      >
         <DetailsActionRow
           {...titleInfo}
           isWatched={isSeries ? seriesModel.isWatched : movieModel.isWatched}
@@ -749,9 +755,6 @@ function TitleScene() {
     </>
   );
 
-  const isBackgroundVideoVisible = isSeries
-    ? seriesModel.isBackgroundVideoVisible
-    : movieModel.isBackgroundVideoVisible;
   const setBackgroundVideoVisible = isSeries
     ? seriesModel.setIsBackgroundVideoVisible
     : movieModel.setIsBackgroundVideoVisible;

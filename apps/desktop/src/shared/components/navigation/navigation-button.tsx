@@ -164,6 +164,7 @@ function FocusableButton({
       size={null}
       title={title}
       data-focus-key={customKey}
+      data-focused={focused || undefined}
       className={`${className} max-h-[5vh] ${rounded ? 'p-4' : 'px-8 py-4'}
       rounded-full text-black hover:text-black `}
       style={{

@@ -607,20 +607,32 @@ html.cursor-idle * {
   initial-value: #cbcbcb;
 }
 
-.description-host {
+.description-host,
+.action-row-host {
   transition:
     text-shadow 500ms ease-in-out,
     --text-secondary 500ms ease-in-out;
 }
 
-.description-host.over-video {
+.description-host.over-video,
+.action-row-host.over-video {
   --text-secondary: #ececec;
   text-shadow:
     0 0.1dvh 0.3dvh rgb(0 0 0 / 90%),
     0 0 1.6dvh rgb(0 0 0 / 75%);
 }
 
-/* The action buttons have their own background */
-.over-video button.rounded-full {
+/* The focused button has its own background */
+.over-video button[data-focused] {
   text-shadow: none;
+}
+
+/* The icons of the other buttons get the shadow of the text (the blur of a drop-shadow is twice as
+   wide as the one of a text-shadow) */
+.details-action:not([data-focused]) svg {
+  transition: filter 500ms ease-in-out;
+}
+
+.over-video .details-action:not([data-focused]) svg {
+  filter: drop-shadow(0 0.1dvh 0.15dvh rgb(0 0 0 / 90%)) drop-shadow(0 0 0.8dvh rgb(0 0 0 / 75%));
 }

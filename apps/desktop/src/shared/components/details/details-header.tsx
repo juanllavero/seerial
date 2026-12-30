@@ -37,7 +37,8 @@ function DetailsHeader({
   // In the scene a title that the home shows as text (a series) leaves for its logo; a movie with
   // a logo shows it in both, and only changes its size
   const homeShowsTitle = !!scene && !scene.homeShowsLogo;
-  const titleClassName = `leading-none ${hasSubtitle ? '' : 'mb-5'}`;
+  const titleClassName = `leading-none transition-[max-width] duration-500 ease-in-out ${hasSubtitle ? '' : 'mb-5'}`;
+  const titleStyle = { maxWidth: isVideoPlaying ? OVER_VIDEO_MAX_WIDTH : '100%' };
   // A compact logo with a subtitle gives it its line, so both take what the logo alone does
   const isCompactWithSubtitle = !!logoHeight && hasSubtitle;
   const creditsLine = details?.createdBy
@@ -58,7 +59,9 @@ function DetailsHeader({
 
       {homeShowsTitle && (
         <TransitionReveal open={isHome || !hasLogo}>
-          <Title className={titleClassName}>{details?.title}</Title>
+          <Title className={titleClassName} style={titleStyle}>
+            {details?.title}
+          </Title>
         </TransitionReveal>
       )}
 
@@ -79,13 +82,17 @@ function DetailsHeader({
           />
         </TransitionReveal>
       ) : (
-        !homeShowsTitle && <Title className={titleClassName}>{details?.title}</Title>
+        !homeShowsTitle && (
+          <Title className={titleClassName} style={titleStyle}>
+            {details?.title}
+          </Title>
+        )
       )}
 
       {hasSubtitle && (
         <div
           className="w-full transition-[max-width] duration-500 ease-in-out"
-          style={{ maxWidth: isVideoPlaying ? OVER_VIDEO_MAX_WIDTH : '100%' }}
+          style={titleStyle}
         >
           {isSubtitleNarrow ? (
             // On one line: a title that does not fit scrolls
