@@ -164,7 +164,7 @@ function TracksSelectors({
             variant="ghost"
             customKey={NavigationFocusKeys.player.audioTracksButton}
             title={t('audio')}
-            className={`p-2 ${openPanel === 'audio' ? 'bg-white text-black' : ''}`}
+            className={`rounded-xl! p-2 ${openPanel === 'audio' ? 'bg-white text-black' : ''}`}
             onClick={() => togglePanel('audio')}
           >
             <Music2 size={'2dvh'} />
@@ -175,7 +175,7 @@ function TracksSelectors({
             variant="ghost"
             customKey={NavigationFocusKeys.player.subtitleTracksButton}
             title={t('subs')}
-            className={`p-2 ${openPanel === 'subtitle' ? 'bg-white text-black' : ''}`}
+            className={`rounded-xl! p-2 ${openPanel === 'subtitle' ? 'bg-white text-black' : ''}`}
             onClick={() => togglePanel('subtitle')}
           >
             <Captions size={'2dvh'} />

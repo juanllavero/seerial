@@ -787,6 +787,9 @@ export const es = {
 
     // Settings
     general: 'General',
+    settingsLanguageAndSound: 'Idioma y sonido',
+    settingsInterface: 'Interfaz',
+    settingsPlayback: 'Reproducción',
     appearance: 'Apariencia',
     about: 'Acerca de',
     language: 'Idioma',
@@ -817,6 +820,20 @@ export const es = {
     directPlay: 'Reproducción directa',
     directPlayDescription:
       'Reproducir siempre el archivo original. Desactívala para que el servidor lo convierta si no se puede reproducir o la conexión es demasiado lenta',
+    exitAppTitle: '¿Quieres salir de Seerial?',
+    playbackErrorTitle: 'No se ha podido cargar el vídeo',
+    playbackErrorInterrupted: 'Reproducción interrumpida',
+    playbackErrorNotStarted: 'No se puede iniciar la reproducción',
+    playbackErrorInterruptedMessage:
+      'La reproducción ha fallado con el vídeo en marcha. Hemos intentado recuperarla, pero no se ha podido continuar.',
+    playbackErrorNotStartedMessage:
+      'El vídeo ha tardado demasiado en cargar. Comprueba tu conexión o vuelve a intentarlo.',
+    errorGoBack: 'Volver',
+    playbackErrorRetry: 'Reintentar',
+    videoNotAvailableTitle: 'Vídeo no disponible',
+    videoNotAvailableMessage: 'No se ha encontrado este vídeo o no tienes acceso a él.',
+    albumNotFoundTitle: 'Álbum no encontrado',
+    albumNotFoundMessage: 'No se han podido cargar los detalles del álbum. Inténtalo más tarde.',
     playbackServerBusy: 'El servidor no puede convertir más vídeos a la vez. Inténtalo más tarde.',
     playbackTranscodingNotAllowed: 'Tu usuario no tiene permitido convertir vídeos.',
     hardwareDecoding: 'Usar decodificación hardware',

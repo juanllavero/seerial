@@ -10,6 +10,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import LiquidGlass from '@/shared/components/glass/liquid-glass';
 import MenuRow, {
   MENU_BACKDROP_CLASS,
   MENU_LIST_CLASS,
@@ -233,6 +234,7 @@ function DetailsOptionsMenu({
           ref={ref as React.Ref<HTMLDivElement>}
           className={`${MENU_PANEL_CLASS} max-h-[76dvh] w-[min(68dvh,90vw)]`}
         >
+          <LiquidGlass />
           <MenuHeader title={heading} />
           <div className={MENU_LIST_CLASS}>
             {rows.map((row, index) => (

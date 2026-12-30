@@ -2,6 +2,8 @@ import { useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Tertiary } from '@/shared/components/text';
+import { getSettingRowClass } from '../controls/setting-row-class';
+import SettingsGroup from '../settings-group';
 
 function getOSName(): string {
   const { platform } = navigator;
@@ -18,13 +20,8 @@ function InfoCard({ focusKey, label, value }: { focusKey: string; label: string;
   const { ref, focused } = useFocusable({ focusKey });
 
   return (
-    <div
-      ref={ref}
-      className={`rounded-xl border px-5 py-4 ${
-        focused ? 'border-white/30 bg-white/15' : 'border-white/5 bg-white/5'
-      }`}
-    >
-      <Tertiary className="text-white/40">{label}</Tertiary>
+    <div ref={ref} className={getSettingRowClass(focused)}>
+      <Tertiary className="text-white/70">{label}</Tertiary>
       <p className="mt-1 text-lg font-medium text-white">{value}</p>
     </div>
   );
@@ -38,7 +35,7 @@ function AboutSettings() {
   const displayVersion = isDev ? `${APP_VERSION}-dev` : APP_VERSION;
 
   return (
-    <div className="flex flex-col gap-4">
+    <SettingsGroup>
       <InfoCard
         focusKey="settings-about-appName"
         label={t('appName')}
@@ -49,7 +46,7 @@ function AboutSettings() {
         label={t('clientVersion')}
         value={displayVersion}
       />
-    </div>
+    </SettingsGroup>
   );
 }
 

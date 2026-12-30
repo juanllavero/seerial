@@ -80,7 +80,7 @@ function QueueControls({
         customKey={NavigationFocusKeys.player.previousVideoButton}
         title={t('previousVideo')}
         disabled={!hasPrevious}
-        className="p-2 disabled:opacity-40"
+        className="rounded-xl! p-2 disabled:opacity-40"
         onClick={onPlayPrevious}
       >
         <SkipBack size={'2dvh'} />
@@ -90,7 +90,7 @@ function QueueControls({
         customKey={NavigationFocusKeys.player.nextVideoButton}
         title={t('nextVideo')}
         disabled={!hasNext}
-        className="p-2 disabled:opacity-40"
+        className="rounded-xl! p-2 disabled:opacity-40"
         onClick={onPlayNext}
       >
         <SkipForward size={'2dvh'} />
@@ -99,7 +99,7 @@ function QueueControls({
         variant="ghost"
         customKey={NavigationFocusKeys.player.queueButton}
         title={t('queue')}
-        className={`p-2 ${open ? 'bg-white text-black' : ''}`}
+        className={`rounded-xl! p-2 ${open ? 'bg-white text-black' : ''}`}
         onClick={() => changeOpen(!open)}
       >
         <ListVideo size={'2dvh'} />

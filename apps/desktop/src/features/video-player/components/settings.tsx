@@ -1,7 +1,8 @@
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
-import { ChevronLeft, ChevronRight, SettingsIcon } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { memo, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import SettingsIcon from '@/shared/components/icons/settings-icon';
 import { MENU_ROW_CLASS, scrollFocusedRowIntoView } from '@/shared/components/menus/menu-row';
 import { NavigationButton } from '@/shared/components/navigation';
 import { useKeyboardShortcut } from '@/shared/hooks/use-keyboard-shortcut';
@@ -93,7 +94,7 @@ function SettingRow({
       // biome-ignore lint/a11y/noStaticElementInteractions: the keyboard uses the arrow keys
       // biome-ignore lint/a11y/useKeyWithClickEvents: the keyboard uses the arrow keys
       <div
-        className="rounded-full p-[0.4dvh] hover:bg-white/15"
+        className="rounded-full p-[0.4dvh] opacity-0 hover:bg-white/15 group-hover:opacity-100 group-data-focused:opacity-100"
         onClick={() => onArrowPress(direction)}
       >
         <Icon className="size-[2.2dvh]!" />
@@ -111,10 +112,10 @@ function SettingRow({
       onFocus={() => scrollFocusedRowIntoView(focusKey)}
     >
       <div className="flex w-full items-center justify-between gap-[1.4dvh] text-[1.9dvh]">
-        <div className="font-medium">{label}</div>
+        <div className="font-semibold">{label}</div>
         <div className="flex shrink-0 items-center gap-[0.8dvh]">
           {arrow('left')}
-          <div className="flex min-w-[18dvh] items-center justify-center gap-[0.8dvh] font-semibold">
+          <div className="flex min-w-[18dvh] items-center justify-center gap-[0.8dvh] font-medium">
             {!!colorSwatch && (
               <div
                 className="size-[2dvh] rounded-full border border-neutral-500"
@@ -132,7 +133,7 @@ function SettingRow({
 
 function SectionTitle({ children }: { children: string }) {
   return (
-    <div className="px-[1.8dvh] pt-[1.6dvh] pb-[0.8dvh] font-semibold text-[1.3dvh] text-white/45 uppercase tracking-[0.18em]">
+    <div className="px-[1.8dvh] pt-[0.9dvh] pb-[0.3dvh] font-bold text-[1.5dvh] text-white/70 uppercase tracking-[0.06em]">
       {children}
     </div>
   );
@@ -203,10 +204,10 @@ function Settings({ onPanelChange, settings, updateSetting }: SettingsProps) {
         variant="ghost"
         customKey={NavigationFocusKeys.player.settingsButton}
         title={t('settings')}
-        className={`p-2 ${open ? 'bg-white text-black' : ''}`}
+        className={`rounded-xl! p-2 ${open ? 'bg-white text-black' : ''}`}
         onClick={() => handleOpenChange(!open)}
       >
-        <SettingsIcon size={'2dvh'} />
+        <SettingsIcon size="2dvh" />
       </NavigationButton>
 
       <PlayerMenu

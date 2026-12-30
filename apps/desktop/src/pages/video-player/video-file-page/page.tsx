@@ -7,6 +7,7 @@ import {
 import type { PlayBackInfo, Video } from '@seerial/domain';
 import { useServerStore } from '@seerial/stores';
 import { memo, useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useLiveQueueStore } from '@/features/details/shared/live-queue.store';
 import { getExtraPlayerPath } from '@/features/details/shared/play-extra';
@@ -111,6 +112,7 @@ function VideoPlayerFilePage() {
   const liveQueue = useLiveQueueStore();
 
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
 
   useAppSettingsMpv();
@@ -489,19 +491,21 @@ function VideoPlayerFilePage() {
 
       <AppAlertDialog
         open={isErrorDialogOpen}
-        subtitle={errorMode === 'playback' ? 'Playback interrupted' : 'Unable to start playback'}
-        title="Video could not be loaded"
+        subtitle={
+          errorMode === 'playback' ? t('playbackErrorInterrupted') : t('playbackErrorNotStarted')
+        }
+        title={t('playbackErrorTitle')}
         description={
           errorMode === 'playback'
-            ? 'Playback failed while the video was running. We tried to recover your session and could not continue streaming.'
-            : 'We could not load this video in time. Please check your connection or try again.'
+            ? t('playbackErrorInterruptedMessage')
+            : t('playbackErrorNotStartedMessage')
         }
         secondaryAction={{
-          label: 'Go back',
+          label: t('errorGoBack'),
           onPress: handleGoBack,
         }}
         primaryAction={{
-          label: 'Retry',
+          label: t('playbackErrorRetry'),
           onPress: handleRetry,
         }}
       />

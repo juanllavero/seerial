@@ -17,7 +17,9 @@ import { useNavigate } from 'react-router-dom';
 import { lyricsEditorPath } from '@/features/lyrics-editor';
 import LyricsOptionsMenu from '@/features/music-player/lyrics-options-menu';
 import TimelineSlider from '@/features/video-player/components/controls/timeline-slider';
+import LiquidGlass from '@/shared/components/glass/liquid-glass';
 import Loading from '@/shared/components/loading';
+import { MENU_PANEL_CLASS } from '@/shared/components/menus/menu-row';
 import { NavigationButton } from '@/shared/components/navigation';
 import FlexBox from '@/shared/components/ui/flex-box';
 import { DolbyAtmosLogoIcon } from '@/shared/components/ui/icon-library';
@@ -220,6 +222,7 @@ function MusicPlayerControlsContent({
               <div className="flex gap-2">
                 <NavigationButton
                   variant="ghost"
+                  className="rounded-xl!"
                   customKey={NavigationFocusKeys.player.rewindButton}
                   hideText
                   onClick={handlePlayPrevious}
@@ -229,6 +232,7 @@ function MusicPlayerControlsContent({
                 {currentSong && songQueue.length > songQueue.indexOf(currentSong) + 1 && (
                   <NavigationButton
                     variant="ghost"
+                    className="rounded-xl!"
                     customKey={NavigationFocusKeys.player.forwardButton}
                     hideText
                     onClick={handlePlayNextSong}
@@ -242,6 +246,7 @@ function MusicPlayerControlsContent({
                 {!!isAtmosAvailable && (
                   <NavigationButton
                     variant="ghost"
+                    className="rounded-xl!"
                     customKey={NavigationFocusKeys.player.atmosButton}
                     title={isAtmosActive ? t('dolbyAtmosOn') : t('dolbyAtmosOff')}
                     hideText
@@ -258,9 +263,11 @@ function MusicPlayerControlsContent({
                 {!isLyricsButtonDisabled && (
                   <NavigationButton
                     variant="ghost"
+                    className="rounded-xl!"
                     customKey={NavigationFocusKeys.player.lyricsButton}
                     title={t('lyrics')}
                     hideText
+                    selected={showLyrics}
                     onClick={() => {
                       if (showLyrics) {
                         setIsLyricsOptionsOpen(false);
@@ -269,16 +276,14 @@ function MusicPlayerControlsContent({
                       setShowLyrics(!showLyrics);
                     }}
                   >
-                    <MicVocal
-                      stroke={showLyrics ? 'var(--app-color)' : 'currentColor'}
-                      size={'2dvh'}
-                    />
+                    <MicVocal size={'2dvh'} />
                   </NavigationButton>
                 )}
                 {!isLyricsOptionsButtonDisabled && (
                   <div className="relative">
                     <NavigationButton
                       variant="ghost"
+                      className="rounded-xl!"
                       customKey={NavigationFocusKeys.player.lyricsOptionsButton}
                       title={t('lyricsOptions')}
                       hideText
@@ -300,8 +305,10 @@ function MusicPlayerControlsContent({
                           animate={{ opacity: 1, y: 0 }}
                           exit={{ opacity: 0, y: 16 }}
                           transition={{ duration: 0.18, ease: 'easeOut' }}
-                          className="absolute bottom-[calc(100%+1.4vh)] left-1/2 z-40 -translate-x-1/2"
+                          // The glass is here, where it fades: inside of what fades it would see nothing
+                          className={`${MENU_PANEL_CLASS} absolute bottom-[calc(100%+1.4vh)] left-1/2 z-40 -translate-x-1/2`}
                         >
+                          <LiquidGlass />
                           <LyricsOptionsMenu
                             open={isLyricsOptionsOpen}
                             triggerFocusKey={NavigationFocusKeys.player.lyricsOptionsButton}
@@ -336,6 +343,7 @@ function MusicPlayerControlsContent({
 
                 <NavigationButton
                   variant="ghost"
+                  className="rounded-xl!"
                   customKey={NavigationFocusKeys.player.openQueueButton}
                   hideText
                   selected={isQueueMenuOpen}

@@ -33,12 +33,12 @@ function VolumeIndicator({ volume, visible }: VolumeIndicatorProps) {
         align="center"
         gap={0.75}
         padding="0.75rem 1.25rem"
-        className="rounded-2xl border border-white/10 bg-black/80 shadow-2xl backdrop-blur-md"
+        className="liquid-glass rounded-[2dvh]"
       >
         <span className="text-white">{icon}</span>
         <div
           ref={barRef}
-          className="h-1.5 w-28 rounded-full bg-gray-600 bg-[linear-gradient(to_right,var(--color-white)_0%,var(--color-white)_var(--value-percent),var(--color-gray-600)_var(--value-percent),var(--color-gray-600)_100%)]"
+          className="h-1.5 w-28 rounded-full bg-[linear-gradient(to_right,var(--color-white)_0%,var(--color-white)_var(--value-percent),rgb(255_255_255/0.25)_var(--value-percent),rgb(255_255_255/0.25)_100%)]"
         />
       </FlexBox>
     </div>

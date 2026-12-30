@@ -390,10 +390,10 @@ function AlbumDetailsContent({
 
       <AppAlertDialog
         open={isErrorDialogOpen}
-        subtitle={'The album details could not be loaded. Please try again later.'}
-        title="Album not found"
+        title={t('albumNotFoundTitle')}
+        description={t('albumNotFoundMessage')}
         primaryAction={{
-          label: 'Go back',
+          label: t('errorGoBack'),
           onPress: () => navigate(-1),
         }}
       />

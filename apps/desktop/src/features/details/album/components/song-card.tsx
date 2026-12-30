@@ -87,8 +87,10 @@ function SongCard({
     <NavigationButton
       customKey={focusKey ?? song.id}
       // In the details of an album, transparent until it has the focus
-      variant={compact ? 'primary' : 'ghost'}
-      className={`w-full justify-start rounded-xl! ${compact ? 'py-[4dvh]!' : 'h-[6.7dvh] max-h-none! shrink-0 px-0! py-0!'} ${isReordering ? 'ring-4 ring-(--app-color) ring-inset' : ''}`}
+      variant="ghost"
+      // In the queue, a row of the menu
+      menuLook={compact}
+      className={`w-full shrink-0 justify-start ${compact ? 'h-[7dvh] rounded-[1.4dvh]' : 'h-[6.7dvh] max-h-none! rounded-xl! px-0! py-0!'} ${isReordering ? 'ring-4 ring-(--app-color) ring-inset' : ''}`}
       onClick={onClick}
       onLongPress={onLongPress}
       onFocus={onFocus}
@@ -114,7 +116,7 @@ function SongCard({
         gap={1.5}
         justify="space-between"
         align="center"
-        padding={compact ? '0 1.5rem' : '0 2.6dvh 0 3.7dvh'}
+        padding={compact ? '0 1.8dvh' : '0 2.6dvh 0 3.7dvh'}
         width={'100%'}
       >
         {/* Takes what the duration leaves, so a long title is cut instead of pushing it out */}
@@ -128,7 +130,7 @@ function SongCard({
             {isCurrentSong ? (
               <AnimatedSoundBars
                 isPlaying={isPlaying}
-                isSelected={focusedSongId === song.id}
+                isSelected={!compact && focusedSongId === song.id}
                 translate={false}
               />
             ) : (

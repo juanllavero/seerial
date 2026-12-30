@@ -38,12 +38,12 @@ function OptionItem({ focusKey, label, selected, onSelect, onGoBack }: OptionIte
       {...MENU_ROW_ATTRIBUTE}
       data-focus-key={focusKey}
       onClick={onSelect}
-      className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left text-sm ${
-        focused ? 'bg-white/15 text-white' : 'text-white/70 hover:bg-white/5'
+      className={`flex w-full items-center gap-3 rounded-[1.4dvh] px-[1.4dvh] py-[1.2dvh] text-left ${
+        focused ? 'bg-white/13 ring-[0.22dvh] ring-white ring-inset' : 'hover:bg-white/5'
       }`}
     >
-      <span className="flex-1 text-2xl">{label}</span>
-      {selected && <Check size={24} className="shrink-0 text-white" />}
+      <span className="flex-1 font-semibold text-[1.9dvh]">{label}</span>
+      {selected && <Check className="size-[2.2dvh]! shrink-0 text-app-color" strokeWidth={2.5} />}
     </button>
   );
 }
@@ -95,12 +95,12 @@ function SettingsOptionsPanel({ data, onClose }: SettingsOptionsPanelProps) {
             animate={{ width: 256, opacity: 1 }}
             exit={{ width: 0, opacity: 0 }}
             transition={SLIDE_TRANSITION}
-            className="shrink-0 overflow-hidden border-l border-white/10"
+            className="shrink-0 overflow-hidden border-l border-white/14"
           >
             <FocusContext.Provider value={focusKey}>
               <div ref={ref} className="flex h-full w-64 flex-col">
-                <div className="px-5 pt-8 pb-4">
-                  <Tertiary className="font-semibold text-white/50">{data.label}</Tertiary>
+                <div className="px-[2.2dvh] pt-[2.4dvh] pb-[1.2dvh]">
+                  <Tertiary className="font-bold text-white">{data.label}</Tertiary>
                 </div>
                 <div className="flex flex-1 flex-col gap-0.5 overflow-y-auto scroll-py-4 px-2 pb-4">
                   {data.options.map((option, i) => (

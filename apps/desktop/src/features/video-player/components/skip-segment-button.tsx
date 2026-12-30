@@ -32,7 +32,7 @@ function SkipSegmentButton({ kind, raised, overChapters, onSkip }: SkipSegmentBu
       tabIndex={-1}
       onClick={onSkip}
       aria-hidden={!visible}
-      className="fixed right-[4dvh] z-80 flex items-center gap-[1dvh] rounded-xl border border-white/25 bg-black/60 px-[2.4dvh] py-[1.3dvh] text-[2dvh] font-semibold text-white backdrop-blur-md transition-all duration-500 ease-out hover:border-white/60 hover:bg-black/80"
+      className="liquid-glass fixed right-[4dvh] z-80 flex items-center gap-[1dvh] rounded-[1.8dvh] px-[2.4dvh] py-[1.3dvh] text-[2dvh] font-semibold text-white transition-all duration-500 ease-out hover:[--glass-fill:rgb(60_60_66/0.8)]"
       style={{
         bottom: raised ? raisedBottom : '8dvh',
         opacity: visible ? 1 : 0,

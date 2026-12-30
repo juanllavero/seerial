@@ -2,6 +2,7 @@ import { useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import { ChevronRight } from 'lucide-react';
 import { memo } from 'react';
 import { Tertiary } from '@/shared/components/text';
+import { getSettingRowClass, SETTING_DESCRIPTION_CLASS } from './setting-row-class';
 import { useScrollIntoViewOnFocus } from './use-scroll-into-view-on-focus';
 
 interface SettingActionProps {
@@ -22,19 +23,17 @@ function SettingAction({ focusKey, label, description, value, onPress }: Setting
       ref={ref}
       type="button"
       onClick={onPress}
-      className={`mb-2 flex w-full cursor-pointer items-center gap-4 rounded-xl border px-5 py-4 text-left ${
-        focused ? 'border-white/30 bg-white/15' : 'border-white/5 bg-white/5 hover:border-white/10'
-      }`}
+      className={`flex items-center gap-4 ${getSettingRowClass(focused)}`}
     >
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <Tertiary className="font-medium text-white">{label}</Tertiary>
-        {description && <div className="text-lg text-white/40">{description}</div>}
+        <Tertiary className="font-semibold text-white">{label}</Tertiary>
+        {description && <div className={SETTING_DESCRIPTION_CLASS}>{description}</div>}
       </div>
       <div className="flex min-w-0 max-w-1/2 items-center gap-2">
-        <Tertiary className="truncate text-sm text-white/70">{value}</Tertiary>
+        <Tertiary className="truncate text-sm text-white/85">{value}</Tertiary>
         <ChevronRight
           size={14}
-          className={`shrink-0 transition-opacity ${focused ? 'text-white/60' : 'text-white/0'}`}
+          className={`shrink-0 transition-opacity ${focused ? 'text-white/85' : 'text-white/40'}`}
         />
       </div>
     </button>

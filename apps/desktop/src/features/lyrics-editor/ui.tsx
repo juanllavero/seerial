@@ -1,5 +1,7 @@
 import type React from 'react';
 import { type ReactNode, useEffect, useRef } from 'react';
+import LiquidGlass from '@/shared/components/glass/liquid-glass';
+import { MENU_PANEL_CLASS } from '@/shared/components/menus/menu-row';
 
 /** A line of the key legend at the bottom of every screen. */
 export interface KeyHint {
@@ -170,16 +172,14 @@ export function MenuPopup({
   const selectedRef = useScrollSelected<HTMLDivElement>(index);
   return (
     <div className="pointer-events-auto fixed inset-0 z-20 flex items-center justify-center">
-      <Press
-        onPress={onClose}
-        className="absolute inset-0 cursor-default! bg-black/55 backdrop-blur-[0.6dvh]"
-      >
+      <Press onPress={onClose} className="absolute inset-0 cursor-default! bg-black/40">
         {null}
       </Press>
-      <div className="relative flex max-h-[86dvh] w-[66dvh] flex-col rounded-[2.4dvh] border border-white/10 bg-neutral-900/95 p-[1.4dvh] shadow-2xl">
+      <div className={`${MENU_PANEL_CLASS} max-h-[86dvh] w-[66dvh] p-[1.4dvh]`}>
+        <LiquidGlass />
         <div className="shrink-0 px-[1.6dvh] pt-[1dvh] pb-[1.2dvh]">
-          <div className="text-[2.6dvh] font-semibold">{title}</div>
-          {subtitle && <div className="truncate text-[1.7dvh] text-white/55">{subtitle}</div>}
+          <div className="text-[2.4dvh] font-bold">{title}</div>
+          {subtitle && <div className="truncate text-[1.7dvh] text-white/70">{subtitle}</div>}
         </div>
         <div className="min-h-0 overflow-y-auto">
           {items.map((item, i) => (
@@ -187,12 +187,14 @@ export function MenuPopup({
               <Press
                 onPress={() => onChoose(item, i)}
                 className={`mb-[0.5dvh] flex w-full items-center justify-between gap-[2dvh] rounded-[1.4dvh] px-[2dvh] py-[1dvh] ${
-                  i === index ? 'bg-white/16 ring-1 ring-white/30 ring-inset' : 'bg-white/5'
+                  i === index
+                    ? 'bg-white/13 ring-[0.22dvh] ring-white ring-inset'
+                    : 'hover:bg-white/8'
                 }`}
               >
                 <div className="min-w-0">
-                  <div className="text-[2.1dvh] font-medium">{item.label}</div>
-                  {item.detail && <div className="text-[1.5dvh] text-white/55">{item.detail}</div>}
+                  <div className="text-[2dvh] font-semibold">{item.label}</div>
+                  {item.detail && <div className="text-[1.5dvh] text-white/70">{item.detail}</div>}
                 </div>
                 {item.adjust ? (
                   <kbd className="shrink-0 text-[1.6dvh] font-bold text-white/60">← →</kbd>

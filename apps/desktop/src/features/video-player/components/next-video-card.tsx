@@ -21,14 +21,14 @@ function NextVideoCard({ next, visible, fallbackImageSrc, onPlay }: NextVideoCar
       tabIndex={-1}
       onClick={onPlay}
       aria-hidden={!visible}
-      className="group fixed top-[8dvh] right-[4dvh] z-80 flex w-[44dvh] items-center gap-[1.6dvh] rounded-xl border border-white/10 bg-black/60 p-[1.2dvh] text-left backdrop-blur-md transition-all duration-500 ease-out hover:border-white/40 hover:bg-black/75"
+      className="liquid-glass group fixed top-[8dvh] right-[4dvh] z-80 flex w-[44dvh] items-center gap-[1.6dvh] rounded-[2dvh] p-[1.2dvh] text-left transition-all duration-500 ease-out hover:[--glass-fill:rgb(60_60_66/0.8)]"
       style={{
         opacity: visible ? 1 : 0,
         transform: visible ? 'translateY(0)' : 'translateY(-1.5dvh)',
         pointerEvents: visible ? 'auto' : 'none',
       }}
     >
-      <div className="relative aspect-video w-[18dvh] shrink-0 overflow-hidden rounded-lg bg-black/40">
+      <div className="relative aspect-video w-[18dvh] shrink-0 overflow-hidden rounded-[1.1dvh] bg-black/40">
         <Image
           url={next.video.imgSrc || fallbackImageSrc}
           fallbackSrc="/img/Default_video_thumbnail.jpg"
@@ -46,14 +46,14 @@ function NextVideoCard({ next, visible, fallbackImageSrc, onPlay }: NextVideoCar
         </div>
       </div>
       <div className="flex min-w-0 flex-col gap-[0.4dvh]">
-        <span className="text-[1.4dvh] font-semibold uppercase tracking-wide text-white/60">
+        <span className="text-[1.4dvh] font-semibold uppercase tracking-wide text-white/75">
           {t(next.headingKey)}
         </span>
         <span className="line-clamp-2 text-[1.9dvh] leading-snug font-bold text-white">
           <Romanized text={next.title} />
         </span>
         <span className="text-[1.5dvh] font-medium text-white/70">{next.label}</span>
-        <span className="text-[1.3dvh] text-white/45">{t('nextEpisodeHint')}</span>
+        <span className="text-[1.3dvh] text-white/65">{t('nextEpisodeHint')}</span>
       </div>
     </button>
   );

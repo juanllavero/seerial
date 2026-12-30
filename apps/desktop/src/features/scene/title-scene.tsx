@@ -488,6 +488,7 @@ function SceneInfo({
  * the new mode; going back is the same movement the other way.
  */
 function TitleScene() {
+  const { t } = useTranslation();
   const { movieId, seriesId } = useParams();
   const { state } = useLocation();
   const kind: DetailsKind | undefined = movieId ? 'movie' : seriesId ? 'series' : undefined;
@@ -941,9 +942,9 @@ function TitleScene() {
         {mode === 'home' && (
           <AppAlertDialog
             open={home.isExitDialogOpen}
-            title="¿Quieres salir de Seerial?"
-            primaryAction={{ label: 'Salir', onPress: home.confirmExit }}
-            secondaryAction={{ label: 'Cancelar', onPress: home.cancelExit }}
+            title={t('exitAppTitle')}
+            primaryAction={{ label: t('exitButton'), onPress: home.confirmExit }}
+            secondaryAction={{ label: t('cancelButton'), onPress: home.cancelExit }}
           />
         )}
 

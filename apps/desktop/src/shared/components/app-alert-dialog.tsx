@@ -8,6 +8,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/shared/components/ui/alert-dialog';
+import LiquidGlass from './glass/liquid-glass';
 import NavigationButton from './navigation/navigation-button';
 import NavigationContainer from './navigation/navigation-container';
 
@@ -26,6 +27,20 @@ interface AppAlertDialogProps {
   description?: string;
   primaryAction: DialogAction;
   secondaryAction?: DialogAction;
+}
+
+function DialogButton({ action, focusKey }: { action: DialogAction; focusKey?: string }) {
+  return (
+    <NavigationButton
+      menuLook
+      customKey={focusKey}
+      onClick={() => void action.onPress?.()}
+      disabled={action.disabled}
+      className="min-h-[5.4dvh] flex-1 whitespace-normal rounded-[1.4dvh] bg-white/8 px-[2dvh] py-[1dvh]"
+    >
+      <div className="font-semibold text-[1.9dvh]">{action.label}</div>
+    </NavigationButton>
+  );
 }
 
 function AppAlertDialog({
@@ -53,37 +68,23 @@ function AppAlertDialog({
   return (
     <AlertDialog open={open}>
       <AlertDialogContent>
+        <LiquidGlass />
         <NavigationContainer
-          className="grid gap-6"
+          className="flex flex-col gap-[2.6dvh]"
           isFocusBoundary={open}
           focusBoundaryDirections={['up', 'down', 'left', 'right']}
         >
           <AlertDialogHeader>
             {!!subtitle && (
-              <div className="text-xs font-medium uppercase tracking-[0.24em] text-white/50">
-                {subtitle}
-              </div>
+              <div className="font-semibold text-[1.5dvh] text-white/70">{subtitle}</div>
             )}
             {!!title && <AlertDialogTitle>{title}</AlertDialogTitle>}
             {!!description && <AlertDialogDescription>{description}</AlertDialogDescription>}
           </AlertDialogHeader>
 
-          <AlertDialogFooter className="flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-            {!!secondaryAction && (
-              <NavigationButton
-                text={secondaryAction.label}
-                onClick={() => void secondaryAction.onPress?.()}
-                disabled={secondaryAction.disabled}
-                className="mt-0 min-w-36 justify-center rounded-xl border border-white/15 px-5 py-3 text-base"
-              />
-            )}
-            <NavigationButton
-              text={primaryAction.label}
-              onClick={() => void primaryAction.onPress?.()}
-              disabled={primaryAction.disabled}
-              customKey={PRIMARY_ACTION_FOCUS_KEY}
-              className="min-w-36 justify-center rounded-xl px-5 py-3 text-base"
-            />
+          <AlertDialogFooter>
+            {!!secondaryAction && <DialogButton action={secondaryAction} />}
+            <DialogButton action={primaryAction} focusKey={PRIMARY_ACTION_FOCUS_KEY} />
           </AlertDialogFooter>
         </NavigationContainer>
       </AlertDialogContent>

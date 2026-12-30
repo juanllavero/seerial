@@ -8,6 +8,7 @@ import {
   setAppShellBackground,
   waitForMpvCommands,
 } from '@/shared/components/details/details-background-mpv';
+import { useVideoBehind } from '@/shared/components/glass/video-behind';
 
 export const SPEEDS = [0.5, 0.6, 0.7, 0.8, 0.9, 1] as const;
 const SPEED_KEY = 'subtitle-editor-speed';
@@ -59,6 +60,7 @@ export interface SubtitleVideo {
 export function useSubtitleVideo(target: SubtitleTarget, reapplySettings: () => Promise<void>) {
   const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
   const mpv = useMpvPlayer();
+  useVideoBehind();
   const [status, setStatus] = useState<VideoStatus>('loading');
   const [speed, setSpeedState] = useState(loadSpeed);
   const [isPlaying, setIsPlaying] = useState(false);

@@ -1,16 +1,17 @@
-import { Info, LayoutGrid, Monitor, Music, Settings, User } from 'lucide-react';
+import { Info, LayoutGrid, Monitor, Music, User } from 'lucide-react';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
+import SettingsIcon from '@/shared/components/icons/settings-icon';
 import { NavigationButton } from '@/shared/components/navigation';
 import type { SettingsCategory } from './settings-panel';
 
 const CATEGORY_ICONS: Record<SettingsCategory, React.ReactNode> = {
-  general: <Settings size="2dvh" />,
-  appearance: <LayoutGrid size="2dvh" />,
-  audio: <Music size="2dvh" />,
-  video: <Monitor size="2dvh" />,
-  account: <User size="2dvh" />,
-  about: <Info size="2dvh" />,
+  general: <SettingsIcon size="2.4dvh" />,
+  appearance: <LayoutGrid className="size-[2.4dvh]!" />,
+  audio: <Music className="size-[2.4dvh]!" />,
+  video: <Monitor className="size-[2.4dvh]!" />,
+  account: <User className="size-[2.4dvh]!" />,
+  about: <Info className="size-[2.4dvh]!" />,
 };
 
 const CATEGORY_LABEL_KEYS: Record<SettingsCategory, string> = {
@@ -36,19 +37,21 @@ function SettingsCategoryList({
   const { t } = useTranslation();
 
   return (
-    <div className="flex flex-1 flex-col gap-1 px-3">
+    <div className="flex flex-col gap-[0.6dvh]">
       {categories.map((category) => (
         <NavigationButton
           key={category}
           customKey={`settings-category-${category}`}
-          icon={CATEGORY_ICONS[category]}
-          text={t(CATEGORY_LABEL_KEYS[category])}
+          menuLook
           selected={activeCategory === category}
           onFocus={() => onCategorySelect(category)}
           onClick={() => onCategorySelect(category)}
-          className="w-full justify-start"
-          variant="ghost"
-        />
+          selectedBackgroundColor="rgba(255, 255, 255, 0.16)"
+          className="h-[8.2dvh] w-full flex-col gap-[0.6dvh] rounded-[1.4dvh]"
+        >
+          {CATEGORY_ICONS[category]}
+          <div className="font-semibold text-[1.5dvh]">{t(CATEGORY_LABEL_KEYS[category])}</div>
+        </NavigationButton>
       ))}
     </div>
   );

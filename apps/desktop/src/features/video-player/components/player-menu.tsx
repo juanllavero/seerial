@@ -1,5 +1,6 @@
 import { AnimatePresence, domAnimation, LazyMotion, m } from 'framer-motion';
 import type { ReactNode } from 'react';
+import LiquidGlass from '@/shared/components/glass/liquid-glass';
 import {
   MENU_BACKDROP_CLASS,
   MENU_LIST_CLASS,
@@ -50,6 +51,7 @@ export default function PlayerMenu({
                 className={`${MENU_PANEL_CLASS} max-h-[72dvh]`}
                 onClick={(event) => event.stopPropagation()}
               >
+                <LiquidGlass />
                 <MenuHeader title={title} hint={hint} />
                 <div className={MENU_LIST_CLASS}>{children}</div>
               </m.div>

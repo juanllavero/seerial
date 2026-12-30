@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import FlexBox from '@/shared/components/ui/flex-box';
+import InfoBadge from '@/shared/components/ui/info-badge';
 import { formatRemainingTime } from '@/shared/utils/remaining-time';
 
 interface DetailsWatchProgressBadgeProps {
@@ -20,14 +20,8 @@ function DetailsWatchProgressBadge({
   const progressOffset = progressCircumference - (watchProgress / 100) * progressCircumference;
 
   return (
-    <FlexBox
-      justify="center"
-      align="center"
-      className="flex-row bg-black/30 rounded-2xl"
-      padding="0.3rem 0.8rem"
-      gap={0.8}
-    >
-      <svg aria-hidden="true" className="shrink-0" height="20" viewBox="0 0 24 24" width="24">
+    <InfoBadge>
+      <svg aria-hidden="true" className="size-[1.7dvh]! shrink-0" viewBox="0 0 24 24">
         <circle
           cx="12"
           cy="12"
@@ -49,10 +43,8 @@ function DetailsWatchProgressBadge({
           transform="rotate(-90 12 12)"
         />
       </svg>
-      <span className="text-[1.4vh] font-semibold opacity-90">
-        {formatRemainingTime(remainingMinutes, t)}
-      </span>
-    </FlexBox>
+      <div>{formatRemainingTime(remainingMinutes, t)}</div>
+    </InfoBadge>
   );
 }
 

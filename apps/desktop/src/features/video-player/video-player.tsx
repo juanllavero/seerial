@@ -23,6 +23,7 @@ import {
 } from '@/features/video-player/hooks/use-video-queue';
 import { useVolumeIndicator } from '@/features/video-player/hooks/use-volume-indicator';
 import { normalizeChapters } from '@/features/video-player/utils/chapters';
+import { useVideoBehind } from '@/shared/components/glass/video-behind';
 import Loading from '@/shared/components/loading';
 import { NavigationContainer } from '@/shared/components/navigation';
 import FlexBox from '@/shared/components/ui/flex-box';
@@ -68,6 +69,7 @@ export default function VideoPlayer({
 
   const { t } = useTranslation();
   const mpv = useMpvPlayer();
+  useVideoBehind();
   const playerInputEnabled = !tracksPanelOpen;
 
   const { settings, updateSetting } = usePlayerSettings();
@@ -189,7 +191,7 @@ export default function VideoPlayer({
       <FlexBox
         className="absolute w-full h-full overflow-hidden"
         css={{
-          backgroundColor: hasFullLayout ? 'rgba(0, 0, 0, 0.8)' : 'transparent',
+          backgroundColor: hasFullLayout ? 'rgba(0, 0, 0, 0.4)' : 'transparent',
           opacity: isVisible ? 1 : 0,
           pointerEvents: isVisible ? 'auto' : 'none',
           transition: `opacity ${CONTROLS_FADE_MS}ms ease, background-color ${CONTROLS_FADE_MS}ms ease`,

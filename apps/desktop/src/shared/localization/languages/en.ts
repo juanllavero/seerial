@@ -780,6 +780,9 @@ export const en = {
 
     // Settings
     general: 'General',
+    settingsLanguageAndSound: 'Language and sound',
+    settingsInterface: 'Interface',
+    settingsPlayback: 'Playback',
     appearance: 'Appearance',
     about: 'About',
     language: 'Language',
@@ -810,6 +813,20 @@ export const en = {
     directPlay: 'Direct Play',
     directPlayDescription:
       'Always play the original file. Turn it off to let the server convert it when it cannot be played or the connection is too slow',
+    exitAppTitle: 'Do you want to exit Seerial?',
+    playbackErrorTitle: 'Video could not be loaded',
+    playbackErrorInterrupted: 'Playback interrupted',
+    playbackErrorNotStarted: 'Unable to start playback',
+    playbackErrorInterruptedMessage:
+      'Playback failed while the video was running. We tried to recover your session and could not continue streaming.',
+    playbackErrorNotStartedMessage:
+      'We could not load this video in time. Please check your connection or try again.',
+    errorGoBack: 'Go back',
+    playbackErrorRetry: 'Retry',
+    videoNotAvailableTitle: 'Video not available',
+    videoNotAvailableMessage: 'This video could not be found or you do not have access to it.',
+    albumNotFoundTitle: 'Album not found',
+    albumNotFoundMessage: 'The album details could not be loaded. Please try again later.',
     playbackServerBusy: 'The server cannot convert more videos at the same time. Try again later.',
     playbackTranscodingNotAllowed: 'Your user is not allowed to convert videos.',
     hardwareDecoding: 'Use hardware decoding',

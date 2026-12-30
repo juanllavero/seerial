@@ -9,6 +9,7 @@ import {
 import SettingCheckbox from '../controls/setting-checkbox';
 import SettingSelect from '../controls/setting-select';
 import SettingSlider from '../controls/setting-slider';
+import SettingsGroup from '../settings-group';
 
 function AudioSettings() {
   const { t } = useTranslation();
@@ -24,7 +25,7 @@ function AudioSettings() {
     );
 
   return (
-    <div className="flex flex-col gap-1">
+    <SettingsGroup>
       <SettingCheckbox
         focusKey="settings-audio-normalizeMultichannel"
         label={t('normalizeMultichannel')}
@@ -116,7 +117,7 @@ function AudioSettings() {
         ]}
         onChange={(v) => updateSetting('musicSampleRate', Number(v))}
       />
-    </div>
+    </SettingsGroup>
   );
 }
 

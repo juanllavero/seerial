@@ -5,6 +5,7 @@ import { CARD_SPACING_BASE } from '@/shared/stores/settings.store';
 import SettingCheckbox from '../controls/setting-checkbox';
 import SettingSelect from '../controls/setting-select';
 import SettingSlider from '../controls/setting-slider';
+import SettingsGroup from '../settings-group';
 
 const CARD_ROUNDNESS_KEYS: Record<CardRoundness, string> = {
   'rounded-none': 'cardRoundnessNone',
@@ -27,7 +28,7 @@ function AppearanceSettings() {
   }));
 
   return (
-    <div className="flex flex-col gap-1">
+    <SettingsGroup>
       <SettingCheckbox
         focusKey="settings-appearance-watchedIndicator"
         label={t('watchedIndicator')}
@@ -72,7 +73,7 @@ function AppearanceSettings() {
         checked={settings.attachedBadges}
         onChange={(v) => updateSetting('attachedBadges', v)}
       />
-    </div>
+    </SettingsGroup>
   );
 }
 

@@ -1,6 +1,7 @@
 import { FocusContext, setFocus, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useEffect, useRef } from 'react';
+import LiquidGlass from '@/shared/components/glass/liquid-glass';
 import MenuRow, {
   MENU_BACKDROP_CLASS,
   MENU_LIST_CLASS,
@@ -131,6 +132,7 @@ function CardContextMenu({
           ref={ref as React.Ref<HTMLDivElement>}
           className={`${MENU_PANEL_CLASS} max-h-[72dvh] ${wide ? 'w-[min(80dvh,90vw)]' : 'w-[min(46dvh,90vw)]'}`}
         >
+          <LiquidGlass />
           {!!title && <MenuHeader title={title} hint={hint} />}
           <NavigationContainer
             focusBoundaryDirections={['up', 'down', 'left', 'right']}
@@ -177,7 +179,8 @@ function CardContextMenu({
                   onArrowPress={
                     isMoving
                       ? (direction) => {
-                          if (direction === 'up' || direction === 'down') reorder?.onMove(direction);
+                          if (direction === 'up' || direction === 'down')
+                            reorder?.onMove(direction);
                           return false;
                         }
                       : undefined

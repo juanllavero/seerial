@@ -6,8 +6,10 @@ import langs from '@/shared/localization/langs';
 import { type ScreensaverTimeout, type ThemeMusicVolume, useSettingsStore } from '@/shared/stores';
 import SettingAction from '../controls/setting-action';
 import SettingCheckbox from '../controls/setting-checkbox';
+import SettingSegments from '../controls/setting-segments';
 import SettingSelect from '../controls/setting-select';
 import SettingSlider from '../controls/setting-slider';
+import SettingsGroup from '../settings-group';
 
 const THEME_MUSIC_VALUES: ThemeMusicVolume[] = ['off', 'low', 'medium', 'high', 'veryHigh'];
 const THEME_MUSIC_KEYS: Record<ThemeMusicVolume, string> = {
@@ -63,88 +65,96 @@ function GeneralSettings() {
   );
 
   return (
-    <div className="flex flex-col gap-1">
-      <SettingSelect
-        focusKey="settings-general-language"
-        label={t('language')}
-        value={settings.language}
-        options={languageOptions}
-        onChange={handleLanguageChange}
-      />
-      <SettingSlider
-        focusKey="settings-general-feedbackSounds"
-        label={t('feedbackSounds')}
-        value={settings.feedbackSoundVolume}
-        min={0}
-        max={4}
-        step={0.25}
-        displayValue={`${Math.round(settings.feedbackSoundVolume * 100)} %`}
-        onChange={(v) => updateSetting('feedbackSoundVolume', v)}
-      />
-      <SettingSelect
-        focusKey="settings-general-themeMusicVolume"
-        label={t('themeMusicVolume')}
-        value={settings.themeMusicVolume}
-        options={themeMusicOptions}
-        onChange={(v) => updateSetting('themeMusicVolume', v as ThemeMusicVolume)}
-      />
-      <SettingSelect
-        focusKey="settings-general-screensaver"
-        label={t('screensaver')}
-        value={settings.screensaver}
-        options={screensaverOptions}
-        onChange={(v) => updateSetting('screensaver', v as ScreensaverTimeout)}
-      />
-      <SettingCheckbox
-        focusKey="settings-general-reduceAnimations"
-        label={t('reduceAnimations')}
-        checked={settings.reduceAnimations}
-        onChange={(v) => updateSetting('reduceAnimations', v)}
-      />
-      <SettingCheckbox
-        focusKey="settings-general-showEndTime"
-        label={t('showEndTime')}
-        checked={settings.showEndTime}
-        onChange={(v) => updateSetting('showEndTime', v)}
-      />
-      <SettingCheckbox
-        focusKey="settings-general-autoplayNext"
-        label={t('autoplayNext')}
-        checked={settings.autoplayNext}
-        onChange={(v) => updateSetting('autoplayNext', v)}
-      />
-      <SettingCheckbox
-        focusKey="settings-general-romanizeJapanese"
-        label={t('romanizeJapanese')}
-        checked={settings.romanizeJapanese}
-        onChange={(v) => updateSetting('romanizeJapanese', v)}
-      />
-      <SettingSlider
-        focusKey="settings-general-autoplayCountdown"
-        label={t('autoplayCountdown')}
-        value={settings.autoplayCountdown}
-        min={0}
-        max={15}
-        displayValue={t('autoplayCountdownUnit', {
-          value: settings.autoplayCountdown,
-        })}
-        onChange={(v) => updateSetting('autoplayCountdown', v)}
-      />
-      <SettingCheckbox
-        focusKey="settings-general-skipSegments"
-        label={t('skipSegments')}
-        description={t('skipSegmentsDesc')}
-        checked={settings.skipSegments}
-        onChange={(v) => updateSetting('skipSegments', v)}
-      />
-      <SettingAction
-        focusKey="settings-general-downloadFolder"
-        label={t('downloadFolder')}
-        description={t('downloadFolderDesc')}
-        value={downloadFolder}
-        onPress={() => void chooseDownloadFolder()}
-      />
-    </div>
+    <>
+      <SettingsGroup title={t('settingsLanguageAndSound')}>
+        <SettingSelect
+          focusKey="settings-general-language"
+          label={t('language')}
+          value={settings.language}
+          options={languageOptions}
+          onChange={handleLanguageChange}
+        />
+        <SettingSlider
+          focusKey="settings-general-feedbackSounds"
+          label={t('feedbackSounds')}
+          value={settings.feedbackSoundVolume}
+          min={0}
+          max={4}
+          step={0.25}
+          displayValue={`${Math.round(settings.feedbackSoundVolume * 100)} %`}
+          onChange={(v) => updateSetting('feedbackSoundVolume', v)}
+        />
+        <SettingSegments
+          focusKey="settings-general-themeMusicVolume"
+          label={t('themeMusicVolume')}
+          value={settings.themeMusicVolume}
+          options={themeMusicOptions}
+          onChange={(v) => updateSetting('themeMusicVolume', v as ThemeMusicVolume)}
+        />
+      </SettingsGroup>
+      <SettingsGroup title={t('settingsInterface')}>
+        <SettingSelect
+          focusKey="settings-general-screensaver"
+          label={t('screensaver')}
+          value={settings.screensaver}
+          options={screensaverOptions}
+          onChange={(v) => updateSetting('screensaver', v as ScreensaverTimeout)}
+        />
+        <SettingCheckbox
+          focusKey="settings-general-reduceAnimations"
+          label={t('reduceAnimations')}
+          checked={settings.reduceAnimations}
+          onChange={(v) => updateSetting('reduceAnimations', v)}
+        />
+        <SettingCheckbox
+          focusKey="settings-general-romanizeJapanese"
+          label={t('romanizeJapanese')}
+          checked={settings.romanizeJapanese}
+          onChange={(v) => updateSetting('romanizeJapanese', v)}
+        />
+      </SettingsGroup>
+      <SettingsGroup title={t('settingsPlayback')}>
+        <SettingCheckbox
+          focusKey="settings-general-showEndTime"
+          label={t('showEndTime')}
+          checked={settings.showEndTime}
+          onChange={(v) => updateSetting('showEndTime', v)}
+        />
+        <SettingCheckbox
+          focusKey="settings-general-autoplayNext"
+          label={t('autoplayNext')}
+          checked={settings.autoplayNext}
+          onChange={(v) => updateSetting('autoplayNext', v)}
+        />
+        <SettingSlider
+          focusKey="settings-general-autoplayCountdown"
+          label={t('autoplayCountdown')}
+          value={settings.autoplayCountdown}
+          min={0}
+          max={15}
+          displayValue={t('autoplayCountdownUnit', {
+            value: settings.autoplayCountdown,
+          })}
+          onChange={(v) => updateSetting('autoplayCountdown', v)}
+        />
+        <SettingCheckbox
+          focusKey="settings-general-skipSegments"
+          label={t('skipSegments')}
+          description={t('skipSegmentsDesc')}
+          checked={settings.skipSegments}
+          onChange={(v) => updateSetting('skipSegments', v)}
+        />
+      </SettingsGroup>
+      <SettingsGroup title={t('downloads')}>
+        <SettingAction
+          focusKey="settings-general-downloadFolder"
+          label={t('downloadFolder')}
+          description={t('downloadFolderDesc')}
+          value={downloadFolder}
+          onPress={() => void chooseDownloadFolder()}
+        />
+      </SettingsGroup>
+    </>
   );
 }
 

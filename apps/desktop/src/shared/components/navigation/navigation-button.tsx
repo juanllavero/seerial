@@ -29,11 +29,13 @@ interface FocusableButtonProps {
   hideText?: boolean;
   animateText?: boolean;
   /**
-   * A row of a menu: soft translucent focus instead of the white pill, and the content
+   * A row of a menu: translucent focus with a white outline instead of the white pill, and the content
    * (`children`) lays itself out. The size and shape come from `className`. Up on the first row
    * goes to the last one, and down on the last one to the first.
    */
   menu?: boolean;
+  /** The look of a row of a menu, for a button that is in a menu but is not one of its rows. */
+  menuLook?: boolean;
 }
 
 function getTextColor(focused: boolean, selected: boolean): string {
@@ -97,6 +99,7 @@ function FocusableButton({
   hideText = false,
   animateText = false,
   menu = false,
+  menuLook = false,
 }: FocusableButtonProps) {
   const { ref, focused } = useFocusable({
     // With a long press, Enter is handled on release (see useLongPressEnter)
@@ -133,21 +136,25 @@ function FocusableButton({
   const shouldAnimate = animateText && hideText;
   const showText = !hideText || focused;
 
-  if (menu) {
+  if (menu || menuLook) {
     return (
       <Button
         ref={ref}
         size={null}
         variant={null}
         title={title}
-        {...MENU_ROW_ATTRIBUTE}
+        {...(menu ? MENU_ROW_ATTRIBUTE : {})}
         data-focus-key={customKey}
         data-focused={focused || undefined}
-        className={`${className ?? ''} hover:bg-white/8`}
+        className={`group ${className ?? ''} hover:bg-white/8`}
         style={{
-          color: 'white',
-          backgroundColor: focused ? 'rgba(255, 255, 255, 0.16)' : undefined,
-          boxShadow: focused ? 'inset 0 0 0 1px rgba(255, 255, 255, 0.28)' : undefined,
+          color: menuLook && selected && !selectedBackgroundColor ? 'var(--app-color)' : 'white',
+          backgroundColor: focused
+            ? 'rgba(255, 255, 255, 0.13)'
+            : selected
+              ? selectedBackgroundColor
+              : undefined,
+          boxShadow: focused ? 'inset 0 0 0 0.22dvh white' : undefined,
           transition: 'background-color 150ms ease, box-shadow 150ms ease',
         }}
         disabled={disabled}

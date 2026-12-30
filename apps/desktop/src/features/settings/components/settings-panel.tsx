@@ -3,6 +3,8 @@ import { AnimatePresence, domAnimation, LazyMotion, m } from 'framer-motion';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import LiquidGlass from '@/shared/components/glass/liquid-glass';
+import { MENU_BACKDROP_CLASS, MENU_PANEL_CLASS } from '@/shared/components/menus/menu-row';
 import { NavigationContainer } from '@/shared/components/navigation';
 import { useKeyboardShortcut } from '@/shared/hooks/use-keyboard-shortcut';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
@@ -90,7 +92,7 @@ function OpenSettingsPanel({ onClose }: OpenSettingsPanelProps) {
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: 0.25, ease: 'easeOut' }}
-        className="fixed inset-0 z-50 bg-black/70"
+        className={`${MENU_BACKDROP_CLASS} z-50`}
       />
 
       {/* Panel — slides in from the right, widens when options open */}
@@ -99,47 +101,46 @@ function OpenSettingsPanel({ onClose }: OpenSettingsPanelProps) {
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={SLIDE_TRANSITION}
-        className="absolute inset-y-0 top-20 right-20 z-50 flex"
+        className={`${MENU_PANEL_CLASS} fixed inset-y-[3dvh] right-[3dvh] z-50 w-[96dvh]`}
       >
-        <div className="flex h-[80dvh] w-dvh">
-          <NavigationContainer
-            isFocusBoundary
-            customFocusKey={NavigationFocusKeys.settings.container}
-            className="flex h-full w-full overflow-hidden border border-white/10 bg-neutral-950 shadow-2xl rounded-2xl"
-          >
-            <SettingsOptionsContext.Provider value={optionsCtx}>
-              {/* Categories sidebar */}
-              <NavigationContainer
-                customFocusKey="settings-sidebar"
-                isFocusBoundary
-                focusBoundaryDirections={['left', 'up', 'down']}
-                className="flex w-66 shrink-0 flex-col border-r border-white/10"
-              >
-                <div className="px-6 pt-8 pb-8">
-                  <h1 className="text-4xl font-semibold text-white">{t('settings')}</h1>
-                </div>
-                <SettingsCategoryList
-                  categories={CATEGORIES}
-                  activeCategory={activeCategory}
-                  onCategorySelect={handleCategorySelect}
-                />
-              </NavigationContainer>
+        <LiquidGlass />
+        <NavigationContainer
+          isFocusBoundary
+          customFocusKey={NavigationFocusKeys.settings.container}
+          className="flex h-full w-full overflow-hidden"
+        >
+          <SettingsOptionsContext.Provider value={optionsCtx}>
+            {/* Categories sidebar */}
+            <NavigationContainer
+              customFocusKey="settings-sidebar"
+              isFocusBoundary
+              focusBoundaryDirections={['left', 'up', 'down']}
+              className="flex w-[15.6dvh] shrink-0 flex-col pt-[7.4dvh] pr-[2dvh] pl-[2dvh]"
+            >
+              <SettingsCategoryList
+                categories={CATEGORIES}
+                activeCategory={activeCategory}
+                onCategorySelect={handleCategorySelect}
+              />
+            </NavigationContainer>
 
-              {/* Content area */}
-              <NavigationContainer
-                customFocusKey="settings-content"
-                isFocusBoundary
-                focusBoundaryDirections={['up', 'down']}
-                className="flex-1 overflow-y-auto scroll-py-8 p-8"
-              >
-                <SettingsCategoryContent category={activeCategory} />
-              </NavigationContainer>
+            {/* Content area */}
+            <NavigationContainer
+              customFocusKey="settings-content"
+              isFocusBoundary
+              focusBoundaryDirections={['up', 'down']}
+              className="min-w-0 flex-1 overflow-y-auto scroll-py-[2dvh] py-[2dvh] pr-[2dvh] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+              <h1 className="px-[1.8dvh] pb-[1.8dvh] font-bold text-[2.7dvh] text-white leading-tight">
+                {t('settings')}
+              </h1>
+              <SettingsCategoryContent category={activeCategory} />
+            </NavigationContainer>
 
-              {/* Options panel (third pane) */}
-              <SettingsOptionsPanel data={optionsData} onClose={closeOptions} />
-            </SettingsOptionsContext.Provider>
-          </NavigationContainer>
-        </div>
+            {/* Options panel (third pane) */}
+            <SettingsOptionsPanel data={optionsData} onClose={closeOptions} />
+          </SettingsOptionsContext.Provider>
+        </NavigationContainer>
       </m.div>
     </>
   );
