@@ -150,7 +150,7 @@ function SectionBrowser({
       <div className="h-[32dvh] shrink-0 px-[6.3vw] pt-[7dvh]">{header}</div>
 
       <div className="flex min-h-0 w-full flex-1">
-        <ul className="m-0 flex w-[calc(22vw-4rem)] shrink-0 list-none flex-col gap-[3dvh] p-0 pt-[7dvh] pl-[5vw]">
+        <ul className="m-0 flex w-[calc(25vw-4rem)] shrink-0 list-none flex-col gap-[3dvh] p-0 pt-[7dvh] pl-[calc(6.3vw+2.4dvh)]">
           {sections.map((section) => {
             const isCurrent = section === active?.section;
             return (

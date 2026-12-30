@@ -8,11 +8,11 @@ export interface CardSize {
   listHeight?: number;
 }
 
-export const POSTER_SIZE: CardSize = { width: 21, selectedWidth: 28, ratio: 2 / 3 };
+export const POSTER_SIZE: CardSize = { width: 21, selectedWidth: 26, ratio: 2 / 3 };
 /** In a list as tall as the one of the posters: the bottom of the cards is at the same level. */
 export const COVER_SIZE: CardSize = {
   width: 24,
-  selectedWidth: 33,
+  selectedWidth: 30,
   ratio: 1,
   listHeight: POSTER_SIZE.selectedWidth / POSTER_SIZE.ratio,
 };

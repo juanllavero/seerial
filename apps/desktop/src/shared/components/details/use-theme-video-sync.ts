@@ -10,6 +10,15 @@ const JUMP_FROM_S = 0.35;
 /** A jump takes a moment to settle: measuring it before would chain one after another. */
 const JUMP_COOLDOWN_MS = 2000;
 const MAX_RATE_CHANGE = 0.06;
+/**
+ * WebKit (the webview of macOS) freezes the picture, for as long as it goes on, when its speed
+ * changes every little while. There the sound only jumps to it.
+ */
+const CAN_CHANGE_RATE = !/Macintosh/.test(navigator.userAgent);
+
+function setRate(video: HTMLVideoElement, rate: number): void {
+  if (CAN_CHANGE_RATE) video.playbackRate = rate;
+}
 
 interface SoundStatus {
   position: number | null;
@@ -44,13 +53,19 @@ export function useThemeVideoSync(
     let isBusy = false;
     let isSoundHeld = false;
     let lastJumpAt = 0;
+    let lastPictureTime: number | undefined;
     const isOver = () => isDisposedRef.current || !isLoadedRef.current;
 
     const sync = async () => {
       const video = videoRef.current;
       if (!video || video.ended || isOver()) return;
 
-      if (isStalled(video)) {
+      // A picture can also stop while saying it plays: the sound jumping back to it would repeat
+      // the same seconds again and again
+      const isFrozen = video.currentTime === lastPictureTime;
+      lastPictureTime = video.currentTime;
+
+      if (isFrozen || isStalled(video)) {
         // Every time: another file loaded meanwhile plays on its own
         await invoke('pause');
         isSoundHeld = true;
@@ -59,7 +74,7 @@ export function useThemeVideoSync(
 
       const jumpToPicture = async () => {
         lastJumpAt = performance.now();
-        video.playbackRate = 1;
+        setRate(video, 1);
         await invoke('set_position', { position: video.currentTime });
       };
 
@@ -73,7 +88,7 @@ export function useThemeVideoSync(
       const askedAt = video.currentTime;
       const status = await invoke<SoundStatus>('get_playback_status');
       if (status.position === null || status.eofReached) {
-        video.playbackRate = 1;
+        setRate(video, 1);
         return;
       }
       if (status.seeking || status.pausedForCache) return;
@@ -81,7 +96,7 @@ export function useThemeVideoSync(
       // The position was read somewhere between the question and the answer
       const drift = status.position - (askedAt + video.currentTime) / 2;
       if (Math.abs(drift) < JUMP_FROM_S) {
-        video.playbackRate = getCatchUpRate(drift);
+        setRate(video, getCatchUpRate(drift));
       } else if (performance.now() - lastJumpAt > JUMP_COOLDOWN_MS) {
         await jumpToPicture();
       }
@@ -90,7 +105,7 @@ export function useThemeVideoSync(
     const interval = window.setInterval(() => {
       if (isBusy) return;
       if (isOver()) {
-        if (videoRef.current) videoRef.current.playbackRate = 1;
+        if (videoRef.current) setRate(videoRef.current, 1);
         return;
       }
       isBusy = true;

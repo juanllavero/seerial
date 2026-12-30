@@ -445,7 +445,9 @@ function CollectionDetailsContent({
               {t('collectionLabel')}
             </div>
             <Title
-              className="line-clamp-1 w-full leading-[1.1]"
+              // Room inside for the tails of letters like g (the clamp cuts whatever leaves the line),
+              // given back outside so that the texts around stay close
+              className="-mt-[0.08em] -mb-[0.2em] line-clamp-1 w-full pb-[0.08em] leading-[1.25]"
               // About 0.6em per letter: the size that fits them all in the width of the header
               style={{ fontSize: `clamp(5dvh, ${140 / Math.max(title.length, 1)}vw, 11dvh)` }}
             >
