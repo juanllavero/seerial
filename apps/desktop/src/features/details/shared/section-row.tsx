@@ -1,5 +1,6 @@
 import { memo, useLayoutEffect, useRef } from 'react';
 import { NavigationScrollView } from '@/shared/components/navigation';
+import { scrollSmoothlyTo, stopScrollAnimation } from '@/shared/utils/scroll-follower';
 import type { CardSize } from './card-sizes';
 
 interface SectionRowProps {
@@ -27,10 +28,16 @@ function SectionRow({ rowKey, title, size, selectedIndex, isInstant, children }:
     const center =
       Number.parseFloat(style.paddingLeft) + selectedIndex * step + (size.selectedWidth * dvh) / 2;
 
-    list.scrollTo({
-      left: Math.max(0, center - list.clientWidth / 2),
-      behavior: isInstant ? 'auto' : 'smooth',
-    });
+    const left = Math.max(0, center - list.clientWidth / 2);
+
+    if (isInstant) {
+      stopScrollAnimation(list);
+      list.scrollLeft = left;
+      return;
+    }
+    // Retargeted while it moves: a run through the list is one movement, not one per card
+    // Never more than a card behind: held keys would take the selected one off the screen
+    scrollSmoothlyTo(list, 'scrollLeft', left, step);
   }, [selectedIndex, size, isInstant]);
 
   return (
@@ -51,6 +58,12 @@ function SectionRow({ rowKey, title, size, selectedIndex, isInstant, children }:
           style={{ height: `${size.selectedWidth / size.ratio}dvh` }}
         />
         {children}
+        {/* The room the last card needs to grow, there before it does: the list never stops short */}
+        <div
+          aria-hidden="true"
+          className="-ml-(--card-gap) shrink-0"
+          style={{ width: `${size.selectedWidth - size.width}dvh`, height: 1 }}
+        />
       </NavigationScrollView>
     </div>
   );

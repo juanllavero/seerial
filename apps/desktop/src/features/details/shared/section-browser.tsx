@@ -2,6 +2,7 @@ import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CardSize } from './card-sizes';
 import SectionRow from './section-row';
+import { useSettledKey } from './use-settled-key';
 
 export interface BrowserCardHandlers {
   onFocus: () => void;
@@ -78,6 +79,9 @@ function SectionBrowser({
   const listFocusKey = focusedKey ?? jumpKey;
   const focusedItem =
     active?.row.items.find((item) => item.focusKey === listFocusKey) ?? active?.row.items[0];
+
+  // The card that is shown big: none while running through the list
+  const settledKey = useSettledKey(focusedItem?.focusKey);
 
   const showRow = (row: BrowserRow) => {
     const remembered = rememberedRef.current.get(row.key);
@@ -210,7 +214,7 @@ function SectionBrowser({
                             },
                             onArrowPress: handleArrow,
                           },
-                          isActiveRow && item === focusedItem,
+                          isActiveRow && item === focusedItem && item.focusKey === settledKey,
                         )}
                       </div>
                     ))}

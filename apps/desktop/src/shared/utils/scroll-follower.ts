@@ -18,6 +18,8 @@ const EXTERNAL_SCROLL_PX = 2;
 interface Animation {
   property: ScrollProperty;
   target: number;
+  /** Furthest it may be left behind the target. */
+  maxLag: number;
   position: number;
   written: number;
   time: number;
@@ -40,7 +42,7 @@ export function stopScrollAnimation(element: HTMLElement): void {
 }
 
 function step(element: HTMLElement, animation: Animation, now: number) {
-  const { property, target } = animation;
+  const { property, target, maxLag } = animation;
 
   // The user scrolled with the wheel or the pointer: leave the container where they put it
   if (Math.abs(element[property] - animation.written) > EXTERNAL_SCROLL_PX) {
@@ -50,7 +52,10 @@ function step(element: HTMLElement, animation: Animation, now: number) {
 
   const elapsed = Math.min(Math.max(now - animation.time, 0), MAX_FRAME_MS);
   animation.time = now;
-  animation.position += (target - animation.position) * (1 - Math.exp(-elapsed / TIME_CONSTANT_MS));
+  const eased =
+    animation.position +
+    (target - animation.position) * (1 - Math.exp(-elapsed / TIME_CONSTANT_MS));
+  animation.position = Math.min(Math.max(eased, target - maxLag), target + maxLag);
 
   const isArriving = Math.abs(target - animation.position) < 0.5;
   element[property] = isArriving ? target : animation.position;
@@ -68,10 +73,12 @@ export function scrollSmoothlyTo(
   element: HTMLElement,
   property: ScrollProperty,
   target: number,
+  maxLag = Number.POSITIVE_INFINITY,
 ): void {
   const current = animations.get(element);
   if (current?.property === property) {
     current.target = target;
+    current.maxLag = maxLag;
     return;
   }
 
@@ -79,6 +86,7 @@ export function scrollSmoothlyTo(
   const animation: Animation = {
     property,
     target,
+    maxLag,
     position: element[property],
     written: element[property],
     time: performance.now(),
