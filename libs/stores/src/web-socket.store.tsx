@@ -41,7 +41,7 @@ type WebSocketSet = (
 ) => void;
 type WebSocketGet = () => WebSocketState;
 
-const IDLE_SCAN_ACTIVITY: ScanActivity = { scan: null, music: null, queued: 0 };
+const IDLE_SCAN_ACTIVITY: ScanActivity = { scan: null, music: null, queued: [] };
 
 function isServerUpdateStatus(body: unknown): body is ServerUpdateStatus {
   return !!body && typeof body === 'object' && 'state' in body && 'currentVersion' in body;
@@ -325,7 +325,6 @@ interface WebSocketState {
   setDownloading: (value: boolean) => void;
   setDownloaded: (value: boolean) => void;
   setDownloadPercentage: (value: number) => void;
-  setAnalyzing: (value: boolean, libraryId: string) => void;
   connectWS: () => Promise<void>;
   disconnectWS: () => void;
   loadScanActivity: () => Promise<void>;
@@ -385,8 +384,6 @@ export const useWebSocketStore = createWithEqualityFn<WebSocketState>((set, get)
   setDownloaded: (value: boolean) => set({ downloaded: value }),
   setDownloading: (value: boolean) => set({ downloading: value }),
   setDownloadPercentage: (value: number) => set({ downloadPercentage: value }),
-  setAnalyzing: (value: boolean, libraryId: string) =>
-    set({ analyzing: value, analyzingLibraryId: libraryId }),
   addMessageToQueue: (message: WebSocketMessage) =>
     set((state: WebSocketState) => ({
       messageQueue: [...state.messageQueue, message],

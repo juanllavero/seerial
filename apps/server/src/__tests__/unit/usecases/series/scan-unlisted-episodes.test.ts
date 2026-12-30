@@ -164,6 +164,12 @@ describe('ScanSeriesUseCase with episodes TMDb does not list in the season', () 
     expect(metadataProvider.updateEpisodeMetadata).not.toHaveBeenCalled();
   });
 
+  it('registers a file numbered inside the folder of its season', async () => {
+    const { episodes } = await run(['S09/Show Part 2 - 01.mkv']);
+
+    expect(episodes).toEqual([expect.objectContaining({ seasonNumber: 9, episodeNumber: 1 })]);
+  });
+
   it('skips a file whose name has no explicit season and episode', async () => {
     const { episodes } = await run(['Show 2 part 40.mkv']);
 

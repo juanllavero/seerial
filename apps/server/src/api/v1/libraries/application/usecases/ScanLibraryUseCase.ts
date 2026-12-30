@@ -58,7 +58,9 @@ export class ScanLibraryUseCase {
 
     // Scans never run in parallel (a second one would create duplicated albums, series and
     // movies): this one waits for its turn in the queue, and the caller does not wait for it.
-    scanQueue.enqueue(library.id, () => this.runQueuedScan(library, addNewLibrary));
+    scanQueue.enqueue(library.id, { libraryId: library.id, libraryName: library.name }, () =>
+      this.runQueuedScan(library, addNewLibrary),
+    );
 
     return library;
   }
@@ -69,7 +71,10 @@ export class ScanLibraryUseCase {
     notificationService.mutateLibrary(library.id);
 
     try {
-      await this.executeScan(library, addNewLibrary);
+      // Read again: it may have been edited, or deleted, while it was waiting for its turn
+      const current = await this.librariesRepo.getById(library.id);
+      if (!current) throw new Error('The library no longer exists');
+      await this.executeScan(current, addNewLibrary);
     } catch (error) {
       logger.error({ libraryId: library.id, error }, 'Scan execution failed');
       // Clients are waiting for this to stop showing the library as scanning

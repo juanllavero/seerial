@@ -1,7 +1,5 @@
-import { isThemeVideoFile } from '@/api/v1/shared/infrastructure/services/artwork/themeFileNames';
-import { syncContentImages } from '@/api/v1/shared/infrastructure/services/artwork/contentArtwork';
-import { type Video, VideoType } from '@seerial/domain';
 import path from 'node:path';
+import { type Video, VideoType } from '@seerial/domain';
 import type { MovieResponse } from 'moviedb-promise';
 import type { CollectionsRepositoryPort } from '@/api/v1/collections/application/ports/CollectionsRepositoryPort';
 import type { Collection } from '@/api/v1/collections/domain/Collection';
@@ -11,15 +9,30 @@ import type { FileSystemServicePort } from '@/api/v1/shared/application/ports/Fi
 import type { MetadataProviderPort } from '@/api/v1/shared/application/ports/MetadataProviderPort';
 import type { NotificationServicePort } from '@/api/v1/shared/application/ports/NotificationServicePort';
 import { downloaderService } from '@/api/v1/shared/infrastructure/adapters/di/container';
-import { getMediaInfo, getOnlyRuntime } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/mediaInfo';
+import {
+  getMediaInfo,
+  getOnlyRuntime,
+} from '@/api/v1/shared/infrastructure/adapters/ffmpeg/mediaInfo';
+import { syncContentImages } from '@/api/v1/shared/infrastructure/services/artwork/contentArtwork';
+import { isThemeVideoFile } from '@/api/v1/shared/infrastructure/services/artwork/themeFileNames';
 import { extractNameAndYear } from '@/api/v1/shared/infrastructure/services/FileSearchService';
 import { WriteQueue } from '@/api/v1/shared/infrastructure/services/WriteQueue';
 import type { VideoRepositoryPort } from '@/api/v1/videos/application/ports/VideosRepositoryPort';
 import logger from '@/utils/logger';
 import { getFileName } from '@/utils/utils';
 import type { Movie } from '../../domain/Movie';
-import { findMovie } from '../services/movieMatching';
 import type { MoviesRepositoryPort } from '../ports/MoviesRepositoryPort';
+import { findMovie } from '../services/movieMatching';
+
+/** Videos named as extras: the suffixes of Plex and Jellyfin, and the clips of disc menus */
+const isExtraFile = (file: string) => {
+  const name = path.parse(file).name;
+  return (
+    /-(trailer|sample|scene|clip|interview|behindthescenes|deleted|deletedscene|featurette|short|other|extra)$/i.test(
+      name,
+    ) || /^(background|menu|trailer|sample)$/i.test(name)
+  );
+};
 
 export class ScanMovieUseCase {
   private readonly writeQueue = new WriteQueue();
@@ -32,7 +45,7 @@ export class ScanMovieUseCase {
     private readonly collectionRepo: CollectionsRepositoryPort,
     private readonly metadataProvider: MetadataProviderPort,
     private readonly notificationService: NotificationServicePort,
-  ) { }
+  ) {}
 
   async execute(library: Library, root: string): Promise<void> {
     logger.info({ libraryId: library.id, root }, 'Starting movies scan execution');
@@ -199,7 +212,13 @@ export class ScanMovieUseCase {
         }
       }
     }
-    return { mainFiles, extraFiles };
+    // Clips next to the movie ("-short", "menu") are not versions of it
+    const clips = mainFiles.filter((file) => isExtraFile(file));
+    if (clips.length === mainFiles.length) return { mainFiles, extraFiles };
+    return {
+      mainFiles: mainFiles.filter((file) => !clips.includes(file)),
+      extraFiles: [...extraFiles, ...clips],
+    };
   }
 
   /**
@@ -314,11 +333,7 @@ export class ScanMovieUseCase {
           video.fileSrc = filePath;
           await this.videoRepo.update(video.id, { fileSrc: filePath });
         }
-        // Ensure it's linked to this movie (rare case of reassignment)
-        if (video.movieId !== movie.id) {
-          video.movieId = movie.id;
-          await this.videoRepo.update(video.id, { movieId: movie.id });
-        }
+        await this.linkToMovie(video, movie.id, type);
       } else {
         // New Video
         if (type === VideoType.MAIN) {
@@ -351,6 +366,17 @@ export class ScanMovieUseCase {
     } catch (error) {
       logger.error({ error, filePath, movieId: movie.id }, 'Error processing video file');
     }
+  }
+
+  /** A video is a version of the movie or one of its extras, never both */
+  private async linkToMovie(video: Video, movieId: string, type: VideoType): Promise<void> {
+    const links =
+      type === VideoType.MAIN ? { movieId, extraId: null } : { movieId: null, extraId: movieId };
+    const current = video as unknown as typeof links;
+    if (current.movieId === links.movieId && (current.extraId ?? null) === links.extraId) return;
+
+    Object.assign(video, links);
+    await this.videoRepo.update(video.id, links as unknown as Partial<Video>);
   }
 
   private async registerAnalyzedVideo(

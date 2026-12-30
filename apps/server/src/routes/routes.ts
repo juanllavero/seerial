@@ -1891,12 +1891,21 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "QueuedScan": {
+        "dataType": "refObject",
+        "properties": {
+            "libraryId": {"dataType":"string","required":true},
+            "libraryName": {"dataType":"string","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "ScanActivity": {
         "dataType": "refObject",
         "properties": {
             "scan": {"dataType":"union","subSchemas":[{"ref":"ScanProgress"},{"dataType":"enum","enums":[null]}],"required":true},
             "music": {"dataType":"union","subSchemas":[{"ref":"MusicDownloadProgress"},{"dataType":"enum","enums":[null]}],"required":true},
-            "queued": {"dataType":"double","required":true},
+            "queued": {"dataType":"array","array":{"dataType":"refObject","ref":"QueuedScan"},"required":true},
         },
         "additionalProperties": false,
     },

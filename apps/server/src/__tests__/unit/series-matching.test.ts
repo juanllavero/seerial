@@ -96,3 +96,31 @@ describe('series matching', () => {
     expect(await findSeries(provider, query(), 'es')).toBeNull();
   });
 });
+
+describe('the year of the folder', () => {
+  it('wins over a famous series with the same name and another year', () => {
+    const original: SeriesDetails = {
+      id: 1,
+      name: 'Ghost in the Shell: Stand Alone Complex',
+      alternative_titles: { results: [{ title: 'Koukaku Kidoutai' }] },
+      first_air_date: '2002-10-01',
+      seasons: [{ season_number: 1, episode_count: 26 }],
+      vote_count: 1000,
+    };
+    const remake: SeriesDetails = {
+      id: 2,
+      name: 'The Ghost in the Shell',
+      first_air_date: '2026-07-01',
+      seasons: [{ season_number: 1, episode_count: 3 }],
+      vote_count: 5,
+      alternative_titles: { results: [{ title: 'Koukaku Kidoutai' }] },
+    };
+    const files = query({
+      names: ['Koukaku Kidoutai'],
+      year: '2026',
+      episodes: [1, 2, 3, 4, 5, 6, 7].map((episode) => ({ season: 1, episode })),
+    });
+
+    expect(scoreSeries(files, remake)).toBeGreaterThan(scoreSeries(files, original));
+  });
+});

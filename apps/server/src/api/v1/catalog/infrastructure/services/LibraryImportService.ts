@@ -385,11 +385,18 @@ export class LibraryImportService {
     folders.add(folder);
     this.pendingFolders.set(library.id, folders);
 
-    const queued = scanQueue.enqueue(`catalog-import:${library.id}`, () => this.runImport(library));
-    if (!queued) {
+    if (!this.enqueueImport(library)) {
       // A previous import is running: it picks up the new folder before finishing
       importLogger.info({ libraryId: library.id }, 'Import already scheduled');
     }
+  }
+
+  private enqueueImport(library: LibraryModel): boolean {
+    return scanQueue.enqueue(
+      `catalog-import:${library.id}`,
+      { libraryId: library.id, libraryName: library.name },
+      () => this.runImport(library),
+    );
   }
 
   private async runImport(library: LibraryModel): Promise<void> {
@@ -411,10 +418,7 @@ export class LibraryImportService {
       notificationService.mutateLibrary(library.id);
       // Folders added while the last scan was finishing
       if ((this.pendingFolders.get(library.id)?.size ?? 0) > 0) {
-        setTimeout(
-          () => scanQueue.enqueue(`catalog-import:${library.id}`, () => this.runImport(library)),
-          500,
-        );
+        setTimeout(() => this.enqueueImport(library), 500);
       }
     }
   }

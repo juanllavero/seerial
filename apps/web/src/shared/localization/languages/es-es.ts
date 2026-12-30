@@ -153,7 +153,7 @@ export const es = {
     scanningLibrary: 'Escaneando biblioteca "{{name}}"... ({{current}}/{{total}})',
     downloadingMusic: 'Descargando música para la biblioteca "{{name}}"... ({{current}}/{{total}})',
     backgroundActivity: 'Actividad del servidor',
-    queuedScans: '{{count}} más en cola',
+    queuedScans: 'En cola ({{count}}):',
     serverUpdateAvailable: 'Actualización lista',
     serverUpdateTitle: 'Nueva versión del servidor',
     serverUpdateRestartHint:
