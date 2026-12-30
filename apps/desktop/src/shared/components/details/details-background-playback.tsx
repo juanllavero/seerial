@@ -1,7 +1,9 @@
 import { getSignedVideoStreamUrlPassthrough } from '@seerial/api';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import DetailsBackgroundAudioPlayer from '@/shared/components/details/details-background-audio-player';
-import DetailsBackgroundVideoPlayer from '@/shared/components/details/details-background-video-player';
+import DetailsBackgroundVideoPlayer, {
+  VIDEO_REVEAL_DELAY_MS,
+} from '@/shared/components/details/details-background-video-player';
 import { HOME_TRANSITION } from '@/shared/transitions/home-to-details';
 
 /** `videoEnded`: the theme video is fading out, and the theme music waits for its turn. */
@@ -9,8 +11,9 @@ type PlaybackMode = 'none' | 'audio' | 'video' | 'videoEnded';
 
 /** The theme music waits for the page to be in place: starting mpv while it moves makes it stutter. */
 const MUSIC_START_DELAY_MS = HOME_TRANSITION.totalMs;
-/** A theme video starts later still, once the page has been seen. */
-const VIDEO_START_DELAY_MS = MUSIC_START_DELAY_MS + 2000;
+/** When a theme video is seen, once the page has been. It plays hidden for a moment before that. */
+const VIDEO_SHOWN_AT_MS = 3000;
+const VIDEO_START_DELAY_MS = VIDEO_SHOWN_AT_MS - VIDEO_REVEAL_DELAY_MS;
 
 /** From the end of the theme video to the theme music. */
 const MUSIC_AFTER_VIDEO_DELAY_MS = 2000;

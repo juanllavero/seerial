@@ -7,7 +7,7 @@ import DetailsVideoAmbient from './details-video-ambient';
 import { edgeFadeMask } from './edge-fade-mask';
 import './details-background-video-player.css';
 
-const VIDEO_REVEAL_DELAY_MS = 1250;
+export const VIDEO_REVEAL_DELAY_MS = 1250;
 const VIDEO_FADE_OUT_MS = 900;
 
 /** The most of the screen width a video takes when it does not fill it. */
@@ -24,6 +24,16 @@ function getVideoStyle(aspectRatio: number, isFullScreen: boolean): React.CSSPro
   if (isFullScreen) return { aspectRatio, width: `max(100vw, ${aspectRatio * 100}vh)` };
   // A narrow one (4:3 and the like) stops before, at the height of the screen
   return { aspectRatio, width: `min(${MAX_VIDEO_WIDTH_VW}vw, ${aspectRatio * 100}vh)` };
+}
+
+/**
+ * Out of the page, a video keeps its download and its decoder until the garbage collector gets to it.
+ * The webview opens 6 connections per server at most, so a few titles later there was none left.
+ */
+function releaseVideo(video: HTMLVideoElement): void {
+  video.pause();
+  video.removeAttribute('src');
+  video.load();
 }
 
 interface DetailsBackgroundVideoPlayerProps {
@@ -62,6 +72,13 @@ function DetailsBackgroundVideoPlayer({
   const onVisibilityChangeRef = useRef(onVisibilityChange);
   onVisibilityChangeRef.current = onVisibilityChange;
   useEffect(() => () => onVisibilityChangeRef.current?.(false), []);
+
+  // Each source has its own element (see its key), so this never empties the one that comes next
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!videoSrc || !video) return;
+    return () => releaseVideo(video);
+  }, [videoSrc]);
 
   const clearRevealTimer = useCallback(() => {
     if (revealTimerRef.current !== null) {
@@ -160,6 +177,7 @@ function DetailsBackgroundVideoPlayer({
       >
         {/** biome-ignore lint/a11y/useMediaCaption: background decorative video, no captions needed */}
         <video
+          key={videoSrc}
           ref={videoRef}
           src={videoSrc}
           autoPlay
@@ -175,7 +193,9 @@ function DetailsBackgroundVideoPlayer({
         />
       </div>
       {/* Sound: the webview cannot output it while mpv holds the device in exclusive mode */}
-      {!hasEnded && <DetailsBackgroundAudioPlayer localId={localId} source="themeVideo" />}
+      {!hasEnded && (
+        <DetailsBackgroundAudioPlayer localId={localId} source="themeVideo" videoRef={videoRef} />
+      )}
       {/* Fine grain over the picture and its fade: it hides the colour steps of dark gradients */}
       {aspectRatio && <div className="video-grain fixed inset-0 z-0 pointer-events-none" />}
     </div>
