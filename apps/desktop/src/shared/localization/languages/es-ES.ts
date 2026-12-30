@@ -604,6 +604,7 @@ export const es = {
     audio: 'Audio',
     subs: 'Subtítulos',
     forcedTrack: 'Forzados',
+    forcedSuffix: 'forzado',
     remainingTime_one: 'Queda {{time}}',
     remainingTime_other: 'Quedan {{time}}',
     durationHours: '{{count}} h',

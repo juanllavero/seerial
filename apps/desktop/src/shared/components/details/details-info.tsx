@@ -64,6 +64,9 @@ function DetailsInfo({
     hideButtons,
     hideActionRow,
     logoHeight,
+    logoMaxHeight,
+    isVideoPlaying,
+    showProgressLine,
     descriptionMaxWidth,
     opensRelatedOnDown,
   } = displayOptions ?? {};
@@ -195,7 +198,13 @@ function DetailsInfo({
           className="z-50"
           padding="0 4rem"
         >
-          <DetailsHeader details={details} subtitle={subtitle} logoHeight={logoHeight} />
+          <DetailsHeader
+            details={details}
+            subtitle={subtitle}
+            logoHeight={logoHeight}
+            logoMaxHeight={logoMaxHeight}
+            isVideoPlaying={isVideoPlaying}
+          />
           <DetailsSummary
             details={details}
             infoItems={infoItems}
@@ -208,6 +217,8 @@ function DetailsInfo({
             clickableDescription={!!onDescriptionClick || (!hideButtons && scene?.mode !== 'home')}
             onDescriptionClick={onDescriptionClick ?? openExpandedDescription}
             descriptionMaxWidth={descriptionMaxWidth}
+            showProgressLine={showProgressLine}
+            isVideoPlaying={isVideoPlaying}
           />
 
           {!hideButtons && !hideActionRow && (

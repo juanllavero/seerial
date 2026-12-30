@@ -600,6 +600,7 @@ export const en = {
     audio: 'Audio',
     subs: 'Subtitles',
     forcedTrack: 'Forced',
+    forcedSuffix: 'forced',
     remainingTime: '{{time}} remaining',
     durationHours: '{{count}} h',
     durationMinutes: '{{count}} min',

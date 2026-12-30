@@ -331,6 +331,15 @@ function SceneBackdrop({
         }}
       />
       {children}
+      {/* A soft shade in the corner of the info, only while there is a video under it */}
+      <div
+        className="pointer-events-none absolute inset-0 z-0 transition-opacity duration-500"
+        style={{
+          opacity: mode === 'details' && isVideoShown ? 1 : 0,
+          background:
+            'radial-gradient(ellipse 65% 75% at 0% 100%, rgb(0 0 0 / 55%), rgb(0 0 0 / 30%) 50%, transparent 100%)',
+        }}
+      />
     </>
   );
 }
@@ -348,6 +357,7 @@ interface SceneInfoProps {
   isProgressLoaded: boolean;
   isWatched: boolean;
   hideThumbnails: boolean | undefined;
+  isVideoPlaying: boolean;
   /** Bottom padding of the info: what decides where it rests. */
   infoBottomPx: number;
   /** The page was opened from a card: the info rises in after its poster has gone. */
@@ -372,6 +382,7 @@ function SceneInfo({
   isProgressLoaded,
   isWatched,
   hideThumbnails,
+  isVideoPlaying,
   infoBottomPx,
   rises,
   riseBaseMs,
@@ -434,7 +445,7 @@ function SceneInfo({
     <SceneContext.Provider value={sceneState}>
       <div
         ref={wrapperRef}
-        className={`description-host ${rises ? 'rise' : ''}`}
+        className={`description-host ${rises ? 'rise' : ''} ${mode === 'details' && isVideoPlaying ? 'over-video' : ''}`}
         style={{
           width: '100%',
           paddingBottom: infoBottomPx,
@@ -451,7 +462,7 @@ function SceneInfo({
           displayOptions={{
             isWatched,
             hideThumbnails,
-            descriptionMaxWidth: mode === 'details' && !isSeries ? '70dvh' : undefined,
+            descriptionMaxWidth: mode === 'details' ? '70dvh' : undefined,
             hideButtons: source === 'home',
             // With a list of episodes or videos, the buttons go under it
             hideActionRow: isSeries || hasVideoList,
@@ -459,6 +470,10 @@ function SceneInfo({
             opensRelatedOnDown: true,
             // With its bottom margin, as tall as the title and episode name of a series
             logoHeight: mode === 'home' ? HOME_LOGO_HEIGHT : undefined,
+            showProgressLine: !isSeries,
+            isVideoPlaying: mode === 'details' && isVideoPlaying,
+            // The list of episodes or videos takes room from the logo
+            logoMaxHeight: isSeries || hasVideoList ? '27dvh' : '33dvh',
           }}
         />
       </div>
@@ -661,6 +676,7 @@ function TitleScene() {
       audioInfo: seriesModel.episodeAudioInfo,
       subtitleInfo: seriesModel.episodeSubtitleInfo,
       handlePlay: seriesModel.handlePlay,
+      playLabel: seriesModel.playLabel,
       handlePlayFromStart: seriesModel.handlePlayFromStart,
       handleMarkWatched: seriesModel.handleMarkWatched,
       handleToggleHideThumbnails: seriesModel.handleToggleHideThumbnails,
@@ -790,6 +806,7 @@ function TitleScene() {
             isProgressLoaded={isSeries ? !!selectedEpisode : !!movieModel.selectedVideo}
             isWatched={isSeries ? seriesModel.isWatched : movieModel.isWatched}
             hideThumbnails={isSeries ? seriesModel.hideThumbnails : undefined}
+            isVideoPlaying={isBackgroundVideoVisible}
             infoBottomPx={infoBottomPx}
             rises={isEnteringFromCard && mode === 'details' && !transitioning}
             riseBaseMs={riseBaseMs}
@@ -822,6 +839,7 @@ function TitleScene() {
                 seriesModel.dispatchSelection({ type: 'set-season', season });
               }}
               selectedSeasonId={selectedSeason?.id}
+              isVideoPlaying={mode === 'details' && isBackgroundVideoVisible}
             />
             <EpisodesList
               selectedSeason={selectedSeason}

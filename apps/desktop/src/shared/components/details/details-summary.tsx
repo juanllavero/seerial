@@ -4,11 +4,15 @@ import DownloadBadge from '@/features/downloads/components/download-badge';
 import { NavigationButton } from '@/shared/components/navigation';
 import FlexBox from '@/shared/components/ui/flex-box';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
+import { HOME_TRANSITION } from '@/shared/transitions/home-to-details';
 import { useScene } from '@/shared/transitions/scene-context';
+import { TransitionReveal } from '@/shared/transitions/scene-reveal';
 import Tertiary from '../text/tertiary';
 import DetailsRating from './details-rating';
 import DetailsWatchProgressBadge from './details-watch-progress-badge';
+import DetailsWatchProgressLine from './details-watch-progress-line';
 import MediaFormatBadges from './media-format-badges';
+import { OVER_VIDEO_MAX_WIDTH } from './video-layout';
 
 interface DetailsSummaryProps {
   details: DetailsData | undefined;
@@ -21,6 +25,9 @@ interface DetailsSummaryProps {
   clickableDescription?: boolean;
   onDescriptionClick?: () => void;
   descriptionMaxWidth?: string;
+  /** In the details, the progress goes under the description. The home has it in the info row. */
+  showProgressLine?: boolean;
+  isVideoPlaying?: boolean;
 }
 
 function DetailsSummary({
@@ -34,6 +41,8 @@ function DetailsSummary({
   clickableDescription = false,
   onDescriptionClick,
   descriptionMaxWidth = '50dvh',
+  showProgressLine = false,
+  isVideoPlaying = false,
 }: DetailsSummaryProps) {
   const [descriptionFocused, setDescriptionFocused] = useState(false);
   const scene = useScene();
@@ -43,6 +52,9 @@ function DetailsSummary({
   const hasWatchProgress =
     durationInfo !== undefined && timeWatchedInfo !== undefined && durationInfo > 0;
 
+  const isHome = scene?.mode === 'home';
+  // As the rest of what changes between the home and the details (TransitionReveal)
+  const timing = `${HOME_TRANSITION.infoMs}ms ${isHome ? HOME_TRANSITION.returnEase : HOME_TRANSITION.ease}`;
   const descriptionText = customDescription || details?.description;
   // The home has no rating: going back to it, it leaves at once, as the format badges do
   const hasRating =
@@ -68,12 +80,16 @@ function DetailsSummary({
         <FlexBox gap={1.5} align="center">
           {entries.map(({ key, node }, index) => (
             <Fragment key={key}>
-              {index > 0 && <Tertiary aria-hidden="true">·</Tertiary>}
+              {index > 0 && (
+                <Tertiary aria-hidden="true" className="text-stone-400!">
+                  ·
+                </Tertiary>
+              )}
               {node}
             </Fragment>
           ))}
 
-          {hasWatchProgress && (
+          {scene?.mode === 'home' && hasWatchProgress && (
             <DetailsWatchProgressBadge
               durationInfo={durationInfo}
               timeWatchedInfo={timeWatchedInfo}
@@ -94,10 +110,12 @@ function DetailsSummary({
       {/* In the home and its details the space stays without a description: nothing moves */}
       {(descriptionText || scene) && (
         <FlexBox
-          className="mb-5!"
           css={{
-            maxWidth: descriptionMaxWidth,
-            height: '10dvh',
+            maxWidth: isVideoPlaying ? OVER_VIDEO_MAX_WIDTH : descriptionMaxWidth,
+            // The home has less room: its info rests on the list, and grows up towards the header
+            height: isHome ? '9dvh' : '10dvh',
+            marginBottom: isHome ? 0 : '1.25rem',
+            transition: `height ${timing}, margin-bottom ${timing}, max-width 500ms ease-in-out`,
             paddingTop: 3,
             paddingLeft: 5,
           }}
@@ -134,6 +152,17 @@ function DetailsSummary({
               </Tertiary>
             ))}
         </FlexBox>
+      )}
+
+      {showProgressLine && scene?.mode !== 'home' && hasWatchProgress && timeWatchedInfo > 0 && (
+        <TransitionReveal>
+          <div className="pb-[2dvh]">
+            <DetailsWatchProgressLine
+              durationInfo={durationInfo}
+              timeWatchedInfo={timeWatchedInfo}
+            />
+          </div>
+        </TransitionReveal>
       )}
     </FlexBox>
   );

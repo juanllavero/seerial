@@ -10,11 +10,8 @@ import './details-background-video-player.css';
 const VIDEO_REVEAL_DELAY_MS = 1250;
 const VIDEO_FADE_OUT_MS = 900;
 
-/** From this ratio on a video is wide: 16:9 (with some margin for odd encodes) and ultrawide. */
-const MIN_WIDE_ASPECT_RATIO = 1.7;
-
-/** Part of the screen width a wide video takes when it does not fill it. */
-const WIDE_VIDEO_WIDTH_VW = (2.1 / 3) * 100;
+/** The most of the screen width a video takes when it does not fill it. */
+const MAX_VIDEO_WIDTH_VW = (2 / 3) * 100;
 
 /**
  * The same short fade on the four edges (in % of the video), so a symmetrical picture (the frame of
@@ -25,10 +22,8 @@ const VIDEO_FADE: React.CSSProperties = edgeFadeMask(7, 6);
 /** Size of the video on the page: whole in a part of it, or covering it. */
 function getVideoStyle(aspectRatio: number, isFullScreen: boolean): React.CSSProperties {
   if (isFullScreen) return { aspectRatio, width: `max(100vw, ${aspectRatio * 100}vh)` };
-  // Other videos (4:3 and the like) take the whole height of the screen
-  return aspectRatio >= MIN_WIDE_ASPECT_RATIO
-    ? { aspectRatio, width: `${WIDE_VIDEO_WIDTH_VW}vw` }
-    : { aspectRatio, height: '100vh' };
+  // A narrow one (4:3 and the like) stops before, at the height of the screen
+  return { aspectRatio, width: `min(${MAX_VIDEO_WIDTH_VW}vw, ${aspectRatio * 100}vh)` };
 }
 
 interface DetailsBackgroundVideoPlayerProps {

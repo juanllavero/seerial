@@ -597,3 +597,30 @@ html.cursor-idle * {
     animation: none;
   }
 }
+
+/* The info of a title over its background video (title-scene.tsx): a shadow around the text and a
+   lighter secondary color keep it readable without darkening the video more. Both come and go
+   with the video */
+@property --text-secondary {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #cbcbcb;
+}
+
+.description-host {
+  transition:
+    text-shadow 500ms ease-in-out,
+    --text-secondary 500ms ease-in-out;
+}
+
+.description-host.over-video {
+  --text-secondary: #ececec;
+  text-shadow:
+    0 0.1dvh 0.3dvh rgb(0 0 0 / 90%),
+    0 0 1.6dvh rgb(0 0 0 / 75%);
+}
+
+/* The action buttons have their own background */
+.over-video button.rounded-full {
+  text-shadow: none;
+}

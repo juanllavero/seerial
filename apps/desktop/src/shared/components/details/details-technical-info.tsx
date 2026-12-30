@@ -15,17 +15,17 @@ function DetailsTechnicalInfo({ videoInfo, audioInfo, subtitleInfo }: DetailsTec
   }
 
   return (
-    <FlexBox direction="row" gap={1}>
+    <FlexBox direction="column" align="end" gap={0.2}>
       {audioInfo && (
-        <Card className="px-3 border-none flex items-center gap-3">
-          <Volume2 />
-          <Tertiary className="text-stone-300!">{audioInfo}</Tertiary>
+        <Card className="px-3 border-none outline-none shadow-none flex items-center gap-3 bg-transparent">
+          <Volume2 size={'1.8vh'} color="#a6a09b" />
+          <Tertiary className="text-stone-400! text-[1.5vh]!">{audioInfo}</Tertiary>
         </Card>
       )}
       {subtitleInfo && (
-        <Card className="px-3 border-none flex items-center gap-3">
-          <Subtitles />
-          <Tertiary className="text-stone-300!">{subtitleInfo}</Tertiary>
+        <Card className="px-3 border-none outline-none shadow-none flex items-center gap-3 bg-transparent">
+          <Subtitles size={'1.8vh'} color="#a6a09b" />
+          <Tertiary className="text-stone-400! text-[1.5vh]!">{subtitleInfo}</Tertiary>
         </Card>
       )}
     </FlexBox>

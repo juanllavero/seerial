@@ -1,6 +1,7 @@
-import type { Season } from '@seerial/domain';
+import { DESKTOP_PADDING_LEFT, type Season } from '@seerial/domain';
 import { memo, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { OVER_VIDEO_MAX_WIDTH } from '@/shared/components/details/video-layout';
 import { NavigationButton, NavigationScrollView } from '@/shared/components/navigation';
 import Tertiary from '@/shared/components/text/tertiary';
 import { getSeasonDisplayName } from '@/shared/utils/season-name';
@@ -9,9 +10,16 @@ interface SeasonSelectorProps {
   seasons: Season[];
   selectedSeasonId?: string;
   onSelectSeason: (season: Season) => void;
+  /** The background video is on screen: the list makes room for it. */
+  isVideoPlaying?: boolean;
 }
 
-function SeasonSelector({ seasons, selectedSeasonId, onSelectSeason }: SeasonSelectorProps) {
+function SeasonSelector({
+  seasons,
+  selectedSeasonId,
+  onSelectSeason,
+  isVideoPlaying = false,
+}: SeasonSelectorProps) {
   const { t } = useTranslation();
   // The initial season is chosen by the parent: selecting one here would overwrite the season
   // requested by the navigation (continue watching, back from the player) before it is applied
@@ -22,6 +30,13 @@ function SeasonSelector({ seasons, selectedSeasonId, onSelectSeason }: SeasonSel
 
   // The list follows the season the arrows are on, not only the selected one
   const [focusedSeasonId, setFocusedSeasonId] = useState<string>();
+
+  // Once the list has its new width, it scrolls to the season again
+  const [layoutKey, setLayoutKey] = useState('wide');
+  const handleTransitionEnd = (event: React.TransitionEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) return;
+    setLayoutKey(isVideoPlaying ? 'narrow' : 'wide');
+  };
 
   // A mouse wheel only scrolls vertically on its own
   const handleWheel = (event: React.WheelEvent<HTMLDivElement>) => {
@@ -39,7 +54,17 @@ function SeasonSelector({ seasons, selectedSeasonId, onSelectSeason }: SeasonSel
   };
 
   return (
-    <div className="z-10 w-full min-w-0 shrink-0" onWheel={handleWheel}>
+    <div
+      className="z-10 w-full min-w-0 shrink-0 transition-[max-width] duration-500 ease-in-out"
+      // Its left padding and the width over the video: it ends where the info does
+      style={{
+        maxWidth: isVideoPlaying
+          ? `calc(${DESKTOP_PADDING_LEFT} + ${OVER_VIDEO_MAX_WIDTH})`
+          : '100%',
+      }}
+      onWheel={handleWheel}
+      onTransitionEnd={handleTransitionEnd}
+    >
       {seasons.length > 1 && (
         <NavigationScrollView
           className="gap-5 z-10 w-full"
@@ -48,6 +73,7 @@ function SeasonSelector({ seasons, selectedSeasonId, onSelectSeason }: SeasonSel
           focusedElementId={focusedSeasonId ?? selectedSeasonId}
           preferredChildFocusKey={selectedSeasonId}
           isRestoringFocus={false}
+          layoutKey={layoutKey}
         >
           {sortedSeasons.map((season) => (
             <NavigationButton

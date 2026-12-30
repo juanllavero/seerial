@@ -8,6 +8,7 @@ import NavigationButton from '../navigation/navigation-button';
 
 interface DetailsActionButtonsProps {
   handlePlay?: () => void;
+  playLabel?: string;
   handlePlayFromStart?: () => void;
   handleMoreOptions?: () => void;
   handleMarkWatched?: () => void;
@@ -21,6 +22,7 @@ interface DetailsActionButtonsProps {
 
 function DetailsActionButtons({
   handlePlay,
+  playLabel,
   handlePlayFromStart,
   handleMoreOptions,
   handleMarkWatched,
@@ -48,7 +50,7 @@ function DetailsActionButtons({
       <NavigationButton
         onArrowPress={handleArrow}
         customKey={NavigationFocusKeys.details.playButton}
-        text={timeWatchedInfo ? t('continueButton') : t('playButton')}
+        text={playLabel ?? (timeWatchedInfo ? t('continueButton') : t('playButton'))}
         icon={<PlayIcon size={'3dvh'} fill="currentColor" stroke="currentColor" />}
         onClick={handlePlay}
         hideText
