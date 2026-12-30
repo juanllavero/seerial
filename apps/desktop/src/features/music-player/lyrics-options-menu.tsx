@@ -1,6 +1,6 @@
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { memo, useEffect } from 'react';
-import MenuRow, { MENU_PANEL_CLASS } from '@/shared/components/menus/menu-row';
+import MenuRow from '@/shared/components/menus/menu-row';
 import { NavigationContainer } from '@/shared/components/navigation';
 
 interface LyricsOption {
@@ -82,7 +82,7 @@ function LyricsOptionsMenu({
     <NavigationContainer
       isFocusBoundary
       focusBoundaryDirections={['up', 'down', 'left', 'right']}
-      className={`${MENU_PANEL_CLASS} w-[34vh] p-[1vh]`}
+      className="w-[34vh] p-[0.9dvh]"
     >
       {/* Options that are not available are not shown */}
       {!!pronunciationOption.available && (

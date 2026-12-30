@@ -6,6 +6,8 @@ interface SkipSegmentButtonProps {
   kind: SkipSegmentKind | null;
   /** Over the controls when they are shown, in the corner of the bare video otherwise */
   raised: boolean;
+  /** The controls have the chapters under them, and are higher */
+  overChapters: boolean;
   onSkip: () => void;
 }
 
@@ -16,9 +18,10 @@ const LABEL_KEYS: Record<SkipSegmentKind, string> = {
 };
 
 /** Button in the bottom right corner that jumps to the end of the intro, recap or credits. */
-function SkipSegmentButton({ kind, raised, onSkip }: SkipSegmentButtonProps) {
+function SkipSegmentButton({ kind, raised, overChapters, onSkip }: SkipSegmentButtonProps) {
   const { t } = useTranslation();
   const visible = kind !== null;
+  const raisedBottom = overChapters ? '31dvh' : '26dvh';
   // The last one shown, so the label stays while the button fades out
   const [shownKind, setShownKind] = useState(kind);
   if (kind && kind !== shownKind) setShownKind(kind);
@@ -29,9 +32,9 @@ function SkipSegmentButton({ kind, raised, onSkip }: SkipSegmentButtonProps) {
       tabIndex={-1}
       onClick={onSkip}
       aria-hidden={!visible}
-      className="fixed right-[4dvh] z-80 flex items-center gap-[1dvh] rounded-xl border border-white/25 bg-black/60 px-[2.4dvh] py-[1.3dvh] text-[2dvh] font-semibold text-white backdrop-blur-md transition-all duration-500 ease-out hover:border-white/60 hover:bg-black/80"
+      className="liquid-glass fixed right-[4dvh] z-80 flex items-center gap-[1dvh] rounded-[1.8dvh] px-[2.4dvh] py-[1.3dvh] text-[2dvh] font-semibold text-white transition-all duration-500 ease-out hover:[--glass-fill:rgb(60_60_66/0.8)]"
       style={{
-        bottom: raised ? '26dvh' : '8dvh',
+        bottom: raised ? raisedBottom : '8dvh',
         opacity: visible ? 1 : 0,
         transform: visible ? 'translateY(0)' : 'translateY(1.5dvh)',
         pointerEvents: visible ? 'auto' : 'none',

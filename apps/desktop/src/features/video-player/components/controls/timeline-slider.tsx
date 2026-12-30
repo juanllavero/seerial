@@ -1,4 +1,8 @@
-import { useFocusable } from '@noriginmedia/norigin-spatial-navigation';
+import {
+  doesFocusableExist,
+  setFocus,
+  useFocusable,
+} from '@noriginmedia/norigin-spatial-navigation';
 import { formatTime } from '@seerial/domain';
 import {
   type CSSProperties,
@@ -15,6 +19,13 @@ import { NavigationFocusKeys } from '@/shared/navigation/constants';
 import { useAcceleratedSeek } from '../../hooks/use-accelerated-seek';
 import { useMpvPlayer } from '../../hooks/use-mpv-player';
 import SeekIndicator from './seek-indicator';
+
+/** The buttons on the right, in order: the arrow down goes to the first one there is. */
+const RIGHT_BUTTON_KEYS = [
+  NavigationFocusKeys.player.audioTracksButton,
+  NavigationFocusKeys.player.subtitleTracksButton,
+  NavigationFocusKeys.player.settingsButton,
+];
 
 interface TimelineSliderProps {
   position: number;
@@ -64,6 +75,11 @@ function TimelineSlider({
       }
       if (direction === 'up') {
         // Consume up arrow — controls visibility hook handles hiding
+        return false;
+      }
+      const firstButton = RIGHT_BUTTON_KEYS.find((key) => doesFocusableExist(key));
+      if (direction === 'down' && firstButton) {
+        setFocus(firstButton);
         return false;
       }
       return true;

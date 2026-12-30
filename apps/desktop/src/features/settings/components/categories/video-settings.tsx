@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useSettingsStore, type VideoQuality } from '@/shared/stores';
 import SettingCheckbox from '../controls/setting-checkbox';
 import SettingSelect from '../controls/setting-select';
+import SettingsGroup from '../settings-group';
 
 const VIDEO_QUALITY_VALUES: VideoQuality[] = ['low', 'normal', 'high', 'ultra', 'maximum'];
 const VIDEO_QUALITY_KEYS: Record<VideoQuality, string> = {
@@ -24,7 +25,7 @@ function VideoSettings() {
   }));
 
   return (
-    <div className="flex flex-col gap-1">
+    <SettingsGroup>
       <SettingCheckbox
         focusKey="settings-video-directPlay"
         label={t('directPlay')}
@@ -45,7 +46,7 @@ function VideoSettings() {
         options={videoQualityOptions}
         onChange={(v) => updateSetting('videoQuality', v as VideoQuality)}
       />
-    </div>
+    </SettingsGroup>
   );
 }
 

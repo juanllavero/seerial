@@ -1,7 +1,6 @@
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import type { Video } from '@seerial/domain';
 import { useRef, useState } from 'react';
-import { useRelatedContent } from '@/features/details';
 import VideoCard from '@/shared/components/details/video-card';
 import { NavigationScrollView } from '@/shared/components/navigation';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
@@ -10,17 +9,10 @@ interface MovieVideosListProps {
   videos: Video[];
   selectedVideoId: string | undefined;
   selectVideo: (videoId: string) => void;
-  thumbnailFallbackSrc?: string;
 }
 
 /** The videos of a movie made of several, as the episodes of a season. */
-function MovieVideosList({
-  videos,
-  selectedVideoId,
-  selectVideo,
-  thumbnailFallbackSrc,
-}: MovieVideosListProps) {
-  const { navigateToRelated, hasRelatedContent } = useRelatedContent();
+function MovieVideosList({ videos, selectedVideoId, selectVideo }: MovieVideosListProps) {
   const [isAnyVideoFocused, setIsAnyVideoFocused] = useState(false);
   // Only until the user moves: from then on the list scrolls to the focus with its animation
   const [isRestoringFocus, setIsRestoringFocus] = useState(true);
@@ -43,7 +35,6 @@ function MovieVideosList({
           focusId={video.id}
           outOfFocus={!isAnyVideoFocused && selectedVideoId !== video.id}
           topInfo={String(index + 1)}
-          thumbnailFallbackSrc={thumbnailFallbackSrc}
           onFocus={() => {
             if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
             setIsAnyVideoFocused(true);
@@ -54,12 +45,8 @@ function MovieVideosList({
             blurTimerRef.current = setTimeout(() => setIsAnyVideoFocused(false), 50);
           }}
           onArrowPress={(direction) => {
-            if (direction === 'up') {
+            if (direction === 'down') {
               setFocus(NavigationFocusKeys.details.playButton);
-              return false;
-            }
-            if (direction === 'down' && hasRelatedContent) {
-              navigateToRelated();
               return false;
             }
             return true;

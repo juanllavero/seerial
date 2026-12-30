@@ -63,3 +63,17 @@ export function formatSubtitleSummary(
     .filter(Boolean)
     .join(' · ');
 }
+
+/** Short description of the subtitles for the details: the language, and whether it is forced. */
+export function formatSubtitleLabel(
+  track: SubtitleTrack,
+  uiLanguage: string,
+  forcedSuffix: string,
+): string {
+  // Only Latin American Spanish is told apart here: the one from Spain is just "Español"
+  const name =
+    track.languageTag === 'spa' && !isLatinSpanishTrack(track)
+      ? 'Español'
+      : getLanguageName(track, track.title, uiLanguage);
+  return isForcedTrack(track) ? `${name} (${forcedSuffix})` : name;
+}

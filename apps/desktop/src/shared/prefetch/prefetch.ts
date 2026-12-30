@@ -57,7 +57,7 @@ function preloadBackdrop(imageSrc: string | undefined, type: string): void {
 }
 
 const preloadLogo = (logoSrc: string | undefined) =>
-  preloadImages([getImageSrc(logoSrc, { tmdbSize: 'w500', transparent: true })]);
+  preloadImages([getImageSrc(logoSrc, { tmdbSize: 'original', transparent: true })]);
 
 function fetchCollection(collectionId: string): void {
   void fetchData<Collection>(

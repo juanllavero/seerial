@@ -25,6 +25,7 @@ import { getSelectedInfoItems } from '@/features/home/home-info-items';
 import { useSubtitleEditorActions } from '@/features/subtitle-editor/use-subtitle-editor-actions';
 import AppAlertDialog from '@/shared/components/app-alert-dialog';
 import GradientBackground from '@/shared/components/backgrounds/gradient-background';
+import DetailsActionRow from '@/shared/components/details/details-action-row';
 import DetailsBackgroundPlayback from '@/shared/components/details/details-background-playback';
 import DetailsInfo from '@/shared/components/details/details-info';
 import type { DetailsInfoProps } from '@/shared/components/details/details-info.types';
@@ -330,6 +331,15 @@ function SceneBackdrop({
         }}
       />
       {children}
+      {/* A soft shade in the corner of the info, only while there is a video under it */}
+      <div
+        className="pointer-events-none absolute inset-0 z-0 transition-opacity duration-500"
+        style={{
+          opacity: mode === 'details' && isVideoShown ? 1 : 0,
+          background:
+            'radial-gradient(ellipse 65% 75% at 0% 100%, rgb(0 0 0 / 55%), rgb(0 0 0 / 30%) 50%, transparent 100%)',
+        }}
+      />
     </>
   );
 }
@@ -346,7 +356,8 @@ interface SceneInfoProps {
   /** The video whose progress is shown is loaded: the card no longer stands in for it. */
   isProgressLoaded: boolean;
   isWatched: boolean;
-  hideUnwatchedThumbnails: boolean | undefined;
+  hideThumbnails: boolean | undefined;
+  isVideoPlaying: boolean;
   /** Bottom padding of the info: what decides where it rests. */
   infoBottomPx: number;
   /** The page was opened from a card: the info rises in after its poster has gone. */
@@ -370,7 +381,8 @@ function SceneInfo({
   titleInfo,
   isProgressLoaded,
   isWatched,
-  hideUnwatchedThumbnails,
+  hideThumbnails,
+  isVideoPlaying,
   infoBottomPx,
   rises,
   riseBaseMs,
@@ -433,7 +445,7 @@ function SceneInfo({
     <SceneContext.Provider value={sceneState}>
       <div
         ref={wrapperRef}
-        className={`description-host ${rises ? 'rise' : ''}`}
+        className={`description-host ${rises ? 'rise' : ''} ${mode === 'details' && isVideoPlaying ? 'over-video' : ''}`}
         style={{
           width: '100%',
           paddingBottom: infoBottomPx,
@@ -449,13 +461,19 @@ function SceneInfo({
           }}
           displayOptions={{
             isWatched,
-            hideUnwatchedThumbnails,
-            descriptionMaxWidth: mode === 'details' && !isSeries ? '70dvh' : undefined,
+            hideThumbnails,
+            descriptionMaxWidth: mode === 'details' ? '70dvh' : undefined,
             hideButtons: source === 'home',
-            // The buttons are the last thing in a movie; in a series the episodes are below them
-            opensRelatedOnDown: !isSeries && !hasVideoList,
+            // With a list of episodes or videos, the buttons go under it
+            hideActionRow: isSeries || hasVideoList,
+            // The buttons are the last thing on the screen
+            opensRelatedOnDown: true,
             // With its bottom margin, as tall as the title and episode name of a series
             logoHeight: mode === 'home' ? HOME_LOGO_HEIGHT : undefined,
+            showProgressLine: !isSeries,
+            isVideoPlaying: mode === 'details' && isVideoPlaying,
+            // The list of episodes or videos takes room from the logo
+            logoMaxHeight: isSeries || hasVideoList ? '27dvh' : '33dvh',
           }}
         />
       </div>
@@ -470,6 +488,7 @@ function SceneInfo({
  * the new mode; going back is the same movement the other way.
  */
 function TitleScene() {
+  const { t } = useTranslation();
   const { movieId, seriesId } = useParams();
   const { state } = useLocation();
   const kind: DetailsKind | undefined = movieId ? 'movie' : seriesId ? 'series' : undefined;
@@ -630,7 +649,12 @@ function TitleScene() {
   if (isSeries) {
     const episodeVideo = seriesModel.episodeForTrackInfo?.video;
     titleInfo = {
-      details: held.cachedDetails,
+      // The rating is the one of the episode on screen, not the one of the series
+      details: held.cachedDetails && {
+        ...held.cachedDetails,
+        score: selectedEpisode?.score,
+        imdbScore: undefined,
+      },
       subtitle: selectedEpisode?.name,
       isExpandedImageLandscape: true,
       expandedTitle: selectedEpisode?.name ?? held.cachedDetails?.title,
@@ -653,6 +677,7 @@ function TitleScene() {
       audioInfo: seriesModel.episodeAudioInfo,
       subtitleInfo: seriesModel.episodeSubtitleInfo,
       handlePlay: seriesModel.handlePlay,
+      playLabel: seriesModel.playLabel,
       handlePlayFromStart: seriesModel.handlePlayFromStart,
       handleMarkWatched: seriesModel.handleMarkWatched,
       handleToggleHideThumbnails: seriesModel.handleToggleHideThumbnails,
@@ -713,6 +738,24 @@ function TitleScene() {
   const isBackgroundVideoVisible = isSeries
     ? seriesModel.isBackgroundVideoVisible
     : movieModel.isBackgroundVideoVisible;
+
+  // Under the list of episodes or videos, at the height where the buttons of a movie rest
+  const actionRow = (
+    <>
+      <div
+        className={`action-row-host w-full px-16 pt-3 ${mode === 'details' && isBackgroundVideoVisible ? 'over-video' : ''}`}
+      >
+        <DetailsActionRow
+          {...titleInfo}
+          isWatched={isSeries ? seriesModel.isWatched : movieModel.isWatched}
+          hideThumbnails={isSeries ? seriesModel.hideThumbnails : undefined}
+          opensRelatedOnDown
+        />
+      </div>
+      <div className="h-[2dvh] w-full shrink-0" />
+    </>
+  );
+
   const setBackgroundVideoVisible = isSeries
     ? seriesModel.setIsBackgroundVideoVisible
     : movieModel.setIsBackgroundVideoVisible;
@@ -766,7 +809,8 @@ function TitleScene() {
             titleInfo={titleInfo}
             isProgressLoaded={isSeries ? !!selectedEpisode : !!movieModel.selectedVideo}
             isWatched={isSeries ? seriesModel.isWatched : movieModel.isWatched}
-            hideUnwatchedThumbnails={isSeries ? seriesModel.hideUnwatchedThumbnails : undefined}
+            hideThumbnails={isSeries ? seriesModel.hideThumbnails : undefined}
+            isVideoPlaying={isBackgroundVideoVisible}
             infoBottomPx={infoBottomPx}
             rises={isEnteringFromCard && mode === 'details' && !transitioning}
             riseBaseMs={riseBaseMs}
@@ -792,17 +836,6 @@ function TitleScene() {
             instant={!transitioning && !isEnteringFromCard}
             blockRef={episodesRef}
           >
-            <EpisodesList
-              selectedSeason={selectedSeason}
-              selectedEpisode={selectedEpisode}
-              selectEpisode={seriesModel.handleSelectEpisode}
-              isRestoringFocus={seriesModel.isRestoringEpisodeFocus}
-              isLoading={seriesModel.isLoading || !selectedSeason}
-              skeletonCount={held.numberOfItems ?? MAX_SKELETON_COUNT}
-              hideUnwatchedThumbnails={seriesModel.hideUnwatchedThumbnails}
-              seasonBackgroundSrc={selectedSeason?.backgroundSrc}
-              opensRelatedOnDown={(series?.seasons?.length ?? 0) <= 1}
-            />
             <SeasonSelector
               seasons={series?.seasons ?? []}
               onSelectSeason={(season) => {
@@ -810,7 +843,19 @@ function TitleScene() {
                 seriesModel.dispatchSelection({ type: 'set-season', season });
               }}
               selectedSeasonId={selectedSeason?.id}
+              isVideoPlaying={mode === 'details' && isBackgroundVideoVisible}
             />
+            <EpisodesList
+              selectedSeason={selectedSeason}
+              selectedEpisode={selectedEpisode}
+              selectEpisode={seriesModel.handleSelectEpisode}
+              isRestoringFocus={seriesModel.isRestoringEpisodeFocus}
+              isLoading={seriesModel.isLoading || !selectedSeason}
+              skeletonCount={held.numberOfItems ?? MAX_SKELETON_COUNT}
+              hideThumbnails={seriesModel.hideThumbnails}
+              hasSeasonList={(series?.seasons?.length ?? 0) > 1}
+            />
+            {actionRow}
           </SceneLift>
         )}
 
@@ -826,13 +871,11 @@ function TitleScene() {
                 videos={movieModel.videos}
                 selectedVideoId={movieModel.selectedVideo?.id}
                 selectVideo={movieModel.selectVideo}
-                thumbnailFallbackSrc={movie.backgroundSrc}
               />
             ) : (
               <VideoRowSkeleton count={videoCount} />
             )}
-            {/* Where a series has its seasons, so both lists rest at the same height */}
-            <div className="h-[7dvh] w-full shrink-0" />
+            {actionRow}
           </SceneLift>
         )}
 
@@ -899,14 +942,14 @@ function TitleScene() {
         {mode === 'home' && (
           <AppAlertDialog
             open={home.isExitDialogOpen}
-            title="¿Quieres salir de Seerial?"
-            primaryAction={{ label: 'Salir', onPress: home.confirmExit }}
-            secondaryAction={{ label: 'Cancelar', onPress: home.cancelExit }}
+            title={t('exitAppTitle')}
+            primaryAction={{ label: t('exitButton'), onPress: home.confirmExit }}
+            secondaryAction={{ label: t('cancelButton'), onPress: home.cancelExit }}
           />
         )}
 
         {/* Nothing can be clicked while the page changes */}
-        {transitioning && <div className="fixed inset-0 z-[9999]" />}
+        {transitioning && <div className="fixed inset-0 z-9999" />}
       </DetailsWithRelatedContent>
     </PerfProfiler>
   );

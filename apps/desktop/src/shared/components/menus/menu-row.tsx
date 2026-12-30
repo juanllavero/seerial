@@ -46,29 +46,28 @@ export function scrollFocusedRowIntoView(focusKey: string) {
 
 /** The look of every menu of the app lives in this file, so they all change together. */
 
-/** Dimmed, blurred layer behind a menu. The z-index is up to each menu. */
-export const MENU_BACKDROP_CLASS = 'fixed inset-0 bg-black/55 backdrop-blur-[0.6dvh]';
+/** Dimmed layer behind a menu: what is behind is still seen. The z-index is up to each menu. */
+export const MENU_BACKDROP_CLASS = 'fixed inset-0 bg-black/40';
 
-/** The floating panel of a menu: frosted glass, one hairline border and a soft shadow. */
-export const MENU_PANEL_CLASS =
-  'flex flex-col overflow-hidden rounded-[2.8dvh] border border-white/10 bg-neutral-900/80 shadow-[0_3dvh_9dvh_rgba(0,0,0,0.55)] backdrop-blur-2xl';
+/** The floating panel of a menu. With a <LiquidGlass /> inside, its edges bend what is behind. */
+export const MENU_PANEL_CLASS = 'liquid-glass flex flex-col overflow-hidden rounded-[2.6dvh]';
 
 /** The scrolling list of rows inside a panel. The scrollbar is hidden: focus and wheel scroll it. */
 export const MENU_LIST_CLASS =
-  'min-h-0 overflow-y-auto overscroll-contain scroll-py-[1.2dvh] p-[1.2dvh] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden';
+  'min-h-0 overflow-y-auto overscroll-contain scroll-py-[0.9dvh] p-[0.9dvh] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden';
 
 /** Shared look of the rows of the menus. */
 export const MENU_ROW_CLASS =
-  'mb-[0.4dvh] h-auto max-h-none w-full shrink-0 justify-start whitespace-normal rounded-[1.8dvh] px-[2dvh] py-[1.4dvh] text-left last:mb-0';
+  'mb-[0.4dvh] h-auto max-h-none w-full shrink-0 justify-start whitespace-normal rounded-[1.4dvh] px-[1.8dvh] py-[1.4dvh] text-left last:mb-0';
 
 /** Title of a menu, with an optional line of help under it. */
 export function MenuHeader({ title, hint }: { title: string; hint?: string }) {
   return (
-    <div className="px-[3dvh] pt-[2.6dvh] pb-[1dvh]">
-      <div className="truncate font-semibold text-[2.4dvh] text-white leading-tight tracking-tight">
+    <div className="px-[2.7dvh] pt-[2.2dvh] pb-[0.8dvh]">
+      <div className="truncate font-bold text-[2.4dvh] text-white leading-tight tracking-tight">
         <Romanized text={title} />
       </div>
-      {!!hint && <div className="mt-[0.5dvh] text-[1.5dvh] text-white/50">{hint}</div>}
+      {!!hint && <div className="mt-[0.5dvh] text-[1.5dvh] text-white/70">{hint}</div>}
     </div>
   );
 }
@@ -114,11 +113,11 @@ export default function MenuRow({
       {/* divs: a global rule colours every span, which would not follow the focus colour */}
       <div className="flex w-full items-center gap-[1.6dvh]">
         <div className="min-w-0 flex-1">
-          <div className="block font-medium text-[2dvh] leading-snug">
+          <div className="block font-semibold text-[1.9dvh] leading-snug">
             <Romanized text={label} />
           </div>
           {!!detail && (
-            <div className="wrap-break-word mt-[0.3dvh] block text-[1.6dvh] text-white/55 leading-snug">
+            <div className="wrap-break-word mt-[0.3dvh] block text-[1.6dvh] text-white/70 leading-snug">
               <Romanized text={detail} />
             </div>
           )}
@@ -126,7 +125,7 @@ export default function MenuRow({
         {badges.map((badge) => (
           <div
             key={badge}
-            className="shrink-0 rounded-full bg-white/10 px-[1dvh] py-[0.3dvh] font-medium text-[1.3dvh] text-white/80 uppercase tracking-wide"
+            className="shrink-0 rounded-[0.5dvh] border border-white/32 px-[0.8dvh] py-[0.2dvh] font-semibold text-[1.4dvh] text-white uppercase tracking-wide"
           >
             {badge}
           </div>

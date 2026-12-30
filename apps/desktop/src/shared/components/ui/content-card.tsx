@@ -66,6 +66,8 @@ interface CardProps {
   /** The card comes in with a movement (it rises while it fades in) after this many ms. */
   enterDelayMs?: number;
   noInfo?: boolean;
+  /** Its width changes while it is shown: it does so with a movement, from its bottom. */
+  resizes?: boolean;
   duration?: number;
   timeWatched?: number;
   remainingItems?: number;
@@ -103,6 +105,7 @@ function ContentCard({
   customKey,
   enterDelayMs,
   noInfo = false,
+  resizes = false,
   duration,
   timeWatched,
   remainingItems,
@@ -229,6 +232,9 @@ function ContentCard({
     };
   }, [focused, onLongPress]);
 
+  // Only its size: the card transition hides the card with its opacity, and it has to come back at once
+  const resizeClass = resizes ? ' transition-[width,max-width,flex-basis] duration-300' : '';
+
   return (
     <FlexBox
       ref={ref}
@@ -239,7 +245,7 @@ function ContentCard({
       }}
       direction="column"
       width={width}
-      className={`shrink-0 overflow-hidden${enterDelayMs === undefined ? '' : ' rise'}`}
+      className={`shrink-0 overflow-hidden${enterDelayMs === undefined ? '' : ' rise'}${resizeClass}`}
       style={
         enterDelayMs === undefined ? undefined : { ['--rise-delay' as string]: `${enterDelayMs}ms` }
       }
@@ -249,7 +255,7 @@ function ContentCard({
         aspectRatio: `${cardAspectRatio}`,
         // Not stretched by its row: WebKit kept the stretched height when the width grew
         // (fewer cards per row), and the card lost its aspect ratio until it was remounted
-        alignSelf: 'flex-start',
+        alignSelf: resizes ? 'flex-end' : 'flex-start',
       }}
     >
       <div className={`${noInfo ? 'h-full' : 'h-[90%]'} relative w-full overflow-hidden`}>

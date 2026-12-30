@@ -266,10 +266,10 @@ function SongsList({
   const canReorderLive = isAdmin && !!liveMenuSong?.id && liveMenuVersions.length > 1;
 
   return (
-    <FlexBox direction="column" gap={1} width="100%" padding="0 4rem">
+    <FlexBox direction="column" gap={1} width="100%">
       {showTracksHeader ? (
         <>
-          <ListTitle className="pl-0! py-[3dvh]">{t('tracks')}</ListTitle>
+          <ListTitle className="pl-[2.5dvh]! py-[3dvh]">{t('tracks')}</ListTitle>
           <FlexBox direction="column" gap={0.6} width="100%">
             {sortedSongs.map((song, index) => {
               return (
@@ -313,7 +313,7 @@ function SongsList({
 
             return (
               <FlexBox direction="column" gap={0.6} width="100%" key={`disc-${discNumber}`}>
-                <ListTitle className="pl-0! py-[3dvh]">
+                <ListTitle className="pl-[2.5dvh]! py-[3dvh]">
                   {t('disc')} {discNumber}
                 </ListTitle>
                 {songsByDisc.map((song, songIndex) => {

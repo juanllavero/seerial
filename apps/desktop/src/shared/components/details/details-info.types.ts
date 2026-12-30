@@ -7,9 +7,16 @@ export interface DetailsCredit {
 
 interface DetailsInfoDisplayOptions {
   isWatched?: boolean;
-  hideUnwatchedThumbnails?: boolean;
+  hideThumbnails?: boolean;
   hideButtons?: boolean;
+  /** The page puts the row of buttons and tracks somewhere else. */
+  hideActionRow?: boolean;
   logoHeight?: string;
+  logoMaxHeight?: string;
+  /** The background video is on screen: the info makes room for it. */
+  isVideoPlaying?: boolean;
+  /** Bar with the time left, under the description. */
+  showProgressLine?: boolean;
   descriptionMaxWidth?: string;
   /** Nothing is below the action buttons: going down from them opens the related content. */
   opensRelatedOnDown?: boolean;
@@ -28,6 +35,8 @@ export interface DetailsInfoProps {
   durationInfo?: number;
   timeWatchedInfo?: number;
   handlePlay?: () => void;
+  /** Text of the play button, instead of "Play" or "Continue". */
+  playLabel?: string;
   handlePlayFromStart?: () => void;
   handleMoreOptions?: () => void;
   handleMarkWatched?: () => void;
@@ -35,7 +44,7 @@ export interface DetailsInfoProps {
   videoInfo?: string;
   /** Downloads of what is shown: their icon goes in the info row */
   downloadKeys?: string[];
-  /** Format logos (HDR, DTS-HD, Dolby Atmos) shown in the info row under the title. */
+  /** Format badges (HDR, DTS-HD, Dolby Atmos) shown in the info row under the title. */
   mediaFormatBadges?: MediaFormatBadge[];
   audioInfo?: string;
   subtitleInfo?: string;

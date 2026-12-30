@@ -17,7 +17,7 @@ function AlertDialogOverlay(
   return (
     <AlertDialogPrimitive.Overlay
       className={cn(
-        'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/80',
+        'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/40',
         className,
       )}
       {...rest}
@@ -34,7 +34,7 @@ function AlertDialogContent(
       <AlertDialogOverlay />
       <AlertDialogPrimitive.Content
         className={cn(
-          'bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-top-[48%] fixed top-[50%] left-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%]  data-[state=closed]:duration-350 data-[state=open]:duration-350 gap-4 border p-6 shadow-lg duration-200 sm:rounded-lg',
+          'liquid-glass data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-1/2 left-1/2 z-50 w-[min(56dvh,90vw)] -translate-x-1/2 -translate-y-1/2 rounded-[2.6dvh] p-[2.6dvh] duration-200',
           className,
         )}
         {...rest}
@@ -45,19 +45,12 @@ function AlertDialogContent(
 
 function AlertDialogHeader(props: React.HTMLAttributes<HTMLDivElement>) {
   const { className, ...rest } = props;
-  return (
-    <div className={cn('flex flex-col gap-2 text-center sm:text-left', className)} {...rest} />
-  );
+  return <div className={cn('flex flex-col gap-[0.8dvh]', className)} {...rest} />;
 }
 
 function AlertDialogFooter(props: React.HTMLAttributes<HTMLDivElement>) {
   const { className, ...rest } = props;
-  return (
-    <div
-      className={cn('flex flex-col-reverse sm:flex-row sm:justify-end sm:gap-2', className)}
-      {...rest}
-    />
-  );
+  return <div className={cn('flex gap-[1dvh]', className)} {...rest} />;
 }
 
 function AlertDialogTitle(
@@ -65,7 +58,10 @@ function AlertDialogTitle(
 ) {
   const { className, ...rest } = props;
   return (
-    <AlertDialogPrimitive.Title className={cn('text-[2.5vh] font-semibold', className)} {...rest} />
+    <AlertDialogPrimitive.Title
+      className={cn('font-bold text-[2.4dvh] text-white leading-tight', className)}
+      {...rest}
+    />
   );
 }
 
@@ -75,7 +71,7 @@ function AlertDialogDescription(
   const { className, ...rest } = props;
   return (
     <AlertDialogPrimitive.Description
-      className={cn('text-muted-foreground text-[1.5vh]', className)}
+      className={cn('text-[1.8dvh] text-white/75 leading-normal', className)}
       {...rest}
     />
   );

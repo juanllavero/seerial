@@ -1,26 +1,26 @@
+import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { useGetAnimatedArtwork } from '@seerial/api';
-import { type Album, type DetailsData, formatDate, type LibraryType } from '@seerial/domain';
+import type { Album, DetailsData, LibraryType } from '@seerial/domain';
 import { useIsAdmin } from '@seerial/hooks';
 import { useGradientStore, useMusicStore, useServerStore } from '@seerial/stores';
 import { useQueryClient } from '@tanstack/react-query';
-import { Ellipsis, PlayIcon, Shuffle } from 'lucide-react';
+import { PlayIcon, Shuffle } from 'lucide-react';
 import { memo, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
 import { shallow } from 'zustand/shallow';
 import { DetailsWithRelatedContent, useRelatedContent } from '@/features/details';
 import { albumActions } from '@/features/downloads/actions';
-import { songKey } from '@/features/downloads/types';
 import AppAlertDialog from '@/shared/components/app-alert-dialog';
 import GradientBackground from '@/shared/components/backgrounds/gradient-background';
 import PageBackground from '@/shared/components/backgrounds/page-background';
-import DetailsInfo from '@/shared/components/details/details-info';
-import { NavigationButton, NavigationScrollView } from '@/shared/components/navigation';
+import { NavigationContainer, NavigationScrollView } from '@/shared/components/navigation';
 import Page from '@/shared/components/page';
 import CardContextMenu from '@/shared/components/ui/card-context-menu';
 import FlexBox from '@/shared/components/ui/flex-box';
 import Image from '@/shared/components/ui/image';
 import { useCoverRadius } from '@/shared/hooks/use-cover-radius';
+import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
 import { useSettingsStore } from '@/shared/stores';
 import {
@@ -31,6 +31,9 @@ import {
   useRiseBase,
 } from '@/shared/transitions/card-transition';
 import { getScrollDestination, scrollSmoothlyTo } from '@/shared/utils/scroll-follower';
+import AlbumActionButton from './components/album-action-button';
+import AlbumDescription from './components/album-description';
+import AlbumInfo from './components/album-info';
 import DescriptionOverlay from './components/description-overlay';
 import SongsList, { getPlaybackQueue, useVideoReturnSongId } from './components/songs-list';
 import { refreshMetadataItems } from './refresh-metadata-action';
@@ -133,6 +136,7 @@ interface AlbumDetailsContentProps {
 }
 
 const MORE_OPTIONS_KEY = 'album-more-options';
+const COVER_SIZE = 'min(56dvh, 32vw)';
 
 /**
  * Going up from the songs to the buttons: the list follows the focused song, so it can stop short
@@ -161,10 +165,9 @@ function AlbumMoreOptions({ album, isPlaylist, onDown }: AlbumMoreOptionsProps) 
 
   return (
     <>
-      <NavigationButton
+      <AlbumActionButton
         customKey={MORE_OPTIONS_KEY}
-        text={t('moreButton')}
-        icon={<Ellipsis size={'3dvh'} />}
+        label={t('moreButton')}
         onClick={() => setOpen(true)}
         onFocus={() => scrollDetailsToTop(MORE_OPTIONS_KEY)}
         onArrowPress={(direction) => {
@@ -174,8 +177,6 @@ function AlbumMoreOptions({ album, isPlaylist, onDown }: AlbumMoreOptionsProps) 
           }
           return true;
         }}
-        hideText
-        animateText
       />
       {open && (
         <CardContextMenu
@@ -222,6 +223,17 @@ function AlbumDetailsContent({
   // The corners of the cards, in the proportion of this much bigger cover
   const coverRadius = useCoverRadius(cardRoundness, 60);
 
+  const riseStyle =
+    isEntering && !isLeaving ? { ['--rise-delay' as string]: `${riseBaseMs}ms` } : undefined;
+
+  // While the description is open, back closes it instead of leaving the page
+  useKeyboardBack({ enabled: !isDescriptionOpen, navigateOnBack: true });
+
+  // Back from the video of a song, the focus returns to it
+  useEffect(() => {
+    if (!videoReturnSongId) setFocus(NavigationFocusKeys.details.playButton);
+  }, [videoReturnSongId]);
+
   /** Plays the album from its first song, or from a random one with the queue shuffled. */
   const playAlbum = (shuffle: boolean) => {
     const queue = getPlaybackQueue(album?.songs ?? [], keepSongOrder);
@@ -256,16 +268,16 @@ function AlbumDetailsContent({
 
   return (
     <Page padding="0" justify="end" fullScreen>
-      <FlexBox padding="0" height={'100%'} width={'100%'} gap={2} className="z-10">
-        <FlexBox height={'100%'} width={'40vw'} justify="end" padding="10dvh 0">
+      <FlexBox padding="0" height={'100%'} width={'100%'} className="z-10">
+        <div className="flex h-full w-[43vw] shrink-0 flex-col gap-[4.5dvh] pt-[11.7dvh] pl-[6.4vw]">
           {/* The cover is always there; the animated artwork fades in over it once it can play */}
           <div
             data-shared-cover
             className="relative shrink-0 overflow-hidden"
             // The poster of the card is on its way here (or has just left): it is the one drawn
             style={{
-              width: '60vh',
-              height: '60vh',
+              width: COVER_SIZE,
+              height: COVER_SIZE,
               opacity: isCoverHidden ? 0 : 1,
               borderRadius: coverRadius,
             }}
@@ -273,8 +285,8 @@ function AlbumDetailsContent({
             <Image
               url={details?.coverSrc ?? album?.coverSrc ?? ''}
               className="rounded-[inherit]"
-              width="60vh"
-              height="60vh"
+              width={COVER_SIZE}
+              height={COVER_SIZE}
               // The cover may still be loading when the poster lands: the picture of the card stays
               standInSrc={cardImageOf(pathname)}
               eager
@@ -299,65 +311,58 @@ function AlbumDetailsContent({
               />
             )}
           </div>
-        </FlexBox>
+          <div
+            className={`${isLeaving ? 'leave' : isEntering ? 'rise' : ''}`}
+            style={{ width: COVER_SIZE, ...riseStyle }}
+          >
+            <AlbumInfo album={album} details={details} isPlaylist={!!keepSongOrder} />
+          </div>
+        </div>
         <NavigationScrollView
           direction="vertical"
           scrollMode="center"
-          className={`w-[55vw] max-w-dvh max-h-screen pt-[10vh] pb-[10vh] ${isLeaving ? 'leave' : isEntering ? 'rise' : ''}`}
-          style={
-            isEntering && !isLeaving ? { ['--rise-delay' as string]: `${riseBaseMs}ms` } : undefined
-          }
+          className={`min-w-0 flex-1 max-h-screen pt-[11.7dvh] pb-[10vh] mr-[6vw] ${isLeaving ? 'leave' : isEntering ? 'rise' : ''}`}
+          style={riseStyle}
           focusedElementId={focusedSongId}
           isFocusBoundary
           focusBoundaryDirections={miniPlayerActive ? [] : ['up']}
           isRestoringFocus={false}
         >
-          <DetailsInfo
-            details={details}
-            // No year (e.g. playlists, albums without tags): nothing to format
-            infoItems={
-              details?.year || album?.year ? [formatDate(details?.year ?? album?.year ?? '')] : []
-            }
-            downloadKeys={album?.songs?.flatMap((song) => (song.id ? [songKey(song.id)] : []))}
-            displayOptions={{
-              hideButtons: true,
-            }}
-            onDescriptionClick={() => setIsDescriptionOpen(true)}
-            // While it is open, back closes it instead of leaving the page
-            behaviorOptions={{
-              enableKeyboardBack: !isDescriptionOpen,
-              // Back from the video of a song, the focus returns to it
-              disableInitialFocus: !!videoReturnSongId,
-            }}
-          />
+          {!!details?.description && (
+            <AlbumDescription
+              text={details.description}
+              onClick={() => setIsDescriptionOpen(true)}
+              onFocus={() => scrollDetailsToTop(NavigationFocusKeys.details.descriptionButton)}
+            />
+          )}
 
-          <FlexBox gap={1} padding="0 4rem" className="pt-[3dvh]!">
-            <NavigationButton
-              customKey={NavigationFocusKeys.details.playButton}
-              text={t('playButton')}
-              icon={<PlayIcon fill="currentColor" size={'3dvh'} />}
-              onClick={() => playAlbum(false)}
-              onFocus={() => scrollDetailsToTop(NavigationFocusKeys.details.playButton)}
-              hideText
-              animateText
-            />
-            <NavigationButton
-              customKey={NavigationFocusKeys.details.markWatchedButton}
-              text={t('shuffle')}
-              icon={<Shuffle size={'3dvh'} />}
-              onClick={() => playAlbum(true)}
-              onFocus={() => scrollDetailsToTop(NavigationFocusKeys.details.markWatchedButton)}
-              hideText
-              animateText
-            />
-            {!!album && (
-              <AlbumMoreOptions
-                album={album}
-                isPlaylist={!!keepSongOrder}
-                onDown={hasRelatedContent && !album.songs?.length ? navigateToRelated : undefined}
+          {/* As wide as the column, so "up" from any part of a song reaches the buttons and not
+              the description, which is that wide too */}
+          <NavigationContainer className="w-full shrink-0">
+            <FlexBox gap={0.5} className="shrink-0 pt-[3dvh]!">
+              <AlbumActionButton
+                customKey={NavigationFocusKeys.details.playButton}
+                label={t('playButton')}
+                icon={<PlayIcon fill="currentColor" size={'2dvh'} />}
+                onClick={() => playAlbum(false)}
+                onFocus={() => scrollDetailsToTop(NavigationFocusKeys.details.playButton)}
               />
-            )}
-          </FlexBox>
+              <AlbumActionButton
+                customKey={NavigationFocusKeys.details.markWatchedButton}
+                label={t('shuffle')}
+                icon={<Shuffle size={'2.4dvh'} />}
+                onClick={() => playAlbum(true)}
+                onFocus={() => scrollDetailsToTop(NavigationFocusKeys.details.markWatchedButton)}
+              />
+              {!!album && (
+                <AlbumMoreOptions
+                  album={album}
+                  isPlaylist={!!keepSongOrder}
+                  onDown={hasRelatedContent && !album.songs?.length ? navigateToRelated : undefined}
+                />
+              )}
+            </FlexBox>
+          </NavigationContainer>
 
           {!!album && (
             <SongsList
@@ -385,10 +390,10 @@ function AlbumDetailsContent({
 
       <AppAlertDialog
         open={isErrorDialogOpen}
-        subtitle={'The album details could not be loaded. Please try again later.'}
-        title="Album not found"
+        title={t('albumNotFoundTitle')}
+        description={t('albumNotFoundMessage')}
         primaryAction={{
-          label: 'Go back',
+          label: t('errorGoBack'),
           onPress: () => navigate(-1),
         }}
       />

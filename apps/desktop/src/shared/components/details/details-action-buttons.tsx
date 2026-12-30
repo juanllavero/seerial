@@ -6,28 +6,33 @@ import { MarkWatchedIcon, UnmarkWatchedIcon } from '@/shared/components/ui/icon-
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
 import NavigationButton from '../navigation/navigation-button';
 
+/** As the buttons of an album: spaced capitals, slightly rounded corners and no background. */
+const BUTTON_CLASS = 'details-action rounded-xl! uppercase tracking-[0.16em] [&_span]:font-bold';
+
 interface DetailsActionButtonsProps {
   handlePlay?: () => void;
+  playLabel?: string;
   handlePlayFromStart?: () => void;
   handleMoreOptions?: () => void;
   handleMarkWatched?: () => void;
   handleToggleHideThumbnails?: () => void;
   timeWatchedInfo?: number;
   isWatched?: boolean;
-  hideUnwatchedThumbnails?: boolean;
+  hideThumbnails?: boolean;
   /** Nothing is below the buttons: going down from them opens the related content. */
   opensRelatedOnDown?: boolean;
 }
 
 function DetailsActionButtons({
   handlePlay,
+  playLabel,
   handlePlayFromStart,
   handleMoreOptions,
   handleMarkWatched,
   handleToggleHideThumbnails,
   timeWatchedInfo,
   isWatched,
-  hideUnwatchedThumbnails,
+  hideThumbnails,
   opensRelatedOnDown = false,
 }: DetailsActionButtonsProps) {
   const { t } = useTranslation();
@@ -48,9 +53,11 @@ function DetailsActionButtons({
       <NavigationButton
         onArrowPress={handleArrow}
         customKey={NavigationFocusKeys.details.playButton}
-        text={timeWatchedInfo ? t('continueButton') : t('playButton')}
+        text={playLabel ?? (timeWatchedInfo ? t('continueButton') : t('playButton'))}
         icon={<PlayIcon size={'3dvh'} fill="currentColor" stroke="currentColor" />}
         onClick={handlePlay}
+        variant="ghost"
+        className={BUTTON_CLASS}
         hideText
         animateText
       />
@@ -61,6 +68,8 @@ function DetailsActionButtons({
           text={t('playFromStart')}
           icon={<RotateCcw size={'3dvh'} stroke="currentColor" />}
           onClick={handlePlayFromStart}
+          variant="ghost"
+          className={BUTTON_CLASS}
           hideText
           animateText
         />
@@ -71,6 +80,8 @@ function DetailsActionButtons({
         text={isWatched ? t('markAsUnwatched') : t('markAsWatched')}
         icon={isWatched ? <UnmarkWatchedIcon size="3.5dvh" /> : <MarkWatchedIcon size="3.5dvh" />}
         onClick={handleMarkWatched}
+        variant="ghost"
+        className={BUTTON_CLASS}
         hideText
         animateText
       />
@@ -78,15 +89,17 @@ function DetailsActionButtons({
         <NavigationButton
           onArrowPress={handleArrow}
           customKey={NavigationFocusKeys.details.hideThumbnailsButton}
-          text={hideUnwatchedThumbnails ? t('showCovers') : t('hideCovers')}
+          text={hideThumbnails ? t('showCovers') : t('hideCovers')}
           icon={
-            hideUnwatchedThumbnails ? (
+            hideThumbnails ? (
               <EyeOff size={'3dvh'} stroke="currentColor" />
             ) : (
               <Eye size={'3dvh'} stroke="currentColor" />
             )
           }
           onClick={handleToggleHideThumbnails}
+          variant="ghost"
+          className={BUTTON_CLASS}
           hideText
           animateText
         />
@@ -97,6 +110,8 @@ function DetailsActionButtons({
         text={t('moreButton')}
         icon={<Ellipsis size={'3dvh'} />}
         onClick={handleMoreOptions}
+        variant="ghost"
+        className={BUTTON_CLASS}
         hideText
         animateText
       />

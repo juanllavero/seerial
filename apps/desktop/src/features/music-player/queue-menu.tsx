@@ -7,13 +7,13 @@ import { Repeat, Repeat1, Shuffle } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { shallow } from 'zustand/shallow';
 import SongCard from '@/features/details/album/components/song-card';
+import LiquidGlass from '@/shared/components/glass/liquid-glass';
 import { MENU_BACKDROP_CLASS, MENU_PANEL_CLASS } from '@/shared/components/menus/menu-row';
 import {
   NavigationButton,
   NavigationContainer,
   NavigationScrollView,
 } from '@/shared/components/navigation';
-import { Subtitle } from '@/shared/components/text';
 import FlexBox from '@/shared/components/ui/flex-box';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
 
@@ -126,31 +126,32 @@ function QueueMenu({ isOpen, onClose }: QueueMenuProps) {
           transition={{ duration: 0.2, ease: 'easeOut' }}
           className={MENU_PANEL_CLASS}
         >
-          <div className="flex items-center justify-between px-[2.4vh] pt-[2vh]">
-            <Subtitle className="font-semibold">{t('upNext')}</Subtitle>
+          <LiquidGlass />
+          <div className="flex items-center justify-between px-[2.7dvh] pt-[1.8dvh] pb-[0.6dvh]">
+            <div className="font-bold text-[2.4dvh] text-white leading-tight">{t('upNext')}</div>
             <FlexBox align="center" gap={0.6}>
               <NavigationButton
                 customKey={NavigationFocusKeys.player.repeatButton}
-                hideText
-                variant="ghost"
+                menuLook
+                className="rounded-[1.4dvh] p-[1.1dvh]"
                 selected={repeateMode !== RepeateMode.NONE}
                 onClick={toggleRepeatMode}
               >
                 {repeateMode === RepeateMode.REPEAT_ONE ? (
-                  <Repeat1 size={'3vh'} />
+                  <Repeat1 size={'2.6dvh'} />
                 ) : (
-                  <Repeat size={'3vh'} />
+                  <Repeat size={'2.6dvh'} />
                 )}
               </NavigationButton>
               <NavigationButton
                 customKey={NavigationFocusKeys.player.shuffleButton}
                 title={t('shuffle')}
-                hideText
-                variant="ghost"
+                menuLook
+                className="rounded-[1.4dvh] p-[1.1dvh]"
                 selected={isShuffling}
                 onClick={() => setIsShuffling(!isShuffling)}
               >
-                <Shuffle size={'3vh'} />
+                <Shuffle size={'2.6dvh'} />
               </NavigationButton>
             </FlexBox>
           </div>
@@ -161,7 +162,7 @@ function QueueMenu({ isOpen, onClose }: QueueMenuProps) {
             scrollMode="center"
             focusedElementId={focusedSongId}
             focusBoundaryDirections={['down', 'left', 'right']}
-            className="flex flex-col gap-[1dvh] px-[1.4vh]! pb-[1.4vh] max-h-[70vh]"
+            className="flex flex-col gap-[0.4dvh] px-[0.9dvh]! pb-[0.9dvh] max-h-[70vh]"
             isRestoringFocus={false}
           >
             {songQueue.map((song, index) => (

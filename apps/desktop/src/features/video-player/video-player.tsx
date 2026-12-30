@@ -23,15 +23,20 @@ import {
 } from '@/features/video-player/hooks/use-video-queue';
 import { useVolumeIndicator } from '@/features/video-player/hooks/use-volume-indicator';
 import { normalizeChapters } from '@/features/video-player/utils/chapters';
+import { useVideoBehind } from '@/shared/components/glass/video-behind';
 import Loading from '@/shared/components/loading';
 import { NavigationContainer } from '@/shared/components/navigation';
 import FlexBox from '@/shared/components/ui/flex-box';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
+import { useLingering } from '@/shared/hooks/use-lingering';
 import { usePlayerControlsVisibility } from '@/shared/hooks/use-player-controls-visibility';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
 import { useIsWarmingUp } from '@/shared/utils/playback-delay';
 
 const noop = () => {};
+
+/** Time the controls take to fade in and out. */
+const CONTROLS_FADE_MS = 300;
 
 interface VideoPlayerProps {
   video: Video;
@@ -64,6 +69,7 @@ export default function VideoPlayer({
 
   const { t } = useTranslation();
   const mpv = useMpvPlayer();
+  useVideoBehind();
   const playerInputEnabled = !tracksPanelOpen;
 
   const { settings, updateSetting } = usePlayerSettings();
@@ -119,6 +125,12 @@ export default function VideoPlayer({
     onHiddenConfirm: handleHiddenConfirm,
   });
 
+  // While they fade out the controls keep the layout they had: nothing moves until they are gone
+  const isOnScreen = useLingering(isVisible, CONTROLS_FADE_MS);
+  const [lastVisibleMode, setLastVisibleMode] = useState(mode);
+  if (isVisible && mode !== lastVisibleMode) setLastVisibleMode(mode);
+  const hasFullLayout = isOnScreen && (isVisible ? mode : lastVisibleMode) === 'full';
+
   const handlePlayNextFromControls = useCallback(() => onPlayNext?.(), [onPlayNext]);
 
   // Only over the bare video: the controls take the same space
@@ -155,7 +167,7 @@ export default function VideoPlayer({
     setChaptersExpanded(false);
   }, []);
 
-  const showChapters = chapters.length > 0 && isFull;
+  const showChapters = chapters.length > 0 && hasFullLayout;
   const isWarmingUp = useIsWarmingUp();
 
   return (
@@ -167,15 +179,22 @@ export default function VideoPlayer({
         </div>
       )}
       <VolumeIndicator volume={volume} visible={volumeVisible} />
-      <SkipSegmentButton kind={skipKind} raised={isVisible} onSkip={segments.skip} />
+      <SkipSegmentButton
+        kind={skipKind}
+        raised={isVisible}
+        overChapters={showChapters}
+        onSkip={segments.skip}
+      />
       {!!nextVideo && !!onPlayNext && (
         <NextVideoCard next={nextVideo} visible={showNextEpisode} onPlay={onPlayNext} />
       )}
       <FlexBox
         className="absolute w-full h-full overflow-hidden"
         css={{
-          backgroundColor: isFull ? 'rgba(0, 0, 0, 0.8)' : 'transparent',
-          transition: 'background-color 0.3s ease',
+          backgroundColor: hasFullLayout ? 'rgba(0, 0, 0, 0.4)' : 'transparent',
+          opacity: isVisible ? 1 : 0,
+          pointerEvents: isVisible ? 'auto' : 'none',
+          transition: `opacity ${CONTROLS_FADE_MS}ms ease, background-color ${CONTROLS_FADE_MS}ms ease`,
         }}
         width={'100%'}
         height={'100%'}
@@ -188,11 +207,9 @@ export default function VideoPlayer({
           justify="center"
           align="center"
           css={{
-            background: isVisible
-              ? 'linear-gradient(to top, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.8) 3%, rgba(0, 0, 0, 0.5) 50%, rgba(0, 0, 0, 0.3) 70%, rgba(0, 0, 0, 0) 100%)'
-              : 'transparent',
-            visibility: isVisible ? 'visible' : 'hidden',
-            pointerEvents: isVisible ? 'auto' : 'none',
+            background:
+              'linear-gradient(to top, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.8) 3%, rgba(0, 0, 0, 0.5) 50%, rgba(0, 0, 0, 0.3) 70%, rgba(0, 0, 0, 0) 100%)',
+            visibility: isOnScreen ? 'visible' : 'hidden',
           }}
         >
           <Controls
@@ -200,6 +217,7 @@ export default function VideoPlayer({
             fileInfo={fileInfo}
             trackSelection={trackSelection}
             controlsMode={mode}
+            hasFullLayout={hasFullLayout}
             queue={queue}
             onPlayPrevious={onPlayPrevious}
             onPlayNext={handlePlayNextFromControls}
@@ -216,7 +234,8 @@ export default function VideoPlayer({
           <div
             className="w-full overflow-hidden transition-all duration-500 ease-in-out"
             style={{
-              maxHeight: chaptersExpanded ? '32vh' : '4vh',
+              // Without the focus: the title and the top of the cards
+              maxHeight: chaptersExpanded ? '32vh' : '9vh',
               background: 'rgba(0,0,0,0.95)',
             }}
           >

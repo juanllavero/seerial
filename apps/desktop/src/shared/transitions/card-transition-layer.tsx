@@ -399,8 +399,13 @@ function CardTransitionLayer() {
     };
 
     const play = async () => {
-      if (phase === 'returning') await goBack();
-      else if (origin.kind === 'cover') await openCover();
+      if (phase === 'returning') {
+        await goBack();
+        if (cancelled) return;
+        // The card is drawn under the poster, and the poster goes the next frame
+        showCards();
+        await nextFrame();
+      } else if (origin.kind === 'cover') await openCover();
       else await openOnScreen();
 
       if (!cancelled) finishCardTransition();

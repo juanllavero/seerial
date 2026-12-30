@@ -2,6 +2,7 @@ import { useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { memo, useCallback, useState } from 'react';
 import { Tertiary } from '@/shared/components/text';
+import { getSettingRowClass, SETTING_DESCRIPTION_CLASS } from './setting-row-class';
 import { useScrollIntoViewOnFocus } from './use-scroll-into-view-on-focus';
 
 interface SettingSliderProps {
@@ -77,20 +78,14 @@ function SettingSlider({
     <div
       ref={ref}
       aria-disabled={disabled}
-      className={`${disabled ? 'opacity-40' : ''} mb-2 flex cursor-pointer flex-col gap-3 rounded-xl border px-5 py-4 ${
-        editing
-          ? 'border-white/50 bg-white/20'
-          : focused
-            ? 'border-white/30 bg-white/15'
-            : 'border-white/5 bg-white/5 hover:border-white/10'
-      }`}
+      className={`${disabled ? 'opacity-40' : ''} flex flex-col gap-[1dvh] ${getSettingRowClass(focused, editing)}`}
     >
       <div className="flex items-center justify-between">
         <div className="flex flex-col gap-0.5">
-          <Tertiary className="font-medium text-white">{label}</Tertiary>
-          {description && <div className="text-lg text-white/40">{description}</div>}
+          <Tertiary className="font-semibold text-white">{label}</Tertiary>
+          {description && <div className={SETTING_DESCRIPTION_CLASS}>{description}</div>}
         </div>
-        <Tertiary className="text-sm font-medium text-white/70">{displayValue ?? value}</Tertiary>
+        <Tertiary className="text-sm font-medium text-white/85">{displayValue ?? value}</Tertiary>
       </div>
       <div className="flex items-center gap-2">
         <ChevronLeft

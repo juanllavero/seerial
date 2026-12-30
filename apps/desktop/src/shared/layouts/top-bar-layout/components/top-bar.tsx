@@ -3,7 +3,7 @@ import { useGetLibraries } from '@seerial/api';
 import { type Library, LibraryTypes } from '@seerial/domain';
 import { useServerStore } from '@seerial/stores';
 import { AnimatePresence, domAnimation, LazyMotion, m } from 'framer-motion';
-import { ChevronUp, Download, Search, Settings } from 'lucide-react';
+import { ChevronUp, Download, Search } from 'lucide-react';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
@@ -11,6 +11,7 @@ import { useDownloadsStore } from '@/features/downloads/catalog';
 import { isDownloadsPath } from '@/features/downloads/scope';
 import { useHomeSelection } from '@/features/scene/home-selection';
 import { SettingsPanel } from '@/features/settings';
+import SettingsIcon from '@/shared/components/icons/settings-icon';
 import { NavigationButton, NavigationContainer } from '@/shared/components/navigation';
 import { useKeyboardShortcut } from '@/shared/hooks/use-keyboard-shortcut';
 import { NavigationFocusKeys } from '@/shared/navigation/constants';
@@ -373,7 +374,7 @@ function TopBar() {
             variant="ghost"
             onArrowPress={handleArrowPress}
           >
-            <Settings size={'3dvh'} />
+            <SettingsIcon size="3dvh" />
           </NavigationButton>
         </div>
 

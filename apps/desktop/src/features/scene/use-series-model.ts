@@ -26,7 +26,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { shallow } from 'zustand/shallow';
 import { useSeriesDetailsFocusStore } from '@/features/details/series/stores/series-details-focus.store';
 import { goToPlayer } from '@/shared/transitions/screen-cover';
-import { formatAudioSummary, formatSubtitleSummary } from '@/shared/utils/track-labels';
+import { formatAudioSummary, formatSubtitleLabel } from '@/shared/utils/track-labels';
 import { getWatchProgress } from '@/shared/utils/watch-progress';
 import { useEntryEpisode } from './use-entry-episode';
 
@@ -215,7 +215,7 @@ function getEpisodeSubtitleInfo(
     preferences.preferAudioLan,
   );
   if (typeof track === 'string') return t('none');
-  return track ? formatSubtitleSummary(track, appLanguage, t('forcedTrack')) : undefined;
+  return track ? formatSubtitleLabel(track, appLanguage, t('forcedSuffix')) : undefined;
 }
 
 interface SeriesModelOptions {
@@ -271,7 +271,7 @@ export function useSeriesModel(
   const [moreInfoRequest, setMoreInfoRequest] = useState(0);
   const prevSelectedSeasonIdRef = useRef<string | null>(null);
   const isMarkingWatchedRef = useRef(false);
-  const [hideUnwatchedThumbnails, setHideUnwatchedThumbnails] = useLocalStorage<boolean>(
+  const [hideThumbnails, setHideThumbnails] = useLocalStorage<boolean>(
     `hide-thumbnails-${series?.id ?? ''}`,
     false,
   );
@@ -387,6 +387,24 @@ export function useSeriesModel(
       );
     }, [selectedEpisode, currentUser]) ?? false;
 
+  const episodeProgress = getWatchProgress(selectedEpisode?.video, currentUser?.id);
+
+  // Once the series is started, the button says which episode it goes on with
+  const hasStarted =
+    !!episodeProgress ||
+    (!isWatched &&
+      !!series?.seasons.some((season) =>
+        season.episodes.some((episode) =>
+          episode.video?.watchLists?.some(
+            (watchList) => watchList.userId === currentUser?.id && watchList.watched,
+          ),
+        ),
+      ));
+  const playLabel =
+    hasStarted && selectedEpisode
+      ? `${t('continueButton')} ${t('seasonLetter')}${selectedEpisode.seasonNumber} · ${t('episodeLetter')}${selectedEpisode.episodeNumber}`
+      : undefined;
+
   const isWatchedRef = useRef(isWatched);
   isWatchedRef.current = isWatched;
 
@@ -459,10 +477,8 @@ export function useSeriesModel(
   );
 
   const handleToggleHideThumbnails = useCallback(() => {
-    setHideUnwatchedThumbnails((prev) => !prev);
-  }, [setHideUnwatchedThumbnails]);
-
-  const episodeProgress = getWatchProgress(selectedEpisode?.video, currentUser?.id);
+    setHideThumbnails((prev) => !prev);
+  }, [setHideThumbnails]);
 
   return {
     series,
@@ -484,7 +500,8 @@ export function useSeriesModel(
     markSeriesWatched,
     refreshAfterMarking,
     isWatched,
-    hideUnwatchedThumbnails,
+    playLabel,
+    hideThumbnails,
     infoItems: detailsInfoItems,
     episodeForTrackInfo,
     episodeAudioInfo,

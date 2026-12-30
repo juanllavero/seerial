@@ -29,7 +29,7 @@ import {
   rememberMovieVideo,
   sortMovieVideos,
 } from '@/shared/utils/movie-videos';
-import { formatAudioSummary, formatSubtitleSummary } from '@/shared/utils/track-labels';
+import { formatAudioSummary, formatSubtitleLabel } from '@/shared/utils/track-labels';
 import { getWatchProgress } from '@/shared/utils/watch-progress';
 
 /** The video to go on with: the one left halfway, or else the first not watched yet. */
@@ -177,7 +177,7 @@ export function useMovieModel(movieId: string | undefined, details: DetailsData 
       library.preferAudioLan,
     );
     if (typeof track === 'string') return t('none');
-    return track ? formatSubtitleSummary(track, i18n.language, t('forcedTrack')) : undefined;
+    return track ? formatSubtitleLabel(track, i18n.language, t('forcedSuffix')) : undefined;
   }, [effectiveVideo, library, i18n.language, t]);
 
   const progress = getWatchProgress(selectedVideo, currentUser?.id);

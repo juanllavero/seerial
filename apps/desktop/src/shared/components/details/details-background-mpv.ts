@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { setVideoBehind } from '@/shared/components/glass/video-behind';
 import type { ThemeMusicVolume } from '@/shared/stores';
 
 const READY_POLL_INTERVAL_MS = 250;
@@ -149,8 +150,10 @@ export function setAppShellBackground(mode: AppShellBackgroundMode): void {
         : APP_SHELL_BACKGROUND_VALUES.videoOverlay;
 
   document.documentElement.style.setProperty(APP_SHELL_BACKGROUND_PROPERTY, backgroundColor);
+  setVideoBehind('theme', mode !== 'opaque');
 }
 
 export function resetAppShellBackground(): void {
   document.documentElement.style.removeProperty(APP_SHELL_BACKGROUND_PROPERTY);
+  setVideoBehind('theme', false);
 }

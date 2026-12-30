@@ -1,7 +1,7 @@
 import { getSignedSongStreamUrl, getSignedVideoStreamUrlPassthrough } from '@seerial/api';
 import { useServerStore } from '@seerial/stores';
 import { invoke } from '@tauri-apps/api/core';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { type RefObject, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useAppSettingsMpv } from '@/features/video-player/hooks/use-app-settings-mpv';
 import { useSettingsStore } from '@/shared/stores';
 import { getSignedUrlFileIdentity } from '@/shared/utils/signed-url-identity';
@@ -13,6 +13,7 @@ import {
   getThemeVideoGainDb,
   waitForMediaReady,
 } from './details-background-mpv';
+import { useThemeVideoSync } from './use-theme-video-sync';
 
 const LOAD_TIMEOUT_MS = 5000;
 const PLAYER_HEALTH_POLL_INTERVAL_MS = 500;
@@ -30,12 +31,15 @@ interface DetailsBackgroundAudioPlayerProps {
    * mpv like the theme music.
    */
   source?: 'song' | 'themeVideo';
+  /** The picture of the theme video, which its sound follows. */
+  videoRef?: RefObject<HTMLVideoElement | null>;
   onUnavailable?: () => void;
 }
 
 function DetailsBackgroundAudioPlayer({
   localId,
   source = 'song',
+  videoRef,
   onUnavailable,
 }: DetailsBackgroundAudioPlayerProps) {
   const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
@@ -50,6 +54,8 @@ function DetailsBackgroundAudioPlayer({
   const originalVolumeRef = useRef<number>(100);
   const currentSongIdentityRef = useRef<string | null>(null);
   const hasActivePlaybackRef = useRef(false);
+  /** The file in mpv is the one of `localId`, loaded: its position can be compared */
+  const isLoadedRef = useRef(false);
   /** Evens out the loudness of the theme videos. Songs play as they are */
   const gainDbRef = useRef(0);
 
@@ -73,6 +79,7 @@ function DetailsBackgroundAudioPlayer({
     });
 
     hasActivePlaybackRef.current = false;
+    isLoadedRef.current = false;
     currentSongIdentityRef.current = null;
   }, [clearLoopTimer]);
 
@@ -126,6 +133,7 @@ function DetailsBackgroundAudioPlayer({
           throw new Error('Background audio is not available');
         }
 
+        isLoadedRef.current = false;
         gainDbRef.current = source === 'themeVideo' ? getThemeVideoGainDb(signedUrl) : 0;
         await invoke('embed_mpv');
         await Promise.all([
@@ -154,8 +162,15 @@ function DetailsBackgroundAudioPlayer({
           return;
         }
 
+        // The picture started before its sound was ready. Not when the same one was kept playing
+        const pictureTime = videoRef?.current?.currentTime ?? 0;
+        if (!isLoadedRef.current && pictureTime > 0) {
+          await invoke('set_position', { position: pictureTime }).catch(() => undefined);
+        }
+
         await invoke('play');
         hasActivePlaybackRef.current = true;
+        isLoadedRef.current = true;
       });
 
       return true;
@@ -166,7 +181,9 @@ function DetailsBackgroundAudioPlayer({
 
       return false;
     }
-  }, [localId, onUnavailable, serverUrl, source, targetVolume]);
+  }, [localId, onUnavailable, serverUrl, source, targetVolume, videoRef]);
+
+  useThemeVideoSync(videoRef, isLoadedRef, isDisposedRef);
 
   // Stop only when leaving: another season (localId) may play the same theme, which
   // loadAndPlay keeps playing; stopping first restarted it on every season change
@@ -201,7 +218,8 @@ function DetailsBackgroundAudioPlayer({
   }, [localId, serverUrl, targetVolume]);
 
   useEffect(() => {
-    if (!localId || !serverUrl || targetVolume <= 0) {
+    // The sound of a video does not start again by itself: it ends with its picture
+    if (!localId || !serverUrl || targetVolume <= 0 || source === 'themeVideo') {
       return;
     }
 
@@ -231,7 +249,7 @@ function DetailsBackgroundAudioPlayer({
       window.clearInterval(interval);
       clearLoopTimer();
     };
-  }, [clearLoopTimer, loadAndPlay, localId, serverUrl, targetVolume]);
+  }, [clearLoopTimer, loadAndPlay, localId, serverUrl, source, targetVolume]);
 
   return null;
 }

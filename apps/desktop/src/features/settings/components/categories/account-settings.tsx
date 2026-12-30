@@ -13,6 +13,7 @@ import {
 import { Tertiary } from '@/shared/components/text';
 import SettingAction from '../controls/setting-action';
 import SettingSelect from '../controls/setting-select';
+import SettingsGroup from '../settings-group';
 
 function AccountSettings() {
   const { t } = useTranslation();
@@ -33,7 +34,7 @@ function AccountSettings() {
   };
 
   return (
-    <div className="flex flex-col gap-1">
+    <SettingsGroup>
       <SettingAction
         focusKey="settings-account-user"
         label={t('accountSwitchUser')}
@@ -50,7 +51,9 @@ function AccountSettings() {
 
       {otherAccounts.length > 0 && (
         <>
-          <Tertiary className="mt-4 mb-2 font-semibold text-white/50">{t('accountSaved')}</Tertiary>
+          <Tertiary className="px-[1.8dvh] pt-[1.8dvh] pb-[0.7dvh] font-semibold text-white/75">
+            {t('accountSaved')}
+          </Tertiary>
           {otherAccounts.map((account, index) => (
             <SettingSelect
               key={getAccountId(account)}
@@ -67,7 +70,7 @@ function AccountSettings() {
           ))}
         </>
       )}
-    </div>
+    </SettingsGroup>
   );
 }
 

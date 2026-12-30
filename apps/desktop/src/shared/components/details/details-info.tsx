@@ -13,14 +13,13 @@ import { TransitionReveal } from '@/shared/transitions/scene-reveal';
 import ListTitle from '../text/list-title';
 import Subtitle from '../text/subtitle';
 import Tertiary from '../text/tertiary';
-import DetailsActionButtons from './details-action-buttons';
+import DetailsActionRow from './details-action-row';
 import DetailsCastCard from './details-cast-card';
 import DetailsCredits from './details-credits';
 import DetailsFileInfo from './details-file-info';
 import DetailsHeader from './details-header';
 import type { DetailsInfoProps } from './details-info.types';
 import DetailsSummary from './details-summary';
-import DetailsTechnicalInfo from './details-technical-info';
 
 /** The same as `--description-fade` in global.css */
 const DESCRIPTION_FADE_MS = 220;
@@ -61,9 +60,13 @@ function DetailsInfo({
 }: DetailsInfoProps) {
   const {
     isWatched,
-    hideUnwatchedThumbnails,
+    hideThumbnails,
     hideButtons,
+    hideActionRow,
     logoHeight,
+    logoMaxHeight,
+    isVideoPlaying,
+    showProgressLine,
     descriptionMaxWidth,
     opensRelatedOnDown,
   } = displayOptions ?? {};
@@ -195,7 +198,13 @@ function DetailsInfo({
           className="z-50"
           padding="0 4rem"
         >
-          <DetailsHeader details={details} subtitle={subtitle} logoHeight={logoHeight} />
+          <DetailsHeader
+            details={details}
+            subtitle={subtitle}
+            logoHeight={logoHeight}
+            logoMaxHeight={logoMaxHeight}
+            isVideoPlaying={isVideoPlaying}
+          />
           <DetailsSummary
             details={details}
             infoItems={infoItems}
@@ -208,37 +217,26 @@ function DetailsInfo({
             clickableDescription={!!onDescriptionClick || (!hideButtons && scene?.mode !== 'home')}
             onDescriptionClick={onDescriptionClick ?? openExpandedDescription}
             descriptionMaxWidth={descriptionMaxWidth}
+            showProgressLine={showProgressLine}
+            isVideoPlaying={isVideoPlaying}
           />
 
-          {!hideButtons && (
+          {!hideButtons && !hideActionRow && (
             <TransitionReveal fullWidth>
-              <FlexBox
-                className="flex-row"
-                width={'100%'}
-                justify="space-between"
-                align="center"
-                css={{
-                  paddingTop: 50,
-                  gap: 10,
-                }}
-              >
-                <DetailsActionButtons
-                  handlePlay={handlePlay}
-                  handlePlayFromStart={handlePlayFromStart}
-                  handleMoreOptions={handleMoreOptions}
-                  handleMarkWatched={handleMarkWatched}
-                  handleToggleHideThumbnails={handleToggleHideThumbnails}
-                  timeWatchedInfo={timeWatchedInfo}
-                  isWatched={isWatched}
-                  hideUnwatchedThumbnails={hideUnwatchedThumbnails}
-                  opensRelatedOnDown={opensRelatedOnDown}
-                />
-                <DetailsTechnicalInfo
-                  videoInfo={videoInfo}
-                  audioInfo={audioInfo}
-                  subtitleInfo={subtitleInfo}
-                />
-              </FlexBox>
+              <DetailsActionRow
+                handlePlay={handlePlay}
+                handlePlayFromStart={handlePlayFromStart}
+                handleMoreOptions={handleMoreOptions}
+                handleMarkWatched={handleMarkWatched}
+                handleToggleHideThumbnails={handleToggleHideThumbnails}
+                timeWatchedInfo={timeWatchedInfo}
+                isWatched={isWatched}
+                hideThumbnails={hideThumbnails}
+                opensRelatedOnDown={opensRelatedOnDown}
+                videoInfo={videoInfo}
+                audioInfo={audioInfo}
+                subtitleInfo={subtitleInfo}
+              />
             </TransitionReveal>
           )}
         </FlexBox>

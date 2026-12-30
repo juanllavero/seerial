@@ -761,10 +761,10 @@ function VideoPlayerPage() {
     return (
       <AppAlertDialog
         open
-        subtitle="Unable to start playback"
-        title="Video not available"
-        description="This video could not be found or you do not have access to it."
-        primaryAction={{ label: 'Go back', onPress: () => navigate(-1) }}
+        subtitle={t('playbackErrorNotStarted')}
+        title={t('videoNotAvailableTitle')}
+        description={t('videoNotAvailableMessage')}
+        primaryAction={{ label: t('errorGoBack'), onPress: () => navigate(-1) }}
       />
     );
   }
@@ -794,20 +794,22 @@ function VideoPlayerPage() {
 
       <AppAlertDialog
         open={isErrorDialogOpen}
-        subtitle={errorMode === 'playback' ? 'Playback interrupted' : 'Unable to start playback'}
-        title="Video could not be loaded"
+        subtitle={
+          errorMode === 'playback' ? t('playbackErrorInterrupted') : t('playbackErrorNotStarted')
+        }
+        title={t('playbackErrorTitle')}
         description={
           refusedMessage ||
           (errorMode === 'playback'
-            ? 'Playback failed while the video was running. We tried to recover your session and could not continue streaming.'
-            : 'We could not load this video in time. Please check your connection or try again.')
+            ? t('playbackErrorInterruptedMessage')
+            : t('playbackErrorNotStartedMessage'))
         }
         secondaryAction={{
-          label: 'Go back',
+          label: t('errorGoBack'),
           onPress: handleGoBack,
         }}
         primaryAction={{
-          label: 'Retry',
+          label: t('playbackErrorRetry'),
           onPress: handleRetry,
         }}
       />

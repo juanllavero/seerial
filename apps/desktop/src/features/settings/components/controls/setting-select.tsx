@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import { memo, useCallback } from 'react';
 import { Tertiary } from '@/shared/components/text';
 import { useSettingsOptions } from '../settings-options-context';
+import { getSettingRowClass, SETTING_DESCRIPTION_CLASS } from './setting-row-class';
 import { useScrollIntoViewOnFocus } from './use-scroll-into-view-on-focus';
 
 interface SelectOption {
@@ -50,21 +51,16 @@ function SettingSelect({
   const currentLabel = currentIndex >= 0 ? options[currentIndex].label : value;
 
   return (
-    <div
-      ref={ref}
-      className={`mb-2 flex w-full cursor-pointer items-center gap-4 rounded-xl border px-5 py-4 text-left ${
-        focused ? 'border-white/30 bg-white/15' : 'border-white/5 bg-white/5 hover:border-white/10'
-      }`}
-    >
+    <div ref={ref} className={`flex items-center gap-4 ${getSettingRowClass(focused)}`}>
       <div className="flex flex-1 flex-col gap-0.5">
-        <Tertiary className="font-medium text-white">{label}</Tertiary>
-        {description && <div className="text-lg text-white/40">{description}</div>}
+        <Tertiary className="font-semibold text-white">{label}</Tertiary>
+        {description && <div className={SETTING_DESCRIPTION_CLASS}>{description}</div>}
       </div>
       <div className="flex items-center gap-2">
-        <Tertiary className="text-sm text-white/70">{currentLabel}</Tertiary>
+        <Tertiary className="text-sm text-white/85">{currentLabel}</Tertiary>
         <ChevronRight
           size={14}
-          className={`transition-opacity ${focused ? 'text-white/60' : 'text-white/0'}`}
+          className={`transition-opacity ${focused ? 'text-white/85' : 'text-white/40'}`}
         />
       </div>
     </div>

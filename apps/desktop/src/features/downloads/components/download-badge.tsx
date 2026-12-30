@@ -1,6 +1,6 @@
 import { AlertCircle, Download } from 'lucide-react';
 import { memo } from 'react';
-import FlexBox from '@/shared/components/ui/flex-box';
+import InfoBadge from '@/shared/components/ui/info-badge';
 import { useDownloadSummary } from '../use-download-summary';
 
 /**
@@ -12,22 +12,14 @@ function DownloadBadge({ keys }: { keys: string[] }) {
   if (summary === null) return null;
 
   return (
-    <FlexBox
-      justify="center"
-      align="center"
-      className="flex-row bg-black/30 rounded-2xl"
-      padding="0.3rem 0.8rem"
-      gap={0.8}
-    >
+    <InfoBadge>
       {summary === 'error' ? (
-        <AlertCircle size={20} className="shrink-0 text-red-400" />
+        <AlertCircle className="size-[1.7dvh]! shrink-0 text-red-400" />
       ) : (
-        <Download size={20} className="shrink-0" />
+        <Download className="size-[1.7dvh]! shrink-0" />
       )}
-      {typeof summary === 'number' && (
-        <span className="text-[1.4vh] font-semibold opacity-90">{summary}%</span>
-      )}
-    </FlexBox>
+      {typeof summary === 'number' && <div>{summary}%</div>}
+    </InfoBadge>
   );
 }
 

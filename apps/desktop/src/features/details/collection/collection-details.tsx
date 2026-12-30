@@ -1,13 +1,5 @@
-import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { useGetCollectionContent, useReorderCollectionContent } from '@seerial/api';
-import {
-  type Collection,
-  type DetailsData,
-  type LibraryItem,
-  type LibraryType,
-  LibraryTypes,
-  splitLiveAlbums,
-} from '@seerial/domain';
+import type { Collection, DetailsData, LibraryItem, LibraryType } from '@seerial/domain';
 import { useIsAdmin } from '@seerial/hooks';
 import { useDataStore, useGradientStore } from '@seerial/stores';
 import { useQueryClient } from '@tanstack/react-query';
@@ -15,17 +7,39 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { shallow } from 'zustand/shallow';
-import { DetailsWithRelatedContent, useRelatedContent } from '@/features/details/shared';
+import {
+  type CardSize,
+  COVER_SIZE,
+  cardWidth,
+  contentCardRatio,
+  POSTER_SIZE,
+  VIDEO_ROW_SIZE,
+  VIDEO_SIZE,
+} from '@/features/details/shared/card-sizes';
+import {
+  buildContentSections,
+  type CollectionContentData,
+  type ExtraRow,
+  type ItemSection,
+  type MusicExtra,
+} from '@/features/details/shared/content-sections';
+import ExtraContextMenu from '@/features/details/shared/extra-context-menu';
+import ItemInfo from '@/features/details/shared/item-info';
+import { getLibraryItemInfo } from '@/features/details/shared/library-item-info';
+import { playExtra } from '@/features/details/shared/play-extra';
+import { useRelatedContentData } from '@/features/details/shared/related-content-page';
+import SectionBrowser, {
+  type BrowserCardHandlers,
+  type BrowserSection,
+} from '@/features/details/shared/section-browser';
 import { useCollectionAlbumsMetadata } from '@/features/details/shared/use-online-metadata';
 import GradientBackground from '@/shared/components/backgrounds/gradient-background';
 import PageBackground from '@/shared/components/backgrounds/page-background';
-import { NavigationScrollView } from '@/shared/components/navigation';
-import Page from '@/shared/components/page';
-import { ListTitle, Subtitle } from '@/shared/components/text';
+import { NavigationContainer } from '@/shared/components/navigation';
 import Secondary from '@/shared/components/text/secondary';
+import Title from '@/shared/components/text/title';
 import CardContextMenu from '@/shared/components/ui/card-context-menu';
 import ContentCard, { type ReorderingArrows } from '@/shared/components/ui/content-card';
-import FlexBox from '@/shared/components/ui/flex-box';
 import { useKeyboardBack } from '@/shared/hooks/use-keyboard-back';
 import {
   openFromCard,
@@ -33,46 +47,7 @@ import {
   useCardEntering,
   useRiseBase,
 } from '@/shared/transitions/card-transition';
-
-type CollectionSectionKey = 'albums' | 'liveAlbums' | 'movies' | 'shows';
-
-interface CollectionSection {
-  key: CollectionSectionKey;
-  title: string;
-  items: LibraryItem[];
-  itemType: 'album' | 'movie' | 'series';
-  aspectRatio: string;
-}
-
-interface CollectionContentData {
-  movies: LibraryItem[];
-  series: LibraryItem[];
-  albums: LibraryItem[];
-}
-
-function isSingleAlbum(album: LibraryItem): boolean {
-  const title = typeof album.title === 'string' ? album.title.toLowerCase() : '';
-  const isSingleTitle = title.includes('single') || title.includes('sigle');
-  const isShort = album.numberOfItems < 4;
-  return isSingleTitle || isShort;
-}
-
-function splitCollectionAlbums(
-  libraryType: LibraryType | undefined,
-  content: CollectionContentData | undefined,
-): { singles: LibraryItem[]; normalAlbums: LibraryItem[]; liveAlbums: LibraryItem[] } {
-  const { albums, liveAlbums } = splitLiveAlbums(content?.albums ?? []);
-  // Only music libraries tell singles apart
-  if (libraryType !== LibraryTypes.MUSIC) {
-    return { singles: [], normalAlbums: albums, liveAlbums };
-  }
-
-  return {
-    singles: albums.filter((album) => isSingleAlbum(album)),
-    normalAlbums: albums.filter((album) => !isSingleAlbum(album)),
-    liveAlbums,
-  };
-}
+import MusicExtraCard from './music-extra-card';
 
 /** What the collection holds, e.g. "2 series" or "3 movies · 1 series". */
 function buildContentSummary(
@@ -94,122 +69,6 @@ function buildContentSummary(
 function getCollectionYears(year: string | undefined): string | undefined {
   const text = year?.trim();
   return text && text !== '-' && text !== 'N/A' ? text : undefined;
-}
-
-function buildSectionsByKey(
-  t: (key: string) => string,
-  collectionContent: CollectionContentData | undefined,
-  normalAlbums: LibraryItem[],
-  liveAlbums: LibraryItem[],
-): Record<CollectionSectionKey, CollectionSection> {
-  return {
-    shows: {
-      key: 'shows',
-      title: t('shows'),
-      items: collectionContent?.series ?? [],
-      itemType: 'series',
-      aspectRatio: '2/3',
-    },
-    movies: {
-      key: 'movies',
-      title: t('movies'),
-      items: collectionContent?.movies ?? [],
-      itemType: 'movie',
-      aspectRatio: '2/3',
-    },
-    albums: {
-      key: 'albums',
-      title: t('albums'),
-      items: normalAlbums,
-      itemType: 'album',
-      aspectRatio: '1',
-    },
-    liveAlbums: {
-      key: 'liveAlbums',
-      title: t('liveAlbums'),
-      items: liveAlbums,
-      itemType: 'album',
-      aspectRatio: '1',
-    },
-  };
-}
-
-function buildOrderedSections(
-  libraryType: LibraryType | undefined,
-  sectionsByKey: Record<CollectionSectionKey, CollectionSection>,
-  singles: LibraryItem[],
-  t: (key: string) => string,
-): CollectionSection[] {
-  const orderedSections = getOrderedSectionKeys(libraryType).reduce<CollectionSection[]>(
-    (acc, key) => {
-      const section = sectionsByKey[key];
-      if (section.items.length > 0) {
-        acc.push(section);
-      }
-      return acc;
-    },
-    [],
-  );
-
-  if (libraryType !== LibraryTypes.MUSIC || singles.length === 0) {
-    return orderedSections;
-  }
-
-  return [
-    {
-      key: 'albums',
-      title: t('singles'),
-      items: singles,
-      itemType: 'album',
-      aspectRatio: '1',
-    },
-    ...orderedSections,
-  ];
-}
-
-function getFirstFocusedElementId(sections: CollectionSection[]): string | undefined {
-  const firstSection = sections[0];
-  const firstItem = firstSection?.items[0];
-
-  if (firstSection && firstItem) {
-    return `${firstSection.key}-${firstItem.id}`;
-  }
-
-  return undefined;
-}
-
-function getOrderedSectionKeys(libraryType: LibraryType | undefined): CollectionSectionKey[] {
-  switch (libraryType) {
-    case 'Movies':
-      return ['movies'];
-    case 'Music':
-      return ['albums', 'liveAlbums'];
-    case 'Shows':
-      return ['shows'];
-    default:
-      return ['shows', 'movies', 'albums', 'liveAlbums'];
-  }
-}
-
-function buildContentCardArrowHandler(
-  isFirstSection: boolean,
-  isLastSection: boolean,
-  hasRelatedContent: boolean,
-  navigateToRelated: () => void,
-): ((direction: string) => boolean) | undefined {
-  if (!isFirstSection && !(isLastSection && hasRelatedContent)) {
-    return undefined;
-  }
-  return (direction: string) => {
-    // This page has no top bar and nothing above the first row: the focus stays where it is
-    if (isFirstSection && direction === 'up') return false;
-    // Nothing is below the last row: going down from it opens the related content
-    if (isLastSection && hasRelatedContent && direction === 'down') {
-      navigateToRelated();
-      return false;
-    }
-    return true;
-  };
 }
 
 type ContentKey = keyof CollectionContentData;
@@ -238,23 +97,6 @@ function applyOrderOverride(
   };
 }
 
-/**
- * Centers a card in its own horizontal list. `scrollIntoView` is not used because it also scrolls
- * the ancestors, which would slide the page to the related content.
- */
-function centerInHorizontalList(focusKey: string) {
-  const card = document.querySelector<HTMLElement>(`[data-focus-key="${focusKey}"]`);
-  const list = card?.closest<HTMLElement>('.overflow-x-auto');
-  if (!card || !list) return;
-
-  const cardRect = card.getBoundingClientRect();
-  const listRect = list.getBoundingClientRect();
-  const cardLeft = cardRect.left - listRect.left + list.scrollLeft;
-  const target = cardLeft - (list.clientWidth - card.offsetWidth) / 2;
-  const maxScroll = list.scrollWidth - list.clientWidth;
-  list.scrollTo({ left: Math.min(Math.max(0, target), maxScroll), behavior: 'smooth' });
-}
-
 function getReorderingArrows(items: LibraryItem[], itemId: string): ReorderingArrows {
   const index = items.findIndex((item) => item.id === itemId);
   return { up: false, down: false, left: index > 0, right: index < items.length - 1 };
@@ -278,38 +120,34 @@ function CollectionDetails({
   libraryType,
   collageImages,
 }: CollectionDetailsProps) {
+  const backgroundSrc = details?.backgroundSrc ?? collection?.backgroundSrc;
+
   return (
-    <DetailsWithRelatedContent
-      collectionId={collectionId}
-      libraryType={libraryType}
-      backgroundSrc={details?.backgroundSrc ?? collection?.backgroundSrc}
-      background={
-        <>
-          {/* The colors of the poster: the page has them from the first frame, and they are what is
-              seen when there is no background image (the poster is not used as one) */}
-          <GradientBackground
-            imageSrc={
-              details?.coverSrc ||
-              collection?.coverSrc ||
-              collection?.backgroundSrc ||
-              collageImages?.[0] ||
-              ''
-            }
-            index={0}
-          />
-          <PageBackground imageSrc={details?.backgroundSrc ?? collection?.backgroundSrc} />
-        </>
-      }
-    >
-      <CollectionDetailsContent
-        collectionId={collectionId}
-        collection={collection}
-        isLoading={isLoading}
-        details={details}
-        libraryType={libraryType}
-        collageImages={collageImages}
+    <div className="relative h-screen w-screen overflow-hidden">
+      {/* The colors of the poster: the page has them from the first frame, and they are what is
+          seen when there is no background image (the poster is not used as one) */}
+      <GradientBackground
+        imageSrc={
+          details?.coverSrc ||
+          collection?.coverSrc ||
+          collection?.backgroundSrc ||
+          collageImages?.[0] ||
+          ''
+        }
+        index={0}
       />
-    </DetailsWithRelatedContent>
+      <PageBackground imageSrc={backgroundSrc} />
+      <NavigationContainer className="absolute inset-0 z-10" isFocusBoundary>
+        <CollectionDetailsContent
+          collectionId={collectionId}
+          collection={collection}
+          isLoading={isLoading}
+          details={details}
+          libraryType={libraryType}
+          collageImages={collageImages}
+        />
+      </NavigationContainer>
+    </div>
   );
 }
 
@@ -321,9 +159,10 @@ function CollectionDetailsContent({
   libraryType,
   collageImages,
 }: CollectionDetailsProps) {
-  const { navigateToRelated, hasRelatedContent, isRelatedVisible } = useRelatedContent();
   const isEntering = useCardEntering();
   const riseBaseMs = useRiseBase();
+  const riseStyle = isEntering ? { ['--rise-delay' as string]: `${riseBaseMs}ms` } : undefined;
+  const isAdmin = useIsAdmin();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const setGradientImageSrc = useGradientStore((state) => state.setGradientImageSrc);
@@ -342,7 +181,6 @@ function CollectionDetailsContent({
     if (!isLoading) reportPageBackdrop(`collection:${collectionId}`, backgroundSrc);
   }, [collectionId, backgroundSrc, isLoading]);
 
-  const isAdmin = useIsAdmin();
   const queryClient = useQueryClient();
   const { mutateAsync: reorderContent } = useReorderCollectionContent(collectionId);
   const { data: fetchedContent } = useGetCollectionContent<CollectionContentData>(collectionId, {
@@ -367,32 +205,27 @@ function CollectionDetailsContent({
     [fetchedContent, orderOverride],
   );
 
-  const { singles, normalAlbums, liveAlbums } = useMemo(
-    () => splitCollectionAlbums(libraryType, collectionContent),
-    [libraryType, collectionContent],
-  );
-
-  const sectionsByKey = useMemo(
-    () => buildSectionsByKey(t, collectionContent, normalAlbums, liveAlbums),
-    [t, collectionContent, normalAlbums, liveAlbums],
-  );
-
-  const orderedSections = useMemo(
-    () => buildOrderedSections(libraryType, sectionsByKey, singles, t),
-    [libraryType, sectionsByKey, singles, t],
+  const { owner, extras, isLoadingExtras } = useRelatedContentData({ collectionId, libraryType });
+  const sections = useMemo(
+    () => buildContentSections({ content: collectionContent, extras, libraryType, t }),
+    [collectionContent, extras, libraryType, t],
   );
 
   // The cards are memoized and keep the handler of their last render: read the latest state
   // from refs so that consecutive moves always start from the order already shown
   const collectionContentRef = useRef(collectionContent);
   collectionContentRef.current = collectionContent;
-  const orderedSectionsRef = useRef(orderedSections);
-  orderedSectionsRef.current = orderedSections;
+  const itemSections = useMemo(
+    () => sections.filter((section) => section.kind === 'items'),
+    [sections],
+  );
+  const itemSectionsRef = useRef(itemSections);
+  itemSectionsRef.current = itemSections;
 
   const handleReorderMove = useCallback(
     async (itemId: string, direction: 'left' | 'right') => {
       const content = collectionContentRef.current;
-      const section = orderedSectionsRef.current.find((candidate) =>
+      const section = itemSectionsRef.current.find((candidate) =>
         candidate.items.some((item) => item.id === itemId),
       );
       if (!content || !section) return;
@@ -418,17 +251,13 @@ function CollectionDetailsContent({
       // Updated now, not at the next render, so a quick second move sees it
       const nextContent = { ...content, [contentKey]: nextFull };
       collectionContentRef.current = nextContent;
-      orderedSectionsRef.current = orderedSectionsRef.current.map((candidate) =>
+      itemSectionsRef.current = itemSectionsRef.current.map((candidate) =>
         candidate === section ? { ...candidate, items: reorderedSection } : candidate,
       );
       setOrderOverride((current) => ({
         ...current,
         [contentKey]: nextFull.map((item) => item.id),
       }));
-
-      // Keep the moved card in view once it has its new place in the list
-      const focusKey = `${section.key}-${itemId}`;
-      setTimeout(() => centerInHorizontalList(focusKey), 50);
 
       try {
         await reorderContent({
@@ -459,83 +288,9 @@ function CollectionDetailsContent({
     preAction: () => setReordering(null),
   });
 
-  const firstFocusedElementId = useMemo(
-    () => getFirstFocusedElementId(orderedSections),
-    [orderedSections],
-  );
-
-  const allPageItemIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const section of orderedSections) {
-      for (const item of section.items) {
-        ids.add(`${section.key}-${item.id}`);
-      }
-    }
-    return ids;
-  }, [orderedSections]);
-
-  const isRestoringFocus = !!lastFocusedElementId && allPageItemIds.has(lastFocusedElementId);
-
-  const hasFocusedRef = useRef(false);
-  const lastFocusTargetKeyRef = useRef<string | null>(null);
-
-  const isScrollRestoring = isRestoringFocus && !hasFocusedRef.current;
-
-  useEffect(() => {
-    // Behind the related page (back from playing an extra): the focus is not for this page yet
-    if (!firstFocusedElementId || isRelatedVisible) {
-      return;
-    }
-
-    const idToFocus =
-      isRestoringFocus && lastFocusedElementId ? lastFocusedElementId : firstFocusedElementId;
-    const focusTargetKey = `${collectionId ?? ''}:${idToFocus}`;
-
-    if (lastFocusTargetKeyRef.current !== focusTargetKey) {
-      lastFocusTargetKeyRef.current = focusTargetKey;
-      hasFocusedRef.current = false;
-    }
-
-    if (hasFocusedRef.current) {
-      return;
-    }
-
-    setLastFocusedElementId(idToFocus);
-
-    let focusRetryTimer: number | null = null;
-    let focusAttempts = 0;
-    const maxFocusAttempts = 12;
-
-    const focusWhenReady = () => {
-      const focusableTarget = document.querySelector(`[data-focus-key="${idToFocus}"]`);
-      if (focusableTarget) {
-        hasFocusedRef.current = true;
-        setFocus(idToFocus);
-        return;
-      }
-
-      focusAttempts += 1;
-      if (focusAttempts < maxFocusAttempts) {
-        focusRetryTimer = window.setTimeout(focusWhenReady, 40);
-      }
-    };
-
-    const focusFrame = window.requestAnimationFrame(focusWhenReady);
-
-    return () => {
-      window.cancelAnimationFrame(focusFrame);
-      if (focusRetryTimer !== null) {
-        window.clearTimeout(focusRetryTimer);
-      }
-    };
-  }, [
-    collectionId,
-    firstFocusedElementId,
-    isRestoringFocus,
-    lastFocusedElementId,
-    setLastFocusedElementId,
-    isRelatedVisible,
-  ]);
+  // Back to the page, on the card it was left from
+  const [initialFocusKey] = useState(() => lastFocusedElementId ?? undefined);
+  const [menuExtra, setMenuExtra] = useState<{ extra: MusicExtra; key: string } | null>(null);
 
   useEffect(() => {
     const src =
@@ -556,155 +311,157 @@ function CollectionDetailsContent({
 
   if (!isLoading && !collection) return <span>Collection not found</span>;
 
+  const title = details?.title ?? collection?.title ?? '';
+
+  const openItem = (section: ItemSection, item: LibraryItem, focusKey: string) => {
+    if (reordering) {
+      if (reordering.itemId === item.id) setReordering(null);
+      return;
+    }
+    openFromCard(
+      {
+        focusKey,
+        type: section.itemType,
+        id: item.id,
+        backgroundSrc: item.details?.backgroundSrc,
+        colorsSrc: item.coverSrc,
+        kind: section.itemType === 'album' ? 'cover' : 'backdrop',
+      },
+      () =>
+        navigate(`/details/${section.itemType}/${item.id}`, {
+          state: {
+            cachedDetails: item.details,
+            collectionId,
+            libraryType: section.libraryType,
+            collectionBackgroundSrc: backgroundSrc ?? collection?.coverSrc,
+          },
+        }),
+    );
+  };
+
+  const renderItem = (section: ItemSection, item: LibraryItem) => {
+    const focusKey = `${section.key}-${item.id}`;
+    const isMoving = reordering?.itemId === item.id;
+    return {
+      focusKey,
+      info: <ItemInfo {...getLibraryItemInfo(item, section.itemType, t)} />,
+      render: ({ onFocus, onArrowPress }: BrowserCardHandlers, isSelected: boolean) => (
+        <ContentCard
+          customKey={focusKey}
+          title={item.title}
+          subtitle={item.years}
+          hasDolbyAtmos={section.itemType === 'album' && !!item.hasDolbyAtmos}
+          audioQuality={section.itemType === 'album' ? item.audioQuality : undefined}
+          imgSrc={item.images?.length === 1 ? item.images[0] : (item.coverSrc ?? '')}
+          collageImages={item.images && item.images.length > 1 ? item.images : undefined}
+          defaultImageSrc={
+            section.itemType === 'album' ? '/img/songDefault.png' : '/img/fileNotFound.jpg'
+          }
+          width={cardWidth(section.itemType === 'album' ? COVER_SIZE : POSTER_SIZE, isSelected)}
+          aspectRatio={contentCardRatio(section.itemType === 'album' ? COVER_SIZE : POSTER_SIZE)}
+          noInfo
+          resizes
+          onFocus={() => {
+            onFocus();
+            setLastFocusedElementId(focusKey);
+          }}
+          onArrowPress={onArrowPress}
+          onLongPress={
+            isAdmin && !reordering
+              ? () => setMenuItem({ item, previousFocusKey: focusKey })
+              : undefined
+          }
+          isReordering={isMoving}
+          reorderingArrows={isMoving ? getReorderingArrows(section.items, item.id) : undefined}
+          onReorderMove={
+            isMoving
+              ? (direction) => {
+                  if (direction === 'left' || direction === 'right') {
+                    void handleReorderMove(item.id, direction);
+                  }
+                }
+              : undefined
+          }
+          action={() => openItem(section, item, focusKey)}
+        />
+      ),
+    };
+  };
+
+  const renderExtra = ({ extra, index, subtitle }: ExtraRow['items'][number], size: CardSize) => {
+    const focusKey = `extra-${collectionId}-${index}`;
+    return {
+      focusKey,
+      // The card has its own texts under the picture
+      info: null,
+      render: ({ onFocus, onArrowPress }: BrowserCardHandlers, isSelected: boolean) => (
+        <MusicExtraCard
+          customKey={focusKey}
+          thumbnailSrc={extra.thumbnailSrc}
+          title={extra.title}
+          subtitle={subtitle}
+          width={cardWidth(size, isSelected)}
+          onFocus={() => {
+            onFocus();
+            setLastFocusedElementId(focusKey);
+          }}
+          onArrowPress={onArrowPress}
+          action={() => void playExtra(navigate, extra, owner, collection?.title)}
+          onLongPress={isAdmin ? () => setMenuExtra({ extra, key: focusKey }) : undefined}
+        />
+      ),
+    };
+  };
+
+  const browserSections: BrowserSection[] = sections.map((section) => ({
+    key: section.key,
+    title: section.title,
+    rows:
+      section.kind === 'items'
+        ? [
+            {
+              key: section.key,
+              size: section.itemType === 'album' ? COVER_SIZE : POSTER_SIZE,
+              items: section.items.map((item) => renderItem(section, item)),
+            },
+          ]
+        : section.rows.map((row) => {
+            const size = section.rows.length > 1 ? VIDEO_ROW_SIZE : VIDEO_SIZE;
+            return {
+              key: row.key,
+              title: row.title,
+              size,
+              items: row.items.map((item) => renderExtra(item, size)),
+            };
+          }),
+  }));
+
   return (
-    <Page direction="column" align="start" justify="space-between" padding="0" gap={0} fullScreen>
-      <FlexBox
-        direction="column"
-        align="start"
-        justify="start"
-        padding="6dvh 4dvw 0"
-        gap={0.4}
-        width={'100%'}
-        className="z-50 shrink-0"
-      >
-        <Subtitle
-          className="line-clamp-2 max-w-[70dvw] leading-[1.2] text-left"
-          style={{ fontSize: '9dvh' }}
-        >
-          {details?.title ?? collection?.title ?? ''}
-        </Subtitle>
-        <Secondary>
-          {[getCollectionYears(details?.year), buildContentSummary(t, collectionContent)]
-            .filter(Boolean)
-            .join(' · ')}
-        </Secondary>
-      </FlexBox>
-
-      <NavigationScrollView
-        direction="vertical"
-        // The top fades out, so the lists do not look cut by the title when they scroll under it
-        className="w-full min-h-0 gap-6 px-[4dvw] pb-[5dvh] pt-[4dvh] z-50 [mask-image:linear-gradient(to_bottom,transparent,black_4dvh)]"
-        scrollMode="center"
-        focusedElementId={lastFocusedElementId}
-        isRestoringFocus={isScrollRestoring}
-      >
-        {orderedSections.map((section, sectionIndex) => (
-          <FlexBox
-            // Not its `key`: the singles share the one of the albums
-            key={section.title}
-            direction="column"
-            gap={1.5}
-            width="100%"
-            css={{ minWidth: 0 }}
-            // The sections rise one after the other when the page was opened from a card
-            className={isEntering ? 'rise' : undefined}
-            style={
-              isEntering
-                ? { ['--rise-delay' as string]: `${riseBaseMs + sectionIndex * 80}ms` }
-                : undefined
-            }
-          >
-            <ListTitle>{section.title}</ListTitle>
-
-            <NavigationScrollView
-              direction="horizontal"
-              className="z-10 w-full min-w-0 gap-(--card-gap)"
-              scrollMode="center"
-              focusedElementId={lastFocusedElementId}
-              isRestoringFocus={isScrollRestoring}
+    <>
+      <SectionBrowser
+        header={
+          <div className={`flex flex-col gap-[1dvh] ${isEntering ? 'rise' : ''}`} style={riseStyle}>
+            <div className="font-bold text-[2dvh] text-stone-100/55 uppercase tracking-[0.2em]">
+              {t('collectionLabel')}
+            </div>
+            <Title
+              className="line-clamp-1 w-full leading-[1.1]"
+              // About 0.6em per letter: the size that fits them all in the width of the header
+              style={{ fontSize: `clamp(5dvh, ${140 / Math.max(title.length, 1)}vw, 11dvh)` }}
             >
-              {section.items.map((item) => {
-                const isFirstSection = sectionIndex === 0;
-                const isLastSection = sectionIndex === orderedSections.length - 1;
-                return (
-                  <ContentCard
-                    key={item.id}
-                    customKey={`${section.key}-${item.id}`}
-                    title={item.title}
-                    subtitle={item.years}
-                    hasDolbyAtmos={section.itemType === 'album' && !!item.hasDolbyAtmos}
-                    audioQuality={section.itemType === 'album' ? item.audioQuality : undefined}
-                    imgSrc={
-                      item.images && item.images.length === 1
-                        ? item.images[0]
-                        : (item.coverSrc ?? '')
-                    }
-                    collageImages={item.images && item.images.length > 1 ? item.images : undefined}
-                    defaultImageSrc={
-                      section.itemType === 'album'
-                        ? '/img/songDefault.png'
-                        : '/img/fileNotFound.jpg'
-                    }
-                    width={'25vh'}
-                    aspectRatio={section.aspectRatio}
-                    onFocus={() => {
-                      setLastFocusedElementId(`${section.key}-${item.id}`);
-                    }}
-                    onArrowPress={buildContentCardArrowHandler(
-                      isFirstSection,
-                      isLastSection,
-                      hasRelatedContent,
-                      navigateToRelated,
-                    )}
-                    onLongPress={
-                      isAdmin && !reordering
-                        ? () =>
-                            setMenuItem({
-                              item,
-                              previousFocusKey: `${section.key}-${item.id}`,
-                            })
-                        : undefined
-                    }
-                    isReordering={reordering?.itemId === item.id}
-                    reorderingArrows={
-                      reordering?.itemId === item.id
-                        ? getReorderingArrows(section.items, item.id)
-                        : undefined
-                    }
-                    onReorderMove={
-                      reordering?.itemId === item.id
-                        ? (direction) => {
-                            if (direction === 'left' || direction === 'right') {
-                              void handleReorderMove(item.id, direction);
-                            }
-                          }
-                        : undefined
-                    }
-                    action={() => {
-                      if (reordering) {
-                        if (reordering.itemId === item.id) setReordering(null);
-                        return;
-                      }
-                      openFromCard(
-                        {
-                          focusKey: `${section.key}-${item.id}`,
-                          type: section.itemType,
-                          id: item.id,
-                          backgroundSrc: item.details?.backgroundSrc,
-                          colorsSrc: item.coverSrc,
-                          kind: section.itemType === 'album' ? 'cover' : 'backdrop',
-                        },
-                        () =>
-                          navigate(`/details/${section.itemType}/${item.id}`, {
-                            state: {
-                              cachedDetails: item.details,
-                              collectionId,
-                              libraryType,
-                              collectionBackgroundSrc:
-                                details?.backgroundSrc ??
-                                collection?.backgroundSrc ??
-                                collection?.coverSrc,
-                            },
-                          }),
-                      );
-                    }}
-                  />
-                );
-              })}
-            </NavigationScrollView>
-          </FlexBox>
-        ))}
-      </NavigationScrollView>
+              {title}
+            </Title>
+            <Secondary>
+              {[getCollectionYears(details?.year), buildContentSummary(t, collectionContent)]
+                .filter(Boolean)
+                .join(' · ')}
+            </Secondary>
+          </div>
+        }
+        sections={browserSections}
+        initialFocusKey={initialFocusKey}
+        isLoading={!fetchedContent || isLoadingExtras}
+      />
       {menuItem && (
         <CardContextMenu
           title={menuItem.item.title}
@@ -718,7 +475,16 @@ function CollectionDetailsContent({
           ]}
         />
       )}
-    </Page>
+      {menuExtra && (
+        <ExtraContextMenu
+          extra={menuExtra.extra}
+          focusKey={menuExtra.key}
+          owner={owner}
+          ownerTitle={collection?.title}
+          onClose={() => setMenuExtra(null)}
+        />
+      )}
+    </>
   );
 }
 
