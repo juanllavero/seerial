@@ -1,4 +1,9 @@
+import { moveSeriesFolder } from '@/api/v1/libraries/application/services/moveSeriesFolder';
 import { ReplacementReconciler } from '@/api/v1/libraries/application/services/ReplacementReconciler';
+import {
+  findMovedFolder,
+  findSeriesInGroupFolder,
+} from '@/api/v1/libraries/application/services/showFolders';
 import { videoFileSyncService } from '@/api/v1/videos/application/services/VideoFileSyncService';
 import { realpath } from 'node:fs/promises';
 import os from 'node:os';
@@ -10,6 +15,7 @@ import {
   notificationService,
   useCases,
 } from '@/api/v1/shared/infrastructure/adapters/di/container';
+import { syncContentImages } from '@/api/v1/shared/infrastructure/services/artwork/contentArtwork';
 import { TrackSelectionService } from '@/api/v1/shared/infrastructure/services/TrackSelectionService';
 import { scanActivity } from '@/api/v1/shared/infrastructure/services/ScanActivityTracker';
 import logger from '@/utils/logger';
@@ -115,7 +121,7 @@ export class ScanLibraryUseCase {
       limit(async () => {
         try {
           if (library.type === 'Shows') {
-            await useCases.scanSeries().execute(library, filePath);
+            await this.scanShowFolder(library, filePath);
           } else if (library.type === 'Movies') {
             await useCases.scanMovie().execute(library, filePath);
           } else if (isPlaylistsFolder) {
@@ -205,11 +211,110 @@ export class ScanLibraryUseCase {
 
     if (!addNewLibrary && accessibleFolders.length > 0) {
       // Before the cleanup, which deletes what is stored for a file that is no longer there
+      if (library.type === 'Shows') {
+        await this.relocateMovedSeries(library, accessibleFolders);
+      }
       await this.updateReplacedFiles(library, accessibleFolders);
       await this.cleanupMissingContent(library, accessibleFolders);
     }
 
     return accessibleFolders;
+  }
+
+  /** A folder with several series is a collection with them */
+  private async scanShowFolder(library: Library, folder: string): Promise<void> {
+    const grouped =
+      !(folder in library.analyzedFolders) && (await this.filesManager.isFolder(folder))
+        ? await findSeriesInGroupFolder(this.filesManager, folder)
+        : [];
+
+    if (grouped.length === 0) {
+      await useCases.scanSeries().execute(library, folder);
+      return;
+    }
+
+    for (const seriesFolder of grouped) {
+      await useCases.scanSeries().execute(library, seriesFolder);
+    }
+    await this.addToFolderCollection(library, folder, grouped);
+  }
+
+  /** The series the user has moved to another collection stay there */
+  private async addToFolderCollection(
+    library: Library,
+    folder: string,
+    seriesFolders: string[],
+  ): Promise<void> {
+    // The scan of each series has saved its folder in the database
+    const analyzed = (await this.librariesRepo.getById(library.id))?.analyzedFolders ?? {};
+    let collectionId: string | undefined;
+
+    for (const seriesFolder of seriesFolders) {
+      const seriesId = analyzed[seriesFolder];
+      const series = seriesId ? await useCases.getSeriesById().execute(seriesId) : null;
+      if (!series || (series as { collectionId?: string | null }).collectionId) continue;
+
+      // Returns the collection with that name when there is one already
+      const collection = await useCases
+        .addCollection()
+        .execute({ title: path.basename(folder) });
+      if (!collection) return;
+      collectionId = collection.id;
+      await useCases.addSeriesToCollection().execute(collection.id, series.id);
+    }
+
+    if (collectionId) await syncContentImages('collection', collectionId);
+  }
+
+  /**
+   * Series moved to another folder of the library keep what is stored for them. It runs before the
+   * cleanup of the scan, which would delete them as missing.
+   */
+  private async relocateMovedSeries(library: Library, roots: string[]): Promise<void> {
+    for (const [oldFolder, seriesId] of Object.entries(library.analyzedFolders)) {
+      if (!this.isAccessibleRoot(oldFolder, roots)) continue;
+      if (!(await this.isFolderMissing(oldFolder))) continue;
+
+      try {
+        const oldFiles = Object.keys(library.analyzedFiles).filter((file) =>
+          this.isInFolder(file, oldFolder),
+        );
+        const taken = new Set(Object.keys(library.analyzedFolders));
+        taken.delete(oldFolder);
+        const newFolder = await findMovedFolder(
+          this.filesManager,
+          roots,
+          oldFolder,
+          oldFiles,
+          taken,
+        );
+        if (!newFolder) continue;
+
+        await moveSeriesFolder(seriesId, oldFolder, newFolder);
+
+        await this.librariesRepo.addAnalyzedFolder(library.id, newFolder, seriesId);
+        await this.librariesRepo.removeAnalyzedFolder(library.id, oldFolder);
+        delete library.analyzedFolders[oldFolder];
+        library.analyzedFolders[newFolder] = seriesId;
+
+        for (const file of oldFiles) {
+          const newFile = `${newFolder}${file.slice(oldFolder.length)}`;
+          const id = library.analyzedFiles[file];
+          await this.librariesRepo.addAnalyzedFile(library.id, newFile, id);
+          await this.librariesRepo.removeAnalyzedFile(library.id, file);
+          delete library.analyzedFiles[file];
+          library.analyzedFiles[newFile] = id;
+        }
+
+        logger.info({ seriesId, oldFolder, newFolder }, 'Series folder moved');
+      } catch (error) {
+        logger.error({ seriesId, oldFolder, error }, 'Failed to move the series to its new folder');
+      }
+    }
+  }
+
+  private isInFolder(file: string, folder: string): boolean {
+    return file.startsWith(`${folder}/`) || file.startsWith(`${folder}\\`);
   }
 
   private async updateReplacedFiles(library: Library, accessibleRoots: string[]): Promise<void> {
@@ -352,6 +457,10 @@ export class ScanLibraryUseCase {
     try {
       await this.librariesRepo.removeAnalyzedFolder(library.id, folderPath);
       delete library.analyzedFolders[folderPath];
+      // The scan saves this object when it ends: without this, the deleted files would come back
+      for (const file of Object.keys(library.analyzedFiles)) {
+        if (this.isInFolder(file, folderPath)) delete library.analyzedFiles[file];
+      }
     } catch (error) {
       logger.error(
         { folderPath, err: error instanceof Error ? error.message : String(error) },
