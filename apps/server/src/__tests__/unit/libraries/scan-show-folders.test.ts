@@ -24,10 +24,9 @@ jest.mock('node:fs/promises', () => ({
 }));
 jest.mock('@/api/v1/libraries/application/services/showFolders', () => ({
   findSeriesInGroupFolder: jest.fn(),
-  findMovedFolder: jest.fn(),
 }));
-jest.mock('@/api/v1/libraries/application/services/moveSeriesFolder', () => ({
-  moveSeriesFolder: jest.fn(),
+jest.mock('@/api/v1/libraries/application/services/relocateContent', () => ({
+  relocateContent: jest.fn(),
 }));
 
 import path from 'node:path';
@@ -36,66 +35,47 @@ import { ScanLibraryUseCase } from '@/api/v1/libraries/application/usecases/Scan
 
 const { useCases } = jest.requireMock('@/api/v1/shared/infrastructure/adapters/di/container');
 const folders = jest.requireMock('@/api/v1/libraries/application/services/showFolders');
-const { moveSeriesFolder } = jest.requireMock(
-  '@/api/v1/libraries/application/services/moveSeriesFolder',
-);
 
-it('moves the series that were grouped in a folder and adds them to its collection', async () => {
+it('scans each series of a folder that groups them and adds them to its collection', async () => {
   const root = path.join('H:', 'Anime');
   const group = path.join(root, 'Dragon Ball');
-  const oldFolder = path.join(root, 'Dragon Ball Z');
-  const newFolder = path.join(group, 'Dragon Ball Z');
-  const oldFile = path.join(oldFolder, 'S01', '01.mkv');
-  const newFile = path.join(newFolder, 'S01', '01.mkv');
+  const series = path.join(group, 'Dragon Ball Z');
   const library = {
     id: 'lib',
     name: 'Anime',
     type: 'Shows',
     folders: [root],
-    analyzedFiles: { [oldFile]: 'episode' } as Record<string, string>,
-    analyzedFolders: { [oldFolder]: 'series' } as Record<string, string>,
+    analyzedFiles: {},
+    analyzedFolders: {} as Record<string, string>,
   };
+  folders.findSeriesInGroupFolder.mockResolvedValue([series]);
 
-  folders.findMovedFolder.mockResolvedValue(newFolder);
-  folders.findSeriesInGroupFolder.mockResolvedValue([newFolder]);
-
-  const deleted = jest.fn();
+  const scanSeries = jest.fn(async () => {
+    library.analyzedFolders[series] = 'series';
+  });
   const addSeries = jest.fn();
   const use = (execute: (...args: never[]) => unknown) => () => ({ execute });
   Object.assign(useCases, {
-    deleteSeries: use(deleted),
-    deleteEpisode: use(deleted),
     getSeries: use(async () => []),
     getSeriesById: use(async () => ({ id: 'series', name: 'Dragon Ball Z', collectionId: null })),
-    scanSeries: use(jest.fn()),
+    scanSeries: use(scanSeries),
     addCollection: use(async () => ({ id: 'collection' })),
     addSeriesToCollection: use(addSeries),
     getAllCollectionsInLibrary: use(async () => []),
   });
 
   const files = {
-    // Only what is in the new place exists
-    isFolder: async (value: string) => value !== oldFolder,
-    isFile: async (value: string) => value === newFile,
+    isFolder: async () => true,
+    isFile: async () => false,
     getFilesInFolder: async () => [
       { parentPath: root, name: 'Dragon Ball', isDirectory: () => true },
     ],
   };
-  const libraries = {
-    getById: async () => library,
-    update: jest.fn(),
-    addAnalyzedFile: jest.fn(),
-    removeAnalyzedFile: jest.fn(),
-    addAnalyzedFolder: jest.fn(),
-    removeAnalyzedFolder: jest.fn(),
-  };
+  const libraries = { getById: async () => library, update: jest.fn() };
 
   await new ScanLibraryUseCase(files as never, libraries as never).execute(library as never, false);
   await scanQueue.idle();
 
-  expect(moveSeriesFolder).toHaveBeenCalledWith('series', oldFolder, newFolder);
-  expect(library.analyzedFolders).toEqual({ [newFolder]: 'series' });
-  expect(library.analyzedFiles).toEqual({ [newFile]: 'episode' });
+  expect(scanSeries).toHaveBeenCalledWith(library, series);
   expect(addSeries).toHaveBeenCalledWith('collection', 'series');
-  expect(deleted).not.toHaveBeenCalled();
 });

@@ -10,6 +10,10 @@ jest.mock('@/api/v1/shared/infrastructure/services/TrackSelectionService', () =>
   TrackSelectionService: { applyToLibrary: jest.fn() },
 }));
 
+jest.mock('@/api/v1/libraries/application/services/relocateContent', () => ({
+  relocateContent: jest.fn(),
+}));
+
 import { scanQueue } from '@/api/v1/libraries/application/services/ScanQueue';
 import { ScanLibraryUseCase } from '@/api/v1/libraries/application/usecases/ScanLibraryUseCase';
 

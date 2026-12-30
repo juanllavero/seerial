@@ -62,8 +62,8 @@ export class ScanMovieUseCase {
     // Filter which ones are folders to decide if it's a Collection or a Movie
     const subFolders = await Promise.all(
       contents.map(async (f) => ({
-        path: `${root}/${f.name}`,
-        isDir: await this.filesManager.isFolder(`${root}/${f.name}`),
+        path: path.join(root, f.name),
+        isDir: await this.filesManager.isFolder(path.join(root, f.name)),
       })),
     );
     // Media folders held the images, theme and background video in previous versions: not content
@@ -186,7 +186,7 @@ export class ScanMovieUseCase {
 
     // Files in the root of the folder
     for (const file of allFiles) {
-      const fullPath = `${root}/${file.name}`;
+      const fullPath = path.join(root, file.name);
       if (await this.filesManager.isFolder(fullPath)) {
         // If it's an "extras" folder, scan inside
         if (this.isExtrasFolder(fullPath)) {

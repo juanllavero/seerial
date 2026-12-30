@@ -21,6 +21,10 @@ jest.mock('node:fs/promises', () => ({
   realpath: async (value: string) => value,
 }));
 
+jest.mock('@/api/v1/libraries/application/services/relocateContent', () => ({
+  relocateContent: jest.fn(),
+}));
+
 import { scanQueue } from '@/api/v1/libraries/application/services/ScanQueue';
 import { ScanLibraryUseCase } from '@/api/v1/libraries/application/usecases/ScanLibraryUseCase';
 
