@@ -4,6 +4,7 @@
  */
 import { apiClient, seerialQueryClient, unwrapApiPayload } from '@seerial/api';
 import { useServerStore } from '@seerial/stores';
+import { bumpImageRevision } from '@/shared/images/image-revision';
 import { getCatalog, hasFinishedDownloads, useDownloadsStore } from './catalog';
 import { useConnectivityStore } from './connectivity-store';
 import { applyWatch } from './local-api';
@@ -80,6 +81,8 @@ function backOnline() {
 function setOffline(offline: boolean) {
   if (useConnectivityStore.getState().offline === offline) return;
   useConnectivityStore.setState({ offline });
+  // Without connection the images come from the downloads
+  bumpImageRevision();
   if (!offline) backOnline();
 }
 

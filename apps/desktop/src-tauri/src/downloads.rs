@@ -289,12 +289,14 @@ pub fn downloads_cancel(state: tauri::State<'_, DownloadState>, id: String) {
     }
 }
 
-/// Keeps a copy of an image and returns its name. `token` only for images of the server.
+/// Keeps a copy of an image and returns its name. `token` only for images of the server. `replace`
+/// when the image is known to be another one.
 #[tauri::command]
 pub async fn downloads_image(
     app: AppHandle,
     url: String,
     token: Option<String>,
+    replace: Option<bool>,
 ) -> Result<String, String> {
     if !url.starts_with("http://") && !url.starts_with("https://") {
         return Err("Invalid image address".to_string());
@@ -305,7 +307,7 @@ pub async fn downloads_image(
         url.hash(&mut hasher);
         let name = format!("{:016x}", hasher.finish());
         let body = folder.join(&name);
-        if body.exists() {
+        if body.exists() && !replace.unwrap_or(false) {
             return Ok(name);
         }
 

@@ -562,14 +562,16 @@ function TitleScene() {
   const item = isSeries ? series : movie;
   const isLoading = isSeries ? seriesModel.isLoading : movieModel.isLoading;
 
+  // The card that opened the details gave a copy of its data, which can be older than the title (an
+  // image changed since the list was loaded): once loaded, the images are those of the title
+  const movieBackgroundSrc = movie?.backgroundSrc || held.cachedDetails?.backgroundSrc;
   const detailsImage = isSeries
     ? selectedSeason?.backgroundSrc || held.cachedDetails?.backgroundSrc || series?.coverSrc
-    : (held.cachedDetails?.backgroundSrc ?? movie?.backgroundSrc ?? movie?.coverSrc);
+    : movieBackgroundSrc || movie?.coverSrc;
 
   // A title with no background has its colors, not its poster blown up (unless it came from the
   // home, which already shows an image that grows into the page)
-  const backgroundSrc =
-    selectedSeason?.backgroundSrc || held.cachedDetails?.backgroundSrc || movie?.backgroundSrc;
+  const backgroundSrc = selectedSeason?.backgroundSrc || movieBackgroundSrc;
   const wasInHomeRef = useRef(false);
   if (mode === 'home') wasInHomeRef.current = true;
   const colorsOnlySrc =
@@ -652,6 +654,7 @@ function TitleScene() {
       // The rating is the one of the episode on screen, not the one of the series
       details: held.cachedDetails && {
         ...held.cachedDetails,
+        ...(series && { logoSrc: series.logoSrc ?? '' }),
         score: selectedEpisode?.score,
         imdbScore: undefined,
       },

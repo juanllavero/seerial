@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useFreshImage } from '@/shared/images/image-freshness';
 import { isImageLoaded, markImageLoaded } from '@/shared/images/image-preload';
 import { useImagesRevision } from '@/shared/images/image-revision';
 import { getImageSrc, type TmdbImageSize } from '@/shared/images/image-source';
@@ -65,6 +66,7 @@ const Image: React.FC<ImageProps> = ({
   const wasLoaded = isImageLoaded(imageSrc);
   const isLoading = !hasError && !wasLoaded && loadedSrc !== imageSrc;
   const isInView = eager || wasLoaded || hasBeenInView;
+  useFreshImage(isInView ? imageSrc : undefined);
 
   useEffect(() => {
     if (isInView) {

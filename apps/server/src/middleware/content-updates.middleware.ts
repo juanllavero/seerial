@@ -38,6 +38,21 @@ const RULES: { methods: string[]; path: RegExp; edit: ContentEdit }[] = [
   { methods: ['DELETE'], path: new RegExp(`^(music/)?playlists/${ID}/songs/${ID}$`), edit: 'data' },
 ];
 
+const IMAGE_FIELDS = [
+  'coverSrc',
+  'posterSrc',
+  'musicPosterSrc',
+  'logoSrc',
+  'backgroundSrc',
+  'imgSrc',
+];
+
+/** An edit with an image: the file is replaced keeping its name, so its address says nothing. */
+const hasImage = (body: unknown): boolean =>
+  !!body &&
+  typeof body === 'object' &&
+  IMAGE_FIELDS.some((field) => !!(body as Record<string, unknown>)[field]);
+
 /** What a request edits, or `null` if clients do not have to hear about it. */
 export function classifyContentEdit(method: string, path: string): ContentEdit | null {
   const route = /^\/api\/(.+?)\/*$/i.exec(path)?.[1];
@@ -60,10 +75,11 @@ export function createContentUpdatesMiddleware(
     const edit = classifyContentEdit(req.method, req.path);
 
     if (edit) {
+      const editsImages = edit === 'images' || hasImage(req.body);
       res.once('finish', () => {
         if (res.statusCode < 200 || res.statusCode >= 300) return;
 
-        images ||= edit === 'images';
+        images ||= editsImages;
         if (timer) return;
         timer = setTimeout(() => {
           const body = { images };

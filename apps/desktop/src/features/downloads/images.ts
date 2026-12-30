@@ -38,6 +38,16 @@ function address(url: string, field: string, serverUrl: string) {
   };
 }
 
+/** A server image that has been replaced: its copy, if it is kept with a download, is too. */
+export async function refreshDownloadedImage(
+  url: string,
+  serverUrl: string,
+  known: Record<string, string>,
+): Promise<void> {
+  const target = known[url] ? address(url, '', serverUrl) : null;
+  if (target) await patiently(() => invoke('downloads_image', { ...target, replace: true }));
+}
+
 /** Copies the missing images and returns the local name of each. A failed one is left out. */
 export async function downloadImages(
   records: unknown,
