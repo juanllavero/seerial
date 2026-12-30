@@ -86,7 +86,9 @@ function SongCard({
   return (
     <NavigationButton
       customKey={focusKey ?? song.id}
-      className={`w-full justify-start rounded-xl! py-[4dvh]! ${isReordering ? 'ring-4 ring-(--app-color) ring-inset' : ''}`}
+      // In the details of an album, transparent until it has the focus
+      variant={compact ? 'primary' : 'ghost'}
+      className={`w-full justify-start rounded-xl! ${compact ? 'py-[4dvh]!' : 'h-[6.7dvh] max-h-none! shrink-0 px-0! py-0!'} ${isReordering ? 'ring-4 ring-(--app-color) ring-inset' : ''}`}
       onClick={onClick}
       onLongPress={onLongPress}
       onFocus={onFocus}
@@ -108,10 +110,21 @@ function SongCard({
             : undefined
       }
     >
-      <FlexBox gap={1.5} justify="space-between" align="center" padding="0 1.5rem" width={'100%'}>
+      <FlexBox
+        gap={1.5}
+        justify="space-between"
+        align="center"
+        padding={compact ? '0 1.5rem' : '0 2.6dvh 0 3.7dvh'}
+        width={'100%'}
+      >
         {/* Takes what the duration leaves, so a long title is cut instead of pushing it out */}
         <FlexBox gap={1.5} align="center" items="center" className="relative min-w-0 flex-1">
-          <FlexBox justify="center" items="center" width={'1dvh'} className="shrink-0">
+          <FlexBox
+            justify="center"
+            items="center"
+            width={compact ? '1dvh' : '2.4dvh'}
+            className="shrink-0"
+          >
             {isCurrentSong ? (
               <AnimatedSoundBars
                 isPlaying={isPlaying}
@@ -119,15 +132,17 @@ function SongCard({
                 translate={false}
               />
             ) : (
-              <Tertiary className="text-current!">{displayNumber ?? song.trackNumber}</Tertiary>
+              <Tertiary className="text-current! opacity-50">
+                {displayNumber ?? song.trackNumber}
+              </Tertiary>
             )}
           </FlexBox>
           {showCover && (
             <Image
               url={song.coverSrc ?? ''}
               aspectRatio="1/1"
-              width="6dvh"
-              height="6dvh"
+              width={compact ? '6dvh' : '5dvh'}
+              height={compact ? '6dvh' : '5dvh'}
               tmdbSize="w185"
               className="shrink-0 rounded-md"
             />
@@ -156,7 +171,7 @@ function SongCard({
               <ChevronDown size="2.5dvh" className={canMoveDown ? '' : 'opacity-25'} />
             </FlexBox>
           )}
-          <Tertiary className="text-current!">
+          <Tertiary className="text-current! opacity-50">
             {song.duration ? formatTime(song.duration) : ''}
           </Tertiary>
         </FlexBox>

@@ -80,22 +80,26 @@ function SeasonSelector({
               variant="ghost"
               key={season.id}
               customKey={season.id}
-              className="shrink-0 px-6"
+              className="shrink-0 rounded-xl! px-6"
               onFocus={() => setFocusedSeasonId(season.id)}
               onBlur={() => setFocusedSeasonId(undefined)}
               onClick={() => onSelectSeason(season)}
             >
-              <span
-                className={`border-b-2 pb-1 ${
-                  selectedSeasonId === season.id ? 'border-white' : 'border-transparent'
-                }`}
-              >
+              {/* The line takes no room: the text is centered in the pill with or without it */}
+              <span className="relative">
                 <Tertiary
                   className="uppercase font-semibold!"
                   style={{ color: getTextColor(season.id) }}
                 >
                   {getSeasonDisplayName(season, t)}
                 </Tertiary>
+                {selectedSeasonId === season.id && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -bottom-1 left-0 h-0.5 w-full"
+                    style={{ backgroundColor: getTextColor(season.id) }}
+                  />
+                )}
               </span>
             </NavigationButton>
           ))}
