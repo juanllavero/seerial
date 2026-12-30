@@ -241,7 +241,7 @@ function RelatedContentPage({
           ]
         : section.rows.map((row) => ({
             key: row.key,
-            title: section.rows.length > 1 ? row.title : undefined,
+            title: row.title,
             size: section.rows.length > 1 ? VIDEO_ROW_SIZE : VIDEO_SIZE,
             items: row.items.map(({ extra, index, subtitle }) => ({
               focusKey: getExtraFocusKey(index),

@@ -51,7 +51,7 @@ function DetailsHeader({
     <>
       {creditsLine ? (
         <TransitionReveal>
-          <span className="block text-[1.6vh] italic">{creditsLine}</span>
+          <span className="block pb-[1.2dvh] text-[1.6vh] italic">{creditsLine}</span>
         </TransitionReveal>
       ) : (
         <span className="text-[1.5vh] italic" />
@@ -73,7 +73,10 @@ function DetailsHeader({
                 ? isCompactWithSubtitle
                   ? 'shrink-0'
                   : 'shrink-0 mb-[calc(1.5dvh+0.75rem)]'
-                : 'my-3'
+                : hasSubtitle
+                  ? 'my-3'
+                  : // Right over the info (a movie): the same space as in the home
+                    'mt-3 mb-[calc(1.5dvh+0.75rem)]'
             }`}
             height={isCompactWithSubtitle ? `calc(${logoHeight} - 4.5dvh)` : logoHeight}
             maxHeight={logoMaxHeight}

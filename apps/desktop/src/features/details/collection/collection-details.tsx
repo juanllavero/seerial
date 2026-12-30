@@ -429,7 +429,7 @@ function CollectionDetailsContent({
             const size = section.rows.length > 1 ? VIDEO_ROW_SIZE : VIDEO_SIZE;
             return {
               key: row.key,
-              title: section.rows.length > 1 ? row.title : undefined,
+              title: row.title,
               size,
               items: row.items.map((item) => renderExtra(item, size)),
             };

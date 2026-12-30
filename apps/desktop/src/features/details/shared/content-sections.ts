@@ -44,13 +44,13 @@ export interface ExtraSection {
   kind: 'extras';
   key: string;
   title: string;
-  /** Lists one under the other: only the music videos have several. */
+  /** Lists one under the other: one per type of video, and the music videos one per album. */
   rows: ExtraRow[];
 }
 
 export interface ExtraRow {
   key: string;
-  title?: string;
+  title: string;
   /** `index`: position among all the extras, what their focus key is made of. */
   items: { extra: MusicExtra; index: number; subtitle?: string }[];
 }
@@ -120,7 +120,7 @@ function getItemSections(
   return getOrder(libraryType).map((key) => byKey[key]);
 }
 
-/** One section per type of video. The music videos are one, with a list per album. */
+/** All the videos are one section: a list per type, and then the music videos, a list per album. */
 function getExtraSections(extras: MusicExtra[], t: TFunction): ExtraSection[] {
   const getTypeName = (type: string) => t(`extraType.${type}`, { defaultValue: type });
   const byType = new Map<string, ExtraRow>();
@@ -129,7 +129,11 @@ function getExtraSections(extras: MusicExtra[], t: TFunction): ExtraSection[] {
 
   extras.forEach((extra, index) => {
     if (!MUSIC_VIDEO_TYPES.includes(extra.type)) {
-      const row = byType.get(extra.type) ?? { key: `extras-${extra.type}`, items: [] };
+      const row = byType.get(extra.type) ?? {
+        key: `extras-${extra.type}`,
+        title: getTypeName(extra.type),
+        items: [],
+      };
       row.items.push({ extra, index, subtitle: extra.subtitle });
       byType.set(extra.type, row);
       return;
@@ -153,30 +157,17 @@ function getExtraSections(extras: MusicExtra[], t: TFunction): ExtraSection[] {
   });
 
   const rank = (type: string) => (FIRST_TYPES.includes(type) ? 0 : 1);
-  const sections: ExtraSection[] = [...byType.entries()]
+  const typeRows = [...byType.entries()]
     .sort(([a], [b]) => rank(a) - rank(b))
-    .map(([type, row]) => ({
-      kind: 'extras',
-      key: row.key,
-      title: getTypeName(type),
-      rows: [row],
-    }));
+    .map(([, row]) => row);
 
   // The singles and the videos without album first, then the albums: the ones with more videos
   // first, the newest first among those with as many
   const albumRows = [...byAlbum.values()]
     .sort((a, b) => b.items.length - a.items.length || b.year - a.year)
     .map(({ year: _year, ...row }) => row);
-  const musicVideoRows = [...(singles.items.length > 0 ? [singles] : []), ...albumRows];
-  if (musicVideoRows.length > 0) {
-    sections.push({
-      kind: 'extras',
-      key: 'extras-music-videos',
-      title: t('musicVideos'),
-      rows: musicVideoRows,
-    });
-  }
-  return sections;
+  const rows = [...typeRows, ...(singles.items.length > 0 ? [singles] : []), ...albumRows];
+  return rows.length > 0 ? [{ kind: 'extras', key: 'extras', title: t('extras'), rows }] : [];
 }
 
 /** The lists of a collection, without the empty ones and without the item of the current page. */

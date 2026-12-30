@@ -14,7 +14,7 @@ interface SectionRowProps {
   children: React.ReactNode;
 }
 
-/** One horizontal list of a collection. Its height is that of the focused card, always. */
+/** One horizontal list of a collection. Its height is always the same, whatever card is focused. */
 function SectionRow({ rowKey, title, size, selectedIndex, isInstant, children }: SectionRowProps) {
   const ref = useRef<HTMLDivElement>(null);
 
@@ -55,7 +55,7 @@ function SectionRow({ rowKey, title, size, selectedIndex, isInstant, children }:
         <div
           aria-hidden="true"
           className="-mr-(--card-gap) w-0 shrink-0"
-          style={{ height: `${size.selectedWidth / size.ratio}dvh` }}
+          style={{ height: `${size.listHeight ?? size.selectedWidth / size.ratio}dvh` }}
         />
         {children}
         {/* The room the last card needs to grow, there before it does: the list never stops short */}

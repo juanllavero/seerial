@@ -232,6 +232,9 @@ function ContentCard({
     };
   }, [focused, onLongPress]);
 
+  // Only its size: the card transition hides the card with its opacity, and it has to come back at once
+  const resizeClass = resizes ? ' transition-[width,max-width,flex-basis] duration-300' : '';
+
   return (
     <FlexBox
       ref={ref}
@@ -242,7 +245,7 @@ function ContentCard({
       }}
       direction="column"
       width={width}
-      className={`shrink-0 overflow-hidden${enterDelayMs === undefined ? '' : ' rise'}${resizes ? ' transition-all duration-300' : ''}`}
+      className={`shrink-0 overflow-hidden${enterDelayMs === undefined ? '' : ' rise'}${resizeClass}`}
       style={
         enterDelayMs === undefined ? undefined : { ['--rise-delay' as string]: `${enterDelayMs}ms` }
       }

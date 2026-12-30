@@ -31,6 +31,8 @@ interface ControlsProps {
   trackSelection: TrackSelection;
   runtime?: number;
   controlsMode: ControlsMode;
+  /** Everything is laid out, not only the timeline: also while the full controls fade out. */
+  hasFullLayout: boolean;
   queue: VideoQueue;
   onPlayPrevious: () => void;
   onPlayNext: () => void;
@@ -48,6 +50,7 @@ function Controls({
   trackSelection,
   runtime,
   controlsMode,
+  hasFullLayout,
   queue,
   onPlayPrevious,
   onPlayNext,
@@ -164,7 +167,7 @@ function Controls({
     return END_TIME_FORMATTER.format(endsAt);
   }, [duration, position]);
 
-  const showFullControls = controlsMode === 'full';
+  const isFull = controlsMode === 'full';
 
   return (
     <FlexBox
@@ -174,7 +177,7 @@ function Controls({
       padding="0 0 3rem 0"
       className="max-w-[170dvh]"
     >
-      {showFullControls && (
+      {hasFullLayout && (
         <FlexBox justify="space-between" gap={2} align="end" width={'100%'}>
           <VideoInfoComponent
             title={playBackInfo?.title ?? video.title ?? ''}
@@ -196,10 +199,8 @@ function Controls({
           setPosition={setPosition}
           onSeekCommitted={onSeekCommitted}
           // Also while hidden, so the press that brings the controls up already seeks
-          keyboardShortcutEnabled={!showFullControls || isTimelineFocused}
-          toggleShortcutEnabled={
-            controlsMode === 'compact' || (showFullControls && isTimelineFocused)
-          }
+          keyboardShortcutEnabled={!isFull || isTimelineFocused}
+          toggleShortcutEnabled={controlsMode === 'compact' || (isFull && isTimelineFocused)}
           onFocusChange={handleTimelineFocusChange}
           togglePlayPause={handlePlayPause}
           playbackControls={{
@@ -211,7 +212,7 @@ function Controls({
       </FlexBox>
 
       <FlexBox align="center" justify="space-between" height={'5dvh'} width={'100%'} gap={0.5}>
-        {showFullControls && (
+        {hasFullLayout && (
           <QueueControls
             queue={queue}
             onPlayPrevious={onPlayPrevious}
@@ -220,7 +221,7 @@ function Controls({
             onPanelChange={handleQueuePanelChange}
           />
         )}
-        {showFullControls && (
+        {hasFullLayout && (
           // `margin` and not `ml-auto`: FlexBox writes its own margin inline, which wins over the class.
           // Without the queue buttons this is the only child, and it must stay on the right
           <FlexBox align="center" justify="end" gap={0.5} margin="0 0 0 auto">
