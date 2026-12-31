@@ -92,6 +92,11 @@ function handleMutateLibrary(body: unknown): void {
   void seerialQueryClient.invalidateQueries({ queryKey: ['libraries', 'content', libraryId] });
 }
 
+function invalidateCollection(collectionId: string): void {
+  void seerialQueryClient.invalidateQueries({ queryKey: ['collections', 'get', collectionId] });
+  void seerialQueryClient.invalidateQueries({ queryKey: ['collections', 'content', collectionId] });
+}
+
 function handleMutateCollection(body: unknown): void {
   const collectionId = getBodyString(body, 'id');
   const libraryId = getBodyString(body, 'libraryId');
@@ -107,10 +112,15 @@ function handleMutateCollection(body: unknown): void {
 
 function handleMutateSeries(body: unknown): void {
   const seriesId = getBodyString(body, 'id');
+  const collectionId = getBodyString(body, 'collectionId');
   const libraryId = getBodyString(body, 'libraryId');
 
   if (seriesId) {
     seerialQueryClient.setQueriesData({ queryKey: ['series', 'get', seriesId] }, body);
+  }
+
+  if (collectionId) {
+    invalidateCollection(collectionId);
   }
 
   if (libraryId) {
@@ -158,10 +168,15 @@ function handleMutateEpisode(body: unknown): void {
 
 function handleMutateMovie(body: unknown): void {
   const movieId = getBodyString(body, 'id');
+  const collectionId = getBodyString(body, 'collectionId');
   const libraryId = getBodyString(body, 'libraryId');
 
   if (movieId) {
     seerialQueryClient.setQueriesData({ queryKey: ['movies', 'get', movieId] }, body);
+  }
+
+  if (collectionId) {
+    invalidateCollection(collectionId);
   }
 
   if (libraryId) {
@@ -179,8 +194,7 @@ function handleMutateAlbum(body: unknown): void {
   }
 
   if (collectionId) {
-    void seerialQueryClient.invalidateQueries({ queryKey: ['collections', 'get', collectionId] });
-    void seerialQueryClient.invalidateQueries({ queryKey: ['collections', 'content', collectionId] });
+    invalidateCollection(collectionId);
   }
 
   if (libraryId) {

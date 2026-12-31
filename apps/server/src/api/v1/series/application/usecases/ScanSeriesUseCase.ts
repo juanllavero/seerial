@@ -1,6 +1,7 @@
 import path from 'node:path';
 import type { Video } from '@seerial/domain';
 import { localizeSeasonName } from '@seerial/domain';
+import { applyEpisodeGroupNames } from '../services/applyEpisodeGroupNames';
 import type {
   Episode,
   EpisodeGroupResponse,
@@ -233,7 +234,10 @@ export class ScanSeriesUseCase {
     let episodesGroup: EpisodeGroupResponse | undefined;
     if (show.episodeGroupId) {
       try {
-        episodesGroup = await this.metadataProvider.getEpisodeGroup(show.episodeGroupId);
+        episodesGroup = await this.metadataProvider.getEpisodeGroup(show.episodeGroupId, {
+          showId: show.themdbId,
+          language: library.language,
+        });
       } catch (error) {
         logger.error(
           {
@@ -527,6 +531,10 @@ export class ScanSeriesUseCase {
     seasonsMetadata: TvSeasonResponse[],
     episodesGroup: EpisodeGroupResponse | undefined,
   ) {
+    // A scan only names the seasons it creates
+    const previousSeasons = await this.seasonsRepo.findSeasonsBySeriesId(show.id);
+    const previousSeasonIds = new Set(previousSeasons?.map((season) => season.id));
+
     const seasonsIndex = this.indexSeasons(seasonsMetadata);
     const cumulativeEpisodes = this.buildCumulativeEpisodes(seasonsMetadata);
 
@@ -644,7 +652,7 @@ export class ScanSeriesUseCase {
     }
 
     // Post-processing: rename seasons
-    await this.postProcessSeasons(show, episodesGroup, library.language);
+    await this.postProcessSeasons(show, episodesGroup, previousSeasonIds, library.language);
   }
 
   /**
@@ -788,11 +796,12 @@ export class ScanSeriesUseCase {
   }
 
   /**
-   * Post-processes seasons to rename based on episode groups or fix duplicates
+   * Post-processes the new seasons to rename based on episode groups or fix duplicates
    */
   private async postProcessSeasons(
     show: Series,
     episodesGroup: EpisodeGroupResponse | undefined,
+    previousSeasonIds: Set<string>,
     language?: string,
   ): Promise<void> {
     const seasons = await this.seasonsRepo.findSeasonsBySeriesId(show.id);
@@ -806,19 +815,15 @@ export class ScanSeriesUseCase {
       return;
     }
 
+    const newSeasons = seasons.filter((season) => !previousSeasonIds.has(season.id));
+
     // Rename seasons based on episodes group
     if (show.episodeGroupId && episodesGroup?.groups) {
-      for (const season of seasons) {
-        const group = episodesGroup.groups.find((g) => g.order === season.seasonNumber);
-        if (group?.name && season.name !== group.name) {
-          season.name = group.name;
-          await this.seasonsRepo.update(season.id, season);
-        }
-      }
+      await applyEpisodeGroupNames(newSeasons, episodesGroup, this.seasonsRepo);
     } else if (seasons.length > 1 && seasons[0].name === seasons[1].name) {
       // Apply default season numbering due to duplicate names
-      for (const season of seasons) {
-        if (season.seasonNumber !== 0) {
+      for (const season of newSeasons) {
+        if (season.seasonNumber !== 0 && !season.nameLock) {
           const newName = localizeSeasonName('', season.seasonNumber, language);
           if (season.name !== newName) {
             season.name = newName;

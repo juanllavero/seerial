@@ -9,7 +9,6 @@ export interface UpdateShowIdDTO {
 }
 
 export interface UpdateEpisodeGroupDTO {
-    id: string;
     themdbId: number;
     episodeGroupId: string;
 }

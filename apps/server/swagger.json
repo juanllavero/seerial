@@ -6042,9 +6042,6 @@
 			},
 			"UpdateEpisodeGroupDTO": {
 				"properties": {
-					"id": {
-						"type": "string"
-					},
 					"themdbId": {
 						"type": "number",
 						"format": "double"
@@ -6054,7 +6051,6 @@
 					}
 				},
 				"required": [
-					"id",
 					"themdbId",
 					"episodeGroupId"
 				],
@@ -7529,7 +7525,7 @@
 				"additionalProperties": false
 			},
 			"CatalogArtistRef": {
-				"description": "Public music catalog (Deezer behind the server `/catalog` endpoints) and the jobs that add its\ncontent to a Seerial library (downloaded by the server with yt-dlp).",
+				"description": "Public music catalog (Deezer behind the server `/catalog` endpoints) and the jobs that add its\r\ncontent to a Seerial library (downloaded by the server with yt-dlp).",
 				"properties": {
 					"id": {
 						"type": "string"

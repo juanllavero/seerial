@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { shallow } from 'zustand/shallow';
 import { useDialogStore } from '@/features/management';
+import Card from '@/shared/cards/card';
 import { useCardWidth } from '@/shared/hooks/use-card-width';
 import { useIsMobile } from '@/shared/hooks/use-mobile';
 import { useMediaActions } from '@/shared/lib/react-utils';
@@ -16,20 +17,21 @@ import {
   getCardPresentation,
   openMediaCardEditDialog,
 } from './media-card.helpers';
-import Card from '@/shared/cards/card';
 
 interface MediaCardProps {
   item: LibraryItem;
   libraryType: LibraryType;
   libraryId: string;
+  /** Fixed width, for views that do not follow the library card size slider. */
+  width?: string | number;
 }
 
-function MediaCard({ item, libraryType, libraryId }: MediaCardProps) {
+function MediaCard({ item, libraryType, libraryId, width: fixedWidth }: MediaCardProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { cardWidth } = useCardWidth();
   const isMobile = useIsMobile();
-  const width = isMobile ? '100%' : `${cardWidth * 1.2}px`;
+  const width = fixedWidth ?? (isMobile ? '100%' : `${cardWidth * 1.2}px`);
 
   const { user } = useServerStore((state) => ({ user: state.currentUser }), shallow);
   const isAdmin = useIsAdmin();

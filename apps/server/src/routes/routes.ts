@@ -2231,7 +2231,6 @@ const models: TsoaRoute.Models = {
     "UpdateEpisodeGroupDTO": {
         "dataType": "refObject",
         "properties": {
-            "id": {"dataType":"string","required":true},
             "themdbId": {"dataType":"double","required":true},
             "episodeGroupId": {"dataType":"string","required":true},
         },

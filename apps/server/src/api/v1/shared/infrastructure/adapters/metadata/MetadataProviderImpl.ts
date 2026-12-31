@@ -23,6 +23,7 @@ import type { Series } from '@/api/v1/series/domain/Series';
 import logger from '@/utils/logger';
 import type { MetadataProviderPort } from '../../../application/ports/MetadataProviderPort';
 import { fileSystemService, imdbScoreService, metadataProvider, moviesRepo, seasonsRepo, seriesRepo, useCases } from '../di/container';
+import { fetchEpisodeGroupWebNames } from './episodeGroupWebNames';
 import type { TMDbApiClient } from './TMDbApiClient';
 
 const metadataLogger = logger.child({ category: 'Metadata' });
@@ -247,7 +248,11 @@ export class MetadataProviderImpl implements MetadataProviderPort {
     }
   }
 
-  public async getEpisodeGroup(id: string): Promise<EpisodeGroupResponse | undefined> {
+  public async getEpisodeGroup(
+    id: string,
+    /** To name its groups in the language of the library */
+    translation?: { showId: number; language: string },
+  ): Promise<EpisodeGroupResponse | undefined> {
     if (!id) return undefined;
 
     try {
@@ -259,7 +264,15 @@ export class MetadataProviderImpl implements MetadataProviderPort {
         return undefined;
       }
 
-      return data as EpisodeGroupResponse;
+      const episodeGroup = data as EpisodeGroupResponse;
+      if (translation?.language && episodeGroup.groups) {
+        const names = await fetchEpisodeGroupWebNames(translation.showId, id, translation.language);
+        for (const group of episodeGroup.groups) {
+          group.name = names.get(group.id ?? '') ?? group.name;
+        }
+      }
+
+      return episodeGroup;
     } catch (error: unknown) {
       if (error instanceof Error) {
         metadataLogger.error(error, 'Error in getEpisodeGroup');
@@ -575,10 +588,10 @@ export class MetadataProviderImpl implements MetadataProviderPort {
     series: Series,
     episodeMetadata: Episode,
   ): Promise<void> {
-    // Update basic metadata
-    episode.name = episodeMetadata.name ?? '';
-    episode.overview = episodeMetadata.overview ?? '';
-    episode.year = episodeMetadata.air_date ?? '';
+    // Update metadata if not blocked
+    if (!episode.nameLock) episode.name = episodeMetadata.name ?? '';
+    if (!episode.overviewLock) episode.overview = episodeMetadata.overview ?? '';
+    if (!episode.yearLock) episode.year = episodeMetadata.air_date ?? '';
     episode.score = episodeMetadata.vote_average ? (episodeMetadata.vote_average * 10.0) / 10.0 : 0;
     video.runtime = episodeMetadata.runtime ?? 0;
 

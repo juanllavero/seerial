@@ -83,3 +83,20 @@ describe('ScanSeriesUseCase.ensureSeason', () => {
     expect(seasons.map((season) => season.seasonNumber)).toEqual([0, 2]);
   });
 });
+
+describe('ScanSeriesUseCase.processEpisodes', () => {
+  it('does not rename the seasons the series already had', async () => {
+    const { useCase, seasons } = createUseCase();
+    seasons.push({ id: 'previous', seasonNumber: 1, name: 'My name' });
+
+    await useCase.processEpisodes(
+      { analyzedFiles: {}, language: 'es-ES' } as never,
+      [],
+      { id: 'series', episodeGroupId: 'group' } as never,
+      [],
+      { groups: [{ order: 1, name: 'Saga' }] } as never,
+    );
+
+    expect(seasons[0].name).toBe('My name');
+  });
+});

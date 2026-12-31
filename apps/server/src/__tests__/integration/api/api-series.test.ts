@@ -174,6 +174,21 @@ describe('Series API', () => {
     });
   });
 
+  describe('POST /api/series/:id/episode-group (adminAuth)', () => {
+    it('takes the series from the path, as the web client sends it', async () => {
+      const execute = jest.fn().mockResolvedValue(undefined);
+      mockContainer.useCases.updateEpisodeGroup.mockReturnValue({ execute });
+
+      const response = await request(app)
+        .post('/api/series/series-1/episode-group')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ themdbId: 12971, episodeGroupId: 'group-1' });
+
+      expect(response.status).toBe(200);
+      expect(execute).toHaveBeenCalledWith('series-1', 12971, 'group-1');
+    });
+  });
+
   describe('POST /api/series/metadata (adminAuth)', () => {
     it('returns 200 when refreshing metadata', async () => {
       const res = await request(app)

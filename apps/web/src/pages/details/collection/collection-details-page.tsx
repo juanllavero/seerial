@@ -1,16 +1,24 @@
-import { API, useCreate, useGetCollection } from '@seerial/api';
-import type { Album, Collection, Movie, Series } from '@seerial/domain';
+import { API, useCreate, useGetCollection, useGetCollectionContent } from '@seerial/api';
+import {
+  type Album,
+  type Collection,
+  type LibraryItem,
+  type LibraryType,
+  LibraryTypes,
+  type Movie,
+  type Series,
+} from '@seerial/domain';
 import { useIsAdmin } from '@seerial/hooks';
 import { useDataStore } from '@seerial/stores';
 import { Ellipsis, Pencil } from 'lucide-react';
-import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { shallow } from 'zustand/shallow';
+import { MediaCard } from '@/features/library';
 import { useDialogStore } from '@/features/management';
 import { CollectionImage } from '@/features/media-details';
-import Card from '@/shared/cards/card';
 import useScreenHeight from '@/shared/hooks/use-height';
 import { useIsMobile } from '@/shared/hooks/use-mobile';
 import { getCoverSize, getTitleSize } from '@/shared/lib/react-utils';
@@ -20,9 +28,14 @@ import { Button } from '@/shared/ui/button';
 import FlexBox from '@/shared/ui/flex-box';
 import { Skeleton } from '@/shared/ui/skeleton';
 
+interface CollectionContent {
+  movies: LibraryItem[];
+  series: LibraryItem[];
+  albums: LibraryItem[];
+}
+
 function CollectionDetailsPage() {
   const { collectionId, type } = useParams();
-  const navigate = useNavigate();
   const isAdmin = useIsAdmin();
   const { openDialog } = useDialogStore((state) => ({ openDialog: state.openDialog }), shallow);
   const { setCurrentBackground, currentBackground } = useDataStore(
@@ -38,6 +51,7 @@ function CollectionDetailsPage() {
 
   // Get collection data
   const { data: collection, isLoading, mutate } = useGetCollection(collectionId ?? '');
+  const { data: content } = useGetCollectionContent<CollectionContent>(collectionId ?? '');
   const { create } = useCreate<unknown>();
 
   const [localCollection, setLocalCollection] = useState<Collection | null>(null);
@@ -177,6 +191,28 @@ function CollectionDetailsPage() {
     shows: Series[];
   };
 
+  // The collection gives the order; its content gives what the cards show and their options need
+  const cardItems = new Map(
+    content &&
+      [...content.movies, ...content.series, ...content.albums].map((item) => [item.id, item]),
+  );
+
+  function renderCard(entity: Album | Movie | Series, libraryType: LibraryType) {
+    const item = cardItems.get(entity.id);
+    if (!item) return null;
+
+    return (
+      <div className={isMobile ? 'w-45' : ''}>
+        <MediaCard
+          item={item}
+          libraryType={libraryType}
+          libraryId={entity.libraryId}
+          width={isMobile ? 100 : 150}
+        />
+      </div>
+    );
+  }
+
   const renderMap: {
     [K in CollectionKey]: (items: CollectionItemsByKey[K]) => ReactNode;
   } = {
@@ -188,32 +224,7 @@ function CollectionDetailsPage() {
           onDragEnd={(sourceIndex, destinationIndex) =>
             handleDragEnd(sourceIndex, destinationIndex, 'albums')
           }
-          renderItem={(item: Album) => (
-            <div key={item.id} className={isMobile ? 'w-45' : ''}>
-              <Card
-                itemKey={item.id}
-                imgSrc={item.coverSrc}
-                aspectRatio={1}
-                width={isMobile ? 100 : 150}
-                title={item.title}
-                subtitle={item.year ? new Date(item.year).getFullYear().toString() : ''}
-                action={() => {
-                  navigate(`/library/${item.libraryId}/album/${item.id}`);
-                }}
-                hideButtons={false}
-                menu={undefined}
-                loading={false}
-                editModal={undefined}
-                cornerData={undefined}
-                centerText={false}
-                hidePlayButton
-                progress={0}
-                cornerNumber={0}
-                watched={false}
-                errorSrc={'/img/fileNotFound.jpg'}
-              />
-            </div>
-          )}
+          renderItem={(item) => renderCard(item, LibraryTypes.MUSIC)}
         />
       </FlexBox>
     ),
@@ -232,32 +243,7 @@ function CollectionDetailsPage() {
           onDragEnd={(sourceIndex, destinationIndex) =>
             handleDragEnd(sourceIndex, destinationIndex, 'movies')
           }
-          renderItem={(item: Movie) => (
-            <div key={item.id} className={isMobile ? 'w-45' : ''}>
-              <Card
-                itemKey={item.id}
-                imgSrc={item.coverSrc}
-                aspectRatio={2 / 3}
-                width={isMobile ? 100 : 150}
-                title={item.name}
-                subtitle={item.year ? new Date(item.year).getFullYear().toString() : ''}
-                action={() => {
-                  navigate(`/library/${item.libraryId}/movie/${item.id}`);
-                }}
-                hideButtons={false}
-                menu={undefined}
-                loading={false}
-                editModal={undefined}
-                cornerData={undefined}
-                centerText={false}
-                hidePlayButton
-                progress={0}
-                cornerNumber={0}
-                watched={false}
-                errorSrc={'/img/fileNotFound.jpg'}
-              />
-            </div>
-          )}
+          renderItem={(item) => renderCard(item, LibraryTypes.MOVIES)}
         />
       </FlexBox>
     ),
@@ -269,32 +255,7 @@ function CollectionDetailsPage() {
           onDragEnd={(sourceIndex, destinationIndex) =>
             handleDragEnd(sourceIndex, destinationIndex, 'shows')
           }
-          renderItem={(item: Series) => (
-            <div key={item.id} className={isMobile ? 'w-45' : ''}>
-              <Card
-                itemKey={item.id}
-                imgSrc={item.coverSrc}
-                aspectRatio={2 / 3}
-                width={isMobile ? 100 : 150}
-                title={item.name}
-                subtitle={item.year ? new Date(item.year).getFullYear().toString() : ''}
-                action={() => {
-                  navigate(`/library/${item.libraryId}/series/${item.id}`);
-                }}
-                hideButtons={false}
-                menu={undefined}
-                loading={false}
-                editModal={undefined}
-                cornerData={undefined}
-                centerText={false}
-                hidePlayButton
-                progress={0}
-                cornerNumber={0}
-                watched={false}
-                errorSrc={'/img/fileNotFound.jpg'}
-              />
-            </div>
-          )}
+          renderItem={(item) => renderCard(item, LibraryTypes.SHOWS)}
         />
       </FlexBox>
     ),
@@ -382,7 +343,7 @@ function CollectionDetailsPage() {
         </FlexBox>
       </FlexBox>
 
-      {isLoading || !collection ? (
+      {isLoading || !collection || !content ? (
         <Skeleton className="h-30 w-90" />
       ) : (
         orderMap[type as ContentType].map((key) => {

@@ -371,7 +371,14 @@ export const useCases = {
     ),
   updateSeriesMetadata: () => new UpdateSeriesMetadataUseCase(seriesRepo),
   updateShowId: () => new UpdateShowIdUseCase(),
-  updateEpisodeGroup: () => new UpdateEpisodeGroupUseCase(),
+  updateEpisodeGroup: () =>
+    new UpdateEpisodeGroupUseCase(
+      seriesRepo,
+      seasonsRepo,
+      librariesRepo,
+      metadataProvider,
+      notificationService,
+    ),
 
   // Seasons
   getSeasonsBySeriesId: () => new FindSeasonsBySeriesIdUseCase(seasonsRepo),
