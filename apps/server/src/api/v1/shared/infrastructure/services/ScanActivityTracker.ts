@@ -1,4 +1,9 @@
-import type { MusicDownloadProgress, ScanActivity, ScanProgress } from '@seerial/domain';
+import type {
+  MusicDownloadProgress,
+  QueuedScan,
+  ScanActivity,
+  ScanProgress,
+} from '@seerial/domain';
 
 type ActivityListener = (activity: ScanActivity) => void;
 
@@ -17,7 +22,7 @@ interface MusicEntry {
  */
 export class ScanActivityTracker {
   private scan: ScanProgress | null = null;
-  private queued = 0;
+  private queued: QueuedScan[] = [];
   private readonly music = new Map<string, MusicEntry>();
   private readonly listeners = new Set<ActivityListener>();
   private timer: NodeJS.Timeout | null = null;
@@ -35,11 +40,14 @@ export class ScanActivityTracker {
       music = { libraryId, ...entry };
     }
 
-    return { scan: this.scan ? { ...this.scan } : null, music, queued: this.queued };
+    return { scan: this.scan ? { ...this.scan } : null, music, queued: [...this.queued] };
   }
 
-  setQueued(queued: number): void {
-    if (queued === this.queued) return;
+  setQueued(queued: QueuedScan[]): void {
+    const unchanged =
+      queued.length === this.queued.length &&
+      queued.every((scan, index) => scan.libraryId === this.queued[index]?.libraryId);
+    if (unchanged) return;
     this.queued = queued;
     this.emit(true);
   }

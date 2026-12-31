@@ -1,6 +1,6 @@
 import type { AudioQuality } from '@seerial/domain';
 import { Fragment } from 'react';
-import { Romanized } from '@/shared/components/text';
+import MarqueeText from '@/shared/components/text/marquee-text';
 import AudioFormatBadge from '@/shared/components/ui/audio-format-badge';
 
 interface ItemInfoProps {
@@ -22,10 +22,9 @@ function ItemInfo({ title, facts, hasDolbyAtmos, audioQuality, note, description
   return (
     // Divs: a global rule colours every span
     <div className="flex flex-col gap-[1dvh] pr-[6vw] pl-16">
+      {/* Each title starts its own scroll from the beginning */}
+      <MarqueeText key={title} text={title} className="font-bold text-[2.8dvh] text-stone-100" />
       <div className="flex min-w-0 items-center gap-[1.6dvh] whitespace-nowrap text-[2dvh] text-stone-200">
-        <div className="min-w-0 truncate pr-[0.8dvh] font-bold text-[2.8dvh] text-stone-100">
-          <Romanized text={title} />
-        </div>
         {shown.map((fact, index) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: a few texts with no state
           <Fragment key={index}>

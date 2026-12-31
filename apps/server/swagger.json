@@ -5194,6 +5194,23 @@
 				"type": "object",
 				"additionalProperties": false
 			},
+			"QueuedScan": {
+				"description": "A library waiting for its turn to be scanned.",
+				"properties": {
+					"libraryId": {
+						"type": "string"
+					},
+					"libraryName": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"libraryId",
+					"libraryName"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
 			"ScanActivity": {
 				"description": "What the server is doing in the background: scans and music downloads.",
 				"properties": {
@@ -5214,9 +5231,11 @@
 						"nullable": true
 					},
 					"queued": {
-						"type": "number",
-						"format": "double",
-						"description": "Scans waiting for the current one to finish."
+						"items": {
+							"$ref": "#/components/schemas/QueuedScan"
+						},
+						"type": "array",
+						"description": "Scans waiting for the current one to finish, in the order they will run."
 					}
 				},
 				"required": [
@@ -6023,9 +6042,6 @@
 			},
 			"UpdateEpisodeGroupDTO": {
 				"properties": {
-					"id": {
-						"type": "string"
-					},
 					"themdbId": {
 						"type": "number",
 						"format": "double"
@@ -6035,7 +6051,6 @@
 					}
 				},
 				"required": [
-					"id",
 					"themdbId",
 					"episodeGroupId"
 				],
@@ -7510,7 +7525,7 @@
 				"additionalProperties": false
 			},
 			"CatalogArtistRef": {
-				"description": "Public music catalog (Deezer behind the server `/catalog` endpoints) and the jobs that add its\ncontent to a Seerial library (downloaded by the server with yt-dlp).",
+				"description": "Public music catalog (Deezer behind the server `/catalog` endpoints) and the jobs that add its\r\ncontent to a Seerial library (downloaded by the server with yt-dlp).",
 				"properties": {
 					"id": {
 						"type": "string"

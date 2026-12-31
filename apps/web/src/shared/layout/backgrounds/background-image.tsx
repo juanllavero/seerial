@@ -1,6 +1,6 @@
-import { useGetLocalImage } from '@seerial/api';
-import { useServerStore } from '@seerial/stores';
+import { useWebSocketStore } from '@seerial/stores';
 import { useEffect, useReducer, useRef } from 'react';
+import { localImageUrl } from '../../lib/local-image-url';
 import './background-image.css';
 
 interface BackgroundImageProps {
@@ -71,16 +71,12 @@ function backgroundImageReducer(
 }
 
 function BackgroundImage({ imageSrc, index = 1 }: BackgroundImageProps) {
-  const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
-  const isRemoteUrl = !!imageSrc?.startsWith('http');
-  const localImagePath = imageSrc && !isRemoteUrl ? imageSrc : undefined;
-  const objectUrlRef = useRef<string | null>(null);
-
-  const { data: localImageBlob } = useGetLocalImage({
-    enabled: !!localImagePath && !!serverUrl,
-    params: localImagePath ? { path: localImagePath } : undefined,
-    queryKey: ['images', 'local', serverUrl, localImagePath],
-  });
+  const imagesChangedAt = useWebSocketStore((state) => state.imagesChangedAt);
+  const resolvedSrc = imageSrc
+    ? imageSrc.startsWith('http')
+      ? imageSrc
+      : localImageUrl(imageSrc, 1920, imagesChangedAt)
+    : undefined;
 
   const [backgroundState, dispatchBackgroundState] = useReducer(
     backgroundImageReducer,
@@ -90,30 +86,8 @@ function BackgroundImage({ imageSrc, index = 1 }: BackgroundImageProps) {
   const nextImgRef = useRef<HTMLImageElement>(null);
 
   useEffect(() => {
-    if (objectUrlRef.current) {
-      URL.revokeObjectURL(objectUrlRef.current);
-      objectUrlRef.current = null;
-    }
-
-    let nextResolvedSrc: string | undefined;
-
-    if (isRemoteUrl || !imageSrc) {
-      nextResolvedSrc = isRemoteUrl ? imageSrc : undefined;
-    } else if (localImageBlob) {
-      const objectUrl = URL.createObjectURL(localImageBlob);
-      objectUrlRef.current = objectUrl;
-      nextResolvedSrc = objectUrl;
-    }
-
-    dispatchBackgroundState({ type: 'source-changed', resolvedSrc: nextResolvedSrc });
-
-    return () => {
-      if (objectUrlRef.current) {
-        URL.revokeObjectURL(objectUrlRef.current);
-        objectUrlRef.current = null;
-      }
-    };
-  }, [imageSrc, isRemoteUrl, localImageBlob]);
+    dispatchBackgroundState({ type: 'source-changed', resolvedSrc });
+  }, [resolvedSrc]);
 
   const handleNextLoaded = () => {
     dispatchBackgroundState({ type: 'reveal-next' });

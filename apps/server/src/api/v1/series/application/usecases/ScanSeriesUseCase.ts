@@ -1,7 +1,7 @@
-import { simplifyOnlySeasonBackground } from '@/api/v1/shared/infrastructure/services/artwork/contentArtwork';
-import { localizeSeasonName } from '@seerial/domain';
 import path from 'node:path';
 import type { Video } from '@seerial/domain';
+import { localizeSeasonName } from '@seerial/domain';
+import { applyEpisodeGroupNames } from '../services/applyEpisodeGroupNames';
 import type {
   Episode,
   EpisodeGroupResponse,
@@ -15,12 +15,16 @@ import type { SeasonsRepositoryPort } from '@/api/v1/seasons/application/ports/S
 import type { Season } from '@/api/v1/seasons/domain/Season';
 import type { FileSystemServicePort } from '@/api/v1/shared/application/ports/FileSystemServicePort';
 import type { MetadataProviderPort } from '@/api/v1/shared/application/ports/MetadataProviderPort';
-import { getMediaInfo, getOnlyRuntime } from '@/api/v1/shared/infrastructure/adapters/ffmpeg/mediaInfo';
 import type { NotificationServicePort } from '@/api/v1/shared/application/ports/NotificationServicePort';
 import {
   downloaderService,
   videoExtractionService,
 } from '@/api/v1/shared/infrastructure/adapters/di/container';
+import {
+  getMediaInfo,
+  getOnlyRuntime,
+} from '@/api/v1/shared/infrastructure/adapters/ffmpeg/mediaInfo';
+import { simplifyOnlySeasonBackground } from '@/api/v1/shared/infrastructure/services/artwork/contentArtwork';
 import { WriteQueue } from '@/api/v1/shared/infrastructure/services/WriteQueue';
 import type { VideoRepositoryPort } from '@/api/v1/videos/application/ports/VideosRepositoryPort';
 import logger from '@/utils/logger';
@@ -28,16 +32,22 @@ import type { Episode as EpisodeLocal } from '../../../episodes/domain/Episode';
 import type { Series } from '../../domain/Series';
 import type { SeriesRepositoryPort } from '../ports/SeriesRepositoryPort';
 import { findSeries, type SeriesQuery } from '../services/seriesMatching';
+import { seasonsFromFolders, stripReleaseTags } from '../utils/episodeNumbers';
+import { matchMergedSeason, type SeasonNumber } from '../utils/matchMergedSeason';
 import { matchSpecialEpisode } from '../utils/matchSpecialEpisode';
 
 /** Season and episode written in the file name: S02E00 */
 const EXPLICIT_SEASON_EPISODE = /s\d{1,4}(?:[.]|[\s-]+)?ep?\d{1,4}/i;
 
+/** Name given to an episode without data */
+const PLACEHOLDER_NAME = /^(Episodio|Episode) \d+$/;
+
 /** Point of the video where the thumbnail of an episode without images is taken */
 const THUMBNAIL_POSITION = 0.25;
 
 /** Folders inside a series whose videos are not episodes */
-const EXTRAS_FOLDER = /^(extras?|featurettes|trailers|behind the scenes|deleted scenes|interviews|shorts)$/i;
+const EXTRAS_FOLDER =
+  /^(extras?|featurettes|trailers|behind the scenes|deleted scenes|interviews|shorts)$/i;
 
 interface EpisodeResolution {
   videoSrc: string;
@@ -47,6 +57,8 @@ interface EpisodeResolution {
   realEpisode?: number;
   /** Where the metadata come from when it is not the episode with the numbers of the file */
   metadataSource?: 'special' | 'none';
+  /** The season is the one of the folder of the file, not written in its name */
+  seasonFromFolder?: boolean;
 }
 
 interface EpisodeBatchUpdate {
@@ -67,7 +79,7 @@ export class ScanSeriesUseCase {
     private readonly episodesRepo: EpisodeRepositoryPort,
     private readonly metadataProvider: MetadataProviderPort,
     private readonly notificationService: NotificationServicePort,
-  ) { }
+  ) {}
 
   async execute(library: Library, root: string): Promise<void> {
     logger.info(
@@ -222,7 +234,10 @@ export class ScanSeriesUseCase {
     let episodesGroup: EpisodeGroupResponse | undefined;
     if (show.episodeGroupId) {
       try {
-        episodesGroup = await this.metadataProvider.getEpisodeGroup(show.episodeGroupId);
+        episodesGroup = await this.metadataProvider.getEpisodeGroup(show.episodeGroupId, {
+          showId: show.themdbId,
+          language: library.language,
+        });
       } catch (error) {
         logger.error(
           {
@@ -431,7 +446,9 @@ export class ScanSeriesUseCase {
       .parse(numbered[0]?.file ?? videoFiles[0])
       .name.replace(/\[[^\]]*\]|\([^)]*\)/g, ' ')
       .replace(/[._]/g, ' ');
-    const nameInFiles = /^(.*?)(?:\bs\d{1,4}\s*ep?\d|\s-\s*\d)/i.exec(fileName)?.[1].replace(/[\s\-–—]+$/, '')
+    const nameInFiles = /^(.*?)(?:\bs\d{1,4}\s*ep?\d|\s-\s*\d)/i
+      .exec(fileName)?.[1]
+      .replace(/[\s\-–—]+$/, '')
       .trim();
     const names = [parsed.name.trim()];
     if (nameInFiles && nameInFiles.toLowerCase() !== names[0].toLowerCase()) {
@@ -514,8 +531,20 @@ export class ScanSeriesUseCase {
     seasonsMetadata: TvSeasonResponse[],
     episodesGroup: EpisodeGroupResponse | undefined,
   ) {
+    // A scan only names the seasons it creates
+    const previousSeasons = await this.seasonsRepo.findSeasonsBySeriesId(show.id);
+    const previousSeasonIds = new Set(previousSeasons?.map((season) => season.id));
+
     const seasonsIndex = this.indexSeasons(seasonsMetadata);
     const cumulativeEpisodes = this.buildCumulativeEpisodes(seasonsMetadata);
+
+    const folderSeasons = seasonsFromFolders(videoFiles, (name) => this.extractEpisodeSeason(name));
+    const numbers = videoFiles.flatMap((file): SeasonNumber[] => {
+      const [episode, season = folderSeasons.get(file) ?? 1] = this.extractEpisodeSeason(
+        path.parse(file).name,
+      );
+      return Number.isNaN(episode) ? [] : [{ season, episode }];
+    });
 
     // Parallel episode detection
     const resolutionPromises = videoFiles.map((videoFile) =>
@@ -526,10 +555,15 @@ export class ScanSeriesUseCase {
         seasonsIndex,
         cumulativeEpisodes,
         episodesGroup,
-      ).then((resolution) => ({ videoSrc: videoFile, ...resolution })),
+        folderSeasons.get(videoFile),
+      ).then((resolution) => ({
+        videoSrc: videoFile,
+        seasonFromFolder: folderSeasons.has(videoFile),
+        ...resolution,
+      })),
     );
 
-    const resolutions = await Promise.all(resolutionPromises);
+    const resolutions: EpisodeResolution[] = await Promise.all(resolutionPromises);
 
     // Serial processing through queue with batch updates
     let processedFiles = 0;
@@ -542,10 +576,19 @@ export class ScanSeriesUseCase {
         ? await this.episodesRepo.findByVideoSrc(resolution.videoSrc)
         : null;
 
+      const merged =
+        !resolution.episodeMetadata && !show.episodeGroupId
+          ? this.resolveMergedSeason(library, resolution, seasonsMetadata, numbers)
+          : null;
+
       if (alreadyAnalyzed && hasEpisode) {
         skippedFiles++;
+        const update = merged && (await this.completePlaceholder(hasEpisode, merged));
+        if (update) batchUpdates.push(update);
         continue;
       }
+
+      resolution = merged ?? resolution;
 
       if (!resolution.seasonMetadata || !resolution.episodeMetadata) {
         resolution =
@@ -609,7 +652,7 @@ export class ScanSeriesUseCase {
     }
 
     // Post-processing: rename seasons
-    await this.postProcessSeasons(show, episodesGroup, library.language);
+    await this.postProcessSeasons(show, episodesGroup, previousSeasonIds, library.language);
   }
 
   /**
@@ -753,11 +796,12 @@ export class ScanSeriesUseCase {
   }
 
   /**
-   * Post-processes seasons to rename based on episode groups or fix duplicates
+   * Post-processes the new seasons to rename based on episode groups or fix duplicates
    */
   private async postProcessSeasons(
     show: Series,
     episodesGroup: EpisodeGroupResponse | undefined,
+    previousSeasonIds: Set<string>,
     language?: string,
   ): Promise<void> {
     const seasons = await this.seasonsRepo.findSeasonsBySeriesId(show.id);
@@ -771,19 +815,15 @@ export class ScanSeriesUseCase {
       return;
     }
 
+    const newSeasons = seasons.filter((season) => !previousSeasonIds.has(season.id));
+
     // Rename seasons based on episodes group
     if (show.episodeGroupId && episodesGroup?.groups) {
-      for (const season of seasons) {
-        const group = episodesGroup.groups.find((g) => g.order === season.seasonNumber);
-        if (group?.name && season.name !== group.name) {
-          season.name = group.name;
-          await this.seasonsRepo.update(season.id, season);
-        }
-      }
+      await applyEpisodeGroupNames(newSeasons, episodesGroup, this.seasonsRepo);
     } else if (seasons.length > 1 && seasons[0].name === seasons[1].name) {
       // Apply default season numbering due to duplicate names
-      for (const season of seasons) {
-        if (season.seasonNumber !== 0) {
+      for (const season of newSeasons) {
+        if (season.seasonNumber !== 0 && !season.nameLock) {
           const newName = localizeSeasonName('', season.seasonNumber, language);
           if (season.name !== newName) {
             season.name = newName;
@@ -848,10 +888,14 @@ export class ScanSeriesUseCase {
     // The season written in the file name (S02E05), or the one of the metadata when the file only
     // has an absolute number. The same number must be used to look for the season and to create it,
     // otherwise every episode creates a new season.
-    const seasonNumber = realEpisode !== -1 ? (realSeason ?? seasonMetadata.season_number ?? 0) : (seasonMetadata.season_number ?? 0);
+    const seasonNumber =
+      realEpisode !== -1
+        ? (realSeason ?? seasonMetadata.season_number ?? 0)
+        : (seasonMetadata.season_number ?? 0);
 
     const seasons = await this.seasonsRepo.findSeasonsBySeriesId(show.id);
-    let season: Season | null = seasons?.find((s: Season) => s.seasonNumber === seasonNumber) ?? null;
+    let season: Season | null =
+      seasons?.find((s: Season) => s.seasonNumber === seasonNumber) ?? null;
 
     if (season) return season;
 
@@ -941,6 +985,7 @@ export class ScanSeriesUseCase {
     seasonsIndex: Map<number, { season: TvSeasonResponse; episodesMap: Map<number, Episode> }>,
     cumulativeEpisodes: number[],
     episodesGroup?: EpisodeGroupResponse,
+    folderSeason?: number,
   ): Promise<{
     seasonMetadata: TvSeasonResponse | null;
     episodeMetadata: Episode | null;
@@ -954,7 +999,8 @@ export class ScanSeriesUseCase {
     let realEpisode: number | undefined = -1;
 
     const fullName = path.parse(videoSrc).name;
-    const seasonEpisode: [number, number?] = this.extractEpisodeSeason(fullName);
+    const [number, season = folderSeason] = this.extractEpisodeSeason(fullName);
+    const seasonEpisode: [number, number?] = [number, season];
 
     if (Number.isNaN(seasonEpisode[0])) {
       logger.debug(
@@ -1034,6 +1080,51 @@ export class ScanSeriesUseCase {
     return { seasonMetadata, episodeMetadata, realSeason, realEpisode };
   }
 
+  /** The episode of a season that TMDb lists inside its only one */
+  private resolveMergedSeason(
+    library: Library,
+    resolution: EpisodeResolution,
+    seasonsMetadata: TvSeasonResponse[],
+    numbers: SeasonNumber[],
+  ): EpisodeResolution | null {
+    const { realSeason, realEpisode } = resolution;
+    if (realSeason === undefined || realEpisode === undefined) return null;
+
+    const episode = matchMergedSeason(seasonsMetadata, numbers, {
+      season: realSeason,
+      episode: realEpisode,
+    });
+    if (!episode) return null;
+
+    return {
+      ...resolution,
+      seasonMetadata: {
+        season_number: realSeason,
+        name: localizeSeasonName('', realSeason, library.language),
+        episodes: [],
+      } as TvSeasonResponse,
+      episodeMetadata: episode,
+      metadataSource: 'special',
+    };
+  }
+
+  /** An episode registered without data by a previous scan gets them now */
+  private async completePlaceholder(
+    episode: EpisodeLocal,
+    resolution: EpisodeResolution,
+  ): Promise<EpisodeBatchUpdate | null> {
+    const metadata = resolution.episodeMetadata;
+    if (!metadata || episode.metadataSeason != null || episode.nameLock) return null;
+    if (!PLACEHOLDER_NAME.test(episode.name)) return null;
+
+    const video = await this.videoRepo.findByEpisodeId(episode.id);
+    if (!video) return null;
+
+    episode.metadataSeason = metadata.season_number;
+    episode.metadataEpisode = metadata.episode_number;
+    return { episode, video, metadata };
+  }
+
   /**
    * Resolves a file whose season and episode are not in TMDb. The file is registered as it is
    * numbered on disk, with the metadata of the special it corresponds to if there is a clear one.
@@ -1046,7 +1137,9 @@ export class ScanSeriesUseCase {
     const { videoSrc, realSeason, realEpisode } = resolution;
     if (realSeason === undefined || realEpisode === undefined) return null;
     // Only for explicit numbers: other names with two numbers are not a reliable season and episode
-    if (!EXPLICIT_SEASON_EPISODE.test(path.parse(videoSrc).name)) return null;
+    // (or a number inside the folder of its season, which must not leave the file out)
+    const explicit = EXPLICIT_SEASON_EPISODE.test(path.parse(videoSrc).name);
+    if (!explicit && !resolution.seasonFromFolder) return null;
 
     const seasonMetadata =
       seasonsMetadata.find((s) => s.season_number === realSeason) ??
@@ -1178,6 +1271,7 @@ export class ScanSeriesUseCase {
    * @returns array of 1 to 2 elements corresponding with the episode and season number detected, or NaN if no episode was found
    */
   extractEpisodeSeason(filename: string): [number, number?] {
+    const name = stripReleaseTags(filename);
     const regexPatterns = [
       /[Ss](\d{1,4})[Ee](\d{1,4})(?:v\d+)?/i, // S01E02, s1e2, S1.E2, S01E01v2
       /[Ss](\d{1,4})[.]?E(\d{1,4})(?:v\d+)?/i, // S1.E2, S1.E2v1
@@ -1187,7 +1281,7 @@ export class ScanSeriesUseCase {
     ];
 
     for (const regex of regexPatterns) {
-      const match = filename.match(regex);
+      const match = name.match(regex);
       if (match) {
         let episode: number;
         let season: number | undefined;

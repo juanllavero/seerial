@@ -57,10 +57,10 @@ describe('createContentUpdatesMiddleware', () => {
   const broadcast = jest.fn();
   const middleware = createContentUpdatesMiddleware({ broadcast });
 
-  const request = (method: string, path: string, statusCode = 200) => {
+  const request = (method: string, path: string, statusCode = 200, body?: object) => {
     const res = Object.assign(new EventEmitter(), { statusCode });
     const next = jest.fn();
-    middleware({ method, path } as Request, res as unknown as Response, next);
+    middleware({ method, path, body } as Request, res as unknown as Response, next);
     expect(next).toHaveBeenCalledTimes(1);
     return res;
   };
@@ -91,6 +91,14 @@ describe('createContentUpdatesMiddleware', () => {
     request('PATCH', '/api/movies/m1', 403).emit('finish');
     jest.advanceTimersByTime(1000);
     expect(broadcast).not.toHaveBeenCalled();
+  });
+
+  it('says that images changed when an edit brings one', () => {
+    request('PATCH', '/api/movies/m1', 200, { logoSrc: 'https://x/logo.png' }).emit('finish');
+    jest.advanceTimersByTime(300);
+    expect(broadcast).toHaveBeenCalledWith(
+      JSON.stringify({ header: 'CONTENT_UPDATED', body: { images: true } }),
+    );
   });
 
   it('groups a burst of edits, keeping that images changed', () => {

@@ -30,10 +30,19 @@ export const scoreMovie = (query: MovieQuery, movie: MovieDetails): number => {
     ...(movie.alternative_titles?.titles?.map((t) => t.title) ?? []),
     ...(movie.translations?.translations?.map((t) => t.data?.title) ?? []),
   ];
+  const year = yearScore(query.year, movie.release_date);
+  let title = bestTitleSimilarity(query.names, titles);
+  // "Star Trek (2016)" is "Star Trek: Beyond": with the year of the folder, the name before the
+  // subtitle is enough
+  if (year === 1) {
+    const shortTitles = titles.map((value) => value?.split(/: | - /)[0]);
+    title = Math.max(title, bestTitleSimilarity(query.names, shortTitles) * 0.9);
+  }
+
   return (
-    bestTitleSimilarity(query.names, titles) * 60 +
+    title * 60 +
     runtimeScore(query.runtime, movie.runtime) * 30 +
-    yearScore(query.year, movie.release_date) * 20 +
+    year * 20 +
     popularityScore(movie.vote_count)
   );
 };

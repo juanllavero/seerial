@@ -62,7 +62,7 @@ function ScanActivityIndicator() {
   }, [open]);
 
   const { scan, music, queued } = activity;
-  const active = Boolean(scan || music);
+  const active = Boolean(scan || music || queued.length > 0);
 
   useEffect(() => {
     if (!active) setOpen(false);
@@ -103,8 +103,17 @@ function ScanActivityIndicator() {
                 })}
               </p>
             )}
-            {queued > 0 && (
-              <p className="text-muted-foreground text-xs">{t('queuedScans', { count: queued })}</p>
+            {queued.length > 0 && (
+              <div className="text-muted-foreground text-xs">
+                <p>{t('queuedScans', { count: queued.length })}</p>
+                <ol className="mt-1 max-h-48 list-inside list-decimal overflow-y-auto">
+                  {queued.map((job) => (
+                    <li key={job.libraryId} className="truncate">
+                      {job.libraryName}
+                    </li>
+                  ))}
+                </ol>
+              </div>
             )}
           </div>
         </div>
@@ -115,7 +124,7 @@ function ScanActivityIndicator() {
         onClick={() => setOpen((value) => !value)}
         aria-label={t('backgroundActivity')}
         aria-expanded={open}
-        className="flex size-12 cursor-pointer items-center justify-center rounded-full border bg-popover shadow-lg transition-colors hover:bg-accent"
+        className="relative flex size-12 cursor-pointer items-center justify-center rounded-full border bg-popover shadow-lg transition-colors hover:bg-accent"
       >
         <svg
           className="size-6 animate-spin text-primary"
@@ -126,6 +135,14 @@ function ScanActivityIndicator() {
           <circle className="opacity-20" cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" />
           <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
         </svg>
+        {queued.length > 0 && (
+          <span
+            className="-top-1 -right-1 absolute flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 font-semibold text-primary-foreground text-xs"
+            data-testid="scan-queue-count"
+          >
+            {queued.length}
+          </span>
+        )}
       </button>
     </div>
   );

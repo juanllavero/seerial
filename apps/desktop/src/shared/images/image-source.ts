@@ -2,6 +2,7 @@ import { getAuthToken } from '@seerial/api';
 import { useServerStore } from '@seerial/stores';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { getCatalog } from '@/features/downloads/catalog';
+import { useConnectivityStore } from '@/features/downloads/connectivity-store';
 import { getImageRevision } from './image-revision';
 
 /**
@@ -67,8 +68,8 @@ export function getImageSrc(
 ): string | undefined {
   if (!url) return undefined;
 
-  // The copy kept with a download, there with or without connection
-  const downloaded = getCatalog().images[url];
+  // The copy kept with a download. With connection, the server has the image of now
+  const downloaded = useConnectivityStore.getState().offline && getCatalog().images[url];
   if (downloaded) return convertFileSrc(downloaded, 'seerial-dl');
 
   if (url.startsWith('http')) {

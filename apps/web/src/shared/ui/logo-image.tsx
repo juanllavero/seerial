@@ -20,7 +20,7 @@ const LogoImage = ({ imageUrl, className }: { imageUrl: string; className?: stri
 
   return (
     <div className={className} style={containerStyle}>
-      <LazyImage url={imageUrl} width="100%" height="20dvh" style={imageStyle} alt="" />
+      <LazyImage url={imageUrl} width="100%" height="20dvh" style={imageStyle} alt="" requestWidth={900} />
     </div>
   );
 };

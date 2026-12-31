@@ -41,6 +41,8 @@ const TARGET_LUFS = -14;
 const PEAK_MARGIN_DB = 2.5;
 const MAX_GAIN_DB = 20;
 const ANALYSIS_TIMEOUT_MS = 30000;
+/** Raise it when what is measured or how changes: what was saved is then measured again */
+const ANALYSIS_VERSION = 1;
 
 export interface BackgroundVideo {
   path: string;
@@ -56,6 +58,15 @@ interface VideoStream {
   width?: number;
   height?: number;
   sample_aspect_ratio?: string;
+}
+
+/** What is saved of a file that has been analysed */
+interface SavedAnalysis {
+  analysis: number;
+  /** It is played from a converted copy */
+  isCopy: boolean;
+  aspect?: number;
+  gainDb?: number;
 }
 
 const prepared = new Map<string, Promise<BackgroundVideo>>();
@@ -91,7 +102,8 @@ export function backgroundGainDb(log: string): number | undefined {
   return peak ? Math.min(gain, PEAK_MARGIN_DB - Number(peak[1])) : gain;
 }
 
-async function measureGainDb(file: string): Promise<number | undefined> {
+/** `null` when it could not be measured, to try again another time */
+async function measureGainDb(file: string): Promise<number | undefined | null> {
   try {
     const log = await readFfmpegLog(
       [
@@ -114,14 +126,56 @@ async function measureGainDb(file: string): Promise<number | undefined> {
     return backgroundGainDb(log);
   } catch (error) {
     backgroundVideoLogger.warn(error, `Could not measure the loudness of ${file}`);
+    return null;
+  }
+}
+
+/** Where the copy and the analysis of a version of a file go */
+function getCachePaths(file: string, version: string) {
+  const folder = fileSystemService.getExternalPath('resources/cache/background-videos');
+  const source = sha1(file.toLowerCase());
+  const base = path.join(folder, `${source}-${version}`);
+  return {
+    folder,
+    source,
+    copy: `${base}.mp4`,
+    temporary: `${base}.tmp.mp4`,
+    saved: `${base}.json`,
+  };
+}
+
+/** The result of a previous run, also of before the server started */
+function readSaved(file: string, version: string): BackgroundVideo | undefined {
+  const { copy, saved } = getCachePaths(file, version);
+  try {
+    const data = JSON.parse(fs.readFileSync(saved, 'utf8')) as SavedAnalysis;
+    const playable = data.isCopy ? copy : file;
+    if (data.analysis !== ANALYSIS_VERSION || !fs.existsSync(playable)) return undefined;
+    return { path: playable, aspect: data.aspect, gainDb: data.gainDb };
+  } catch {
+    // Not analysed yet, or what was written is of no use
     return undefined;
   }
 }
 
+function save(file: string, version: string, { path: playable, aspect, gainDb }: BackgroundVideo) {
+  const { folder, saved } = getCachePaths(file, version);
+  const data: SavedAnalysis = {
+    analysis: ANALYSIS_VERSION,
+    isCopy: playable !== file,
+    aspect,
+    gainDb,
+  };
+  try {
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(saved, JSON.stringify(data));
+  } catch (error) {
+    backgroundVideoLogger.warn(error, `Could not save the analysis of ${file}`);
+  }
+}
+
 async function repackage(file: string, stream: VideoStream, version: string): Promise<string> {
-  const folder = fileSystemService.getExternalPath('resources/cache/background-videos');
-  const source = sha1(file.toLowerCase());
-  const destination = path.join(folder, `${source}-${version}.mp4`);
+  const { folder, source, copy: destination, temporary } = getCachePaths(file, version);
   if (fs.existsSync(destination)) return destination;
 
   fs.mkdirSync(folder, { recursive: true });
@@ -130,7 +184,6 @@ async function repackage(file: string, stream: VideoStream, version: string): Pr
     if (entry.startsWith(`${source}-`)) fs.rmSync(path.join(folder, entry), { force: true });
   }
 
-  const temporary = path.join(folder, `${source}-${version}.tmp.mp4`);
   const videoArgs = COPYABLE_CODECS.includes(stream.codec_name ?? '')
     ? ['-c:v', 'copy', ...(stream.codec_name === 'hevc' ? ['-tag:v', 'hvc1'] : [])]
     : [
@@ -171,6 +224,9 @@ async function repackage(file: string, stream: VideoStream, version: string): Pr
 }
 
 async function prepare(file: string, version: string): Promise<BackgroundVideo> {
+  const saved = readSaved(file, version);
+  if (saved) return saved;
+
   const probe = await executeFfprobe(file);
   const stream = (probe.streams as VideoStream[]).find((s) => s.codec_type === 'video');
   if (!stream) return { path: file };
@@ -212,7 +268,10 @@ async function prepare(file: string, version: string): Promise<BackgroundVideo> 
     numerator && denominator ? numerator / denominator : 1,
   );
 
-  return { path: playable, aspect, gainDb: await gainMeasurement };
+  const gainDb = await gainMeasurement;
+  const result = { path: playable, aspect, gainDb: gainDb ?? undefined };
+  if (gainDb !== null) save(file, version, result);
+  return result;
 }
 
 /** What has to be streamed for a background video. The file itself when it cannot be analysed */

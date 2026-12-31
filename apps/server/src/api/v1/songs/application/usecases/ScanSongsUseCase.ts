@@ -127,7 +127,7 @@ export class ScanMusicUseCase {
     const subFolders: { name: string; path: string }[] = [];
 
     for (const item of contents) {
-      const itemPath = `${root}/${item.name}`;
+      const itemPath = path.join(root, item.name);
       if ((await this.fileSystemService.isFolder(itemPath)) && !this.isExtrasFolder(itemPath)) {
         subFolders.push({ name: item.name, path: itemPath });
       } else if (this.fileSystemService.isAudioFile(itemPath) && !isSongVariantFile(itemPath)) {

@@ -16,12 +16,18 @@ export interface MusicDownloadProgress {
   total: number;
 }
 
+/** A library waiting for its turn to be scanned. */
+export interface QueuedScan {
+  libraryId: string;
+  libraryName: string;
+}
+
 /** What the server is doing in the background: scans and music downloads. */
 export interface ScanActivity {
   scan: ScanProgress | null;
   music: MusicDownloadProgress | null;
-  /** Scans waiting for the current one to finish. */
-  queued: number;
+  /** Scans waiting for the current one to finish, in the order they will run. */
+  queued: QueuedScan[];
 }
 
 export const SCAN_PERIODS = ["daily", "weekly", "monthly"] as const;

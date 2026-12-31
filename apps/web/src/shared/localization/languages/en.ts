@@ -151,7 +151,7 @@ export const en = {
     scanningLibrary: 'Scanning library "{{name}}"... ({{current}}/{{total}})',
     downloadingMusic: 'Downloading music for library "{{name}}"... ({{current}}/{{total}})',
     backgroundActivity: 'Server activity',
-    queuedScans: '{{count}} more in the queue',
+    queuedScans: 'In the queue ({{count}}):',
     serverUpdateAvailable: 'Update ready',
     serverUpdateTitle: 'New server version',
     serverUpdateRestartHint:

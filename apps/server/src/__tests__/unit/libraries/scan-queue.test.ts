@@ -8,7 +8,10 @@ import {
   SMART_SCAN_INTERVALS_MS,
   SmartScanScheduler,
 } from '@/api/v1/libraries/application/services/SmartScanScheduler';
-import { ScanActivityTracker } from '@/api/v1/shared/infrastructure/services/ScanActivityTracker';
+import {
+  ScanActivityTracker,
+  scanActivity,
+} from '@/api/v1/shared/infrastructure/services/ScanActivityTracker';
 
 const deferred = () => {
   let resolve!: () => void;
@@ -18,7 +21,22 @@ const deferred = () => {
   return { promise, resolve };
 };
 
+const named = (id: string) => ({ libraryId: id, libraryName: `Library ${id}` });
+
 describe('ScanQueue', () => {
+  it('reports every library that is waiting, in the order they will run', async () => {
+    const queue = new ScanQueue();
+    const gate = deferred();
+    const ids = Array.from({ length: 30 }, (_, i) => `lib-${i}`);
+
+    for (const id of ids) queue.enqueue(id, named(id), () => gate.promise);
+    expect(scanActivity.snapshot().queued).toEqual(ids.slice(1).map(named));
+
+    gate.resolve();
+    await queue.idle();
+    expect(scanActivity.snapshot().queued).toEqual([]);
+  });
+
   it('runs scans one at a time, in order, never in parallel', async () => {
     const queue = new ScanQueue();
     const events: string[] = [];
@@ -34,9 +52,9 @@ describe('ScanQueue', () => {
       concurrent -= 1;
     };
 
-    queue.enqueue('a', job('a'));
-    queue.enqueue('b', job('b'));
-    queue.enqueue('c', job('c'));
+    queue.enqueue('a', named('a'), job('a'));
+    queue.enqueue('b', named('b'), job('b'));
+    queue.enqueue('c', named('c'), job('c'));
     await queue.idle();
 
     expect(maxConcurrent).toBe(1);
@@ -48,10 +66,10 @@ describe('ScanQueue', () => {
     const gate = deferred();
     const run = jest.fn(() => gate.promise);
 
-    expect(queue.enqueue('a', run)).toBe(true);
-    expect(queue.enqueue('b', async () => {})).toBe(true);
-    expect(queue.enqueue('a', run)).toBe(false); // running
-    expect(queue.enqueue('b', run)).toBe(false); // waiting
+    expect(queue.enqueue('a', named('a'), run)).toBe(true);
+    expect(queue.enqueue('b', named('b'), async () => {})).toBe(true);
+    expect(queue.enqueue('a', named('a'), run)).toBe(false); // running
+    expect(queue.enqueue('b', named('b'), run)).toBe(false); // waiting
     expect(queue.isScheduled('a')).toBe(true);
 
     gate.resolve();
@@ -59,7 +77,7 @@ describe('ScanQueue', () => {
 
     expect(run).toHaveBeenCalledTimes(1);
     expect(queue.isScheduled('a')).toBe(false);
-    expect(queue.enqueue('a', async () => {})).toBe(true);
+    expect(queue.enqueue('a', named('a'), async () => {})).toBe(true);
     await queue.idle();
   });
 
@@ -67,10 +85,10 @@ describe('ScanQueue', () => {
     const queue = new ScanQueue();
     const second = jest.fn(async () => {});
 
-    queue.enqueue('a', async () => {
+    queue.enqueue('a', named('a'), async () => {
       throw new Error('boom');
     });
-    queue.enqueue('b', second);
+    queue.enqueue('b', named('b'), second);
     await queue.idle();
 
     expect(second).toHaveBeenCalled();

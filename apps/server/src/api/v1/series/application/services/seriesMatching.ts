@@ -77,8 +77,13 @@ export const scoreSeries = (query: SeriesQuery, show: SeriesDetails): number => 
   ];
   const runtime = show.last_episode_to_air?.runtime || show.episode_run_time?.[0];
 
+  // A folder with a year asks for that version: a famous one with the same name must not win
+  const wrongYear =
+    query.year && show.first_air_date && !yearScore(query.year, show.first_air_date);
+
   return (
-    titleScore(query.names, titles) * 60 +
+    titleScore(query.names, titles) * 60 -
+    (wrongYear ? 25 : 0) +
     episodesScore(query.episodes, show) * 30 +
     yearScore(query.year, show.first_air_date) * 20 +
     runtimeScore(query.runtime, runtime) * 20 +

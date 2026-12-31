@@ -1,7 +1,6 @@
-import { useGetLocalImage } from '@seerial/api';
-import { useServerStore } from '@seerial/stores';
+import { useWebSocketStore } from '@seerial/stores';
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { localImageUrl } from '../../lib/local-image-url';
 
 interface MusicGradientProps {
   imageUrl: string;
@@ -19,26 +18,13 @@ const animationKeyframes = `
 `;
 
 const MusicGradient: React.FC<MusicGradientProps> = ({ imageUrl }) => {
-  const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
-  const isRemote = imageUrl.startsWith('http');
-  const { data: blob } = useGetLocalImage({
-    enabled: !!imageUrl && !isRemote && !!serverUrl,
-    params: { path: imageUrl },
-    queryKey: ['images', 'local', serverUrl, imageUrl],
-  });
-  const [blobUrl, setBlobUrl] = useState('');
-
-  useEffect(() => {
-    if (!blob) {
-      setBlobUrl('');
-      return;
-    }
-    const objectUrl = URL.createObjectURL(blob);
-    setBlobUrl(objectUrl);
-    return () => URL.revokeObjectURL(objectUrl);
-  }, [blob]);
-
-  const url = isRemote ? imageUrl : blobUrl || '/img/songDefault.png';
+  const imagesChangedAt = useWebSocketStore((state) => state.imagesChangedAt);
+  // Blurred: a small copy of the cover is enough
+  const url = imageUrl
+    ? imageUrl.startsWith('http')
+      ? imageUrl
+      : localImageUrl(imageUrl, 300, imagesChangedAt)
+    : '/img/songDefault.png';
 
   return (
     <div

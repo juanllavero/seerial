@@ -194,6 +194,7 @@ async fn main() {
             
             // --- Image cache ---
             image_cache::set_image_session,
+            image_cache::check_image,
 
             // --- Local network ---
             discovery::discover_servers,

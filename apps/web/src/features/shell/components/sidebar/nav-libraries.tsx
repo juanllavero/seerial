@@ -147,7 +147,6 @@ function NavLibraryItem({
 const NavLibraries = () => {
   const { isMobile } = useSidebar();
   const connectWS = useWebSocketStore((state) => state.connectWS);
-  const setAnalyzing = useWebSocketStore((state) => state.setAnalyzing);
   const { analyzing, analyzingLibraryId } = useWebSocketStore(
     (state) => ({
       analyzing: state.analyzing,
@@ -223,15 +222,10 @@ const NavLibraries = () => {
   };
 
   const searchFiles = async (libraryId: string) => {
-    if (analyzing) return;
-
-    await connectWS();
-    setAnalyzing(true, libraryId);
-
-    const started = await createRequest(API.libraries.scan(libraryId), undefined);
-    if (!started) {
-      setAnalyzing(false, '');
-    }
+    // Asked even while another library is being scanned: the server queues it. Connected first,
+    // so the start and the progress of the scan are received
+    await connectWS().catch(() => {});
+    await createRequest(API.libraries.scan(libraryId), undefined);
   };
 
   const activeItem = librariesItems.find((item) => item.id === selectedLibraryId) || null;

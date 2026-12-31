@@ -41,7 +41,7 @@ type WebSocketSet = (
 ) => void;
 type WebSocketGet = () => WebSocketState;
 
-const IDLE_SCAN_ACTIVITY: ScanActivity = { scan: null, music: null, queued: 0 };
+const IDLE_SCAN_ACTIVITY: ScanActivity = { scan: null, music: null, queued: [] };
 
 function isServerUpdateStatus(body: unknown): body is ServerUpdateStatus {
   return !!body && typeof body === 'object' && 'state' in body && 'currentVersion' in body;
@@ -92,6 +92,11 @@ function handleMutateLibrary(body: unknown): void {
   void seerialQueryClient.invalidateQueries({ queryKey: ['libraries', 'content', libraryId] });
 }
 
+function invalidateCollection(collectionId: string): void {
+  void seerialQueryClient.invalidateQueries({ queryKey: ['collections', 'get', collectionId] });
+  void seerialQueryClient.invalidateQueries({ queryKey: ['collections', 'content', collectionId] });
+}
+
 function handleMutateCollection(body: unknown): void {
   const collectionId = getBodyString(body, 'id');
   const libraryId = getBodyString(body, 'libraryId');
@@ -107,10 +112,15 @@ function handleMutateCollection(body: unknown): void {
 
 function handleMutateSeries(body: unknown): void {
   const seriesId = getBodyString(body, 'id');
+  const collectionId = getBodyString(body, 'collectionId');
   const libraryId = getBodyString(body, 'libraryId');
 
   if (seriesId) {
     seerialQueryClient.setQueriesData({ queryKey: ['series', 'get', seriesId] }, body);
+  }
+
+  if (collectionId) {
+    invalidateCollection(collectionId);
   }
 
   if (libraryId) {
@@ -158,10 +168,15 @@ function handleMutateEpisode(body: unknown): void {
 
 function handleMutateMovie(body: unknown): void {
   const movieId = getBodyString(body, 'id');
+  const collectionId = getBodyString(body, 'collectionId');
   const libraryId = getBodyString(body, 'libraryId');
 
   if (movieId) {
     seerialQueryClient.setQueriesData({ queryKey: ['movies', 'get', movieId] }, body);
+  }
+
+  if (collectionId) {
+    invalidateCollection(collectionId);
   }
 
   if (libraryId) {
@@ -179,8 +194,7 @@ function handleMutateAlbum(body: unknown): void {
   }
 
   if (collectionId) {
-    void seerialQueryClient.invalidateQueries({ queryKey: ['collections', 'get', collectionId] });
-    void seerialQueryClient.invalidateQueries({ queryKey: ['collections', 'content', collectionId] });
+    invalidateCollection(collectionId);
   }
 
   if (libraryId) {
@@ -325,7 +339,6 @@ interface WebSocketState {
   setDownloading: (value: boolean) => void;
   setDownloaded: (value: boolean) => void;
   setDownloadPercentage: (value: number) => void;
-  setAnalyzing: (value: boolean, libraryId: string) => void;
   connectWS: () => Promise<void>;
   disconnectWS: () => void;
   loadScanActivity: () => Promise<void>;
@@ -385,8 +398,6 @@ export const useWebSocketStore = createWithEqualityFn<WebSocketState>((set, get)
   setDownloaded: (value: boolean) => set({ downloaded: value }),
   setDownloading: (value: boolean) => set({ downloading: value }),
   setDownloadPercentage: (value: number) => set({ downloadPercentage: value }),
-  setAnalyzing: (value: boolean, libraryId: string) =>
-    set({ analyzing: value, analyzingLibraryId: libraryId }),
   addMessageToQueue: (message: WebSocketMessage) =>
     set((state: WebSocketState) => ({
       messageQueue: [...state.messageQueue, message],

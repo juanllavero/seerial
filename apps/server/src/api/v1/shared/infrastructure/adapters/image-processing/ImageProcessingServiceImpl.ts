@@ -178,8 +178,13 @@ export class ImageProcessingServiceImpl implements ImageProcessingServicePort {
       if (version) {
         const size = wantsThumbnail ? `-${width ?? 0}x${height ?? 0}` : '';
         const etag = `"${version}${size}"`;
-        // Clients may keep the image, but ask every time whether the file has changed
-        res.setHeader('Cache-Control', 'private, no-cache');
+        // Originals: clients may keep them, but ask every time whether the file has changed.
+        // Thumbnails are shown from the cache at once and checked afterwards, so browsing does
+        // not wait for the drive of each image (which may be spun down).
+        res.setHeader(
+          'Cache-Control',
+          wantsThumbnail ? 'private, max-age=0, stale-while-revalidate=86400' : 'private, no-cache',
+        );
         res.setHeader('ETag', etag);
         if (res.req?.headers['if-none-match'] === etag) {
           res.status(304).end();

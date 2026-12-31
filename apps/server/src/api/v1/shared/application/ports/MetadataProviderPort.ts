@@ -37,7 +37,10 @@ export interface MetadataProviderPort {
 
   // Get Episode Groups
   getEpisodeGroups(showID: number): Promise<EpisodeGroupResponse[] | null>;
-  getEpisodeGroup(id: string): Promise<EpisodeGroupResponse | undefined>;
+  getEpisodeGroup(
+    id: string,
+    translation?: { showId: number; language: string },
+  ): Promise<EpisodeGroupResponse | undefined>;
 
   // Get credits
   getMovieCredits(movieID: number, language: string): Promise<CreditsResponse | null>;

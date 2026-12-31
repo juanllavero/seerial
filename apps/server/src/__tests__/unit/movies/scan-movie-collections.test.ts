@@ -10,14 +10,15 @@ jest.mock('@/api/v1/shared/infrastructure/adapters/ffmpeg/mediaInfo', () => ({
   getOnlyRuntime: jest.fn().mockResolvedValue(0),
 }));
 
+import path from 'node:path';
 import { ScanMovieUseCase } from '@/api/v1/movies/application/usecases/ScanMovieUseCase';
 
 describe('ScanMovieUseCase: collection folders', () => {
   const build = () => {
-    const root = 'H:/UHD/Alien';
-    const folders = [`${root}/Alien (1979)`, `${root}/Aliens (1986)`];
+    const root = path.join('H:', 'UHD', 'Alien');
+    const folders = [path.join(root, 'Alien (1979)'), path.join(root, 'Aliens (1986)')];
     const files: Record<string, { name: string; isDir: boolean }[]> = {
-      [root]: folders.map((f) => ({ name: f.split('/').pop() as string, isDir: true })),
+      [root]: folders.map((f) => ({ name: path.basename(f), isDir: true })),
       [folders[0]]: [{ name: 'Alien (1979).mkv', isDir: false }],
       [folders[1]]: [{ name: 'Aliens (1986).mkv', isDir: false }],
     };

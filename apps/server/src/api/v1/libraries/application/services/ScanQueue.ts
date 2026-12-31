@@ -1,38 +1,41 @@
+import type { QueuedScan } from '@seerial/domain';
 import logger from '@/utils/logger';
 import { scanActivity } from '@/api/v1/shared/infrastructure/services/ScanActivityTracker';
 
 interface ScanJob {
-  libraryId: string;
+  /** What makes a job unique: the library, or the library and the kind of job */
+  key: string;
+  library: QueuedScan;
   run: () => Promise<void>;
 }
 
 /**
  * Runs library scans one after another, never in parallel: a scan (manual, automatic or of a new
- * library) waits for the one in progress. A library that is already waiting or running is not
- * queued twice.
+ * library) waits for the one in progress. There is no limit to how many can wait. A job that is
+ * already waiting or running is not queued twice.
  */
 export class ScanQueue {
   private readonly pending: ScanJob[] = [];
   private running: ScanJob | null = null;
 
-  /** Whether the library is being scanned or waiting for its turn. */
-  isScheduled(libraryId: string): boolean {
-    return this.running?.libraryId === libraryId || this.pending.some((j) => j.libraryId === libraryId);
+  /** Whether the job is running or waiting for its turn. */
+  isScheduled(key: string): boolean {
+    return this.running?.key === key || this.pending.some((j) => j.key === key);
   }
 
   /**
-   * Queues a scan. Returns false when that library is already scheduled.
+   * Queues a scan. Returns false when that job is already scheduled.
    * The queue is started right away if nothing is running.
    */
-  enqueue(libraryId: string, run: () => Promise<void>): boolean {
-    if (this.isScheduled(libraryId)) {
-      logger.warn({ libraryId }, 'Library scan already scheduled, ignoring request');
+  enqueue(key: string, library: QueuedScan, run: () => Promise<void>): boolean {
+    if (this.isScheduled(key)) {
+      logger.warn({ key }, 'Library scan already scheduled, ignoring request');
       return false;
     }
 
-    this.pending.push({ libraryId, run });
-    scanActivity.setQueued(this.pending.length);
+    this.pending.push({ key, library, run });
     void this.pump();
+    this.reportWaiting();
     return true;
   }
 
@@ -50,16 +53,24 @@ export class ScanQueue {
     if (!job) return;
 
     this.running = job;
-    scanActivity.setQueued(this.pending.length);
 
     try {
-      await job.run();
+      // Started before reporting the queue, so clients never see an idle server between two scans
+      const done = job.run();
+      this.reportWaiting();
+      await done;
     } catch (error) {
-      logger.error({ libraryId: job.libraryId, error }, 'Scan job failed');
+      logger.error({ key: job.key, error }, 'Scan job failed');
     } finally {
       this.running = null;
       void this.pump();
     }
+  }
+
+  private reportWaiting(): void {
+    // Each library once, even when it waits for two kinds of job
+    const waiting = new Map(this.pending.map((job) => [job.library.libraryId, job.library]));
+    scanActivity.setQueued([...waiting.values()]);
   }
 }
 
