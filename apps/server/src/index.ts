@@ -1,5 +1,6 @@
 import { migrateThemeMedia } from '@/api/v1/shared/infrastructure/services/artwork/migrateThemeMedia';
 import { migrateArtwork } from '@/api/v1/shared/infrastructure/services/artwork/migrateArtwork';
+import { runStartupMigration } from '@/api/v1/shared/infrastructure/services/artwork/runStartupMigration';
 import type http from 'node:http';
 import type https from 'node:https';
 import net from 'node:net';
@@ -281,10 +282,10 @@ if (hasSingleInstanceLock) {
     );
 
     // Images and themes of previous layouts are moved next to their content, in the
-    // background. Nothing to do once moved.
-    migrateArtwork()
+    // background. Done once: later starts do not touch the drives for it.
+    runStartupMigration('artwork', (only) => migrateArtwork({ only }))
       .catch((error) => logger.error({ error }, 'Failed to migrate the images'))
-      .then(() => migrateThemeMedia())
+      .then(() => runStartupMigration('themes', (only) => migrateThemeMedia({ only })))
       .catch((error) => logger.error({ error }, 'Failed to migrate the themes'));
 
     // Collections created by hand were not shown in the libraries of their items (a repair, in

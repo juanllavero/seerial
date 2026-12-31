@@ -150,6 +150,7 @@ function Card({
           width={width}
           alt={title}
           aspectRatio={String(aspectRatio)}
+          requestWidth={aspectRatio > 1 ? 640 : 500}
         />
       </div>
       <div

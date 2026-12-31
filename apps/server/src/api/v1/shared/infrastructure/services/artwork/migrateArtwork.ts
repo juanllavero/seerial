@@ -10,6 +10,7 @@ import logger from '@/utils/logger';
 import { ARTWORK_FIELDS, type ArtworkOwner, artworkService } from './ArtworkService';
 import { ARTWORK_EXTENSIONS, findArtwork, storeArtworkFile } from './artworkFiles';
 import { findContent, saveContentFields } from './contentArtwork';
+import { yieldToRequests } from './runStartupMigration';
 
 const migrationLogger = logger.child({ category: 'Artwork Migration' });
 
@@ -23,6 +24,8 @@ export interface ArtworkMigrationReport {
   /** Contents whose folder is not reachable: done in a later start */
   unreachable: number;
   failed: number;
+  /** Ids of the unreachable and failed contents */
+  pending: string[];
 }
 
 const OWNERS = {
@@ -53,13 +56,21 @@ function previousNamedFile(
  * current one. Safe to run on every start: once done there is nothing left to do.
  * With `dryRun` nothing is written: only the report of what would be done.
  */
-export async function migrateArtwork({ dryRun = false } = {}): Promise<ArtworkMigrationReport> {
+export async function migrateArtwork({
+  dryRun = false,
+  only,
+}: {
+  dryRun?: boolean;
+  /** Ids of the contents to migrate. All of them when not given */
+  only?: Set<string>;
+} = {}): Promise<ArtworkMigrationReport> {
   const report: ArtworkMigrationReport = {
     copied: [],
     updated: 0,
     removed: [],
     unreachable: 0,
     failed: 0,
+    pending: [],
   };
   const moved = new Set<string>();
   /** Destinations already planned, which a dry run does not create */
@@ -69,11 +80,14 @@ export async function migrateArtwork({ dryRun = false } = {}): Promise<ArtworkMi
     const contents = await (model as unknown as typeof MovieModel).find({ select: { id: true } });
 
     for (const { id } of contents) {
+      if (only && !only.has(id)) continue;
+      await yieldToRequests();
       try {
         const content = await findContent(owner, id);
         const location = await artworkService.locate(owner, content);
         if (!location) {
           report.unreachable++;
+          report.pending.push(id);
           continue;
         }
 
@@ -117,6 +131,7 @@ export async function migrateArtwork({ dryRun = false } = {}): Promise<ArtworkMi
         }
       } catch (error) {
         report.failed++;
+        report.pending.push(id);
         migrationLogger.warn(
           { error: error instanceof Error ? error.message : String(error), owner, id },
           'Failed to migrate the images',
@@ -127,7 +142,8 @@ export async function migrateArtwork({ dryRun = false } = {}): Promise<ArtworkMi
 
   // Originals are removed at the end: two contents could use the same file
   const inUse = new Set<string>();
-  if (!dryRun) {
+  // Only needed to know which originals can be removed
+  if (!dryRun && moved.size > 0) {
     for (const [owner, model] of Object.entries(OWNERS) as [ArtworkOwner, typeof MovieModel][]) {
       for (const content of await (model as unknown as typeof MovieModel).find()) {
         for (const field of Object.keys(ARTWORK_FIELDS[owner])) {

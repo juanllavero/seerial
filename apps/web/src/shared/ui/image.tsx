@@ -1,6 +1,8 @@
+import { useWebSocketStore } from '@seerial/stores';
 import { useEffect, useRef, useState } from 'react';
 import { useIsMobile } from '../hooks/use-mobile';
 import { useIsTablet } from '../hooks/use-tablet';
+import { localImageUrl } from '../lib/local-image-url';
 import { Skeleton } from './skeleton';
 
 interface ImageProps {
@@ -21,12 +23,12 @@ interface ImageProps {
  * Address that serves an image. Paths inside the application folder (`img/...` or
  * `resources/img/...`, with slashes or backslashes) are relative to it: the server resolves them.
  */
-const resolveImageSrc = (url: string | undefined, fallback: string | undefined) => {
+const resolveImageSrc = (url: string | undefined, fallback: string | undefined, version: number) => {
   if (!url) return fallback;
   if (url.startsWith('http')) return url;
   if (url.startsWith('local')) return url.replace('local', '');
 
-  return `/api/images/local?path=${encodeURIComponent(url)}`;
+  return localImageUrl(url, 800, version);
 };
 
 const Image: React.FC<ImageProps> = ({
@@ -51,14 +53,18 @@ const Image: React.FC<ImageProps> = ({
   const isTablet = useIsTablet();
   const isMobile = useIsMobile();
 
-  const [imageSrc, setImageSrc] = useState(resolveImageSrc(url, src ?? fallbackSrc));
+  const imagesChangedAt = useWebSocketStore((state) => state.imagesChangedAt);
+
+  const [imageSrc, setImageSrc] = useState(
+    resolveImageSrc(url, src ?? fallbackSrc, imagesChangedAt),
+  );
 
   // Update imageSrc when url, src changes
   useEffect(() => {
     setIsLoading(true);
     setHasError(false);
-    setImageSrc(resolveImageSrc(url, src ?? fallbackSrc));
-  }, [url, src, fallbackSrc]);
+    setImageSrc(resolveImageSrc(url, src ?? fallbackSrc, imagesChangedAt));
+  }, [url, src, fallbackSrc, imagesChangedAt]);
 
   // Intersection Observer for lazy loading
   useEffect(() => {

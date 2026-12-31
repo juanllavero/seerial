@@ -14,6 +14,7 @@ import {
   type ThemeOwner,
   themeMediaSlot,
 } from './themeMedia';
+import { yieldToRequests } from './runStartupMigration';
 
 const migrationLogger = logger.child({ category: 'Theme Migration' });
 
@@ -25,6 +26,8 @@ export interface ThemeMigrationReport {
   /** Contents whose folder is not reachable: done in a later start */
   unreachable: number;
   failed: number;
+  /** Ids of the unreachable and failed contents */
+  pending: string[];
 }
 
 interface Options {
@@ -78,6 +81,7 @@ async function migrateDownloadedSong(
   const location = await artworkService.locate(owner, entity);
   if (!location) {
     options.report.unreachable++;
+    options.report.pending.push(String(entity.id));
     return;
   }
   // Content that cannot have files next to it (a movie without folder): the song stays
@@ -118,15 +122,31 @@ async function migrateMediaFolder(
  * user already has are never replaced. Safe to run on every start.
  * With `dryRun` nothing is written: only the report of what would be done.
  */
-export async function migrateThemeMedia({ dryRun = false } = {}): Promise<ThemeMigrationReport> {
-  const report: ThemeMigrationReport = { moved: [], removed: [], unreachable: 0, failed: 0 };
+export async function migrateThemeMedia({
+  dryRun = false,
+  only,
+}: {
+  dryRun?: boolean;
+  /** Ids of the contents to migrate. All of them when not given */
+  only?: Set<string>;
+} = {}): Promise<ThemeMigrationReport> {
+  const report: ThemeMigrationReport = {
+    moved: [],
+    removed: [],
+    unreachable: 0,
+    failed: 0,
+    pending: [],
+  };
   const options = { dryRun, report };
 
   const attempt = async (id: string, migrate: () => Promise<void>) => {
+    if (only && !only.has(id)) return;
+    await yieldToRequests();
     try {
       await migrate();
     } catch (error) {
       report.failed++;
+      report.pending.push(id);
       migrationLogger.warn(
         { error: error instanceof Error ? error.message : String(error), id },
         'Failed to migrate the theme',

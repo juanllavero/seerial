@@ -1,6 +1,6 @@
-import { useGetLocalImage } from '@seerial/api';
-import { useServerStore } from '@seerial/stores';
+import { useWebSocketStore } from '@seerial/stores';
 import { useEffect, useReducer, useRef } from 'react';
+import { localImageUrl } from '../lib/local-image-url';
 import { Skeleton } from './skeleton';
 
 /**
@@ -33,6 +33,8 @@ interface ImageProps {
   objectFit?: 'cover' | 'contain' | 'fill' | 'none' | 'scale-down';
   /** Controls the TMDB CDN size used for remote TMDB URLs. Defaults to 'w500'. */
   tmdbSize?: TmdbImageSize;
+  /** Width in pixels asked to the server for the images it stores. Defaults to 500 (cards). */
+  requestWidth?: number;
   style?: React.CSSProperties;
   className?: string;
 }
@@ -45,9 +47,8 @@ interface ImageState {
 }
 
 type ImageAction =
-  | { type: 'reset-source'; directImageSrc: string | undefined; localImagePath: string | undefined }
-  | { type: 'set-local-image'; imageSrc: string }
-  | { type: 'apply-fallback'; fallbackSrc?: string }
+  | { type: 'reset-source'; directImageSrc: string | undefined }
+  | { type: 'apply-fallback'; fallbackSrc: string }
   | { type: 'mark-loaded' }
   | { type: 'mark-error' }
   | { type: 'enter-view' };
@@ -64,27 +65,14 @@ function imageReducer(state: ImageState, action: ImageAction): ImageState {
     case 'reset-source':
       return {
         ...state,
-        imageSrc: action.localImagePath ? undefined : action.directImageSrc,
+        imageSrc: action.directImageSrc,
         isLoading: true,
         hasError: false,
       };
-    case 'set-local-image':
-      return {
-        ...state,
-        imageSrc: action.imageSrc,
-      };
     case 'apply-fallback':
-      if (action.fallbackSrc) {
-        return {
-          ...state,
-          imageSrc: action.fallbackSrc,
-        };
-      }
-
       return {
         ...state,
-        hasError: true,
-        isLoading: false,
+        imageSrc: action.fallbackSrc,
       };
     case 'mark-loaded':
       return {
@@ -134,23 +122,21 @@ const LazyImage: React.FC<ImageProps> = ({
   style,
   objectFit = 'cover',
   tmdbSize = 'w500',
+  requestWidth = 500,
   className = '',
 }) => {
-  const serverUrl = useServerStore((state) => state.selectedServer?.url ?? '');
+  const imagesChangedAt = useWebSocketStore((state) => state.imagesChangedAt);
   const isRemoteUrl = !!url?.startsWith('http');
   // Static assets bundled with the client (e.g. /img/fileNotFound.jpg) are not server files
   const isPublicAsset = !!url?.startsWith('/img/');
-  const localImagePath = url && !isRemoteUrl && !isPublicAsset ? url : undefined;
   const directImageSrc = url
     ? isRemoteUrl
       ? optimizeTmdbUrl(url, tmdbSize)
       : isPublicAsset
         ? url
-        : undefined
+        : localImageUrl(url, requestWidth, imagesChangedAt)
     : (src ?? fallbackSrc);
-  const imgRef = useRef<HTMLImageElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const objectUrlRef = useRef<string | null>(null);
 
   const [imageState, dispatchImageState] = useReducer(imageReducer, {
     ...INITIAL_IMAGE_STATE,
@@ -158,46 +144,10 @@ const LazyImage: React.FC<ImageProps> = ({
   });
   const { imageSrc, isLoading, hasError, isInView } = imageState;
 
-  const { data: localImageBlob, error: localImageError } = useGetLocalImage({
-    enabled: isInView && !!localImagePath && !!serverUrl,
-    params: localImagePath ? { path: localImagePath } : undefined,
-    queryKey: ['images', 'local', serverUrl, localImagePath],
-  });
-
   // Reset image state when the source changes.
   useEffect(() => {
-    dispatchImageState({ type: 'reset-source', directImageSrc, localImagePath });
-  }, [directImageSrc, localImagePath]);
-
-  useEffect(() => {
-    if (objectUrlRef.current) {
-      URL.revokeObjectURL(objectUrlRef.current);
-      objectUrlRef.current = null;
-    }
-
-    if (!localImageBlob) {
-      return;
-    }
-
-    const objectUrl = URL.createObjectURL(localImageBlob);
-    objectUrlRef.current = objectUrl;
-    dispatchImageState({ type: 'set-local-image', imageSrc: objectUrl });
-
-    return () => {
-      if (objectUrlRef.current) {
-        URL.revokeObjectURL(objectUrlRef.current);
-        objectUrlRef.current = null;
-      }
-    };
-  }, [localImageBlob]);
-
-  useEffect(() => {
-    if (!localImageError) {
-      return;
-    }
-
-    dispatchImageState({ type: 'apply-fallback', fallbackSrc });
-  }, [fallbackSrc, localImageError]);
+    dispatchImageState({ type: 'reset-source', directImageSrc });
+  }, [directImageSrc]);
 
   // Intersection Observer for lazy loading
   useEffect(() => {
@@ -210,7 +160,8 @@ const LazyImage: React.FC<ImageProps> = ({
           }
         });
       },
-      { threshold: 0.1 },
+      // Loaded a bit before it is scrolled into view
+      { rootMargin: '400px' },
     );
 
     if (containerRef.current) {
@@ -225,13 +176,10 @@ const LazyImage: React.FC<ImageProps> = ({
   };
 
   const handleImageError = () => {
-    if (hasError) {
-      dispatchImageState({ type: 'mark-loaded' });
+    if (fallbackSrc && imageSrc !== fallbackSrc) {
+      dispatchImageState({ type: 'apply-fallback', fallbackSrc });
     } else {
       dispatchImageState({ type: 'mark-error' });
-      if (imgRef.current) {
-        imgRef.current.src = fallbackSrc ?? '';
-      }
     }
   };
 
@@ -247,11 +195,11 @@ const LazyImage: React.FC<ImageProps> = ({
     >
       {isLoading && <Skeleton className="absolute inset-0 h-full w-full" />}
 
-      {isInView && imageSrc && (
+      {isInView && imageSrc && !hasError && (
         <img
-          ref={imgRef}
           src={imageSrc}
           alt={alt}
+          decoding="async"
           onLoad={handleImageLoad}
           onError={handleImageError}
           className={`h-full w-full object-${objectFit} transition-opacity duration-300 ${isLoading ? 'opacity-0' : 'opacity-100'} `}
