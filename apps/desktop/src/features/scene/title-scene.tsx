@@ -44,6 +44,7 @@ import {
   useCardEntering,
   useRiseBase,
 } from '@/shared/transitions/card-transition';
+import { COLORS_DARKNESS, DETAILS_DARKNESS } from '@/shared/transitions/details-darkness';
 import { HOME_LOGO_HEIGHT, HOME_TRANSITION } from '@/shared/transitions/home-to-details';
 import { setInputLocked } from '@/shared/transitions/input-lock';
 import { SceneContext, type SceneMode } from '@/shared/transitions/scene-context';
@@ -52,17 +53,28 @@ import { useHomeSelection } from './home-selection';
 import { useHomeModel } from './use-home-model';
 import { useMovieModel } from './use-movie-model';
 import { useSeriesModel } from './use-series-model';
+import './title-scene.css';
 
 /** The hero of the home covers 70% of the screen: it grows by this much to cover all of it. */
 const HERO_GROWN_SCALE = 100 / 70;
-/** How much the image is darkened as the background of the details (a brightness of 0.1). */
-const DETAILS_DARKNESS = 0.9;
-/** The same over the colors, for a title with no background: only what the text needs. */
-const COLORS_DARKNESS = 0.2;
 /** The image of the home waits this long for the focus to rest before it changes. */
 const HERO_IMAGE_DELAY_MS = 90;
 /** Space between the info and what is under it. */
 const INFO_GAP = '1rem';
+/** Shade of the details under the info, in the bottom left corner. */
+const INFO_SHADE =
+  'radial-gradient(ellipse 65% 75% at 0% 100%, rgb(0 0 0 / 55%), rgb(0 0 0 / 30%) 80%, transparent 100%)';
+/**
+ * With a list of episodes or videos the info rests higher and the list takes the whole width: a
+ * bigger corner and a band along the bottom. The top right of the image stays clear.
+ */
+const INFO_AND_LIST_SHADE = [
+  'linear-gradient(to top, rgb(0 0 0 / 95%), rgb(0 0 0 / 35%) 30%, transparent 55%)',
+  'radial-gradient(ellipse 75% 100% at 0% 100%, rgb(0 0 0 / 55%), rgb(0 0 0 / 35%) 55%, transparent 100%)',
+].join(', ');
+
+/** Strength of the grain under the shade: each pixel moves a level or two. */
+const GRAIN_OPACITY = 0.02;
 
 /** The image growing to cover the screen, or shrinking back (a moment later: see `gradientLeadMs`). */
 function heroTransition(isGoingHome: boolean): string {
@@ -264,6 +276,8 @@ interface SceneBackdropProps {
    * set when they come from the home, where the image that grows is already there.
    */
   colorsOnlySrc: string | undefined;
+  /** There is a list of episodes or videos under the info. */
+  hasList: boolean;
   children: ReactNode;
 }
 
@@ -279,6 +293,7 @@ function SceneBackdrop({
   detailsImage,
   isVideoShown,
   colorsOnlySrc,
+  hasList,
   children,
 }: SceneBackdropProps) {
   // Deferred: the focus and the scroll of the cards do not wait for this to render, and the
@@ -288,6 +303,7 @@ function SceneBackdrop({
   // The card the details were opened from: it already has the simplified info
   const isSameTitle = !!element && (element.movieId ?? element.seriesId) === titleId;
   const showsColors = mode === 'details' && !!colorsOnlySrc;
+  const hasShade = mode === 'details' && (isVideoShown || !showsColors);
   const detailsSrc = showsColors ? undefined : (detailsImage ?? homeImage);
   const imageSrc = source === 'details' ? detailsSrc : homeImage;
   // A different image for the same title (the details of a series have the one of the season)
@@ -331,13 +347,19 @@ function SceneBackdrop({
         }}
       />
       {children}
-      {/* A soft shade in the corner of the info, only while there is a video under it */}
+      {/* Fine grain over the image or the video. It has to be under the shade: blended with it, it
+          dissolves the steps that the dark gradient leaves over flat colors (over it, it does not) */}
       <div
-        className="pointer-events-none absolute inset-0 z-0 transition-opacity duration-500"
+        className="backdrop-grain pointer-events-none absolute inset-0 z-[1] transition-opacity duration-500"
+        style={{ opacity: hasShade ? GRAIN_OPACITY : 0 }}
+      />
+      {/* A soft shade behind the info and the list, over the image or the video of the details.
+          The colors alone do not need it */}
+      <div
+        className="pointer-events-none absolute inset-0 z-[1] transition-opacity duration-500"
         style={{
-          opacity: mode === 'details' && isVideoShown ? 1 : 0,
-          background:
-            'radial-gradient(ellipse 65% 75% at 0% 100%, rgb(0 0 0 / 55%), rgb(0 0 0 / 30%) 50%, transparent 100%)',
+          opacity: hasShade ? 1 : 0,
+          background: hasList ? INFO_AND_LIST_SHADE : INFO_SHADE,
         }}
       />
     </>
@@ -784,6 +806,7 @@ function TitleScene() {
             detailsImage={detailsImage}
             isVideoShown={isBackgroundVideoVisible}
             colorsOnlySrc={colorsOnlySrc}
+            hasList={isSeries || hasVideoList}
           >
             <ScenePlayback show={mode === 'details'}>
               {!!item?.id && (

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { EXTERNAL_SUBTITLE_ID_BASE } from '@seerial/domain';
 import {
   executeFfmpeg,
   executeFfprobeRaw,
@@ -326,6 +327,47 @@ it('extracts a subtitle track of the file', async () => {
 
   const file = manager.getSubtitlePath(sessionId, subtitle.file ?? '');
   expect(fs.readFileSync(file, 'utf8')).toContain('Hello');
+  manager.closeSession(sessionId, 'user');
+}, 60000);
+
+it('sends ASS subtitles with the fonts of the video', async () => {
+  const subtitles = path.join(root, 'styled.es.ass');
+  fs.writeFileSync(
+    subtitles,
+    [
+      '[Script Info]',
+      'ScriptType: v4.00+',
+      '',
+      '[Events]',
+      'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+      'Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,Styled',
+      '',
+    ].join('\n'),
+  );
+  const font = path.join(root, 'font.ttf');
+  fs.writeFileSync(font, 'not really a font');
+  const styled = path.join(root, 'styled.mkv');
+  await executeFfmpeg([
+    ...['-v', 'error', '-i', film, '-i', subtitles],
+    ...['-map', '0:v', '-map', '0:a', '-map', '1', '-c', 'copy'],
+    ...['-attach', font, '-metadata:s:t', 'mimetype=application/x-truetype-font', styled],
+  ]);
+  const { sessionId = '' } = await open(styled, { minimumMode: 'remux' });
+
+  // The track of the file, and the one of the file next to it
+  for (const trackId of [2, EXTERNAL_SUBTITLE_ID_BASE]) {
+    let subtitle = await manager.prepareSubtitle(sessionId, 'user', trackId);
+    for (let i = 0; !subtitle.ready && i < 50; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      subtitle = await manager.prepareSubtitle(sessionId, 'user', trackId);
+    }
+    const probe = await executeFfprobeRaw([
+      ...['-v', 'error', '-show_entries', 'stream=codec_name:stream_tags=filename'],
+      ...['-of', 'csv=p=0', manager.getSubtitlePath(sessionId, subtitle.file ?? '')],
+    ]);
+    expect(probe).toContain('ass');
+    expect(probe).toContain('font.ttf');
+  }
   manager.closeSession(sessionId, 'user');
 }, 60000);
 

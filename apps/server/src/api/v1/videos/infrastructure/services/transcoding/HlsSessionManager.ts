@@ -3,7 +3,12 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { EXTERNAL_SUBTITLE_ID_BASE } from '@seerial/domain';
 import { loadServerConfig } from '@/api/v1/servers/infrastructure/services/ServerSettings';
+import {
+  findExternalSubtitles,
+  resolveExternalSubtitlePath,
+} from '@/api/v1/shared/infrastructure/adapters/ffmpeg/externalSubtitles';
 import {
   executeFfmpeg,
   executeFfprobe,
@@ -117,12 +122,21 @@ function readSettings(): TranscodeSettings {
   };
 }
 
+/**
+ * ASS subtitles name fonts that usually are attached to the video, which a converted stream does
+ * not carry: they travel with the subtitle in a Matroska file, where the player finds both.
+ */
+const STYLED_SUBTITLE_OUTPUT = {
+  extension: 'mks',
+  args: ['-map', '0:t?', '-c', 'copy', '-f', 'matroska'],
+};
+
 const SUBTITLE_OUTPUTS: Record<string, { extension: string; args: string[] }> = {
   subrip: { extension: 'srt', args: ['-c:s', 'copy', '-f', 'srt'] },
   mov_text: { extension: 'srt', args: ['-c:s', 'srt', '-f', 'srt'] },
   webvtt: { extension: 'srt', args: ['-c:s', 'srt', '-f', 'srt'] },
-  ass: { extension: 'ass', args: ['-c:s', 'copy', '-f', 'ass'] },
-  ssa: { extension: 'ass', args: ['-c:s', 'copy', '-f', 'ass'] },
+  ass: STYLED_SUBTITLE_OUTPUT,
+  ssa: STYLED_SUBTITLE_OUTPUT,
   hdmv_pgs_subtitle: { extension: 'sup', args: ['-c:s', 'copy', '-f', 'sup'] },
 };
 // Any other format (e.g. DVD bitmaps) stays as it is, in a Matroska file
@@ -304,6 +318,12 @@ export class HlsSessionManager implements VideoTranscodingServicePort {
     session.lastAccess = Date.now();
 
     let subtitle = session.subtitles.get(streamIndex);
+    if (!subtitle && streamIndex >= EXTERNAL_SUBTITLE_ID_BASE) {
+      const file = await this.styledSubtitleFile(session.input, streamIndex);
+      subtitle =
+        session.subtitles.get(streamIndex) ??
+        this.extractSubtitle(session, streamIndex, STYLED_SUBTITLE_OUTPUT, file);
+    }
     if (!subtitle) {
       const { streams } = await executeFfprobe(session.input, 45000);
       const stream = streams.find(
@@ -313,7 +333,11 @@ export class HlsSessionManager implements VideoTranscodingServicePort {
       // Another request may have started it while the file was read
       subtitle =
         session.subtitles.get(streamIndex) ??
-        this.extractSubtitle(session, streamIndex, String(stream.codec_name));
+        this.extractSubtitle(
+          session,
+          streamIndex,
+          SUBTITLE_OUTPUTS[String(stream.codec_name)] ?? DEFAULT_SUBTITLE_OUTPUT,
+        );
     }
     if (subtitle.failed) throw new HttpException(500, 'The subtitle track could not be extracted');
     return subtitle.ready ? { ready: true, file: subtitle.file } : { ready: false };
@@ -452,8 +476,31 @@ export class HlsSessionManager implements VideoTranscodingServicePort {
     }
   }
 
-  private extractSubtitle(session: Session, streamIndex: number, codec: string) {
-    const output = SUBTITLE_OUTPUTS[codec] ?? DEFAULT_SUBTITLE_OUTPUT;
+  /** The ASS file next to the video with that track id, to be sent with the fonts of the video. */
+  private async styledSubtitleFile(video: string, trackId: number): Promise<string> {
+    const track = (await findExternalSubtitles(video)).find((item) => item.id === trackId);
+    const file =
+      track?.externalFile && (track.codec === 'ASS' || track.codec === 'SSA')
+        ? await resolveExternalSubtitlePath(video, track.externalFile)
+        : null;
+    if (!file) throw new NotFoundException('Subtitle track not found');
+
+    // Matroska text is UTF-8: a file in another encoding is better read by the player as it is
+    try {
+      new TextDecoder('utf-8', { fatal: true }).decode(await fs.promises.readFile(file));
+    } catch {
+      throw new HttpException(415, 'The subtitle file is not UTF-8');
+    }
+    return file;
+  }
+
+  /** Takes a stream of the video, or `externalFile`, out to a file of the session. */
+  private extractSubtitle(
+    session: Session,
+    streamIndex: number,
+    output: { extension: string; args: string[] },
+    externalFile?: string,
+  ) {
     const subtitle = {
       file: `sub-${streamIndex}.${output.extension}`,
       ready: false,
@@ -470,8 +517,7 @@ export class HlsSessionManager implements VideoTranscodingServicePort {
         '-y',
         '-i',
         session.input,
-        '-map',
-        `0:${streamIndex}`,
+        ...(externalFile ? ['-i', externalFile, '-map', '1:0'] : ['-map', `0:${streamIndex}`]),
         ...output.args,
         target,
       ],

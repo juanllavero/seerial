@@ -10,6 +10,7 @@ import {
   landCoverOnPage,
   useCardTransition,
 } from './card-transition';
+import { COLORS_DARKNESS, DETAILS_DARKNESS } from './details-darkness';
 
 const HIDE_STYLE_ID = 'card-transition-hide';
 
@@ -96,9 +97,6 @@ function setBox(element: HTMLElement, box: Box): void {
 const FLIGHT_FRAMES = 28;
 /** The way between a card and the whole screen changes the size a lot: a keyframe per frame. */
 const SCREEN_FRAMES = 60;
-/** How dark the background of a page is over its image, and over its colors. */
-const IMAGE_VEIL = 0.9;
-const COLORS_VEIL = 0.2;
 /** The image is lighter at the size of the card, to be seen while it travels. */
 const CARD_VEIL = 0.35;
 
@@ -199,7 +197,7 @@ function cardScreenKeyframes({ path, card, radius, hasImage, isOpening }: CardSc
       transform: `scale(${cardFit / scaleX}, ${cardFit / scaleY})`,
       opacity: posterOpacity,
     });
-    veil.push({ opacity: hasImage ? lerp(CARD_VEIL, IMAGE_VEIL, grown) : COLORS_VEIL });
+    veil.push({ opacity: hasImage ? lerp(CARD_VEIL, DETAILS_DARKNESS, grown) : COLORS_DARKNESS });
   }
   return { layer, corners, backdrop, poster, veil };
 }
@@ -345,7 +343,7 @@ function CardTransitionLayer() {
       placeOnScreen();
       image.style.opacity = '0';
       if (veilRef.current) {
-        veilRef.current.style.opacity = `${origin.backdropSrc ? IMAGE_VEIL : COLORS_VEIL}`;
+        veilRef.current.style.opacity = `${origin.backdropSrc ? DETAILS_DARKNESS : COLORS_DARKNESS}`;
       }
       await fade(0, 1, CARD_TRANSITION.coverPageMs);
       if (cancelled) return;
