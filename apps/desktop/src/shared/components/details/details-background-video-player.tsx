@@ -5,7 +5,6 @@ import { getSignedUrlFileIdentity } from '@/shared/utils/signed-url-identity';
 import DetailsBackgroundAudioPlayer from './details-background-audio-player';
 import DetailsVideoAmbient from './details-video-ambient';
 import { edgeFadeMask } from './edge-fade-mask';
-import './details-background-video-player.css';
 
 export const VIDEO_REVEAL_DELAY_MS = 1250;
 const VIDEO_FADE_OUT_MS = 900;
@@ -196,8 +195,6 @@ function DetailsBackgroundVideoPlayer({
       {!hasEnded && (
         <DetailsBackgroundAudioPlayer localId={localId} source="themeVideo" videoRef={videoRef} />
       )}
-      {/* Fine grain over the picture and its fade: it hides the colour steps of dark gradients */}
-      {aspectRatio && <div className="video-grain fixed inset-0 z-0 pointer-events-none" />}
     </div>
   );
 }

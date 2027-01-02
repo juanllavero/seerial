@@ -1204,19 +1204,24 @@ pub fn set_subtitle_size_preset(state: State<MpvState>, size: SubtitleSize) -> R
 
 /// Positions subtitles using a combination of `sub-pos` (vertical %, 0 = top),
 /// `sub-align-x` (horizontal alignment), and `sub-align-y` (vertical anchor).
+///
+/// `sub-pos` also shifts ASS lines placed by the file's own styles (song translations ended up on
+/// top of the on-screen lyrics), so at the bottom it stays at 100 and the gap from the edge comes
+/// from `sub-margin-y`, which only affects plain text subtitles. 34 is mpv's default margin.
 #[cfg_attr(not(target_os = "macos"), tauri::command)]
 #[cfg_attr(target_os = "macos", tauri::command(async))]
 pub fn set_subtitle_position_preset(state: State<MpvState>, position: SubtitlePosition) -> Result<(), String> {
     state.with_mpv(|mpv| {
-        let (pos, align_x, align_y) = match position {
-            SubtitlePosition::BottomLeft   => (95i64, "left",   "bottom"),
-            SubtitlePosition::BottomCenter => (95i64, "center", "bottom"),
-            SubtitlePosition::BottomRight  => (95i64, "right",  "bottom"),
-            SubtitlePosition::TopLeft      => (5i64,  "left",   "top"),
-            SubtitlePosition::TopCenter    => (5i64,  "center", "top"),
-            SubtitlePosition::TopRight     => (5i64,  "right",  "top"),
+        let (pos, margin_y, align_x, align_y) = match position {
+            SubtitlePosition::BottomLeft   => (100i64, 67i64, "left",   "bottom"),
+            SubtitlePosition::BottomCenter => (100i64, 67i64, "center", "bottom"),
+            SubtitlePosition::BottomRight  => (100i64, 67i64, "right",  "bottom"),
+            SubtitlePosition::TopLeft      => (5i64,   34i64, "left",   "top"),
+            SubtitlePosition::TopCenter    => (5i64,   34i64, "center", "top"),
+            SubtitlePosition::TopRight     => (5i64,   34i64, "right",  "top"),
         };
         mpv.set_property("sub-pos", pos)?;
+        mpv.set_property("sub-margin-y", margin_y)?;
         mpv.set_property("sub-align-x", align_x)?;
         mpv.set_property("sub-align-y", align_y)
     })
