@@ -4,7 +4,7 @@ import {
   useGetVideoPlaybackInfo,
   useSetVideoTrackSelection,
 } from '@seerial/api';
-import type { AudioTrack, PlayBackInfo, SubtitleTrack, Video, ExtrasOwner } from '@seerial/domain';
+import type { AudioTrack, ExtrasOwner, PlayBackInfo, SubtitleTrack, Video } from '@seerial/domain';
 import {
   findPreferredSubtitleIndex,
   getAudioTrack,
@@ -23,6 +23,9 @@ import type { PlaybackDelivery } from './use-playback-delivery';
 
 /** The server has to read the whole file to extract a subtitle track. */
 const SUBTITLE_POLL_MS = 2000;
+
+/** ASS subtitles name fonts that usually are attached to the video. */
+const isStyled = (track: SubtitleTrack) => track.codec === 'ASS' || track.codec === 'SSA';
 
 interface Selection {
   videoId: string;
@@ -136,7 +139,42 @@ export function useTrackSelection(
     setSelection(initial);
   }, [video, playbackConfig, i18n.language]);
 
-  /** Subtitle of the file, taken out by the server: converted streams carry none. */
+  /** Hands mpv a subtitle file next to the video. */
+  const addSubtitleFile = useCallback(
+    async (videoId: string, track: SubtitleTrack) => {
+      if (!track.externalFile) return undefined;
+      try {
+        // The copy of a downloaded video, or the one of the server
+        const local = downloadedVideo(videoId)?.subtitles?.[track.externalFile];
+        const extraFile = extraRef.current;
+        const url = local
+          ? ''
+          : await getSignedExternalSubtitleUrl(
+              extraFile
+                ? { ...extraFile, file: track.externalFile }
+                : { videoId, file: track.externalFile },
+            );
+        if (!local && !url) return undefined;
+        const mpvId = await mpv.addExternalSubtitle(
+          local ?? `${serverUrl}${url}`,
+          track.title || track.externalFile,
+          track.languageTag,
+        );
+        if (mpvId === null) return undefined;
+        externalIdsRef.current.set(track.id, mpvId);
+        return mpvId;
+      } catch (error) {
+        console.error(`Could not load the subtitle file ${track.externalFile}`, error);
+        return undefined;
+      }
+    },
+    [serverUrl, mpv.addExternalSubtitle],
+  );
+
+  /**
+   * Subtitle prepared by the server for a converted stream, which carries none: a track of the
+   * file, or an ASS file next to it along with the fonts of the video.
+   */
   const loadSessionSubtitle = useCallback(
     async (sessionId: string, track: SubtitleTrack, request: number) => {
       const poll = async (): Promise<number | undefined> => {
@@ -149,7 +187,7 @@ export function useTrackSelection(
         if (request !== subtitleRequestRef.current) return undefined;
         const mpvId = await mpv.addExternalSubtitle(
           `${serverUrl}${url}`,
-          track.title || track.languageTag,
+          track.title || track.externalFile || track.languageTag,
           track.languageTag,
         );
         if (mpvId === null) return undefined;
@@ -174,52 +212,44 @@ export function useTrackSelection(
       if (mpvId === undefined) {
         // Nothing, rather than another track, until (or unless) the file can be read
         await mpv.setSubtitleTrack(0);
-        if (track.externalFile || !sessionId) return;
+        // The other subtitle files were already added, if they could be read
+        if (!sessionId || (track.externalFile && !isStyled(track))) return;
         try {
           mpvId = await loadSessionSubtitle(sessionId, track, request);
         } catch (error) {
           console.error('Could not load the subtitle track', error);
+          // A file can still be shown as it is, without the fonts of the video
+          const videoId = selectionRef.current?.videoId;
+          if (videoId !== undefined && request === subtitleRequestRef.current) {
+            mpvId = await addSubtitleFile(videoId, track);
+          }
         }
       }
       if (mpvId !== undefined && request === subtitleRequestRef.current) {
         await mpv.setExternalSubtitleTrack(mpvId);
       }
     },
-    [mpv.setSubtitleTrack, mpv.setExternalSubtitleTrack, loadSessionSubtitle, sessionIdRef],
+    [
+      mpv.setSubtitleTrack,
+      mpv.setExternalSubtitleTrack,
+      loadSessionSubtitle,
+      addSubtitleFile,
+      sessionIdRef,
+    ],
   );
 
   /** Hands mpv the subtitle files next to the video: it only opens the streams of the file. */
   const addExternalSubtitles = useCallback(
     async (videoId: string, tracks: SubtitleTrack[]) => {
-      const ids = new Map<number, number>();
-      externalIdsRef.current = ids;
+      externalIdsRef.current = new Map();
 
       for (const track of tracks) {
-        if (!track.externalFile) continue;
-        try {
-          // The copy of a downloaded video, or the one of the server
-          const local = downloadedVideo(videoId)?.subtitles?.[track.externalFile];
-          const extraFile = extraRef.current;
-          const url = local
-            ? ''
-            : await getSignedExternalSubtitleUrl(
-                extraFile
-                  ? { ...extraFile, file: track.externalFile }
-                  : { videoId, file: track.externalFile },
-              );
-          if (!local && !url) continue;
-          const mpvId = await mpv.addExternalSubtitle(
-            local ?? `${serverUrl}${url}`,
-            track.title || track.externalFile,
-            track.languageTag,
-          );
-          if (mpvId !== null) ids.set(track.id, mpvId);
-        } catch (error) {
-          console.error(`Could not load the subtitle file ${track.externalFile}`, error);
-        }
+        // A converted stream has no fonts: its ASS files are asked for when they are shown
+        if (sessionIdRef.current !== null && isStyled(track)) continue;
+        await addSubtitleFile(videoId, track);
       }
     },
-    [serverUrl, mpv.addExternalSubtitle],
+    [addSubtitleFile, sessionIdRef],
   );
 
   // mpv picks its own tracks every time it opens the file (first load and recoveries), and drops
